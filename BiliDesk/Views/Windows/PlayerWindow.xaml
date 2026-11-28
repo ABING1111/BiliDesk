@@ -2142,7 +2142,10 @@
                                                 </Border>
                                             </Popup>
 
-                                            <Border Grid.Column="7" Width="1" Height="16" Background="#1FFFFFFF"
+                                            <!-- 分隔线(2026-11-29 加名字: 窄窗里与倍速/清晰度一起收起,
+                                                 只剩图标按钮时它们就成了多余的竖线)。 -->
+                                            <Border x:Name="ControlBarSep1" Grid.Column="7"
+                                                    Width="1" Height="16" Background="#1FFFFFFF"
                                                     Margin="7,0,7,0" VerticalAlignment="Center" />
 
                                             <!-- 倍速: 点开弹层选预设或输入自定义值(0.25x ~ 4.0x)。
@@ -2212,7 +2215,8 @@
                                                 </Border>
                                             </Popup>
 
-                                            <Border Grid.Column="10" Width="1" Height="16" Background="#1FFFFFFF"
+                                            <Border x:Name="ControlBarSep2" Grid.Column="10"
+                                                    Width="1" Height="16" Background="#1FFFFFFF"
                                                     Margin="7,0,7,0" VerticalAlignment="Center" />
 
                                             <!-- 全屏(2026-11-28 用户要求: 全屏时箭头改朝里)。

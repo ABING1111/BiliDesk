@@ -147,6 +147,12 @@ public partial class PlayerWindow : FluentWindow
 
             TopBar.Visibility = Visibility.Visible;
             TopRow.Height = new GridLength(44);
+            // ★ 退全屏前先按"还原后的宽度"预置自动收栏(2026-11-29): 下面 ApplyInfoPanelState
+            //   会把 MinWidth 放回 840, 若还原目标是 700 宽, 窗口会先被顶到 840 再也没机会收栏
+            //   (此刻 ActualWidth 还是全屏尺寸, 只能靠 RestoreBounds = 进全屏前的常规矩形)。
+            var restoredWidth = RestoreBounds.Width;
+            if (!_isFillWindow && !_isInfoExpand && restoredWidth > 0)
+                _isInfoAutoCollapsed = restoredWidth <= InfoAutoCollapseDragWidth;
             // 与进全屏同一个入口: 退出全屏后信息栏是否回来, 还要看"铺满窗口"是不是还开着
             // (两个开关可以叠加: 先铺满窗口再按 F 进全屏, 退出全屏时应该回到"仍铺满"状态)。
             ApplyInfoPanelState();
@@ -340,7 +346,7 @@ public partial class PlayerWindow : FluentWindow
     private void UpdateInfoExpandGripVisibility()
     {
         if (BtnInfoExpand == null) return;
-        var hide = _isFullscreen || _isFillWindow || _isMiniWindow;
+        var hide = _isFullscreen || _isFillWindow || _isMiniWindow || _isInfoAutoCollapsed;
         var show = Svc.Settings.ShowInfoExpandGrip || _isInfoExpand;
         BtnInfoExpand.Visibility = hide || !show ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -371,6 +377,10 @@ public partial class PlayerWindow : FluentWindow
         // 状态切换前先进稳定期(与 ToggleFullscreen 同一个理由)。
         BeginPlacementTransition();
         _isFillWindow = !_isFillWindow;
+        // ★ 退出铺满时窗口可能已经窄于常规下限(铺满期间没有 840 的下限): 这时该顺手把信息栏
+        //   自动收起, 而不是让下面的 MinWidth 把窗口顶回 840(2026-11-29)。
+        //   走"非拖拽"这一档(宽度已经明显低于 840 才收), 打开铺满时这次调用会直接返回。
+        RefreshInfoPanelAutoCollapse(ActualWidth, widthShrinking: false);
         ApplyInfoPanelState();
         UpdateFillWindowButton();
     }
@@ -393,7 +403,7 @@ public partial class PlayerWindow : FluentWindow
     private const double FillWindowMinHeight = 200;
 
     /// <summary>
-    /// 按全屏 / 铺满窗口 / 小窗 / 详情栏展开四个开关把右侧信息栏与视频列设成"该收"或"该展"。
+    /// 按全屏 / 铺满窗口 / 小窗 / 详情栏展开 / 自动收起五个开关把右侧信息栏与视频列设成"该收"或"该展"。
     /// **唯一改 InfoPanel / RightColumn / VideoColumn 的地方。**
     ///
     /// ★ 为什么信息栏必须**整个 Collapsed**, 不能只把列宽设成 0:
@@ -412,7 +422,9 @@ public partial class PlayerWindow : FluentWindow
         if (_closing) return;
         // ★ 详情栏展开(_isInfoExpand)与另外三个开关的方向**相反**: 那三个把信息栏收成 0,
         //   这个把视频列收成 0 让信息栏铺满。所以不能简单地把它并进下面的 hide 里。
-        var hide = _isFullscreen || _isFillWindow || _isMiniWindow;
+        // ★ 自动收起(_isInfoAutoCollapsed, 2026-11-29) 与那三个同方向: 窗口窄到常规下限
+        //   以下时把栏收掉, 窗口才继续缩得动。判定与阈值见 PlayerWindow.Responsive.cs。
+        var hide = _isFullscreen || _isFillWindow || _isMiniWindow || _isInfoAutoCollapsed;
         var expand = _isInfoExpand && !hide;
 
         if (InfoPanel != null)
@@ -762,6 +774,9 @@ public partial class PlayerWindow : FluentWindow
     ///   下次按**常规布局**打开时会被 840×600 的最小尺寸顶回去, 记了等于没记。
     /// ★ 详情栏展开(_isInfoExpand)同理不记(2026-11-28): 那个布局的下限是 480×400,
     ///   而且窗口里根本没有视频 —— 记下来会让下次打开停在"只看详情栏"的尺寸上。
+    /// ★ 自动收起(_isInfoAutoCollapsed, 2026-11-29) 同理: 那个布局的下限是 320×200,
+    ///   用户拖出来的小窗下次按常规布局(840×600)打开时会被顶回去, 记了等于没记。
+    ///   于是"记住的尺寸"永远是最后一次信息栏可见的尺寸 —— 下次打开不会莫名其妙只剩视频。
     /// ★ 位置(LocationChanged)与尺寸(SizeChanged)走同一套过滤, 两个事件都汇到这里,
     ///   保证拖尺寸和拖位置总是成对更新(拖边缘时 WPF 两个事件都会发)。
     /// ★ 稳定期内一律不采: 那是在系统的还原动画里(见本节开头)。
@@ -769,7 +784,7 @@ public partial class PlayerWindow : FluentWindow
     private bool IsNormalStateForPlacement()
     {
         return IsLoaded && !_closing && !_isFullscreen && !_isFillWindow && !_isMiniWindow
-            && !_isInfoExpand
+            && !_isInfoExpand && !_isInfoAutoCollapsed
             && !_placementSettling
             && WindowState == WindowState.Normal
             && ActualWidth >= 100 && ActualHeight >= 100;
@@ -790,9 +805,15 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>尺寸/位置仍在变化 ⇒ 说明动画没结束, 把稳定期往后推(尾部防抖)。</summary>
     private void OnPlayerSizeChanged(object? sender, SizeChangedEventArgs e)
     {
+        // ★ 2026-11-29: 先判"要不要因为窗口太窄自动收信息栏", 必须在下面稳定期的提前
+        //   return **之前** —— 从全屏/最大化还原到窄宽时, 收/放都只能在动画里逐步判定;
+        //   只在稳定期结束后判的话, MinWidth 已经把窗口顶回 840 了。
+        RefreshInfoPanelAutoCollapse(e.NewSize.Width, e.WidthChanged);
         // ★ 2026-11-16: 材质开启时 resize 期间临时收掉 backdrop(见 VideoArea.cs 的
         //   "resize 期间临时停用材质"一节)。必须在 placement 逻辑之前 —— 那个分支会提前 return。
         OnPlayerResizedForBackdrop();
+        // 顶栏的窄窗降级(听视频/上一条/下一条/铺满窗口): 纯 Visibility, 与几何无关。
+        ApplyTopBarCompaction(e.NewSize.Width);
         if (_placementSettling) { ArmPlacementSettleTimer(); return; }
         CaptureNormalPlacement();
     }
@@ -841,9 +862,9 @@ public partial class PlayerWindow : FluentWindow
         _placementSettleTimer?.Stop();
         if (_closing) return;
 
-        // 全屏/最大化/铺满/小窗/详情栏展开态没有"常规几何"可采: 退出这些状态时会重新进稳定期。
+        // 全屏/最大化/铺满/小窗/详情栏展开/自动收起态没有"常规几何"可采: 退出这些状态时会重新进稳定期。
         if (WindowState != WindowState.Normal || _isFullscreen || _isFillWindow || _isMiniWindow
-            || _isInfoExpand)
+            || _isInfoExpand || _isInfoAutoCollapsed)
         {
             _placementSettling = false;
             _hasPlacementSettleSample = false;
@@ -968,7 +989,9 @@ public partial class PlayerWindow : FluentWindow
 
         WritePlacementLog("state", $"={WindowState} fullscreen={_isFullscreen} fill={_isFillWindow}");
 
-        if (WindowState == WindowState.Maximized && !_isFullscreen)
+        // ★ 自动收起态不采(2026-11-29): 那时窗口是 320~840 的窄宽, 采下来下次按常规布局
+        //   打开会被 840 顶回去(同铺满/小窗/详情栏展开); 沿用上一份"信息栏可见"的快照。
+        if (WindowState == WindowState.Maximized && !_isFullscreen && !_isInfoAutoCollapsed)
         {
             var rb = RestoreBounds;
             var rect = new PlayerWindowPlacement.PlacementRect(rb.Left, rb.Top, rb.Width, rb.Height);
@@ -1025,51 +1048,8 @@ public partial class PlayerWindow : FluentWindow
         }
     }
 
-    // ------------------------------------------------------------ 窄视频区控制栏
-
-    /// <summary>
-    /// 视频区窄于这个宽度时, 控制栏先收起"弹幕区域"和音量滑杆这两个次要项。
-    ///
-    /// ★ 背景(issue #31): 竖屏副屏 864 DIP, 右栏占 400 后视频只剩 464 DIP;
-    ///   操作行放不下就会挤成一团甚至被裁掉。
-    /// ★ 2026-11-14 图标化重绘后实测: 固定项(播放/时间/音量图标+滑杆/弹幕/弹幕区域/
-    ///   倍速/清晰度/全屏)约 437 DIP, 加上面板左右内边距与 14px 外边距, 整条要
-    ///   约 465 DIP 才排得开 —— 阈值取 520, 留出字体差异的余量。
-    ///   收起这两项后约 340 DIP, 常规窄窗仍可用。
-    /// ★ 用 VideoAreaRoot 的实际宽度判断而不是窗口宽度: 信息栏一收/一展、
-    ///   窗口一拖, 视频列宽度都会变, 这个信号最直接。
-    /// ★ 上/下一个视频的两颗箭头**不归这里管**(2026-11-25 用户指定放在顶栏「铺满窗口」右边),
-    ///   顶栏本来就是另一套布局, 别为了它们动控制栏的阈值。
-    /// </summary>
-    private const double CompactControlBarWidth = 520;
-
-    private void OnVideoAreaSizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        if (BtnDanmakuArea == null || VolumeSlider == null) return;
-        var compact = e.NewSize.Width > 0 && e.NewSize.Width < CompactControlBarWidth;
-        BtnDanmakuArea.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-        VolumeSlider.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-        // 窄窗收起滑杆时, 悬停展开出来的那截宿主宽度也要一起归零 ——
-        // 否则滑杆没了, 却留着一块 81px 的空白把后面的按钮顶开。
-        if (compact && VolumeSliderHost != null)
-        {
-            VolumeSliderHost.BeginAnimation(FrameworkElement.WidthProperty, null);
-            VolumeSliderHost.Width = 0;
-            // 滑条都收起了, 悬停百分比卡片不能继续挂在控制栏上
-            HideVolumePctHint();
-        }
-        // 字幕的字号/最大宽跟着视频区尺寸走(全屏/铺满/窄窗都要重算)(2026-11-15)
-        ApplySubtitleStyle();
-        // 章节胶囊(2026-11-21): 窄窗收成图标按钮。
-        // ★ 阈值(820)比这里收弹幕区域/音量滑杆的 520 高 —— 章节胶囊是最"软"的一项,
-        //   该在它们之前先让位; 但它**只换形态不收入口**(600px 的窗口里照样要能跳章)。
-        SetChapterCompact(e.NewSize.Width > 0 && e.NewSize.Width < ChapterCompactWidth);
-        // ★ 展开态兜底(2026-11-28): 视频区尺寸一变, LibVLCSharp 就会把浮层窗口重新摆位
-        //   甚至重新 Show 出来 —— 那层正是用户看到"左上角漏出一条闪动播放器边"的来源。
-        //   排到布局之后(Loaded)再藏一次: 当场藏的话库的摆位可能紧接着又把它显示出来。
-        if (_isInfoExpand)
-            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(RehideVideoOverlayIfExpanded));
-    }
+    // 窄视频区控制栏(2026-11-29 移到 PlayerWindow.Responsive.cs): 与"信息栏自动收起"、
+    // "顶栏降级"是同一件事的三层 —— 窗口变窄时谁先让位, 断点必须放在一处看。
 
     /// <summary>
     /// 同步「铺满窗口」按钮的字形与提示(进入前 = 虚线框"填充这块区域", 已铺满 = 向内的双箭头"还原")。

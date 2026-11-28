@@ -65,6 +65,15 @@ public partial class PlayerWindow : FluentWindow
     private static readonly double[] ListenWavePhase = { 0, 0.11, 0.22, 0.33, 0.44, 0.55, 0.66 };
 
     /// <summary>
+    /// 「听视频」在这条片源上是否可用(直播是连续流、本地文件没有独立音轨)。
+    /// ★ 显隐**不再**直接写在这里: 窄窗里顶栏还要把它收掉(见 PlayerWindow.Responsive.cs 的
+    ///   ApplyTopBarCompaction), 两处都往 BtnListen.Visibility 上写就会出现"谁后调用谁说了算"。
+    ///   现在这里只维护"片源层面可不可用", 由 ApplyTopBarCompaction 把两个条件合起来落一次。
+    /// ★ 登记在 PerMediaStateFields: 它描述的是"这一片", 换片后必须重算。
+    /// </summary>
+    private bool _listenUsable = true;
+
+    /// <summary>
     /// 「听视频」入口的可用性。
     /// 直播是连续流(没有"音轨地址"这种可单取的东西), 本地文件也没有独立音轨 ——
     /// 点了必然失败, 所以整颗按钮收起来而不是让它点了报错(设计稿第 05 节"无音轨就别给")。
@@ -73,7 +82,9 @@ public partial class PlayerWindow : FluentWindow
     {
         if (BtnListen == null) return;
         var usable = !_isLive && !_isLocalPlayback;
-        BtnListen.Visibility = usable ? Visibility.Visible : Visibility.Collapsed;
+        _listenUsable = usable;
+        // 显隐交给顶栏那一处统一落(窄窗收起 + 无音轨收起 是两个独立条件)。
+        ApplyTopBarCompaction(ActualWidth);
         // 切到不支持的模式(换成直播/本地文件)时必须把聆听态收掉 —— 否则聆听遮罩会盖在
         // 一个根本没有独立音轨的片源上(用户看到"正在聆听", 实际播的是视频)。
         // ★ 这里只做**状态与视觉**的收尾, 绝不去重建 Media: 本方法是在 ResetForNewMedia

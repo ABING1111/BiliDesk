@@ -148,6 +148,10 @@ public partial class PlayerWindow : FluentWindow
         TopRow.Height = new GridLength(44);
         MiniWindowBar.Visibility = Visibility.Collapsed;
         MiniWindowDragEdge.Visibility = Visibility.Collapsed;
+        // ★ 小窗退出总是还原到 ≥840 的常规快照, 所以先清掉"自动收起"(2026-11-29):
+        //   带着小窗那 320 的下限去还原, 信息栏会在还原过程中一直收着, 停下才回来(闪一下);
+        //   还原后的实际宽度由随后的 SizeChanged 交给 RefreshInfoPanelAutoCollapse 重新判定。
+        _isInfoAutoCollapsed = false;
         // 最小尺寸回到常规那一档(840×600), 同样必须排在还原尺寸之前
         ApplyInfoPanelState();
         UpdateMiniWindowButton();

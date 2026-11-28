@@ -1210,6 +1210,9 @@ public partial class PlayerWindow : FluentWindow
         nameof(_lastLaneCalcHeight),
         // 直播聊天列表的"跟随底部"开关: 每次换片源/换直播间都重新开始跟随
         nameof(_liveChatAutoScroll),
+        // 「听视频」在这条片源上可不可用(2026-11-29): 直播/本地没有独立音轨, 换片必须重算 ——
+        // 不清的话从本地文件换到普通视频, 胶囊会一直收着(直到下一次 UpdateListenButtonState)。
+        nameof(_listenUsable),
         // 直播弹幕发送的在途闸(2026-11-28): 换片必须放开, 否则新直播间会一直"发送中"。
         nameof(_sendingLiveDanmaku),
         // 直播弹幕的时钟模式与聊天批次计数(2026-11-17): 都属于"这一路片源"——
@@ -1338,6 +1341,10 @@ public partial class PlayerWindow : FluentWindow
         nameof(_isInfoExpand),       // 「详情栏展开」同理: 窗口级显示模式, 连看几集时用户就是只想看评论/简介
         nameof(_infoExpandApplied),  // ApplyInfoPanelState 上一次套用的展开态(纯 UI 比对缓存, 换片会重算)
         nameof(_isMiniWindow),       // 「小窗」同理: 窗口级的显示模式, 换片/连播下一集仍留在小窗里
+        // 「窗口太窄自动收起信息栏」(2026-11-29): 窗口级布局状态(同 _isFillWindow) ——
+        //   它由窗口宽度决定, 换片不该把信息栏弹回来(那时窗口还是那么窄, 弹回来又会立刻收起)。
+        //   判定与阈值见 PlayerWindow.Responsive.cs。
+        nameof(_isInfoAutoCollapsed),
         nameof(_commentSort),        // 评论排序是用户看评论的习惯(同 _seasonOpen): 选过一次就一直是那个顺序
         nameof(_isListenMode),       // 「听视频」是窗口级的播放模式(同 _isFullscreen): 换片不该把它弹回视频
         // hover 预览锁是"上一次操作的瞬时反馈"(750ms 自己过期, 与片源无关), 不属于任何一片
