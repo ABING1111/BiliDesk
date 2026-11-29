@@ -461,6 +461,40 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>MediaStats 采样间隔(毫秒)。1 秒足够判定 4 秒冻结, 又不给心跳添负担。</summary>
     private const long VoutSampleIntervalMs = 1_000;
 
+    // ------------------------------------------------------------ 音频卡顿 / 掉线的自愈
+    //
+    // ★★★ 2026-11-29(用户报「播放视频容易音频卡顿, 小概率前进后退几下能好,
+    //   有时只能退出视频重新进入, 暂时无法稳定复现」):
+    //   现有两套看门狗都盖不住这个故障 ——
+    //     · 卡顿自愈(StallRecoveryPolicy)只看 `_mp.Time`: 本故障里视频是主时钟、照常推进,
+    //       所以它永远不触发;
+    //     · 画面冻结自愈(VoutFreezePolicy)只看 `DisplayedPictures`: 本故障画面恰恰是好的;
+    //     · HealAudioIfDead 只认 `AudioTrack == -1`, 对"音轨选着但缓冲一直丢 / 输出卡住"无能为力。
+    //   ⇒ 用 MediaStats 的音频计数补上第三套: 丢缓冲判定「卡顿」、计数停住判定「掉线」,
+    //     逐级用「重选音轨(廉价) → 重建 input(等于退出重进)」恢复。
+    //     判定逻辑全在 Services/AudioHealthPolicy.cs(纯逻辑, 可单测); 这里只负责采样与执行。
+
+    /// <summary>音频健康看门狗的判定状态机(阈值/沉降/预算全在里面)</summary>
+    private readonly AudioHealthPolicy _audioPolicy = new();
+
+    /// <summary>一次音频自愈是否正在进行(防和心跳 / 卡顿自愈 / 画面冻结自愈叠出两条重建)</summary>
+    private bool _audioRecoveryInFlight;
+
+    /// <summary>上一次采样音频 MediaStats 的时刻(TickCount64; 心跳 500ms, 这里降频到 1s)</summary>
+    private long _lastAudioSampleAt = -1;
+
+    /// <summary>本片是否已经提示过"音频自动恢复放弃"(只弹一次, 别每拍刷 Toast)</summary>
+    private bool _audioGiveUpToasted;
+
+    /// <summary>本片是否已经记录过"拿不到音频统计"(只记一次, 免得日志每秒一行)</summary>
+    private bool _audioStatsUnavailableLogged;
+
+    /// <summary>音频自愈时的遮罩文案(与"正在缓冲""画面卡住"区分开, 便于日志与收尾判断)</summary>
+    private const string AudioRecoveringText = "音频卡顿，正在恢复…";
+
+    /// <summary>音频 MediaStats 采样间隔(毫秒)。1 秒足够判定 5 秒卡死, 又不给心跳添负担。</summary>
+    private const long AudioSampleIntervalMs = 1_000;
+
     // ------------------------------------------------------------ 播放地址保鲜
     //
     // ★ B 站 playurl 地址里带 deadline(Unix 秒), 实测有效期只有**约 2 小时**

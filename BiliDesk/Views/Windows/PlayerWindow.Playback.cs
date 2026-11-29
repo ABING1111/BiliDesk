@@ -285,6 +285,10 @@ public partial class PlayerWindow : FluentWindow
         //   policy(它会走“不合格 → 清冻结窗口”的分支), 否则暂停时间会被算进 4 秒冻结。
         UpdateVoutFreezeDetector(inSeekGrace);
 
+        // ---- 音频卡顿 / 掉线检测(2026-11-29): 视频在走、音频却卡/没了 ----
+        // 同样必须在跳转看门狗的 `return` 之前: 拖动的拍子要喂给 policy 清窗口。
+        UpdateAudioHealthDetector(inSeekGrace);
+
         // ---- 跳转看门狗: 目标迟迟没到位就重发 seek, 等待久了给缓冲提示 ----
         if (_pendingSeekMs >= 0 && !_isSeeking && !_ended && _mp.Length > 0)
         {
@@ -1161,6 +1165,197 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>本片是否已经记录过“拿不到画面统计”(只记一次, 免得日志每秒一行)</summary>
     private bool _voutStatsUnavailableLogged;
+
+    // ------------------------------------------------------------ 音频卡顿 / 掉线的自愈
+
+    /// <summary>
+    /// 每个心跳(降频到 1 秒)采样一次音频 MediaStats, 交给 <see cref="AudioHealthPolicy"/> 判定。
+    ///
+    /// ★ 为什么放在心跳里而不是用 LibVLC 的音频事件: `MediaStats` 是**累计计数**,
+    ///   只有按固定节奏比对差值才能看出"还在不在推进 / 有没有在丢", 事件里拿不到这种趋势。
+    /// </summary>
+    private void UpdateAudioHealthDetector(bool inSeekGrace)
+    {
+        if (_closing || _mp == null) return;
+
+        var now = Environment.TickCount64;
+        if (_lastAudioSampleAt >= 0 && now - _lastAudioSampleAt < AudioSampleIntervalMs) return;
+        _lastAudioSampleAt = now;
+
+        // 顺带补一次"音轨被丢回 -1"的心跳检查: 以前只在 seek 落地 / 长按快进结束时查,
+        // 若播放中途偶发掉轨(库内部竞态), 用户会一直没声音直到下一次拖动。
+        // HealAudioIfDead 自身带 1.5s 宽限与"只在播放态查"的闸, 每秒调一次零开销。
+        HealAudioIfDead("heartbeat");
+
+        // 直播是单流、缓冲语义不同, 不纳入(直播卡顿由直播重连负责)。
+        if (_isLive)
+        {
+            _audioPolicy.OnCannotSample();
+            return;
+        }
+
+        var hasAudio = false;
+        try { hasAudio = _mp.AudioTrackCount > 0 && _mp.AudioTrack != -1; }
+        catch { /* 原生对象可能正在拆解 */ }
+
+        // 允许判定的条件: 正在播 + 不在任何"过渡/别的自愈"里 + 正常速率。
+        // ★ SetRate 会让 libvlc 丢掉整个音频输出缓冲(见 Playback 里倍速那段的实测),
+        //   长按倍速/非 1x 期间必然出现 LostAudioBuffers 增长 —— 不排除会天天误判。
+        var eligible = false;
+        if (hasAudio)
+        {
+            try
+            {
+                eligible = _mp.IsPlaying
+                           && !_isSeeking && _pendingSeekMs < 0 && !inSeekGrace
+                           && !_switchingQuality && !_stallRecoveryInFlight && !_voutRecoveryInFlight
+                           && !_audioRecoveryInFlight && !_isFastForwarding
+                           && Math.Abs(_mp.Rate - 1.0f) < 0.01f
+                           && !_ended;
+            }
+            catch { eligible = false; }
+        }
+
+        var stats = ReadAudioStats();
+        if (stats == null)
+        {
+            _audioPolicy.OnCannotSample();
+            return;
+        }
+
+        var s = stats.Value;
+        var action = _audioPolicy.Tick(now, eligible, hasAudio,
+            s.DecodedAudio, s.PlayedBuffers, s.LostBuffers, s.MediaMs);
+
+        // 统计拿不到时只记一次日志(多半是 input-slave 的音频不进 Media 统计): 事后能确认
+        // "看门狗不是没发现问题, 而是根本没有数据", 不会误以为它失灵。
+        if (_audioPolicy.StatsUnavailable && !_audioStatsUnavailableLogged)
+        {
+            _audioStatsUnavailableLogged = true;
+            WriteLibVLCDebug(
+                $"[AudioHealth] 未收到音频计数增长, 统计可能不可用, 暂不自动恢复 " +
+                $"pos={s.MediaMs}ms decoded={s.DecodedAudio} played={s.PlayedBuffers} lost={s.LostBuffers}\n");
+        }
+
+        switch (action)
+        {
+            case AudioHealthAction.SoftReset:
+                WriteLibVLCDebug(
+                    $"[AudioHealth] 检出音频异常({_audioPolicy.LastProblem}): " +
+                    $"第{_audioPolicy.SoftResets}次重选音轨 pos={s.MediaMs}ms " +
+                    $"decoded={s.DecodedAudio} played={s.PlayedBuffers} lost={s.LostBuffers} " +
+                    $"rate={SafeRate()} listen={_isListenMode} " +
+                    $"{AudioOutputProfile.Describe(VlcCore.CurrentAudioResampler())}\n");
+                DiagnosticsState.Note($"音频自愈: 重选音轨(第 {_audioPolicy.SoftResets} 次)");
+                PerformAudioSoftReset();
+                break;
+
+            case AudioHealthAction.Rebuild:
+                WriteLibVLCDebug(
+                    $"[AudioHealth] 音频异常未恢复: 第{_audioPolicy.Rebuilds}次重建 input " +
+                    $"pos={s.MediaMs}ms decoded={s.DecodedAudio} played={s.PlayedBuffers} " +
+                    $"lost={s.LostBuffers} listen={_isListenMode} url={HostOf(CurrentMediaUrl)} " +
+                    $"{AudioOutputProfile.Describe(VlcCore.CurrentAudioResampler())}\n");
+                DiagnosticsState.Note($"音频自愈: 重建 input(第 {_audioPolicy.Rebuilds} 次)");
+                _ = RecoverFromAudioAsync(s.MediaMs);
+                break;
+
+            case AudioHealthAction.GiveUp:
+                if (_audioGiveUpToasted) break;
+                _audioGiveUpToasted = true;
+                WriteLibVLCDebug(
+                    $"[AudioHealth] 自动恢复放弃(已重建 {_audioPolicy.Rebuilds} 次) pos={s.MediaMs}ms " +
+                    $"decoded={s.DecodedAudio} played={s.PlayedBuffers} lost={s.LostBuffers}\n");
+                DiagnosticsState.Note("音频自愈放弃");
+                // 兼容模式 = 不强制 speex。speex 同时兼作 VLC 的时钟漂移补偿器, 在蓝牙/HDMI/USB
+                // 这类独立时钟端点上一卡一卡(见 VlcCore.BuildCoreArguments 的长注释)。给用户一条可操作的出路。
+                Svc.Toast.Show("音频持续卡顿，可在 设置 → 音频重采样 改为「兼容模式」后重新打开视频");
+                break;
+        }
+    }
+
+    /// <summary>读音频相关 MediaStats; 拿不到返回 null(原生对象可能正在拆解 / 没有媒体)。</summary>
+    private (int DecodedAudio, int PlayedBuffers, int LostBuffers, long MediaMs)? ReadAudioStats()
+    {
+        try
+        {
+            using var media = _mp?.Media;
+            if (media == null) return null;
+            var st = media.Statistics;
+            long mediaMs;
+            try { mediaMs = _mp!.Time; } catch { mediaMs = _lastKnownMs; }
+            if (mediaMs < 0 || mediaMs >= 24L * 3600 * 1000) mediaMs = _lastKnownMs;
+            return (st.DecodedAudio, st.PlayedAudioBuffers, st.LostAudioBuffers, mediaMs);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>当前播放速率(读不到按 1.0; 只用于日志)。</summary>
+    private float SafeRate()
+    {
+        try { return _mp?.Rate ?? 1.0f; } catch { return 1.0f; }
+    }
+
+    /// <summary>
+    /// 廉价音频重建: 重新选择音轨。`libvlc_audio_set_track` 对**同一个** id 是空操作,
+    /// 所以先取消选择(-1)再选回 0 —— 这会重建 aout 的协商, 相当于用户"拖一下进度条"
+    /// 触发的那次音频重同步, 但不动 input、不动播放位置。
+    ///
+    /// ★ 失败一律忽略: 这只是"先试试便宜的办法", 不行还有 Rebuild 兜底。
+    /// </summary>
+    private void PerformAudioSoftReset()
+    {
+        try
+        {
+            if (_mp == null) return;
+            if (_mp.AudioTrackCount <= 0) return;
+            try { _mp.SetAudioTrack(-1); } catch { }
+            // 选回第一条(单音轨片源恒正确; 多音轨片源 libvlc 本来就默认选 0)
+            _mp.SetAudioTrack(0);
+        }
+        catch { /* 播放器已失效就算了 */ }
+    }
+
+    /// <summary>
+    /// 音频自愈: 重建一条全新 input, 从当前位置接上 —— 等价于用户「退出视频重新进入」。
+    /// 复用 <see cref="RebuildMediaAndSeek"/> 那条最成熟的重建路径(含地址保鲜、Stop 规则、
+    /// 聆听态选音轨)。不能走 stallRecovery=true: 那会把失败文案说成"网络卡顿", 会误导用户。
+    /// </summary>
+    private async Task RecoverFromAudioAsync(long posMs)
+    {
+        if (_closing || _mp == null || _audioRecoveryInFlight) return;
+        var gen = _loadGen;
+        _audioRecoveryInFlight = true;
+        try
+        {
+            ShowLoading(AudioRecoveringText);
+            ClearSeekWatchdog(hideBuffering: false);
+
+            // 地址过期时重建必 403 —— 与卡顿自愈/画面冻结自愈同一套保鲜逻辑。
+            if (ShouldRefreshUrlBeforeRebuild())
+            {
+                await RefreshPlayUrlAsync();
+                if (_closing || gen != _loadGen) return;
+                if (_isSeeking || _pendingSeekMs >= 0) return;
+            }
+
+            var resume = posMs > 0 ? posMs : (_lastKnownMs > 0 ? _lastKnownMs : 0);
+            RebuildMediaAndSeek(resume, loadingText: AudioRecoveringText, retryOnFailure: true);
+            // 新 input 的统计从 0 开始, 下一拍立即重新取基线。
+            _lastAudioSampleAt = -1;
+        }
+        catch (Exception ex)
+        {
+            WriteLibVLCDebug($"[AudioHealth] 自愈异常: {ex}\n");
+        }
+        finally
+        {
+            _audioRecoveryInFlight = false;
+        }
+    }
 
     /// <summary>把一次跳转记下来: 打上宽限期, 并立刻把进度条/时间钉到目标位置</summary>
     private void MarkSeekIssued(long targetMs)

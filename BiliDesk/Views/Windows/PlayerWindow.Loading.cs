@@ -1057,6 +1057,12 @@ public partial class PlayerWindow : FluentWindow
         _lastVoutSampleAt = -1;
         _voutGiveUpToasted = false;
         _voutStatsUnavailableLogged = false;
+        // 音频卡顿/掉线自愈(2026-11-29): 采样时刻、在途闸、放弃提示、统计不可用标记都属于"这一片"。
+        _audioPolicy.Reset();
+        _audioRecoveryInFlight = false;
+        _lastAudioSampleAt = -1;
+        _audioGiveUpToasted = false;
+        _audioStatsUnavailableLogged = false;
         _backups.Clear();
         _playUrlDeadline = 0;
         _playUrlFetchedAt = 0;
@@ -1209,6 +1215,9 @@ public partial class PlayerWindow : FluentWindow
         // 画面输出冻结自愈(2026-11-22, issue #119): 采样时刻/在途闸/放弃提示都属于"这一片"。
         nameof(_lastVoutSampleAt), nameof(_voutRecoveryInFlight),
         nameof(_voutGiveUpToasted), nameof(_voutStatsUnavailableLogged),
+        // 音频卡顿/掉线自愈(2026-11-29): 采样时刻/在途闸/放弃提示/统计不可用标记都属于"这一片"。
+        nameof(_lastAudioSampleAt), nameof(_audioRecoveryInFlight),
+        nameof(_audioGiveUpToasted), nameof(_audioStatsUnavailableLogged),
         nameof(_playUrlDeadline), nameof(_playUrlFetchedAt),
         nameof(_urlRefreshAttemptAt), nameof(_urlRefreshInFlight),
         nameof(_playUrlRefreshedAt), nameof(_errorRecoveryTried),
