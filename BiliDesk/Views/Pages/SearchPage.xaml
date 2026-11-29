@@ -114,8 +114,8 @@
                 <ScrollViewer x:Name="ResultScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto"
                               ScrollChanged="OnResultScrollChanged">
                     <StackPanel>
-                        <!-- 视频 / 直播间结果 -->
-                        <ItemsControl ItemsSource="{Binding Results}"
+                        <!-- 视频 / 直播间结果。容器生成走 DeferredFill 分帧挂载(见 code-behind) -->
+                        <ItemsControl x:Name="VideoResultsList"
                                       Visibility="{Binding IsVideoSearch, Converter={StaticResource BoolToVis}}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
@@ -134,7 +134,7 @@
                              ★ 与上面那个列表是**两个 ItemsControl** 而不是靠模板切换 ——
                                两者的 DataContext 类型就不同(BangumiItem vs VideoItem),
                                一个 ItemTemplate 没法同时伺候两种。 -->
-                        <ItemsControl ItemsSource="{Binding BangumiResults}"
+                        <ItemsControl x:Name="BangumiResultsList"
                                       Visibility="{Binding IsBangumiSearch, Converter={StaticResource BoolToVis}}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>

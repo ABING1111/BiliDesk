@@ -56,6 +56,18 @@ public partial class SearchPage : UserControl
 
     private SearchViewModel? Vm => DataContext as SearchViewModel;
 
+    /// <summary>
+    /// 视频/番剧结果卡片墙的分帧填充器(2026-11-29): 把"一次布局生成整页卡片(最贵的是标题
+    /// 换行排版 + 同时起二十多张入场动画)"拆成每帧小批。搜索一次 20 条、翻页再 20 条,
+    /// 不拆的话"新卡片出现那一下"就是一次可感知的卡顿(用户报"新卡片出现时会卡顿")。
+    /// 与首页/历史/稍后再看同一套。
+    /// </summary>
+    private DeferredFill? _videoFill;
+    private DeferredFill? _bangumiFill;
+
+    /// <summary>分帧填充每帧首批生成多少张(与首页 <c>FillChunkSize</c> 同量级)。</summary>
+    private const int FillChunkSize = 24;
+
     public SearchPage()
     {
         InitializeComponent();
@@ -68,10 +80,21 @@ public partial class SearchPage : UserControl
         DataContextChanged += (_, e) =>
         {
             ResetCard();
+            // 换 DataContext = 换数据源/集合: 旧填充器绑在旧集合上, 作废重建。
+            _videoFill?.Dispose();
+            _videoFill = null;
+            _bangumiFill?.Dispose();
+            _bangumiFill = null;
             // 搜索结果也纳入全局屏蔽。以前只挂了首页/收藏/历史, 在搜索页怎么屏蔽都不生效。
             if (e.NewValue is SearchViewModel vm)
             {
                 FilterService.Instance.Attach(vm.Results, isActive: () => IsVisible);
+                // 卡片墙分帧挂载(只建一次, 页面常驻)。DeferredFill 会读默认 CollectionView,
+                // 所以上面挂的全局屏蔽仍然生效。
+                _videoFill = new DeferredFill(VideoResultsList, vm.Results, FillChunkSize);
+                _videoFill.Start();
+                _bangumiFill = new DeferredFill(BangumiResultsList, vm.BangumiResults, FillChunkSize);
+                _bangumiFill.Start();
                 // ★ 换了一次搜索内容(新一次搜索 / 换类别): 连续补页额度重开,
                 //   并把结果区滚回顶部 —— 否则偏移停在上一次的位置, 新结果更短就被夹到底部,
                 //   反复命中"内容不足一屏"就是用户看到的"不断下拉刷新"。
@@ -134,8 +157,17 @@ public partial class SearchPage : UserControl
 
     // ------------------------------------------------------------ 滚动到底自动加载
 
-    /// <summary>离底部还剩这么多像素就算"到底了", 提前把下一页拉回来(与首页 TriggerAutoLoad 同值)</summary>
-    private const double AutoLoadThreshold = 240;
+    /// <summary>
+    /// 离底部还剩多少才算"该补下一页" = max(240, 约 2 屏)。
+    ///
+    /// ★ 2026-11-29(用户报"划到底了要等一秒才刷新新内容、不跟手"):
+    ///   旧值固定 240px, 等于**滑到几乎贴底**才开始请求 —— 搜索接口本身有网络往返,
+    ///   用户看到的就是"到底了还要等一下才冒出新内容"。
+    ///   改成和首页同款"约 2 屏提前量": 还有两屏时就开始拉下一页, 用户滑到底时内容已就位。
+    /// </summary>
+    private const double AutoLoadThresholdMin = 240;
+    private static double AutoLoadThresholdFor(ScrollViewer sv)
+        => Math.Max(AutoLoadThresholdMin, sv.ViewportHeight * 2.0);
 
     /// <summary>
     /// 连续自动补页的闸门(见 <see cref="AutoFillGuard"/>)。
@@ -185,12 +217,14 @@ public partial class SearchPage : UserControl
         if (!IsVisible) return;   // 页面切走了就别再补(实例常驻 PageLayer)
         if (Vm is not { HasMore: true } vm) return;
         if (vm.LoadingMore || vm.Searching || vm.Blocked) return;
+        // ★ 分帧填充进行中: 每补一批内容高度都在长, 此时"内容不足一屏/到底了"都是假象 —— 暂停。
+        if (_videoFill is { IsActive: true } || _bangumiFill is { IsActive: true }) return;
         // ★ 连续补页上限: 补了还是不满一屏时不能无限自补(见 AutoFillGuard)。
         if (!_autoFillGuard.CanFill) return;
 
         var distanceToBottom = sv.ScrollableHeight - sv.VerticalOffset;
         var contentShort = sv.ScrollableHeight < sv.ActualHeight * 0.8;
-        if (distanceToBottom > AutoLoadThreshold && !contentShort) return;
+        if (distanceToBottom > AutoLoadThresholdFor(sv) && !contentShort) return;
 
         if (!_autoLoadThrottle.TryEnter())
         {
