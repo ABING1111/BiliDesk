@@ -15,6 +15,15 @@ public partial class WatchLaterPage : UserControl
 {
     private WatchLaterViewModel? Vm => DataContext as WatchLaterViewModel;
 
+    /// <summary>
+    /// 卡片墙分帧填充器(2026-11-29): 首屏 / 每页 60 条都按每帧小批生成容器,
+    /// 不再一次性同步生成整页卡片。只建一次、永驻(与首页/分区页同一套)。
+    /// </summary>
+    private DeferredFill? _fill;
+
+    /// <summary>分帧填充每帧首批生成多少张(与首页 <c>FillChunkSize</c> 同量级)。</summary>
+    private const int FillChunkSize = 24;
+
     public WatchLaterPage()
     {
         InitializeComponent();
@@ -31,9 +40,22 @@ public partial class WatchLaterPage : UserControl
             {
                 // 稍后再看也纳入全局屏蔽(以前这里怎么屏蔽都不生效)
                 FilterService.Instance.Attach(Vm.Items, isActive: () => IsVisible);
+                // 分帧填充器要在首次 LoadAsync(往 Items 里灌数据)之前挂上
+                EnsureFill(Vm);
                 await Vm.LoadAsync();
             }
         };
+    }
+
+    /// <summary>
+    /// 保证卡片墙挂上分帧填充器(只建一次)。必须在首次 <see cref="WatchLaterViewModel.LoadAsync"/>
+    /// **之前**调用 —— 填充器要能收到 Reset 与随后整页 Add。
+    /// </summary>
+    private void EnsureFill(WatchLaterViewModel vm)
+    {
+        if (_fill != null) return;
+        _fill = new DeferredFill(CardList, vm.Items, FillChunkSize);
+        _fill.Start();
     }
 
     /// <summary>
@@ -69,7 +91,8 @@ public partial class WatchLaterPage : UserControl
     {
         if (sv == null) return;
         if (Vm is not { HasMore: true } vm) return;
-        if (vm.IsFilling) return;
+        // ★ 分帧填充进行中: 每补一批内容高度都在长, 此时"内容不够一屏"是假象 —— 暂停自动补页。
+        if (_fill is { IsActive: true }) return;
         // ★ 连续补页上限(见 AutoFillGuard): 补了还是不满一屏时不能无限自补。
         if (!_autoFillGuard.CanFill) return;
 

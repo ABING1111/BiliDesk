@@ -1425,9 +1425,7 @@ internal sealed class DeferredFill
     private readonly int _chunk;
 
     /// <summary>"加载更多"追加时的**初始**每帧批量; 之后按帧间隔自适应(见 <see cref="_appendBatch"/>)。</summary>
-    private const int AppendBatchStart = 6;
-    private const int AppendBatchMin = 2;
-    private const int AppendBatchMax = 16;
+    private const int AppendBatchStart = DeferredFillBatch.Start;
 
     /// <summary>
     /// 当前每帧追加几张。**按帧间隔自适应**(见 <see cref="OnPumpTiming"/>) ——
@@ -1506,7 +1504,28 @@ internal sealed class DeferredFill
                 _rebuildPending = true;    // 换列表整段推迟到下一拍, 见 _rebuildPending 的说明
                 Pump();
                 break;
-            // 列表里没有删除/替换/移动的语义, 兜底走全量重同步
+            case NotifyCollectionChangedAction.Remove:
+                // ★ 2026-11-29: 编辑态「删除所选 / 移出」是逐条 Remove。旧实现落到 default
+                //   走"整批清空 + 分帧重填", 删一条就要重建整墙——选了几十条时每次删除都触发一次
+                //   分帧重建, 越删越卡。这里增量化: 已填完且无待重建时, 直接从视图里原地摘掉。
+                if (_completed && !_rebuildPending && e.OldItems != null)
+                {
+                    foreach (var item in e.OldItems)
+                    {
+                        var idx = _view.IndexOf(item!);
+                        if (idx >= 0) _view.RemoveAt(idx);
+                    }
+                    // 游标只服务于初始填充; 填充完成后视图变短不影响追加逻辑(见 DrainAppends)。
+                    break;
+                }
+                // 填充中/重建中出现的删除: 退回整批重同步, 保证顺序与内容一致
+                _index = 0;
+                _completed = false;
+                _appends.Clear();
+                _rebuildPending = true;
+                Pump();
+                break;
+            // 列表里没有替换/移动的语义, 兜底走全量重同步
             default:
                 _index = 0;
                 _completed = false;
@@ -1715,8 +1734,33 @@ internal sealed class DeferredFill
     private void OnPumpTiming(long now)
     {
         if (_lastPumpTick == 0) return;
-        var delta = now - _lastPumpTick;
-        if (delta > 40) _appendBatch = Math.Max(AppendBatchMin, _appendBatch / 2);
-        else if (delta < 20) _appendBatch = Math.Min(AppendBatchMax, _appendBatch + 1);
+        _appendBatch = DeferredFillBatch.Next(_appendBatch, now - _lastPumpTick);
+    }
+}
+
+/// <summary>
+/// 分帧追加的批量策略(纯函数, 有单测)。
+///
+/// ★ 从 <see cref="DeferredFill"/> 的自适应逻辑里抽出来, 只为可单测:
+///   间隔 &gt;40ms 说明这机器/这个构建撑不住当前批量 ⇒ 对半砍(下限 <see cref="Min"/>)；
+///   很宽裕(&lt;20ms) ⇒ 慢慢加回来(上限 <see cref="Max"/>)；其余保持不动。
+/// </summary>
+public static class DeferredFillBatch
+{
+    /// <summary>追加阶段的初始每帧批量。</summary>
+    public const int Start = 6;
+
+    /// <summary>每帧追加的下限(弱机器 / Debug 构建会收敛到这里)。</summary>
+    public const int Min = 2;
+
+    /// <summary>每帧追加的上限(强机器 / Release 构建会爬回这里)。</summary>
+    public const int Max = 16;
+
+    /// <summary>按上一帧的实际间隔计算下一帧该追加几张。</summary>
+    public static int Next(int current, long frameDeltaMs)
+    {
+        if (frameDeltaMs > 40) return Math.Max(Min, current / 2);
+        if (frameDeltaMs < 20) return Math.Min(Max, current + 1);
+        return current;
     }
 }

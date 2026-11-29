@@ -30,6 +30,16 @@ public partial class HistoryPage : UserControl
     private bool _loadedOnce;
 
     /// <summary>
+    /// 卡片墙分帧填充器(2026-11-29): 把"一次布局生成整页卡片容器"拆成首批 + 每帧小批。
+    /// 只建一次、永驻(与首页/分区页同一套, 见 <see cref="DeferredFill"/>)。页面常驻 PageLayer,
+    /// 切页不重建 —— 所以复用同一个填充器即可。
+    /// </summary>
+    private DeferredFill? _fill;
+
+    /// <summary>分帧填充每帧首批生成多少张(与首页 <c>FillChunkSize</c> 同量级)。</summary>
+    private const int FillChunkSize = 24;
+
+    /// <summary>
     /// 类别胶囊的吸顶(2026-11-14): 与设置页顶部 Tab 同一套效果, 算法在 <see cref="StickyPin"/>。
     /// 构造时就要建好 —— 它从胶囊的 XAML Margin 里取水平边距与初始自然顶边。
     /// </summary>
@@ -53,12 +63,26 @@ public partial class HistoryPage : UserControl
         };
         DataContextChanged += (_, e) =>
         {
+            // 换 DataContext = 换数据源: 旧的填充器绑在旧 Entries 上, 必须作废重建。
+            _fill?.Dispose();
+            _fill = null;
             if (e.NewValue is not HistoryViewModel vm) return;
             // 历史列表也纳入全局屏蔽(命中关键词的记录会被隐藏), 见 FilterService
             FilterService.Instance.Attach(vm.Entries, isActive: () => IsVisible);
             // ★ 这里原来还订阅 vm.PropertyChanged 去刷搜索按钮的"已筛选中"外观,
             //   2026-10-06 搜索功能整体移除后已无必要, 连同 OnVmPropertyChanged 一起删除。
         };
+    }
+
+    /// <summary>
+    /// 保证卡片墙挂上分帧填充器(只建一次)。必须在首次 <see cref="HistoryViewModel.LoadAsync"/>
+    /// **之前**调用 —— 填充器要能收到首次的 Reset(清空)与随后整页 Add。
+    /// </summary>
+    private void EnsureFill(HistoryViewModel vm)
+    {
+        if (_fill != null) return;
+        _fill = new DeferredFill(CardList, vm.Entries, FillChunkSize);
+        _fill.Start();
     }
 
     /// <summary>工具列二合一按钮: 顶部 = 重新同步云端历史, 下滑 = 回到顶部。</summary>
@@ -85,6 +109,7 @@ public partial class HistoryPage : UserControl
     {
         if (Vm == null) return;
         _sticky.SyncDeferred();
+        EnsureFill(Vm);
 
         if (!_loadedOnce)
         {
@@ -125,6 +150,8 @@ public partial class HistoryPage : UserControl
         // ★ 搜索零命中时墙是空的(extent=0), 这条"滚到底就补一页"会一直成立, 一有布局事件
         //   就继续翻 —— 交给 HistoryViewModel 那一轮有上限的 DeepenSearch, 这里让路。
         if (Vm is { HasSearch: true, SearchMatchCount: 0 }) return;
+        // ★ 分帧填充进行中: 每补一批内容高度都在长, 此时"滚到底"是假象 —— 别拿半截高度去翻页。
+        if (_fill is { IsActive: true }) return;
         if (!_autoLoadThrottle.TryEnter()) return;
         if (Vm is { HasMore: true, Loading: false, LoadingMore: false } vm)
             await vm.LoadAsync(reset: false);

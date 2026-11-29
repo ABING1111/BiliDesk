@@ -362,6 +362,58 @@ public partial class MainWindow : FluentWindow
         // 首次显示不播入场动画: 窗口刚出来, 再叠一层淡入会很怪。
         ShowPage(_vm.Current, animate: false);
         _ = (PageOf(PageKey.Home) as HomePage)?.Init();
+        PrewarmLazyPages();
+    }
+
+    // ------------------------------------------------------------ 懒建页面预热
+
+    /// <summary>
+    /// 空闲预热「历史 / 收藏 / 稍后再看」三个懒建页面(2026-11-29)。
+    ///
+    /// ★ 为什么: 页面对象常驻 PageLayer、切页只切 Visibility, 于是"第一次进入"要付一次
+    ///   `new XxxPage()` 的整页 XAML 解析(在点击线程上同步执行, 界面会卡一下), 之后命中
+    ///   <see cref="_pages"/> 缓存就流畅了 —— 正是"首次卡、再进不卡"的根。
+    ///   这里把这三个页面的构造提前到**应用空闲**时做(每次空闲只建一个, 错开峰值),
+    ///   用户真正点击时直接命中缓存, 点击帧只剩"挂载 + 空墙布局"。
+    ///
+    /// ★ 只**构造**、不 `AttachPage`、不进可视树 ⇒ 不触发 Loaded、不发起任何网络请求。
+    /// ★ 只预热用户点名的三页, 不扩大常驻内存面。
+    /// ★ 用户若在预热前就点了某页, 走原懒建路径, 结果一致。
+    /// </summary>
+    private void PrewarmLazyPages()
+    {
+        var queue = new Queue<PageKey>();
+        queue.Enqueue(PageKey.History);
+        queue.Enqueue(PageKey.Favorites);
+        queue.Enqueue(PageKey.WatchLater);
+        PumpPrewarm(queue);
+    }
+
+    private void PumpPrewarm(Queue<PageKey> queue)
+    {
+        if (queue.Count == 0) return;
+        Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+        {
+            if (queue.Count == 0) return;
+            var key = queue.Dequeue();
+            // 已建过(用户先点过)就跳过; 构造失败也绝不影响导航
+            if (!_pages.ContainsKey(key))
+            {
+                try
+                {
+                    using (DiagnosticsState.BeginUiOperation("页面预热 " + key))
+                    {
+                        PageOf(key);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    App.ReportError(ex);
+                }
+            }
+            // 剩余页面在下一个空闲帧继续, 避免一次性吃掉一整帧
+            PumpPrewarm(queue);
+        }));
     }
 
     /// <summary>

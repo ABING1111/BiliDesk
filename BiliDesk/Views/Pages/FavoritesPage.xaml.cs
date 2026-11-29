@@ -25,6 +25,15 @@ public partial class FavoritesPage : UserControl
     /// <summary>懒加载: 只在首次显示时拉一次, 避免每次切页都重新请求</summary>
     private bool _loadedOnce;
 
+    /// <summary>
+    /// 卡片墙分帧填充器(2026-11-29): 首屏 / 每页 20 条都按每帧小批生成容器,
+    /// 不再在一次布局里同步生成整页卡片。只建一次、永驻(与首页/分区页同一套)。
+    /// </summary>
+    private DeferredFill? _fill;
+
+    /// <summary>分帧填充每帧首批生成多少张(与首页 <c>FillChunkSize</c> 同量级)。</summary>
+    private const int FillChunkSize = 24;
+
     /// <summary>夹子集合变化的订阅目标(切 DataContext 时退订旧的)</summary>
     private System.Collections.ObjectModel.ObservableCollection<FavFolder>? _observedFolders;
 
@@ -60,6 +69,9 @@ public partial class FavoritesPage : UserControl
         // 纳入全局屏蔽(命中关键词的内容会被隐藏), 见 FilterService
         DataContextChanged += (_, e) =>
         {
+            // 换 DataContext = 换数据源: 旧填充器绑在旧 Items 上, 作废重建。
+            _fill?.Dispose();
+            _fill = null;
             if (_vm != null) _vm.ScrollToTopRequested -= OnScrollToTopRequested;
             _vm = e.NewValue as FavoritesViewModel;
             if (_vm != null)
@@ -90,6 +102,7 @@ public partial class FavoritesPage : UserControl
         HookFolderCollection();
         ScheduleOverflowUpdate();
         _sticky.SyncDeferred();
+        EnsureFill(Vm);
         // 已经拿到内容就不再重复请求(页面会被主窗口反复挂载/卸载);
         // 但"上次没登录 / 请求失败"这两种情况要再给一次机会, 否则用户登录后回到这一页
         // 只能看到旧错误提示, 必须手动点刷新。
@@ -102,6 +115,17 @@ public partial class FavoritesPage : UserControl
         }
         _loadedOnce = true;
         await Vm.LoadAsync();
+    }
+
+    /// <summary>
+    /// 保证卡片墙挂上分帧填充器(只建一次)。必须在首次 <see cref="FavoritesViewModel.LoadAsync"/>
+    /// **之前**调用 —— 填充器要能收到首次的 Reset 与随后整页 Add。
+    /// </summary>
+    private void EnsureFill(FavoritesViewModel vm)
+    {
+        if (_fill != null) return;
+        _fill = new DeferredFill(CardList, vm.Items, FillChunkSize);
+        _fill.Start();
     }
 
     /// <summary>

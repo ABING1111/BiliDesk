@@ -5,9 +5,7 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Linq;
 using System.Threading.Tasks;
-using System.Windows;
 using System.Windows.Input;
-using System.Windows.Threading;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
 using BiliDesk.Services;
@@ -25,9 +23,9 @@ namespace BiliDesk.ViewModels;
 ///   这个清单可以有两三百条(实测某账号 249 条), 而列表是 ItemsControl + WrapPanel、
 ///   **没有任何虚拟化** —— 249 张 VideoCard 在一次布局里同步生成, 表现就是"进页面卡死一下";
 ///   更糟的是每张卡片还攥着一张解码后的封面位图, 内存直接上百 MB。
-///   于是: 服务端一次拿全(避免多次请求), 但**每页只铺 60 张**(`PageSize`), 滚到底部再补下一页;
-///   每一页内部又按每帧 24 张分帧插入(`InsertChunkSize`, 与首页 DeferredFill 同一个量级),
-///   让"生成容器 + 解码封面"摊到多帧里去, 进页面立刻可见。
+///   于是: 服务端一次拿全(避免多次请求), 但**每页只放 60 张**(`PageSize`), 滚到底部再补下一页。
+///   ★ 2026-11-29: 每页内部的"生成容器 + 解码封面"改由**视图层 <c>DeferredFill</c>** 按帧
+///     小批完成(与首页同一套), 本类只负责往 Items 里放数据, 不再自己排补帧回调。
 /// </summary>
 public class WatchLaterViewModel : VideoListSelectionViewModel
 {
@@ -44,17 +42,12 @@ public class WatchLaterViewModel : VideoListSelectionViewModel
     /// <summary>已经(或正在排队)铺进 Items 的条数 —— 即 _all[0.._shown) 的展示游标</summary>
     private int _shown;
 
-    /// <summary>每页铺多少张。60 张 ≈ 十几 MB 封面位图, 再多单次布局的容器生成就开始可感知。</summary>
+    /// <summary>每页展示多少张。60 张 ≈ 十几 MB 封面位图, 再多单次布局的容器生成就开始可感知。</summary>
+    /// <remarks>
+    /// ★ 2026-11-29: 容器生成改由视图层的 <c>DeferredFill</c> 分帧完成(每帧小批),
+    ///   本类只负责"往 Items 里放多少条"(即数据游标), 不再自己做补帧泵。
+    /// </remarks>
     private const int PageSize = 60;
-
-    /// <summary>分帧插入: 每帧最多补几张(与首页分帧填充同一个量级)。</summary>
-    private const int InsertChunkSize = 24;
-
-    /// <summary>待插入队列(恒等于 _all[_shown..] 里还没上屏的那段)。</summary>
-    private readonly Queue<VideoItem> _pending = new();
-
-    /// <summary>是否已排了一个补帧回调(避免重复排队)。</summary>
-    private bool _pumpScheduled;
 
     public ObservableCollection<VideoItem> Items { get; } = new();
 
@@ -92,9 +85,6 @@ public class WatchLaterViewModel : VideoListSelectionViewModel
     /// <summary>还有没铺完的页(滚动到底部时用来决定要不要补下一页)</summary>
     public bool HasMore => _shown < _all.Count;
 
-    /// <summary>分帧插入进行中 —— 此时"内容不够一屏"是假象, 自动补页要暂停(与首页同一个坑)</summary>
-    public bool IsFilling => _pending.Count > 0;
-
     public bool CanOperate => !Busy;
 
     // ------------------------------------------------------------ 选择状态
@@ -108,52 +98,36 @@ public class WatchLaterViewModel : VideoListSelectionViewModel
 
     protected override ObservableCollection<VideoItem> SelectionSource => Items;
 
-    // ------------------------------------------------------------ 分页 / 分帧
+    // ------------------------------------------------------------ 分页
 
-    /// <summary>再铺一页(每页 PageSize 张, 内部按帧插入)。滚动到底部时由页面调。</summary>
+    /// <summary>
+    /// 再往 Items 里放一页(每页 PageSize 张)。滚动到底部时由页面调。
+    ///
+    /// ★ 2026-11-29: 只负责"把数据游标往前推、放进 Items"; 容器生成由视图层的
+    ///   <c>DeferredFill</c> 按帧小批完成 —— 本类不再自己排补帧回调(旧实现固定 24 张/帧,
+    ///   且翻页追加也照播入场动画, 是"下滑加载那一下卡"的来源)。
+    /// </summary>
     public void ShowNextPage()
     {
         if (!HasMore) return;
         var n = Math.Min(PageSize, _all.Count - _shown);
-        // 游标先推进: _pending 恒等于 _all[_shown..], 移除时按这个不变量重建
-        for (var i = 0; i < n; i++) _pending.Enqueue(_all[_shown++]);
-        SchedulePump();
-    }
-
-    /// <summary>把待插入队列按帧铺进 Items。</summary>
-    private void SchedulePump()
-    {
-        if (_pumpScheduled) return;
-        _pumpScheduled = true;
-        Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        RunBulkSourceEdit(() =>
         {
-            _pumpScheduled = false;
-            var n = Math.Min(InsertChunkSize, _pending.Count);
-            for (var i = 0; i < n; i++) Items.Add(_pending.Dequeue());
-            RaiseSelection();
-            if (_pending.Count > 0) SchedulePump();
-            else OnPropertyChanged(nameof(HasMore));
-        }));
-    }
-
-    /// <summary>按当前游标重建待插入队列(移除/清空之后用 —— Queue 不支持随机删除)。</summary>
-    private void RebuildPending()
-    {
-        _pending.Clear();
-        for (var i = _shown; i < _all.Count; i++) _pending.Enqueue(_all[i]);
+            for (var i = 0; i < n; i++) Items.Add(_all[_shown++]);
+        });
         OnPropertyChanged(nameof(HasMore));
     }
 
-    /// <summary>从"完整清单 + 已展示列表 + 待插入队列"三处一起摘掉一条。</summary>
+    /// <summary>从"完整清单 + 已展示列表"一起摘掉一条(Items 里没有的无需处理)。</summary>
     private void RemoveEverywhere(VideoItem item)
     {
         var idx = _all.IndexOf(item);
         if (idx < 0) return;
         _all.RemoveAt(idx);
-        // 已经铺出去的才需要从视图里摘; 还在队列里的直接随 RebuildPending 一起消失
+        // 只有已经铺进视图的(index 在展示游标之内)才需要从 Items 里摘; 摘掉后游标随之回退一位
         if (idx < _shown && Items.Remove(item)) _shown--;
-        RebuildPending();
         OnPropertyChanged(nameof(CountText));
+        OnPropertyChanged(nameof(HasMore));
     }
 
     // ------------------------------------------------------------ 命令
@@ -232,7 +206,6 @@ public class WatchLaterViewModel : VideoListSelectionViewModel
     private void Reset()
     {
         _all.Clear();
-        _pending.Clear();
         _shown = 0;
         _total = 0;
         Items.Clear();

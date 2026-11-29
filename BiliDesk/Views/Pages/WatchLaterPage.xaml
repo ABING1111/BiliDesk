@@ -90,7 +90,7 @@
                             </Style.Triggers>
                         </Style>
                     </StackPanel.Style>
-                    <ItemsControl ItemsSource="{Binding Items}">
+                    <ItemsControl x:Name="CardList">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <helpers:CardWallPanel helpers:CardWall.Enable="True" />
