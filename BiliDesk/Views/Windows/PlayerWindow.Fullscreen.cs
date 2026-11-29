@@ -1037,6 +1037,14 @@ public partial class PlayerWindow : FluentWindow
         ResumeBackdropAfterResize();
         if (_closing || !IsLoaded) return;
 
+        // ★ 拖边缘前把窗口下限临时放宽到了 320(见 RelaxMinWidthForEdgeResize): 松手后按当前状态
+        //   把真实下限还回去。若不还原, 拖宽后的常规布局会一直停在 320, 窗口能被拖得比信息栏还窄。
+        if (_edgeResizeMinWidthRelaxed)
+        {
+            _edgeResizeMinWidthRelaxed = false;
+            ApplyInfoPanelState();
+        }
+
         if (IsNormalStateForPlacement())
         {
             CaptureNormalPlacement();
@@ -1104,6 +1112,10 @@ public partial class PlayerWindow : FluentWindow
     /// ★ 判据用屏幕物理像素(与 lParam 同单位), 并且**只认把手自己的矩形** ——
     ///   放宽一点点(四周各 1px)是为了容忍 DPI 取整误差, 不能再大,
     ///   否则窗口左边缘那条缩放带会被咬掉一块。
+    ///
+    /// ★ 同一个钩子还兼职一件事(2026-11-29): 拦 `WM_NCLBUTTONDOWN`, 在 WindowChrome 原生命中
+    ///   进入缩放循环**之前**放宽窗口下限(见 <see cref="RelaxMinWidthForEdgeResize"/>)。它必须是
+    ///   最早拿到这条消息的钩子, 否则拖到 840 自动收起信息栏后同一次拖动缩不动。
     /// </summary>
     private void HookNonClientHitTest()
     {
@@ -1123,6 +1135,15 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>见 <see cref="HookNonClientHitTest"/>。</summary>
     private IntPtr NonClientHitTestHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        // ★ 右侧信息栏盖住右边缘时, 缩放循环由 WindowChrome 原生命中(不经过 TryBeginEdgeResize)。
+        //   这里抢在 DefWindowProc 进入循环之前放宽窗口下限, 否则拖到 840 自动收起信息栏后
+        //   同一次拖动再也缩不动(循环已缓存 840 的 min track; 详见 RelaxMinWidthForEdgeResize)。
+        if (msg == WmNcLButtonDown)
+        {
+            RelaxMinWidthForEdgeResize(wParam.ToInt32() & 0xFFFF);
+            return IntPtr.Zero;   // 不吞: 继续交给 DefWindowProc 走原生缩放
+        }
+
         if (msg != WmNcHitTest) return IntPtr.Zero;
         if (!_isInfoExpand || _closing) return IntPtr.Zero;
         if (BtnInfoExpand == null || !BtnInfoExpand.IsVisible) return IntPtr.Zero;

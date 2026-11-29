@@ -47,6 +47,46 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private const double InfoAutoCollapseIdleWidth = NormalWindowMinWidth - 4;
 
+    // ------------------------------------------------------------ 拖边缘时临时放低窗口下限
+
+    /// <summary>本次拖边缘是否把 MinWidth 临时放宽到了 <see cref="FillWindowMinWidth"/>。</summary>
+    private bool _edgeResizeMinWidthRelaxed;
+
+    /// <summary>
+    /// 拖边缘缩放**启动之前**把窗口下限临时放宽到 320(<see cref="FillWindowMinWidth"/>)，
+    /// 让"拖到 840 自动收起信息栏"之后能在**同一次拖动**里继续缩小。
+    ///
+    /// ★★★ 根因(2026-11-29 真机拖动探针实测): Windows 的原生 modal sizing 循环在
+    ///   `WM_NCLBUTTONDOWN` 之后的**第一次** `WM_GETMINMAXINFO` 就把 min track 缓存住
+    ///   (消息顺序: NCLBUTTONDOWN → GETMINMAXINFO → ENTERSIZEMOVE → 每步 SIZE)。而
+    ///   <see cref="RefreshInfoPanelAutoCollapse"/> 要等拖到 840 才把 MinWidth 从 840 改成 320,
+    ///   这对**已经在跑**的循环无效 —— 窗口被缓存的 840 卡住, 表现就是"继续拖没反应, 得松手再按"。
+    ///   ⇒ 必须在循环启动前先把下限降下来(而不是等到收栏那一刻才改)。
+    ///
+    /// ★ 两条进入原生缩放的路都要覆盖:
+    ///   · 视频区盖住边缘(TryBeginEdgeResize 直接调 DefWindowProc) —— 那里在调用前自己调本方法;
+    ///   · 右侧信息栏盖住右边缘(WindowChrome 原生命中) —— 由 NonClientHitTestHook 拦
+    ///     `WM_NCLBUTTONDOWN` 调本方法。
+    ///
+    /// ★ 只对"信息栏可能自动收起"的常规布局放宽: 全屏/铺满/小窗/详情栏展开各有自己的下限
+    ///   (320/320/320/480), 不该被这里改动。
+    /// ★ 松手后由 <see cref="OnModalMoveResizeEnded"/> 调 ApplyInfoPanelState 把真实下限还回去。
+    /// </summary>
+    private void RelaxMinWidthForEdgeResize(int hitTest)
+    {
+        if (_closing || !IsLoaded) return;
+        // 只处理能改变宽度的边/角(上/下边只改高度, 放宽宽度下限没有意义)
+        if (hitTest is not (HtLeft or HtRight or HtTopLeft or HtTopRight or HtBottomLeft or HtBottomRight))
+            return;
+        // 只有常规布局(信息栏可能因窗口变窄而自动收起)才需要放宽; 其余布局下限本来就更低
+        if (_isFullscreen || _isFillWindow || _isMiniWindow || _isInfoExpand) return;
+        if (WindowState != WindowState.Normal) return;
+        // 已经是低限(自动收起态)就不用动, 免得把"松手复位"也标记上
+        if (MinWidth <= FillWindowMinWidth + 0.5) return;
+        MinWidth = FillWindowMinWidth;
+        _edgeResizeMinWidthRelaxed = true;
+    }
+
     /// <summary>
     /// 按窗口宽度重算"要不要自动收信息栏", 真的变了才套用布局。
     ///

@@ -202,6 +202,10 @@ public partial class PlayerWindow : FluentWindow
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd == IntPtr.Zero) return false;
 
+        // ★★ 必须在进入原生缩放循环**之前**放宽窗口下限: 循环会在第一次 WM_GETMINMAXINFO 时
+        //   把 min track 缓存住(见 RelaxMinWidthForEdgeResize 的真机实测), 事后再改 MinWidth 无效。
+        RelaxMinWidthForEdgeResize(ht);
+
         // 手势状态全部作废: 缩放循环会把松开事件吃掉, 挂起的长按/单击不能再触发
         _singleClickTimer?.Stop();
         _longPressTimer?.Stop();
