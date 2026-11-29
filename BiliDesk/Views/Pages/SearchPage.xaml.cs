@@ -26,7 +26,7 @@ namespace BiliDesk.Views.Pages;
 ///
 /// 展开露出的内容只有「搜索历史」(用户定), 页面原先那条独立的历史条已挪进内容框。
 /// </summary>
-public partial class SearchPage : UserControl
+public partial class SearchPage : UserControl, IRefreshable
 {
     // 尺寸与时长都和首页搜索卡保持一致: 两处的观感必须是一个东西, 改这里时建议两边一起看。
     private const double SearchBoxW = 440;
@@ -112,7 +112,12 @@ public partial class SearchPage : UserControl
         //   挂 IsVisibleChanged 才能收到"离开页面"的信号(焦点丢失 + 卡片应收起)。
         IsVisibleChanged += (_, e) =>
         {
-            if ((bool)e.NewValue) return;
+            if ((bool)e.NewValue)
+            {
+                // 页面常驻 PageLayer、切回来时不一定再发 ScrollChanged —— 按当前偏移补一次按钮状态
+                BtnTopRefresh.UpdateForOffset(ResultScroll);
+                return;
+            }
             ResetCard();
         };
     }
@@ -192,6 +197,8 @@ public partial class SearchPage : UserControl
     private void OnResultScrollChanged(object sender, ScrollChangedEventArgs e)
     {
         if (sender is not ScrollViewer sv) return;
+        // 右下角「回到顶部 / 刷新」按钮: 滚过 32px 切到"回到顶部"
+        BtnTopRefresh.UpdateForOffset(sv);
         // ★ 2026-11-29(用户报"下滑刷新要等一秒才自动刷新"):
         //   用户**真的**滚动过(偏移变了、内容高度/视口没变) ⇒ 连续补页额度重开,
         //   并清掉上一轮自动加载的冷却 —— 滑到底的这一拍应当立刻补页, 而不是被冷却挡住
@@ -265,6 +272,38 @@ public partial class SearchPage : UserControl
         _autoFillGuard.Reset();
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded,
             new Action(() => ResultScroll?.ScrollToTop()));
+    }
+
+    // ------------------------------------------------------------ 右下角工具列: 刷新 / 回到顶部
+
+    /// <summary>
+    /// 「回到顶部 / 刷新」二合一按钮: 顶部 = 重新搜索(刷新当前关键词结果), 下滑 = 回到顶部。
+    /// 与历史 / 收藏 / 稍后再看同一套(TopRefreshButton + OnTopRefreshClick)。
+    /// </summary>
+    private void OnTopRefreshClick(object sender, RoutedEventArgs e)
+    {
+        if (BtnTopRefresh.ShowsBackToTop)
+        {
+            ResultScroll.ScrollToTop();
+            return;
+        }
+        Refresh();
+    }
+
+    /// <summary>
+    /// 刷新当前搜索结果(等价于点右下角刷新 / 按 F5)。走的是与「再搜一次」完全同一条路:
+    /// 重跑当前关键词并把结果区滚回顶部; 没有关键词(空态)时只回顶。
+    /// </summary>
+    public void Refresh()
+    {
+        _autoFillGuard.Reset();
+        if (Vm is not { } vm) return;
+        if (string.IsNullOrWhiteSpace(vm.Keyword))
+        {
+            ResultScroll.ScrollToTop();
+            return;
+        }
+        if (vm.SearchCommand.CanExecute(null)) vm.SearchCommand.Execute(null);
     }
 
     /// <summary>

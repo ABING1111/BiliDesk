@@ -113,7 +113,9 @@
                      下面那个「加载更多」按钮保留: 自动加载被节流/失败时它还是手动兜底。 -->
                 <ScrollViewer x:Name="ResultScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto"
                               ScrollChanged="OnResultScrollChanged">
-                    <StackPanel>
+                    <!-- 底部留白给右下角浮动工具列让位(与历史页同款做法): 滚到底时最后一行卡片
+                         要能整行露出来, 不被「回到顶部/刷新」「播放页」两颗按钮压住。 -->
+                    <StackPanel Margin="0,0,0,140">
                         <!-- 视频 / 直播间结果。容器生成走 DeferredFill 分帧挂载(见 code-behind) -->
                         <ItemsControl x:Name="VideoResultsList"
                                       Visibility="{Binding IsVideoSearch, Converter={StaticResource BoolToVis}}">
@@ -332,5 +334,17 @@
                 </Border>
             </Grid>
         </Border>
+
+        <!-- ============ 右下角浮动工具列(2026-11-29) ============
+             与历史 / 收藏 / 稍后再看同一套: 播放页入口 + 「回到顶部 / 刷新」二合一。
+             · 顶部 = 刷新(重跑当前搜索), 往下滑 > 32px = 回到顶部(见 TopRefreshButton / OnTopRefreshClick);
+             · 浮层(Panel.ZIndex 浮在结果墙之上、不占独立列, 右边留 16 避让滚动条);
+             · 按钮底色不透明(FloatingIconButtonStyle), 压在封面上也看得清。 -->
+        <StackPanel x:Name="ToolBar" Panel.ZIndex="20"
+                    HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                    Margin="0,0,16,20">
+            <controls:PlayerFab Margin="0,0,0,6" />
+            <controls:TopRefreshButton x:Name="BtnTopRefresh" Click="OnTopRefreshClick" />
+        </StackPanel>
     </Grid>
 </UserControl>
