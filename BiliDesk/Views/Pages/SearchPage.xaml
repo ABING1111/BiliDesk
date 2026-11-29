@@ -61,8 +61,23 @@
              结果列表不会被挤得抖一下(与首页那张卡一个思路)。
              窄档收起分类标签栏后搜索框仍在 y=16, 所以这里不需要跟着动。 -->
         <Grid Margin="0,76,0,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- 排序跟着视频结果区走, 窄窗口收起上方类别标签时仍可切换。 -->
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="36,0,0,8"
+                        Visibility="{Binding ShowVideoSort, Converter={StaticResource BoolToVis}}">
+                <RadioButton GroupName="VideoSearchSort" Style="{StaticResource SettingsTabStyle}"
+                             Content="综合排序" IsChecked="{Binding IsComprehensiveSort, Mode=TwoWay}" />
+                <RadioButton GroupName="VideoSearchSort" Style="{StaticResource SettingsTabStyle}"
+                             Content="最新发布" Margin="2,0,0,0"
+                             IsChecked="{Binding IsLatestSort, Mode=TwoWay}" />
+            </StackPanel>
+
             <!-- 初始空状态 -->
-            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
+            <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center"
                         Visibility="{Binding IsIdle, Converter={StaticResource BoolToVis}}">
                 <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                            FontSize="44" Foreground="{DynamicResource TextTertiaryBrush}"
@@ -72,14 +87,14 @@
             </StackPanel>
 
             <!-- 搜索中 -->
-            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
+            <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center"
                         Visibility="{Binding Searching, Converter={StaticResource BoolToVis}}">
                 <controls:LoadingRing HorizontalAlignment="Center" />
                 <TextBlock Text="正在搜索…" Style="{StaticResource MetaTextStyle}"
                            Margin="0,10,0,0" HorizontalAlignment="Center" />
             </StackPanel>
 
-            <Grid x:Name="ResultArea">
+            <Grid x:Name="ResultArea" Grid.Row="1">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
