@@ -395,7 +395,11 @@
                          ★★ 说明文案必须点明播放器的缩放范围 —— 只有右侧信息栏(含评论区)跟着缩,
                             视频画面与顶栏保持原尺寸。不能连视频区一起缩: LibVLCSharp.WPF 3.8.0 把
                             控制栏/弹幕层放在独立浮层窗口里, 那层不认祖先缩放, 会与视频区错开
-                            195×186px(实测见 .probes/bd-probe-uiscale-player)。不讲清楚用户会当 bug。 -->
+                            195×186px(实测见 .probes/bd-probe-uiscale-player)。不讲清楚用户会当 bug。
+                         ★★★ 2026-11-29: 滑杆绑的是**草稿值 UiScaleDraft**, 拖动只改文字不重排,
+                            松手(DragCompleted)/点轨道/键盘才真正应用 —— 否则整页随缩放重排,
+                            滑块被一路推着跑, 没法微调(事件接线见 SettingsPage.HookUiScaleSlider)。
+                            步进 1% 以便精确定位。 -->
                     <Grid Style="{StaticResource SettingsRowStyle}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -403,16 +407,21 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                             <TextBlock Text="软件缩放" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <!-- ★ 这行文字在拖动中会临时加上「（松开鼠标生效）」后缀。为保证拖动时
+                                 行高不因多几个字换行而变(那会把右侧滑杆上下推、又破坏精度), 这里
+                                 局部固定 NoWrap 并省略号收尾 —— 值在前半段, 不影响阅读。 -->
                             <TextBlock Text="{Binding UiScaleText}"
+                                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                        Style="{StaticResource SettingsRowDescStyle}" />
                             <TextBlock Text="放大界面文字与控件；播放器只缩放右侧信息栏"
                                        Style="{StaticResource SettingsRowDescStyle}" />
                         </StackPanel>
-                        <Slider Grid.Column="1" Style="{StaticResource SettingsSliderStyle}"
+                        <Slider x:Name="UiScaleSlider"
+                                Grid.Column="1" Style="{StaticResource SettingsSliderStyle}"
                                 Width="240" VerticalAlignment="Center"
                                 Minimum="{Binding UiScaleMin}" Maximum="{Binding UiScaleMax}"
-                                IsSnapToTickEnabled="True" TickFrequency="5"
-                                Value="{Binding UiScalePercent, Mode=TwoWay}" />
+                                IsSnapToTickEnabled="True" TickFrequency="1"
+                                Value="{Binding UiScaleDraft, Mode=TwoWay}" />
                     </Grid>
 
                     <Border Style="{StaticResource SettingsRowDivider}" />

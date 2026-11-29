@@ -775,15 +775,22 @@ public class SettingsViewModel : ObservableObject
         _resetAllShortcutsCommand?.RaiseCanExecuteChanged();
     }
 
-    // ---------------- 软件缩放(2026-10-06) ----------------
+    // ---------------- 软件缩放(2026-10-06; 2026-11-29 改拖动提交模型) ----------------
     //
     // ★ 与"系统 DPI 缩放"是两件事: 那个由 Windows 管、作用于所有程序; 这个是本程序自己缩界面。
     // ★★ 播放器的缩放范围: **只有右侧信息栏(含评论区)跟着缩, 视频画面与顶栏保持原尺寸**。
     //    不能连视频区一起缩 —— LibVLCSharp.WPF 3.8.0 把控制栏/弹幕层放在一棵独立浮层窗口里,
     //    那层按局部坐标定尺寸、不认祖先缩放, 实测会与视频区错开 195×186px(整窗缩放实测数据见
     //    .probes/bd-probe-uiscale-player)。说明文案要把这条讲清楚, 否则用户会以为"视频没缩放"是 bug。
+    //
+    // ★★★ 为什么滑杆绑的是"草稿值"而不是 UiScalePercent(2026-11-29 修"拖动时精度难控"):
+    //   软件缩放作用于**整窗内容(含设置页自身)**。旧写法每改一档就 SetUiScalePercent → ApplyAll,
+    //   整页重排、滑杆随缩放不断长大/位移, 鼠标下的滑块一路跑开, 根本没法微调到某个百分比。
+    //   现在: 拖动只更新 <see cref="UiScaleDraft"/> 与说明文字, **不碰布局**; 松手(DragCompleted)、
+    //   点轨道、键盘方向键时由 <see cref="CommitUiScaleDrag"/> 一次性提交并落盘。
+    //   提交判定走 <see cref="Helpers.UiScale.NeedsApply"/>: 与已生效值相同就 no-op, 不 Save 不重排。
 
-    /// <summary>软件缩放百分比(80~150, 默认 100)</summary>
+    /// <summary>软件缩放百分比(已生效值, 80~150, 默认 100)。UI 滑杆不直接绑它, 见 UiScaleDraft。</summary>
     public int UiScalePercent
     {
         get => Svc.Settings.UiScalePercent;
@@ -791,15 +798,86 @@ public class SettingsViewModel : ObservableObject
         {
             if (value == Svc.Settings.UiScalePercent) return;
             Svc.Settings.SetUiScalePercent(value);
+            // 外部改值(测试/命令)时把草稿也拉齐, 免得滑杆还停在旧草稿上。
+            _uiScaleDraft = Svc.Settings.UiScalePercent;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(UiScaleDraft));
+            OnPropertyChanged(nameof(UiScaleText));
+        }
+    }
+
+    /// <summary>
+    /// 缩放滑杆双向绑定的**草稿值**: 拖动中只更新它和文字, 不触发全局缩放(见类注释)。
+    /// get 在未初始化(-1)时回落到已生效值; set 一律夹到合法范围。
+    /// </summary>
+    public int UiScaleDraft
+    {
+        get => _uiScaleDraft >= 0 ? _uiScaleDraft : Svc.Settings.UiScalePercent;
+        set
+        {
+            var v = Helpers.UiScale.ClampPercent(value);
+            if (_uiScaleDraft == v) return;
+            _uiScaleDraft = v;
             OnPropertyChanged();
             OnPropertyChanged(nameof(UiScaleText));
         }
     }
 
-    /// <summary>缩放滑杆下方那行说明</summary>
-    public string UiScaleText => UiScalePercent == 100
-        ? "界面缩放 100%（默认）"
-        : $"界面缩放 {UiScalePercent}%";
+    /// <summary>是否正在拖动缩放滑杆(决定说明文字是否带"松开鼠标生效")</summary>
+    private bool _uiScaleDragging;
+
+    /// <summary>草稿值; -1 = 尚未与已生效值同步(首次读取时回落)</summary>
+    private int _uiScaleDraft = -1;
+
+    /// <summary>缩放滑杆下方那行说明(拖动中显示"松开鼠标生效")</summary>
+    public string UiScaleText
+    {
+        get
+        {
+            var pct = UiScaleDraft;
+            if (_uiScaleDragging && pct != Svc.Settings.UiScalePercent)
+                return $"界面缩放 {pct}%（松开鼠标生效）";
+            return pct == 100
+                ? "界面缩放 100%（默认）"
+                : $"界面缩放 {pct}%";
+        }
+    }
+
+    /// <summary>滑杆开始拖动: 只改说明文字, 不动布局。</summary>
+    public void BeginUiScaleDrag()
+    {
+        if (_uiScaleDragging) return;
+        _uiScaleDragging = true;
+        OnPropertyChanged(nameof(UiScaleText));
+    }
+
+    /// <summary>
+    /// 提交草稿: 结束拖动并真正应用缩放。松手 / 点轨道 / 键盘改变都走这里。
+    /// ★ 与已生效值相同则 no-op(不 Save、不 ApplyAll), 避免初始化同步时白重排一次。
+    /// </summary>
+    public void CommitUiScaleDrag()
+    {
+        var wasDragging = _uiScaleDragging;
+        _uiScaleDragging = false;
+
+        var draft = UiScaleDraft;
+        if (Helpers.UiScale.NeedsApply(draft, Svc.Settings.UiScalePercent))
+            Svc.Settings.SetUiScalePercent(draft);
+
+        // 回读已生效值(夹取后), 让滑杆/文字与存储一致。
+        _uiScaleDraft = Svc.Settings.UiScalePercent;
+        OnPropertyChanged(nameof(UiScaleDraft));
+        OnPropertyChanged(nameof(UiScalePercent));
+        if (wasDragging) OnPropertyChanged(nameof(UiScaleText));
+    }
+
+    /// <summary>把草稿同步成已生效值(进入设置页 / 外部改值后调)。</summary>
+    public void SyncUiScaleDraft()
+    {
+        _uiScaleDraft = Svc.Settings.UiScalePercent;
+        OnPropertyChanged(nameof(UiScaleDraft));
+        OnPropertyChanged(nameof(UiScaleText));
+    }
 
     /// <summary>缩放滑杆下限(取自 Helpers.UiScale, 单一来源)</summary>
     public double UiScaleMin => Helpers.UiScale.MinPercent;
@@ -2219,6 +2297,8 @@ public class SettingsViewModel : ObservableObject
     {
         // 下载位置可能被外部改过(设置页长期缓存着, 不会重建 ViewModel), 进来先同步一次路径。
         RefreshCacheLocation();
+        // 软件缩放的草稿同理: 进来先与已生效值对齐, 免得滑杆停在旧草稿上(见 UiScaleDraft)。
+        SyncUiScaleDraft();
         // 两块内部缓存的占用也重新量一次: 播放过程中会新增封面/短视频合流缓存,
         // 而这个 ViewModel 是长期存活的, 只在构造时量一次的话隔天再看就是旧数字。
         UpdateCacheSizeText();

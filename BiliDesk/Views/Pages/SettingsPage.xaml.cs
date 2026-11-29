@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -27,9 +28,20 @@ public partial class SettingsPage : UserControl
     /// <summary>上一次被高亮的那条色带(用来判"这次淡出该不该清掉画面")</summary>
     private System.Windows.Shapes.Rectangle? _flashed;
 
+    /// <summary>当前挂在「通用」Tab 模板里的软件缩放滑杆(切 Tab 会换实例, 需重新挂)</summary>
+    private Slider? _uiScaleSlider;
+    /// <summary>缩放滑杆是否正在被拖动(拖动中只更新文字, 松手才提交)</summary>
+    private bool _uiScaleDragging;
+    // 委托实例存成字段: AddHandler/RemoveHandler 必须拿到同一个委托才能可靠摘除。
+    // ★ 在构造函数里赋值(不能写在字段初始值设定项里 —— C# 不允许它引用实例方法)。
+    private readonly DragStartedEventHandler _uiScaleDragStarted;
+    private readonly DragCompletedEventHandler _uiScaleDragCompleted;
+
     public SettingsPage()
     {
         InitializeComponent();
+        _uiScaleDragStarted = OnUiScaleDragStarted;
+        _uiScaleDragCompleted = OnUiScaleDragCompleted;
         _sticky = new StickyPin(PageScroll, CapsuleSlot, StickyRow, StickyRowShift);
         Loaded += OnLoaded;
         // 页面常驻 PageLayer、只切 Visibility: 切回来时 Loaded 不会再发, 补量一次自然位置。
@@ -58,6 +70,7 @@ public partial class SettingsPage : UserControl
         }
         _ = LoadAvatarAsync(_vm.UserFace);
         HookPalette();
+        HookUiScaleSlider();
         // 吸顶行: 等布局落定后量一次它的自然位置(见 StickyPin.Sync)
         _sticky.SyncDeferred();
     }
@@ -326,6 +339,66 @@ public partial class SettingsPage : UserControl
         }
     }
 
+    // ==================== 软件缩放滑杆: 拖动只预览, 松手才提交 ====================
+    //
+    // ★ 为什么不能直绑 UiScalePercent(2026-11-29 修"拖动精度难控"):
+    //   软件缩放作用于整窗内容(含设置页), 每改一档就 ApplyAll ⇒ 整页重排、滑杆随缩放位移,
+    //   鼠标下的滑块一路跑开。这里改成: 拖动中滑杆只写 VM 的 UiScaleDraft(文字提示), 松手
+    //   (DragCompleted)/点轨道/键盘方向键时才调用 CommitUiScaleDrag 真正应用一次。
+    // ★ 模板切换会重建滑杆实例, 所以与 HookPalette 一样在每次 Tab 切换后重新挂。
+
+    /// <summary>在当前「通用」Tab 模板里找软件缩放滑杆并挂上拖动/提交事件。</summary>
+    private void HookUiScaleSlider()
+    {
+        if (_vm == null) return;
+        var slider = FindDescendantByName(TabContent, "UiScaleSlider") as Slider;
+        if (ReferenceEquals(slider, _uiScaleSlider)) return;   // 同一实例已挂好
+        UnhookUiScaleSlider();
+        _uiScaleSlider = slider;
+        if (slider == null) return;                            // 当前不是「通用」Tab
+        slider.AddHandler(Thumb.DragStartedEvent, _uiScaleDragStarted, true);
+        slider.AddHandler(Thumb.DragCompletedEvent, _uiScaleDragCompleted, true);
+        slider.ValueChanged += OnUiScaleSliderValueChanged;
+    }
+
+    /// <summary>摘掉旧滑杆上的事件(切 Tab 换成新实例前调)。</summary>
+    private void UnhookUiScaleSlider()
+    {
+        if (_uiScaleSlider == null) return;
+        _uiScaleSlider.RemoveHandler(Thumb.DragStartedEvent, _uiScaleDragStarted);
+        _uiScaleSlider.RemoveHandler(Thumb.DragCompletedEvent, _uiScaleDragCompleted);
+        _uiScaleSlider.ValueChanged -= OnUiScaleSliderValueChanged;
+        _uiScaleSlider = null;
+    }
+
+    /// <summary>按下并开始拖动滑块: 通知 VM 进入"只预览文字"状态。</summary>
+    private void OnUiScaleDragStarted(object sender, DragStartedEventArgs e)
+    {
+        _uiScaleDragging = true;
+        _vm?.BeginUiScaleDrag();
+    }
+
+    /// <summary>松开滑块: 用最终值提交一次(真正应用缩放并落盘)。</summary>
+    private void OnUiScaleDragCompleted(object sender, DragCompletedEventArgs e)
+    {
+        _uiScaleDragging = false;
+        if (_vm != null && _uiScaleSlider != null)
+            _vm.UiScaleDraft = (int)Math.Round(_uiScaleSlider.Value);
+        _vm?.CommitUiScaleDrag();
+    }
+
+    /// <summary>
+    /// 点轨道(IsMoveToPointEnabled)或键盘方向键改值时走这里: 非拖动状态直接提交一次。
+    /// ★ 拖动中会连发 ValueChanged, 那时只更新草稿(绑定已写), 绝不能提交 —— 否则又回到反复重排。
+    /// ★ 提交前先把草稿对齐到 NewValue: 不依赖绑定写源的先后顺序, 避免拿到上一拍的值。
+    /// </summary>
+    private void OnUiScaleSliderValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_vm == null || _uiScaleDragging) return;
+        _vm.UiScaleDraft = (int)Math.Round(e.NewValue);
+        _vm.CommitUiScaleDrag();
+    }
+
     private static T? FindDescendant<T>(DependencyObject root) where T : class
     {
         if (root is T match) return match;
@@ -355,6 +428,7 @@ public partial class SettingsPage : UserControl
                 new Action(() =>
                 {
                     HookPalette();
+                    HookUiScaleSlider();
                     if (_vm != null) _ = LoadAvatarAsync(_vm.UserFace);
                 }));
         }
