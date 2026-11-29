@@ -77,11 +77,30 @@ public sealed class AutoLoadThrottle
             return true;
         }
 
-        // 卡片墙的锚点补偿: 忽略它, 否则"重排后补偏移"会被当成用户滚到底。
-        if (CardWall.WasProgrammaticScroll(ProgrammaticScrollGraceMs)) return true;
+        // 卡片墙的锚点补偿: 不当成"用户滚到底"。但**不能静默丢弃这个事件** ——
+        // ★ 2026-11-29(用户报"搜索页下滑刷新要等一秒才自动刷新"):
+        //   用户恰好在这 250ms 宽限内滑到底时, 旧实现直接 return true、既不判也不排队,
+        //   而滚动停下后不会再有 ScrollChanged ⇒ 这次"滑到底"的意图彻底丢掉, 只能再滑一下。
+        //   改为按"布局稳定后补判一次"处理: 到点后就补上, 不再看运气。
+        if (CardWall.WasProgrammaticScroll(ProgrammaticScrollGraceMs))
+        {
+            Schedule(settledCheck);
+            return true;
+        }
 
         return false;
     }
+
+    /// <summary>
+    /// 用户**真的**滚动了一下(不是布局/程序化滚动): 清掉上一次自动加载的冷却。
+    ///
+    /// ★ 2026-11-29(用户报"搜索页下滑刷新要等一秒才自动刷新"):
+    ///   <see cref="CooldownMs"/> 本来只是防止同一批 ScrollChanged 连发多页。
+    ///   但用户主动滑到底时若正好落在上一轮补页的冷却窗口里, <see cref="TryEnter"/> 会拒绝,
+    ///   而旧调用方拿到 false 就放弃 —— 观感就是"滑到底了要等一秒/再滑一下才加载"。
+    ///   用户明确的滚动应当立刻兑现, 由 <see cref="AutoFillGuard"/> 负责连续补页的上限。
+    /// </summary>
+    public void NotifyUserScroll() => _lastTriggerTick = 0;
 
     /// <summary>
     /// 真正准备发起一次加载前调用。返回 false = 冷却中, 这次跳过。

@@ -160,12 +160,21 @@ public partial class SearchPage : UserControl
     private void OnResultScrollChanged(object sender, ScrollChangedEventArgs e)
     {
         if (sender is not ScrollViewer sv) return;
+        // ★ 2026-11-29(用户报"下滑刷新要等一秒才自动刷新"):
+        //   用户**真的**滚动过(偏移变了、内容高度/视口没变) ⇒ 连续补页额度重开,
+        //   并清掉上一轮自动加载的冷却 —— 滑到底的这一拍应当立刻补页, 而不是被冷却挡住
+        //   再等下一轮(冷却 500ms + 稳定计时 300ms 叠加, 观感就是"等一秒")。
+        var userScrolled = e.ExtentHeightChange == 0 && e.ViewportHeightChange == 0
+                           && Math.Abs(e.VerticalChange) > 0.5;
+        if (userScrolled)
+        {
+            _autoFillGuard.Reset();
+            _autoLoadThrottle.NotifyUserScroll();
+        }
         // 缩放/布局变化会连续发 ScrollChanged, 不能立即判(见 AutoLoadThrottle)。
-        // ★ 必须先过这道闸再看 VerticalChange: 卡片墙补锚点自己调的 ScrollToVerticalOffset
-        //   也会带来 VerticalChange —— 那是程序化滚动, 不能拿它给连续补页"充值"。
+        // ★ 必须先过这道闸再判——卡片墙补锚点自己调的 ScrollToVerticalOffset 也会带来
+        //   VerticalChange, 那是程序化滚动。现在它被挡下时会排队补判一次(见 AutoLoadThrottle)。
         if (_autoLoadThrottle.ShouldSkipLayoutChange(e, () => _ = MaybeAutoLoadAsync(sv))) return;
-        // ★ 用户**真的**滚动过 ⇒ 连续补页的额度重新开始(与动态页 _shortContentFills 同一口径)。
-        if (Math.Abs(e.VerticalChange) > 0.5) _autoFillGuard.Reset();
         _ = MaybeAutoLoadAsync(sv);
     }
 
@@ -183,7 +192,13 @@ public partial class SearchPage : UserControl
         var contentShort = sv.ScrollableHeight < sv.ActualHeight * 0.8;
         if (distanceToBottom > AutoLoadThreshold && !contentShort) return;
 
-        if (!_autoLoadThrottle.TryEnter()) return;
+        if (!_autoLoadThrottle.TryEnter())
+        {
+            // ★ 冷却中(上一次补页才刚发生): 不要把"滑到底"的意图丢掉 —— 排一次稳定后重判,
+            //   冷却一到就补上。旧实现这里直接 return, 用户就得自己再滑一下(观感约 1 秒)。
+            _autoLoadThrottle.Schedule(() => _ = MaybeAutoLoadAsync(sv));
+            return;
+        }
 
         // ★ 只累加、不在 finally 里回退 —— 回退就等于没有上限(见字段上的说明)。
         _autoFillGuard.OnFilled();
