@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+
 namespace BiliDesk.Helpers;
 
 /// <summary>
@@ -110,4 +113,69 @@ public static class CoverWindow
     public static bool InViewport(double cardTop, double cardBottom, double viewport)
         => !double.IsNaN(viewport) && viewport > 0
            && cardBottom > 0 && cardTop < viewport;
+
+    /// <summary>
+    /// 在**单调**的卡片纵向坐标里, 二分出"可能与补图带 [<paramref name="bandTop"/>, <paramref name="bandBottom"/>]
+    /// 相交"的下标闭区间 <c>[First, Last]</c>（空区间时 <c>Last &lt; First</c>）。
+    ///
+    /// ★ 返回的是一个**保底候选区间（可能略大）**, 不是精确交集: 调用方(CardWallPanel)会在循环里
+    ///   再用 <see cref="ShouldRestore"/> 按每个孩子的真实顶/底边精确过滤。这样只要求
+    ///   `tops` 单调, **不要求 `bottoms` 单调** —— 同一行里标题换行会让卡片高度不同,
+    ///   `bottoms` 行内可能不是严格递增, 不能拿它做二分。
+    ///
+    /// ★ 为什么需要（2026-11-29 卡片墙滚动帧率）:
+    ///   <see cref="CardWallPanel"/> 的封面扫描原来每拍 `for 0..Count` 遍历**整墙**孩子 ——
+    ///   墙长到几百上千张后, 每 150ms 一次的滚动扫描变成 O(N) 的 UI 线程开销, 就是"滚动中
+    ///   周期性顿一下"。`_arrangeY`(顶边) 是排列时亲手记下的、行主序单调递增的坐标;
+    ///   二分定位后每拍只需 O(logN + 候选张数)。
+    ///
+    /// ★ 起始下标放宽 <paramref name="cardHeightBound"/>: 顶边在 bandTop 之上的卡片, 只要
+    ///   "顶边 + 最大卡高 ≥ bandTop"就可能仍伸进带里, 所以从 `bandTop - cardHeightBound` 起找。
+    ///   传 0 表示未知, 这里扫一遍求最大卡高兜底(仅测试/异常路径会用)。
+    /// </summary>
+    public static (int First, int Last) IndexRange(
+        IReadOnlyList<double> tops, IReadOnlyList<double> bottoms,
+        double bandTop, double bandBottom, double cardHeightBound = 0)
+    {
+        var n = Math.Min(tops.Count, bottoms.Count);
+        if (n == 0 || double.IsNaN(bandTop) || double.IsNaN(bandBottom) || bandBottom < bandTop)
+            return (0, -1);
+
+        if (!(cardHeightBound > 0))
+        {
+            // 兜底: 自己量一次最大卡高。正常路径由调用方传入(它在 Arrange 里已经知道),
+            // 这里只在测试/异常宿主走, 不影响滚动热路径。
+            for (var i = 0; i < n; i++)
+            {
+                var h = bottoms[i] - tops[i];
+                if (h > cardHeightBound) cardHeightBound = h;
+            }
+            if (!(cardHeightBound > 0)) cardHeightBound = 0;
+        }
+
+        // start = 第一个"顶边 ≥ bandTop − 最大卡高"的下标(再往前的不可能有交集)。
+        var lowerTop = bandTop - cardHeightBound;
+        int lo = 0, hi = n;
+        while (lo < hi)
+        {
+            var mid = lo + ((hi - lo) >> 1);
+            if (tops[mid] >= lowerTop) hi = mid;
+            else lo = mid + 1;
+        }
+        var first = lo;
+
+        // last = 最后一个"顶边 ≤ bandBottom"的下标。
+        lo = 0;
+        hi = n;
+        while (lo < hi)
+        {
+            var mid = lo + ((hi - lo) >> 1);
+            if (tops[mid] <= bandBottom) lo = mid + 1;
+            else hi = mid;
+        }
+        var last = lo - 1;
+
+        if (first >= n || last < first) return (first, first - 1);
+        return (first, last);
+    }
 }

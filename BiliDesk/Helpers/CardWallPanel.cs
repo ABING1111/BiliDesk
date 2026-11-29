@@ -65,6 +65,12 @@ public class CardWallPanel : Panel
     /// </summary>
     private readonly List<double> _arrangeBottom = new();
 
+    /// <summary>
+    /// 上次 Arrange 时**最高**的一张卡(封面 + 标题区)。滚动时的封面可见带二分用它把
+    /// 起始下标放宽 —— 见 <see cref="CoverWindow.IndexRange"/>。每次 Arrange 顺手更新。
+    /// </summary>
+    private double _maxChildHeight;
+
     public CardWallPanel()
     {
         // 挂上 CardWall.Enable 之后, SizeChanged 会驱动 CardWall.Update 写 ItemWidth ——
@@ -637,6 +643,30 @@ public class CardWallPanel : Panel
     private const int PrefetchBurst = 8;
 
     /// <summary>
+    /// 滚动进行中时, 先判定"现在是不是在滚"的窗口(ms): 距上次 ScrollChanged 小于它就算在滚。
+    /// 见 <see cref="UpdateCoverWindowCore"/> 里对"淘汰/GC 重活"的节流。
+    /// ★ 取 120 要**小于** <see cref="CoverWindowDebounceMs"/>(150): 这样最后一拍防抖扫描时
+    ///   "距上次滚动"已 &gt;120 ⇒ 判定为已停手 ⇒ 淘汰/GC 立刻补做一次(见下)。
+    /// </summary>
+    private const int ScrollingIdleMs = 120;
+
+    /// <summary>
+    /// 滚动进行中, "淘汰/GC"这类整墙 O(N) 重活最多多久做一次(ms)。
+    ///
+    /// ★ 为什么(2026-11-29 卡片墙滚动帧率): `ReleaseStalestCovers` 要遍历整墙收集候选
+    ///   (O(N) 再叠加视口内张数统计), `RequestTrimWhenIdle` 还可能触发一次 GC。
+    ///   把它从"每 150ms 一拍"降到"滚动中每 400ms 一次、停手后立刻一次",
+    ///   内存上界不被破坏(仍按 3.5 屏常驻), 但滚动帧不再周期性背着这笔钱。
+    /// </summary>
+    private const int MaintainIntervalDuringScrollMs = 400;
+
+    /// <summary>上一轮"在严格视口内"的孩子(用来增量清 <see cref="WasInViewportProperty"/>, 不必每轮扫全墙)。</summary>
+    private readonly List<FrameworkElement> _lastVisible = new();
+
+    /// <summary>上一次跑"淘汰/GC"重活的时刻(见 <see cref="MaintainIntervalDuringScrollMs"/>)。</summary>
+    private long _lastMaintainTick;
+
+    /// <summary>
     /// 本轮扫描收集到的"视口外、需要补图"的卡片(按 Y 排, 再限量发起)。
     ///
     /// ★ 复用同一个列表(2026-11-21): 扫描是滚动期间每 150ms 一次的常驻开销, 而它原本每轮都
@@ -741,6 +771,8 @@ public class CardWallPanel : Panel
 
     private void OnCoverScrollChanged(object sender, ScrollChangedEventArgs e)
     {
+        // 滚动帧率探针(默认关闭, 环境变量 BILIDESK_SCROLL_PROBE=1 开启): 只记录, 不改行为。
+        ScrollFrameProbe.NotifyScroll();
         // ★ 记下"用户正在滚"的时刻: 封面释放引发的强制 GC 必须等滚动停下来再做
         //   (见 RequestTrimWhenIdle —— 滚动中触发 gen2 GC 正是"卡一下"的来源)。
         _lastCoverScrollTick = Environment.TickCount64;
@@ -956,36 +988,36 @@ public class CardWallPanel : Panel
         var missingInViewport = 0;
         var visibleCount = 0;
 
-        // ★★★ 2026-11-07 第五次修"回顶要 2 秒才出图":
-        //   释放会让几十上百张卡同时变成"没图", 而下一轮扫描会把**补图区间内**的全部
-        //   一起发起恢复 —— 探针实测 InFlight 峰值 212 个任务抢 4 个解码槽,
-        //   用户正看着的那 24 张排在 200 多个任务后面, 要等近 2 秒。
-        //
-        //   ⇒ 分两趟(2026-11-21 起是"一趟里的两个档次"):
-        //     视口内(用户真正看得见的)**立刻**发起恢复;
-        //     视口外的余量带只收集候选, 循环结束后按"离视口近"排序 + **限量**发起
-        //     (见 PrefetchBurst), 避免一次把解码队列塞满。
-        //   这样"看得见的先出图"成为结构性保证, 而不是靠运气。
+        // ★★★ 2026-11-29(卡片墙滚动帧率): 只扫"补图带"覆盖到的孩子, 不再每拍遍历整墙。
+        //   旧写法 for 0..Count 是 O(N), 墙长到几百上千张后, 每 150ms 一次的滚动扫描
+        //   成了滚动帧上的周期性开销。_arrangeY/_arrangeBottom 是排列时记下的单调坐标,
+        //   二分出区间后只需 O(logN + 可见张数)。见 CoverWindow.IndexRange。
+        //   ★ 先把上一轮"视口内"标记清掉: 本轮只给可见的重新置 true, 保证
+        //     ReleaseStalestCovers 读到的 WasInViewport 仍是"当前视口"(它本身仍是 O(N), 但已被节流)。
+        foreach (var prev in _lastVisible) prev.SetValue(WasInViewportProperty, false);
+        _lastVisible.Clear();
+
+        // 视口/预取带都是**视口坐标**(0 = 视口顶); _arrangeY 是面板内坐标, 二分前统一平移。
+        var range = CoverWindow.IndexRange(
+            _arrangeY, _arrangeBottom, b.Top - panelTop, b.Bottom - panelTop, _maxChildHeight);
+
+        // ★ 视口内的立刻补; 余量带只收集候选, 循环后按"离视口近"排序 + 限量发起
+        //   (见 PrefetchBurst), 避免一次把解码队列塞满。
         _prefetch.Clear();
-        for (var i = 0; i < InternalChildren.Count; i++)
+        // ★ 上界再夹一次孩子数: 容器被移除后到下一次 Arrange 之间, _arrangeY 可能还比
+        //   InternalChildren 长(数组要等排列才重建) —— 直接按 range 访问会越界。
+        var lastIdx = Math.Min(range.Last, InternalChildren.Count - 1);
+        for (var i = Math.Max(0, range.First); i <= lastIdx; i++)
         {
             var child = InternalChildren[i];
             if (child is not FrameworkElement fe) continue;
 
-            // ★ 隐藏项(历史页搜索未命中的卡片)不参与补图: 它排在同一个 Y、尺寸为 0,
-            //   不挡掉的话会被当成"在视口里", 给几百张看不见的卡片一起解码封面。
-            //   顺手把"上次在视口内"的标记清掉, 免得它继续占用常驻名额。
-            if (child.Visibility == Visibility.Collapsed)
-            {
-                child.SetValue(WasInViewportProperty, false);
-                continue;
-            }
+            // 隐藏项(历史页搜索未命中的卡片)不参与补图: 它排在同一个 Y、尺寸为 0。
+            if (child.Visibility == Visibility.Collapsed) continue;
 
             // 优先用 ArrangeOverride 记下的坐标(见上面 panelTop 的说明)。
             // ★ 本轮布局还没结算(分帧填充/追加的中间帧)时, 尾部的新孩子还没有可靠坐标 ——
             //   直接跳过, 等 ArrangeOverride 结束后的那一轮扫描再处理。
-            //   旧的写法在这里做一次全墙 UpdateLayout 来"逼"出坐标, 每帧 180~250ms,
-            //   正是追加新卡片时整界面冻结的来源(见上面 2026-11-14 的说明)。
             double top;
             if (i < _arrangeY.Count) top = panelTop + _arrangeY[i];
             else continue;
@@ -993,14 +1025,18 @@ public class CardWallPanel : Panel
             if (double.IsNaN(top) || double.IsNaN(bottom)) continue;
 
             var inViewport = CoverWindow.InViewport(top, bottom, viewport);
-            // ★ 记下来给"离开屏幕时只放视口外"用(见 WasInViewportProperty)。
-            child.SetValue(WasInViewportProperty, inViewport);
-            if (inViewport) visibleCount++;
+            if (inViewport)
+            {
+                // ★ 记下来给"离开屏幕时只放视口外"用(见 WasInViewportProperty)。
+                child.SetValue(WasInViewportProperty, true);
+                _lastVisible.Add(fe);
+                visibleCount++;
+            }
 
+            // IndexRange 已经保证落在补图带内, 这里再判一次是防御坐标漂移。
             if (!CoverWindow.ShouldRestore(top, bottom, b)) continue;
 
-            // ★★★ 打"最后被看到"的时间戳 —— 这是新的释放判据(见方法头)。
-            //   补图区间内的卡片每一轮都会刷新它, 所以越早滚过去的时间戳越旧。
+            // ★★★ 打"最后被看到"的时间戳 —— 这是释放判据(见方法头)。
             child.SetValue(LastSeenTickProperty, tick);
 
             if (!inViewport)
@@ -1036,17 +1072,15 @@ public class CardWallPanel : Panel
         }
 
         // ★ 常驻张数超上限 ⇒ 放掉**最久没被看到**的那些(见 CoverWindow.ResidentScreens)。
-        //
-        // ★★ 为什么这里**不看** missingInViewport(2026-11-07 第五次, 改了三版):
-        //   试过"视口补齐后才释放", 结果回顶时 24 张要 1.8 秒才齐, 这 1.8 秒里
-        //   **一张都不放**, 全墙常驻从 67 涨到 238 —— 释放被补图堵死了。
-        //   正确的分工是**两件独立的事**:
-        //     · 补图: 视口内缺图 → 无条件补(force);
-        //     · 释放: 只按"最久没被看到"淘汰, **与补图进度无关**。
-        //   ReleaseStalestCovers 里已经排除了"视口内"的卡片, 所以它永远动不到
-        //   用户正看着的那一屏 —— 不需要再加一层"等补完"的门。
-        var released = ReleaseStalestCovers(CoverWindow.ResidentCap(visibleCount), tick);
-        if (released > 0) RequestTrimWhenIdle();
+        //   淘汰与 GC 都是整墙 O(N) 的重活: 滚动中每 400ms 最多做一次, 停手后立刻做 ——
+        //   内存上界不变(仍按 3.5 屏常驻), 但不再每拍压在滚动帧上(见常量说明)。
+        var scrolling = tick - _lastCoverScrollTick < ScrollingIdleMs;
+        if (!scrolling || tick - _lastMaintainTick >= MaintainIntervalDuringScrollMs)
+        {
+            _lastMaintainTick = tick;
+            var released = ReleaseStalestCovers(CoverWindow.ResidentCap(visibleCount), tick);
+            if (released > 0) RequestTrimWhenIdle();
+        }
 
         // ★ 视口内还有空封面 ⇒ 再排一轮（恢复是异步的，本轮结束时它们还没贴上）。
         //   若这之后没有任何事件（用户不再滚动），就不会有下一轮扫描 —— 那几张会停在
@@ -1420,6 +1454,7 @@ public class CardWallPanel : Panel
 
         _arrangeY.Clear();
         _arrangeBottom.Clear();
+        _maxChildHeight = 0;
         for (int i = 0; i < InternalChildren.Count; i++)
         {
             var child = InternalChildren[i];
@@ -1442,6 +1477,7 @@ public class CardWallPanel : Panel
             child.Arrange(new Rect(x, y, size.Width, size.Height));
             _arrangeY.Add(y);
             _arrangeBottom.Add(y + size.Height);
+            if (size.Height > _maxChildHeight) _maxChildHeight = size.Height;
 
             x += size.Width;
             lineH = Math.Max(lineH, size.Height);

@@ -173,6 +173,13 @@ public static class WheelScroll
     /// <summary>正在跟随的滚动区。每帧只遍历这一小撮, 空闲时连渲染回调都摘掉。</summary>
     private static readonly List<ScrollViewer> Active = new();
 
+    /// <summary>
+    /// 每帧遍历用的复用快照（2026-11-29 滚动帧率）：原本每帧 `Active.ToArray()` 都会分配一个数组,
+    /// 持续滚动时是纯垃圾。改为复用同一份 List —— OnRendering 不会重入(单线程、同一帧不嵌套),
+    /// 且下面的 PushOffset 同步触发的 ScrollChanged 只会改 <see cref="Active"/>, 不碰这份快照。
+    /// </summary>
+    private static readonly List<ScrollViewer> _iterationSnapshot = new();
+
     private static bool _installed;
     private static bool _renderingHooked;
     private static long _lastTick;
@@ -310,7 +317,10 @@ public static class WheelScroll
 
         // 快照: 下面的 ScrollToVerticalOffset 会同步触发 ScrollChanged,
         // 那里可能在"外部滚动让位"里把元素从 Active 移除 —— 不能边遍历边改。
-        foreach (var sv in Active.ToArray())
+        // ★ 2026-11-29: 复用静态缓冲, 不再每帧 `Active.ToArray()` 分配(滚动帧率)。
+        _iterationSnapshot.Clear();
+        _iterationSnapshot.AddRange(Active);
+        foreach (var sv in _iterationSnapshot)
         {
             if (!GetAnimating(sv)) { Active.Remove(sv); continue; }
 

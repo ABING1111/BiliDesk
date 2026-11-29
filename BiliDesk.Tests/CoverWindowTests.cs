@@ -1,3 +1,4 @@
+using System;
 using BiliDesk.Helpers;
 using Xunit;
 
@@ -157,5 +158,130 @@ public class CoverWindowTests
         // 单测里不该依赖那个(同一进程内其他测试可能已经设过)。
         // 真正重要的是: 这个逃生口存在, 且默认可用(代码里没有硬编码 false)。
         Assert.IsType<bool>(CoverWindow.Enabled);
+    }
+
+    // ---------------------------------------------------------------- 可见带二分(滚动帧率)
+
+    // 构造一排等高的卡: 顶边 0/100/200/..., 底边 = 顶边 + 90。
+    private static (double[] Tops, double[] Bottoms) Rows(int count, double rowHeight = 100, double cardHeight = 90)
+    {
+        var tops = new double[count];
+        var bottoms = new double[count];
+        for (var i = 0; i < count; i++)
+        {
+            tops[i] = i * rowHeight;
+            bottoms[i] = i * rowHeight + cardHeight;
+        }
+        return (tops, bottoms);
+    }
+
+    [Fact]
+    public void 可见带二分_命中中间的几张()
+    {
+        var (tops, bottoms) = Rows(10);
+        var r = CoverWindow.IndexRange(tops, bottoms, 250, 460);
+        // 顶边 ≤460 ⇒ 0..4; 底边 ≥250 ⇒ 2..9 ⇒ 交集 2..4
+        Assert.Equal(2, r.First);
+        Assert.Equal(4, r.Last);
+    }
+
+    [Fact]
+    public void 可见带二分_带在墙顶上方或墙下方时为空()
+    {
+        var (tops, bottoms) = Rows(5);
+        // 完全在上方
+        var above = CoverWindow.IndexRange(tops, bottoms, -500, -100);
+        Assert.True(above.Last < above.First);
+        // 完全在下方
+        var below = CoverWindow.IndexRange(tops, bottoms, 5000, 6000);
+        Assert.True(below.Last < below.First);
+    }
+
+    [Fact]
+    public void 可见带二分_同行的等值顶边不会漏()
+    {
+        // 一行两张(顶边相同), 再加一行
+        double[] tops = { 0, 0, 100 };
+        double[] bottoms = { 80, 90, 180 };
+        var r = CoverWindow.IndexRange(tops, bottoms, 0, 50);
+        Assert.Equal(0, r.First);
+        Assert.Equal(1, r.Last);
+    }
+
+    [Fact]
+    public void 可见带二分_空表或非法参数返回空区间()
+    {
+        var empty = CoverWindow.IndexRange(Array.Empty<double>(), Array.Empty<double>(), 0, 100);
+        Assert.True(empty.Last < empty.First);
+
+        var (tops, bottoms) = Rows(3);
+        var nanBand = CoverWindow.IndexRange(tops, bottoms, double.NaN, 100);
+        Assert.True(nanBand.Last < nanBand.First);
+        // 带反了
+        var reversed = CoverWindow.IndexRange(tops, bottoms, 300, 100);
+        Assert.True(reversed.Last < reversed.First);
+    }
+
+    [Fact]
+    public void 可见带二分_结果必须与逐个判重叠完全一致()
+    {
+        // 随机形态(不等高卡片、含同 y)与暴力法对照, 防止二分边界写错。
+        var rnd = new Random(20261129);
+        for (var trial = 0; trial < 200; trial++)
+        {
+            var n = rnd.Next(0, 60);
+            // 构造与真实排列一致的形态: 同一行共享顶边 y、行高 = 行内最高卡片,
+            // 下一行 y += 行高 ⇒ tops / bottoms 都非降(二分成立的前提)。
+            var topList = new System.Collections.Generic.List<double>(n);
+            var botList = new System.Collections.Generic.List<double>(n);
+            double y = 0;
+            var remaining = n;
+            while (remaining > 0)
+            {
+                var count = Math.Min(rnd.Next(1, 5), remaining);
+                var hs = new double[count];
+                double lineH = 0;
+                for (var c = 0; c < count; c++) { hs[c] = rnd.Next(20, 120); lineH = Math.Max(lineH, hs[c]); }
+                for (var c = 0; c < count; c++) { topList.Add(y); botList.Add(y + hs[c]); }
+                y += lineH;
+                remaining -= count;
+            }
+            var tops = topList.ToArray();
+            var bottoms = botList.ToArray();
+
+            var bandTop = rnd.NextDouble() * 4000 - 1000;
+            var bandBottom = bandTop + rnd.NextDouble() * 800;
+
+            var got = CoverWindow.IndexRange(tops, bottoms, bandTop, bandBottom);
+
+            var expectedFirst = -1;
+            var expectedLast = -1;
+            for (var i = 0; i < n; i++)
+            {
+                if (bottoms[i] >= bandTop && tops[i] <= bandBottom)
+                {
+                    if (expectedFirst < 0) expectedFirst = i;
+                    expectedLast = i;
+                }
+            }
+
+            if (expectedFirst < 0)
+            {
+                Assert.True(got.Last < got.First, $"trial {trial}: 期望空区间, 实际 {got}");
+            }
+            else
+            {
+                // 返回的是"保底候选区间": 必须**覆盖**所有真实重叠项(不能漏一张),
+                // 且区间之外不能再有真实重叠(否则就是漏了)。
+                Assert.True(got.First <= expectedFirst && got.Last >= expectedLast,
+                    $"trial {trial}: 区间 {got} 没覆盖真实重叠 [{expectedFirst},{expectedLast}]");
+                for (var i = 0; i < n; i++)
+                {
+                    var overlap = bottoms[i] >= bandTop && tops[i] <= bandBottom;
+                    var inRange = i >= got.First && i <= got.Last;
+                    Assert.True(inRange || !overlap, $"trial {trial}: 区间外第 {i} 项实际有重叠");
+                }
+            }
+        }
     }
 }
