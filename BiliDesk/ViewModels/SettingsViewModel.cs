@@ -1681,6 +1681,59 @@ public class SettingsViewModel : ObservableObject
         ? "启动后在后台检查一次, 有新版本或网络异常时弹窗提醒(网络异常每天最多提示一次)"
         : "已关闭, 仍可随时点「检查更新」手动检查";
 
+    public string[] UpdateMirrorOptions { get; } = { "gh-proxy", "ghfast", "ghproxy", "自定义" };
+
+    /// <summary>使用更新镜像(关闭 = 直连 GitHub)</summary>
+    public bool UseUpdateMirror
+    {
+        get => Svc.Settings.UpdateMirrorEnabled;
+        set
+        {
+            if (value == Svc.Settings.UpdateMirrorEnabled) return;
+            Svc.Settings.SetUpdateMirror(value, Svc.Settings.UpdateMirrorPreset, Svc.Settings.UpdateMirrorCustom);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsCustomUpdateMirror));
+            OnPropertyChanged(nameof(UpdateMirrorHint));
+        }
+    }
+
+    /// <summary>镜像预设(gh-proxy / ghfast / ghproxy / 自定义)</summary>
+    public string UpdateMirrorPreset
+    {
+        get => Svc.Settings.UpdateMirrorPreset;
+        set
+        {
+            var next = value is "gh-proxy" or "ghfast" or "ghproxy" or "自定义" ? value : "ghfast";
+            if (next == Svc.Settings.UpdateMirrorPreset) return;
+            Svc.Settings.SetUpdateMirror(Svc.Settings.UpdateMirrorEnabled, next, Svc.Settings.UpdateMirrorCustom);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsCustomUpdateMirror));
+            OnPropertyChanged(nameof(UpdateMirrorHint));
+        }
+    }
+
+    public bool IsCustomUpdateMirror => Svc.Settings.UpdateMirrorEnabled && Svc.Settings.UpdateMirrorPreset == "自定义";
+
+    /// <summary>自定义镜像地址(前缀或含 {url} 的模板); 仅预设=自定义且开关打开时生效</summary>
+    public string UpdateMirrorCustom
+    {
+        get => Svc.Settings.UpdateMirrorCustom;
+        set
+        {
+            var next = (value ?? "").Trim();
+            if (next == Svc.Settings.UpdateMirrorCustom) return;
+            Svc.Settings.SetUpdateMirror(Svc.Settings.UpdateMirrorEnabled, Svc.Settings.UpdateMirrorPreset, next);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(UpdateMirrorHint));
+        }
+    }
+
+    public string UpdateMirrorHint => !Svc.Settings.UpdateMirrorEnabled
+        ? "未开启，直连 GitHub"
+        : string.IsNullOrEmpty(Svc.Settings.UpdateMirror)
+            ? "地址为空或无效，直连 GitHub"
+            : $"当前走镜像：{Svc.Settings.UpdateMirror}";
+
     /// <summary>最近一次检查的结果(手动检查的反馈就落在这里, 让用户确认按钮点下去有反应)</summary>
     private string _updateStatusText = "";
     public string UpdateStatusText

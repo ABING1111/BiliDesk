@@ -484,6 +484,18 @@ public class AppSettings
     /// </summary>
     public bool AutoCheckUpdate { get; set; } = true;
 
+    /// <summary>解析后的生效镜像前缀（空=直连），由开关+预设+自定义地址计算；UpdateChecker 只读它</summary>
+    public string UpdateMirror { get; set; } = "";
+
+    /// <summary>是否启用更新镜像(默认 false = 直连 GitHub)</summary>
+    public bool UpdateMirrorEnabled { get; set; }
+
+    /// <summary>镜像预设: gh-proxy / ghfast / ghproxy / 自定义</summary>
+    public string UpdateMirrorPreset { get; set; } = "ghfast";
+
+    /// <summary>自定义镜像地址(仅预设=自定义时生效; 支持前缀或含 {url} 的模板)</summary>
+    public string UpdateMirrorCustom { get; set; } = "";
+
     /// <summary>
     /// 用户点过「跳过此版本」的版本号(如 "1.2.0")。空 = 没跳过任何版本。
     /// 只对**自动**检查生效: 手动点「检查更新」说明用户就是想看, 一样会弹窗。

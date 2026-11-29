@@ -1,6 +1,7 @@
 using System;
 using System.Net;
 using System.Xml;
+using BiliDesk.Models;
 using BiliDesk.Services;
 using Xunit;
 
@@ -45,6 +46,16 @@ public class UpdateCheckerTests
     }
 
     [Fact]
+    public void Atom_镜像源会重写Release链接()
+    {
+        var tag = NewerTag();
+        var info = UpdateChecker.ParseAtomFeed(AtomFeed(tag, "BiliDesk " + tag), "https://gh-proxy.com/");
+
+        Assert.NotNull(info);
+        Assert.Equal($"https://gh-proxy.com/https://github.com/ABING1111/BiliDesk/releases/tag/{tag}", info!.ReleaseUrl);
+    }
+
+    [Fact]
     public void Atom_id解析不出时回落到title()
     {
         var tag = NewerTag();
@@ -79,6 +90,32 @@ public class UpdateCheckerTests
     }
 
     [Theory]
+    [InlineData(null, "https://api.github.com/repos/a/b/releases/latest", "https://api.github.com/repos/a/b/releases/latest")]
+    [InlineData("", "https://api.github.com/x", "https://api.github.com/x")]
+    [InlineData("   ", "https://api.github.com/x", "https://api.github.com/x")]
+    [InlineData("https://gh-proxy.com/", "https://api.github.com/x", "https://gh-proxy.com/https://api.github.com/x")]
+    [InlineData("https://gh-proxy.com", "https://api.github.com/x", "https://gh-proxy.com/https://api.github.com/x")]
+    [InlineData("https://kkgithub.com/{url}", "https://github.com/x", "https://kkgithub.com/https://github.com/x")]
+    [InlineData("not-a-url", "https://api.github.com/x", "https://api.github.com/x")]
+    public void 镜像源_支持前缀与模板(string? mirror, string url, string expected)
+    {
+        Assert.Equal(expected, UpdateChecker.MirrorUrl(mirror, url));
+    }
+
+    [Theory]
+    [InlineData("gh-proxy", "", "https://gh-proxy.com/")]
+    [InlineData("ghfast", "", "https://ghfast.top/")]
+    [InlineData("ghproxy", "", "https://ghproxy.net/")]
+    [InlineData("自定义", " https://kkgithub.com/{url} ", "https://kkgithub.com/{url}")]
+    [InlineData("自定义", "", "")]
+    [InlineData("自定义", "not-a-url", "")]
+    [InlineData("", "https://x/", "")]
+    public void 镜像预设解析(string preset, string custom, string expected)
+    {
+        Assert.Equal(expected, SettingsStore.ResolveUpdateMirrorPrefix(preset, custom));
+    }
+
+    [Theory]
     [InlineData(404, false, null)]
     [InlineData(403, false, UpdateCheckFailureKind.Http)]
     [InlineData(403, true, UpdateCheckFailureKind.RateLimited)]
@@ -87,5 +124,32 @@ public class UpdateCheckerTests
     public void HTTP状态码分类(int code, bool rateLimitExhausted, UpdateCheckFailureKind? expected)
     {
         Assert.Equal(expected, UpdateChecker.ClassifyHttpStatus((HttpStatusCode)code, rateLimitExhausted));
+    }
+
+    [Theory]
+    [InlineData("", false, "ghfast", "", false, "ghfast", "", "")]                                                        // 全新配置: 关, 直连
+    [InlineData("", true, "ghfast", "", true, "ghfast", "", "https://ghfast.top/")]                                        // 新配置: 开 + 预设
+    [InlineData("", false, "自定义", "https://x/{url}", false, "自定义", "https://x/{url}", "")]                          // 新配置: 关, 只存自定义
+    [InlineData("", true, "自定义", "https://x/{url}", true, "自定义", "https://x/{url}", "https://x/{url}")]             // 新配置: 开 + 自定义
+    [InlineData("https://gh-proxy.com/", false, "ghfast", "", true, "gh-proxy", "", "https://gh-proxy.com/")]              // 旧配置迁移
+    [InlineData("https://ghfast.top", false, "ghfast", "", true, "ghfast", "", "https://ghfast.top/")]                     // 旧值无斜杠
+    [InlineData("https://ghproxy.net/", false, "ghfast", "", true, "ghproxy", "", "https://ghproxy.net/")]                 // 旧配置迁移
+    [InlineData("https://my.mirror/{url}", false, "ghfast", "", true, "自定义", "https://my.mirror/{url}", "https://my.mirror/{url}")] // 旧自定义
+    [InlineData("not-a-url", false, "ghfast", "", true, "自定义", "not-a-url", "")]                                       // 旧值非法: 落自定义但直连
+    public void 迁移更新镜像配置(
+        string legacy, bool enabled0, string preset0, string custom0,
+        bool expectEnabled, string expectPreset, string expectCustom, string expectMirror)
+    {
+        var state = SettingsStore.ResolveUpdateMirrorState(new AppSettings
+        {
+            UpdateMirror = legacy,
+            UpdateMirrorEnabled = enabled0,
+            UpdateMirrorPreset = preset0,
+            UpdateMirrorCustom = custom0
+        });
+        Assert.Equal(expectEnabled, state.Enabled);
+        Assert.Equal(expectPreset, state.Preset);
+        Assert.Equal(expectCustom, state.Custom);
+        Assert.Equal(expectMirror, state.Mirror);
     }
 }
