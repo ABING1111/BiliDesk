@@ -983,25 +983,11 @@ public class SettingsStore
         CloseToTray = s.CloseToTray;
         OpenLinksInExternalBrowser = s.OpenLinksInExternalBrowser;
         AutoCheckUpdate = s.AutoCheckUpdate;
-        UpdateMirrorEnabled = s.UpdateMirrorEnabled;
-        UpdateMirrorPreset = s.UpdateMirrorPreset is "gh-proxy" or "ghfast" or "ghproxy" or "自定义" ? s.UpdateMirrorPreset : "";
-        UpdateMirrorCustom = (s.UpdateMirrorCustom ?? "").Trim();
-        var legacyMirror = (s.UpdateMirror ?? "").Trim();
-        if (UpdateMirrorPreset.Length == 0 || (!UpdateMirrorEnabled && legacyMirror.Length > 0))
-        {
-            // 旧配置只有 UpdateMirror: 迁移成开关+预设/自定义, 原行为不变
-            UpdateMirrorPreset = legacyMirror switch
-            {
-                "" => "ghfast",
-                "https://gh-proxy.com/" or "https://gh-proxy.com" => "gh-proxy",
-                "https://ghfast.top/" or "https://ghfast.top" => "ghfast",
-                "https://ghproxy.net/" or "https://ghproxy.net" => "ghproxy",
-                _ => "自定义"
-            };
-            UpdateMirrorCustom = UpdateMirrorPreset == "自定义" ? legacyMirror : "";
-            UpdateMirrorEnabled = legacyMirror.Length > 0;
-        }
-        UpdateMirror = UpdateMirrorEnabled ? ResolveUpdateMirrorPrefix(UpdateMirrorPreset, UpdateMirrorCustom) : "";
+        var mirrorState = ResolveUpdateMirrorState(s);
+        UpdateMirrorEnabled = mirrorState.Enabled;
+        UpdateMirrorPreset = mirrorState.Preset;
+        UpdateMirrorCustom = mirrorState.Custom;
+        UpdateMirror = mirrorState.Mirror;
         SkippedVersion = s.SkippedVersion ?? "";
         // 失败提示的节流时间: 未来时间只可能来自改系统时钟/手改配置 ——
         // 留着会让失败提示永久不再出现, 一律归 null(与 UpdateFailurePolicy 的兜底一致)。
@@ -1635,15 +1621,50 @@ public class SettingsStore
         Save();
     }
 
-    /// <summary>镜像预设 → 前缀(自定义取手填地址; 未知预设/空地址 = 直连)</summary>
+    private static bool IsHttpUrl(string value) =>
+        value.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+        || value.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>镜像预设 → 前缀(自定义取手填地址; 未知预设/空地址/非 http(s) = 直连)</summary>
     public static string ResolveUpdateMirrorPrefix(string? preset, string? custom) => (preset ?? "").Trim() switch
     {
         "gh-proxy" => "https://gh-proxy.com/",
         "ghfast" => "https://ghfast.top/",
         "ghproxy" => "https://ghproxy.net/",
-        "自定义" => (custom ?? "").Trim(),
+        "自定义" => IsHttpUrl((custom ?? "").Trim()) ? (custom ?? "").Trim() : "",
         _ => ""
     };
+
+    /// <summary>
+    /// 把(可能来自旧配置的)镜像字段规范化为 开关/预设/自定义地址/生效前缀。
+    /// 抽成纯函数: 迁移规则微妙, 单测要能覆盖旧值命中预设、未知值落自定义、空值直连、非法地址直连。
+    /// </summary>
+    public static (bool Enabled, string Preset, string Custom, string Mirror)
+        ResolveUpdateMirrorState(AppSettings s)
+    {
+        var preset = s.UpdateMirrorPreset is "gh-proxy" or "ghfast" or "ghproxy" or "自定义"
+            ? s.UpdateMirrorPreset
+            : "";
+        var custom = (s.UpdateMirrorCustom ?? "").Trim();
+        var legacy = (s.UpdateMirror ?? "").Trim();
+        var enabled = s.UpdateMirrorEnabled;
+        if (preset.Length == 0 || (!enabled && legacy.Length > 0))
+        {
+            // 旧配置只有 UpdateMirror: 迁移成开关+预设/自定义, 原行为不变
+            preset = legacy switch
+            {
+                "" => "ghfast",
+                "https://gh-proxy.com/" or "https://gh-proxy.com" => "gh-proxy",
+                "https://ghfast.top/" or "https://ghfast.top" => "ghfast",
+                "https://ghproxy.net/" or "https://ghproxy.net" => "ghproxy",
+                _ => "自定义"
+            };
+            custom = preset == "自定义" ? legacy : "";
+            enabled = legacy.Length > 0;
+        }
+        var mirror = enabled ? ResolveUpdateMirrorPrefix(preset, custom) : "";
+        return (enabled, preset, custom, mirror);
+    }
 
     /// <summary>改更新镜像配置并落盘(开关 + 预设 + 自定义地址); UpdateMirror 只存解析后的生效值</summary>
     public void SetUpdateMirror(bool enabled, string preset, string custom)
