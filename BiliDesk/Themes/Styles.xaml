@@ -1271,7 +1271,8 @@
 
          ★ 为什么单独开两份而不复用 SortChipStyle:
            ① SortChipStyle 常态是 ControlFillDefaultBrush(灰底), 与直播页"未选中透明"
-              不一致; 而播放器评论区「热门 / 时间」仍要靠那份灰底行内小词, 不能动它。
+              不一致。原本用它的三处(播放器评论区 / 动态页 / UP 主页)现已全部改用本样式,
+              旧模板保留以兼容可能的外部引用。
            ② 选中态驱动来源不同: Button 版走 Tag="on"(代码里写), RadioButton 版走
               IsChecked(绑定), 模板触发器没法共用, 只能各一份。
          ★ 选中底色用 AccentSoftFillStrongBrush 而不是 AccentSoftFillBrush: 前者在深色
