@@ -490,8 +490,8 @@ public class AppSettings
     /// <summary>是否启用更新镜像(默认 false = 直连 GitHub)</summary>
     public bool UpdateMirrorEnabled { get; set; }
 
-    /// <summary>镜像预设: gh-proxy / ghfast / ghproxy / 自定义</summary>
-    public string UpdateMirrorPreset { get; set; } = "ghfast";
+    /// <summary>镜像预设: gh-proxy / 自定义（ghfast、ghproxy 实测不可用, 2026-11-29 移除）</summary>
+    public string UpdateMirrorPreset { get; set; } = "gh-proxy";
 
     /// <summary>自定义镜像地址(仅预设=自定义时生效; 支持前缀或含 {url} 的模板)</summary>
     public string UpdateMirrorCustom { get; set; } = "";

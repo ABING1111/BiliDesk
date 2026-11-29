@@ -104,12 +104,12 @@ public class UpdateCheckerTests
 
     [Theory]
     [InlineData("gh-proxy", "", "https://gh-proxy.com/")]
-    [InlineData("ghfast", "", "https://ghfast.top/")]
-    [InlineData("ghproxy", "", "https://ghproxy.net/")]
     [InlineData("自定义", " https://kkgithub.com/{url} ", "https://kkgithub.com/{url}")]
     [InlineData("自定义", "", "")]
     [InlineData("自定义", "not-a-url", "")]
     [InlineData("", "https://x/", "")]
+    [InlineData("ghfast", "", "")]   // 已下线预设 → 直连
+    [InlineData("ghproxy", "", "")]  // 已下线预设 → 直连
     public void 镜像预设解析(string preset, string custom, string expected)
     {
         Assert.Equal(expected, SettingsStore.ResolveUpdateMirrorPrefix(preset, custom));
@@ -127,15 +127,16 @@ public class UpdateCheckerTests
     }
 
     [Theory]
-    [InlineData("", false, "ghfast", "", false, "ghfast", "", "")]                                                        // 全新配置: 关, 直连
-    [InlineData("", true, "ghfast", "", true, "ghfast", "", "https://ghfast.top/")]                                        // 新配置: 开 + 预设
+    [InlineData("", false, "gh-proxy", "", false, "gh-proxy", "", "")]                                                        // 全新配置: 关, 直连
+    [InlineData("", true, "gh-proxy", "", true, "gh-proxy", "", "https://gh-proxy.com/")]                                     // 新配置: 开 + 预设
     [InlineData("", false, "自定义", "https://x/{url}", false, "自定义", "https://x/{url}", "")]                          // 新配置: 关, 只存自定义
     [InlineData("", true, "自定义", "https://x/{url}", true, "自定义", "https://x/{url}", "https://x/{url}")]             // 新配置: 开 + 自定义
-    [InlineData("https://gh-proxy.com/", false, "ghfast", "", true, "gh-proxy", "", "https://gh-proxy.com/")]              // 旧配置迁移
-    [InlineData("https://ghfast.top", false, "ghfast", "", true, "ghfast", "", "https://ghfast.top/")]                     // 旧值无斜杠
-    [InlineData("https://ghproxy.net/", false, "ghfast", "", true, "ghproxy", "", "https://ghproxy.net/")]                 // 旧配置迁移
-    [InlineData("https://my.mirror/{url}", false, "ghfast", "", true, "自定义", "https://my.mirror/{url}", "https://my.mirror/{url}")] // 旧自定义
-    [InlineData("not-a-url", false, "ghfast", "", true, "自定义", "not-a-url", "")]                                       // 旧值非法: 落自定义但直连
+    [InlineData("https://gh-proxy.com/", false, "gh-proxy", "", true, "gh-proxy", "", "https://gh-proxy.com/")]              // 旧配置迁移
+    [InlineData("https://gh-proxy.com", false, "gh-proxy", "", true, "gh-proxy", "", "https://gh-proxy.com/")]               // 旧值无斜杠
+    [InlineData("https://ghfast.top/", false, "ghfast", "", true, "gh-proxy", "", "https://gh-proxy.com/")]                  // 已下线 ghfast 预设迁移到 gh-proxy
+    [InlineData("https://ghproxy.net/", false, "ghproxy", "", true, "gh-proxy", "", "https://gh-proxy.com/")]                // 已下线 ghproxy 预设迁移到 gh-proxy
+    [InlineData("https://my.mirror/{url}", false, "gh-proxy", "", true, "自定义", "https://my.mirror/{url}", "https://my.mirror/{url}")] // 旧自定义
+    [InlineData("not-a-url", false, "gh-proxy", "", true, "自定义", "not-a-url", "")]                                       // 旧值非法: 落自定义但直连
     public void 迁移更新镜像配置(
         string legacy, bool enabled0, string preset0, string custom0,
         bool expectEnabled, string expectPreset, string expectCustom, string expectMirror)

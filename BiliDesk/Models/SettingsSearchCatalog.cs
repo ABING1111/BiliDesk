@@ -200,7 +200,7 @@ public static class SettingsSearchCatalog
             new(TabAbout, TabTitles[TabAbout], "更新", "使用更新镜像源",
                 "更新 镜像 开关 自定义 镜像地址 加速 github 代理 proxy 更新源"),
             new(TabAbout, TabTitles[TabAbout], "更新", "镜像源",
-                "镜像 预设 gh-proxy ghfast ghproxy 自定义 加速 代理 proxy"),
+                "镜像 预设 gh-proxy 自定义 加速 代理 proxy"),
             new(TabAbout, TabTitles[TabAbout], "更新", "自定义镜像地址",
                 "镜像 自定义 地址 前缀 模板 url 代理", locateTitle: "使用更新镜像源"),
             new(TabAbout, TabTitles[TabAbout], "更新", "版本号",

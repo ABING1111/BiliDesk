@@ -295,8 +295,8 @@ public class SettingsStore
     /// <summary>是否启用更新镜像(默认 false = 直连 GitHub)</summary>
     public bool UpdateMirrorEnabled { get; set; }
 
-    /// <summary>镜像预设: gh-proxy / ghfast / ghproxy / 自定义</summary>
-    public string UpdateMirrorPreset { get; set; } = "ghfast";
+    /// <summary>镜像预设: gh-proxy / 自定义（ghfast、ghproxy 实测不可用, 2026-11-29 移除）</summary>
+    public string UpdateMirrorPreset { get; set; } = "gh-proxy";
 
     /// <summary>自定义镜像地址(仅预设=自定义时生效; 支持前缀或含 {url} 的模板)</summary>
     public string UpdateMirrorCustom { get; set; } = "";
@@ -1629,8 +1629,6 @@ public class SettingsStore
     public static string ResolveUpdateMirrorPrefix(string? preset, string? custom) => (preset ?? "").Trim() switch
     {
         "gh-proxy" => "https://gh-proxy.com/",
-        "ghfast" => "https://ghfast.top/",
-        "ghproxy" => "https://ghproxy.net/",
         "自定义" => IsHttpUrl((custom ?? "").Trim()) ? (custom ?? "").Trim() : "",
         _ => ""
     };
@@ -1642,7 +1640,7 @@ public class SettingsStore
     public static (bool Enabled, string Preset, string Custom, string Mirror)
         ResolveUpdateMirrorState(AppSettings s)
     {
-        var preset = s.UpdateMirrorPreset is "gh-proxy" or "ghfast" or "ghproxy" or "自定义"
+        var preset = s.UpdateMirrorPreset is "gh-proxy" or "自定义"
             ? s.UpdateMirrorPreset
             : "";
         var custom = (s.UpdateMirrorCustom ?? "").Trim();
@@ -1653,10 +1651,11 @@ public class SettingsStore
             // 旧配置只有 UpdateMirror: 迁移成开关+预设/自定义, 原行为不变
             preset = legacy switch
             {
-                "" => "ghfast",
+                "" => "gh-proxy",
                 "https://gh-proxy.com/" or "https://gh-proxy.com" => "gh-proxy",
-                "https://ghfast.top/" or "https://ghfast.top" => "ghfast",
-                "https://ghproxy.net/" or "https://ghproxy.net" => "ghproxy",
+                // 已下线的 ghfast / ghproxy: 老配置若还写着它们的地址, 迁移到唯一可用的 gh-proxy, 免得停在死镜像上
+                "https://ghfast.top/" or "https://ghfast.top"
+                    or "https://ghproxy.net/" or "https://ghproxy.net" => "gh-proxy",
                 _ => "自定义"
             };
             custom = preset == "自定义" ? legacy : "";
@@ -1669,7 +1668,7 @@ public class SettingsStore
     /// <summary>改更新镜像配置并落盘(开关 + 预设 + 自定义地址); UpdateMirror 只存解析后的生效值</summary>
     public void SetUpdateMirror(bool enabled, string preset, string custom)
     {
-        var nextPreset = preset is "gh-proxy" or "ghfast" or "ghproxy" or "自定义" ? preset : "ghfast";
+        var nextPreset = preset is "gh-proxy" or "自定义" ? preset : "gh-proxy";
         var nextCustom = (custom ?? "").Trim();
         var nextMirror = enabled ? ResolveUpdateMirrorPrefix(nextPreset, nextCustom) : "";
         if (UpdateMirrorEnabled == enabled && UpdateMirrorPreset == nextPreset

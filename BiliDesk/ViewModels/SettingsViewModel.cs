@@ -1681,7 +1681,7 @@ public class SettingsViewModel : ObservableObject
         ? "启动后在后台检查一次, 有新版本或网络异常时弹窗提醒(网络异常每天最多提示一次)"
         : "已关闭, 仍可随时点「检查更新」手动检查";
 
-    public string[] UpdateMirrorOptions { get; } = { "gh-proxy", "ghfast", "ghproxy", "自定义" };
+    public string[] UpdateMirrorOptions { get; } = { "gh-proxy", "自定义" };
 
     /// <summary>使用更新镜像(关闭 = 直连 GitHub)</summary>
     public bool UseUpdateMirror
@@ -1697,13 +1697,13 @@ public class SettingsViewModel : ObservableObject
         }
     }
 
-    /// <summary>镜像预设(gh-proxy / ghfast / ghproxy / 自定义)</summary>
+    /// <summary>镜像预设(gh-proxy / 自定义)</summary>
     public string UpdateMirrorPreset
     {
         get => Svc.Settings.UpdateMirrorPreset;
         set
         {
-            var next = value is "gh-proxy" or "ghfast" or "ghproxy" or "自定义" ? value : "ghfast";
+            var next = value is "gh-proxy" or "自定义" ? value : "gh-proxy";
             if (next == Svc.Settings.UpdateMirrorPreset) return;
             Svc.Settings.SetUpdateMirror(Svc.Settings.UpdateMirrorEnabled, next, Svc.Settings.UpdateMirrorCustom);
             OnPropertyChanged();
