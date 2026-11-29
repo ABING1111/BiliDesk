@@ -391,10 +391,17 @@ public partial class SettingsPage : UserControl
     /// 点轨道(IsMoveToPointEnabled)或键盘方向键改值时走这里: 非拖动状态直接提交一次。
     /// ★ 拖动中会连发 ValueChanged, 那时只更新草稿(绑定已写), 绝不能提交 —— 否则又回到反复重排。
     /// ★ 提交前先把草稿对齐到 NewValue: 不依赖绑定写源的先后顺序, 避免拿到上一拍的值。
+    /// ★★★ 只处理**用户直接操作**(点轨道 / 键盘)。切 Tab 时模板卸载会先把滑杆 Value 强制归零
+    ///   (100→10→0), 而事件处理器要到 Loaded 优先级的 HookUiScaleSlider 才摘除, 晚于这次变化;
+    ///   若照单全收, 草稿会被夹到 80 并提交 —— 这正是"点任意 Tab 软件缩放变 80%"的根因。
+    ///   判据见 <see cref="UiScale.IsSliderValueChangeFromUser"/>。
     /// </summary>
     private void OnUiScaleSliderValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (_vm == null || _uiScaleDragging) return;
+        if (_vm == null) return;
+        if (sender is not Slider slider) return;
+        if (!UiScale.IsSliderValueChangeFromUser(_uiScaleDragging, slider.IsMouseOver, slider.IsKeyboardFocusWithin))
+            return;
         _vm.UiScaleDraft = (int)Math.Round(e.NewValue);
         _vm.CommitUiScaleDrag();
     }

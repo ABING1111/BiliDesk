@@ -55,4 +55,21 @@ public class UiScaleTests
     {
         Assert.Equal(expected, UiScale.NeedsApply(draft, applied));
     }
+
+    // ---------------- IsSliderValueChangeFromUser: 只认用户直接操作 ----------------
+    //
+    // 回归 2026-11-29「点任意 Tab 软件缩放变 80%」: 切 Tab 时模板卸载会把滑杆 Value
+    // 强制归零(100→10→0), 若把这种非用户变化当成操作, 草稿 10 会被夹到 80 并提交。
+
+    [Theory]
+    [InlineData(false, true, false, true)]    // 点轨道: 鼠标在滑杆上
+    [InlineData(false, false, true, true)]    // 键盘方向键: 焦点在滑杆内
+    [InlineData(false, true, true, true)]
+    [InlineData(false, false, false, false)]  // 模板卸载/初始化: 既无悬停也无焦点 ⇒ 不提交
+    [InlineData(true, true, true, false)]     // 拖动中由 DragCompleted 单独提交 ⇒ 这里不提交
+    [InlineData(true, false, false, false)]
+    public void 滑杆值变化仅在用户直接操作时提交(bool dragging, bool mouseOver, bool focusWithin, bool expected)
+    {
+        Assert.Equal(expected, UiScale.IsSliderValueChangeFromUser(dragging, mouseOver, focusWithin));
+    }
 }

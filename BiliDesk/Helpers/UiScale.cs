@@ -66,6 +66,22 @@ public static class UiScale
     public static bool NeedsApply(int draftPercent, int appliedPercent)
         => ClampPercent(draftPercent) != ClampPercent(appliedPercent);
 
+    /// <summary>
+    /// 设置页缩放滑杆的一次 ValueChanged 是否应当视为"用户直接操作"而提交。
+    ///
+    /// ★ 为什么需要这个判据(2026-11-29 修"点任意 Tab 缩放变 80%"):
+    ///   切换 Tab 时 ContentControl 会整个换掉模板, 旧滑杆被卸载。卸载过程中 WPF 先拆掉
+    ///   Minimum/Maximum 绑定, 把 Value 强制归零(实测 100→10→0)。此时页面上的事件处理器
+    ///   还没摘除(摘除动作排在 Loaded 优先级, 晚于模板卸载), 于是 ValueChanged 会被当成
+    ///   "用户操作" → 草稿 10 被 <see cref="ClampPercent"/> 夹到 80 并提交, 就是那个 bug。
+    ///   卸载/初始化产生的变化既没有鼠标悬停也没有键盘焦点, 用它们把非用户变化挡掉。
+    ///
+    /// 参数对应滑杆状态: 拖动中(由 DragCompleted 单独提交)、鼠标是否在滑杆上(点轨道)、
+    /// 键盘焦点是否在滑杆内(方向键)。
+    /// </summary>
+    public static bool IsSliderValueChangeFromUser(bool isDragging, bool isMouseOver, bool isKeyboardFocusWithin)
+        => !isDragging && (isMouseOver || isKeyboardFocusWithin);
+
     /// <summary>设置缩放(按百分比)。越界会被夹到 <see cref="MinPercent"/>~<see cref="MaxPercent"/>。</summary>
     public static void SetPercent(int percent)
     {
