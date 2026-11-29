@@ -70,6 +70,16 @@ public partial class PlayerWindow : FluentWindow
     private bool _isLocalPlayback;
 
     /// <summary>
+    /// 本窗口的播放缓存会话(issue #67): 远端点播流改走本地回环 Range 代理, 把 libVLC
+    /// 实际拉过的字节留在磁盘, 回退时直接命中本地、不再回源; 窗口关闭时整体清掉。
+    /// null = 未启用/监听启动失败 → 回退直连(播放行为与旧版一致)。
+    /// </summary>
+    private PlaybackCacheSession? _playCacheSession;
+
+    /// <summary>是否已尝试创建缓存会话 —— 只试一次, 失败就不再反复尝试(避免每次换片都重建/刷日志)。</summary>
+    private bool _playCacheSessionTried;
+
+    /// <summary>
     /// 本地文件章节的**读取代次**(2026-11-28): 本地文件的章节是读文件拿的, 读盘在后台
     /// 线程做, 读完才回 UI 线程落地 —— 这中间用户可能已经换了片或关了窗口,
     /// 用它把过期结果作废(与字幕的 gen 防串同款)。

@@ -163,6 +163,10 @@ public partial class App : Application
         // 那批文件就再也没机会被清理了。放线程池里跑, 不占启动时间。
         _ = System.Threading.Tasks.Task.Run(ShortVideoCache.Prune);
 
+        // 播放缓存(pcache, issue #67)的残留清理: 它是**会话级**临时缓存, 只在某个播放窗口
+        // 存活期间有效。正常关窗会删; 这里兜底上次崩溃/强杀留下的目录。同样丢线程池。
+        _ = System.Threading.Tasks.Task.Run(PlaybackCacheService.Instance.PruneStale);
+
         // 封面图磁盘缓存(imgcache)的自动清理。
         // ★ 必须放在启动时做一次: 用户关了程序之后, 上一次会话里攒下的冷门封面
         //   没有机会再被"按下载量触发"的清理碰到 —— 而实测重度使用两天就能堆到 759MB。
@@ -402,6 +406,8 @@ public partial class App : Application
         // 看门狗的探测线程是后台线程(不会拦退出), 但显式停掉更干净:
         // 退出时 Dispatcher 已经在停, 探测线程会一直等一个永远不会来的派发。
         Svc.FreezeWatchdog?.Stop();
+        // 播放缓存: 停掉回环监听、销毁残留会话(正常情况下各播放窗口已自己清过)。
+        PlaybackCacheService.Instance.Shutdown();
         VlcCore.Shutdown();
         base.OnExit(e);
     }

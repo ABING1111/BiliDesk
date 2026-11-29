@@ -37,6 +37,13 @@ public static class AppPaths
     public static string VideoCacheDir => Path.Combine(CacheRoot, "vcache");
 
     /// <summary>
+    /// 点播**播放缓存**(issue #67)目录: 播放时把远端流 tee 到本地, 回退时直接从本地读,
+    /// 关闭视频窗口即清空。它是**会话级**临时缓存(不跨进程), 启动时由
+    /// <see cref="PlaybackCacheService.PruneStale"/> 兜底清空, 因此不像 vcache 那样按 14 天/50 个/500MB 清理。
+    /// </summary>
+    public static string PlayCacheDir => Path.Combine(CacheRoot, "pcache");
+
+    /// <summary>
     /// 用户导入的字体文件(2026-11-14 新增, 见 Helpers.UiFont)。
     /// 每次导入一个独立子目录, 同一时刻只有一个生效; 内部目录, 不暴露给用户。
     /// </summary>
@@ -115,6 +122,7 @@ public static class AppPaths
             Directory.CreateDirectory(DataDir);
             Directory.CreateDirectory(CacheDir);
             Directory.CreateDirectory(VideoCacheDir);
+            Directory.CreateDirectory(PlayCacheDir);
             Directory.CreateDirectory(WebView2Dir);
             Directory.CreateDirectory(FontDir);
         }
@@ -177,6 +185,7 @@ public static class AppPaths
         {
             Directory.CreateDirectory(CacheDir);
             Directory.CreateDirectory(VideoCacheDir);
+            Directory.CreateDirectory(PlayCacheDir);
         }
         catch
         {

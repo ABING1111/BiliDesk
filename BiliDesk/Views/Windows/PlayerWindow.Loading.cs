@@ -1972,6 +1972,19 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private Media BuildMedia(string url, string? audioUrl, long startMs = 0)
     {
+        // ★ issue #67: 远端流的 URL 换成"本地回放缓存代理"(本地文件/直播不经过这里)。
+        //   代理把 libVLC 拉过的字节 tee 到磁盘, 回退到已看过位置时直接命中本地, 不再回源。
+        //   本地文件走 FromPath, 不能也不必经过代理; 直播走 PlayLive, 不经过本方法。
+        var mediaUrl = url;
+        var mediaAudio = audioUrl;
+        if (url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+        {
+            mediaUrl = TryRegisterPlayCacheUrl(url) ?? url;
+            if (!string.IsNullOrEmpty(audioUrl) &&
+                audioUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                mediaAudio = TryRegisterPlayCacheUrl(audioUrl) ?? audioUrl;
+        }
+
         // B站 CDN 校验 Referer 和 User-Agent
         var options = new List<string>
         {
@@ -2032,7 +2045,7 @@ public partial class PlayerWindow : FluentWindow
             // (保留看门狗 + 重建兜底; avformat 只是把落点从"掉回开头"改善到 1~2s)
             _isReliableSeekSource = false;
             if (!string.IsNullOrEmpty(audioUrl))
-                options.Add(":input-slave=" + audioUrl);
+                options.Add(":input-slave=" + mediaAudio);
         }
 
         if (!url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
@@ -2059,7 +2072,36 @@ public partial class PlayerWindow : FluentWindow
         WriteLibVLCDebug($"[BufferPolicy] kind={kind} short={isShortVideo} nc={cachingMs}ms " +
                          $"auto={Svc.Settings.AutoBufferPolicy}\n");
         options.Add(":network-caching=" + cachingMs);
-        return new Media(_libVLC, new Uri(url), options.ToArray());
+        return new Media(_libVLC, new Uri(mediaUrl), options.ToArray());
+    }
+
+    /// <summary>
+    /// 把一条远端流交给播放缓存代理, 返回代理 URL; 不可用返回 null(调用方回退直连)。
+    ///
+    /// ★ 每窗口只尝试创建一次会话: 服务被禁用(环境变量 / 监听起不来)时 CreateSession 返回 null,
+    ///   之后不再反复尝试, 也不会重复刷日志。
+    /// ★ 缓存键是**原始 URL**, 所以同一 URL 的重建(含 :start-time 重跳)会复用同一份缓存。
+    /// </summary>
+    private string? TryRegisterPlayCacheUrl(string url)
+    {
+        try
+        {
+            if (_playCacheSession == null && !_playCacheSessionTried)
+            {
+                _playCacheSessionTried = true;
+                _playCacheSession = PlaybackCacheService.Instance.CreateSession();
+                WriteLibVLCDebug(_playCacheSession != null
+                    ? "[PlayCache] 会话已建立(远端流走本地回放缓存)\n"
+                    : "[PlayCache] 未启用(回退直连)\n");
+            }
+            return _playCacheSession?.Register(url);
+        }
+        catch (Exception ex)
+        {
+            _playCacheSessionTried = true;
+            WriteLibVLCDebug("[PlayCache] 注册失败(回退直连): " + ex.Message + "\n");
+            return null;
+        }
     }
 
     // ------------------------------------------------------------ 短视频本地合流(边播边下)
