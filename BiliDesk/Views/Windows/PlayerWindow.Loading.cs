@@ -988,6 +988,11 @@ public partial class PlayerWindow : FluentWindow
         // 拖动气泡也要收: 换片时若正好在拖进度条, 气泡会带着上一条视频的时间留在屏幕上。
         _progressDragMoved = false;
         HideProgressDragHint();
+        // 进度条画面预览属于"这一片"(2026-11-29): 快照信息/帧坐标/在途令牌全部清掉,
+        // 并把图框收起来 —— 否则换片瞬间气泡上还挂着上一条视频的缩略图。
+        _thumbPreview.Reset();
+        if (ProgressHintThumbFrame != null) ProgressHintThumbFrame.Visibility = Visibility.Collapsed;
+        if (ProgressHintImage != null) ProgressHintImage.Source = null;
         HideVolumePctHint();
         // ★ 换片时若正按着进度条: 除了清标志, 还必须**放掉鼠标捕获并复位 _isSeeking**
         //   (2026-11-20 拖动改由代码接管后新增)。否则捕获会一直留在进度条上, 新片的
@@ -1669,6 +1674,9 @@ public partial class PlayerWindow : FluentWindow
             //   分P 换段那条路传具体 cid。
             _currentCid = cid > 0 ? cid : detail.Cid;
             _aid = detail.Aid;
+            // 进度条悬停预览(2026-11-29): 与后面的取流**并行**去拉快照, 不 await、不挡起播;
+            // 失败静默(没有预览而已)。用当前代次 gen, 换片后旧响应自动作废。
+            _ = LoadVideoShotAsync(gen, ResolveShotAid(), _currentCid);
             _ownerMid = detail.OwnerMid;
             _ownerName = detail.Owner;
             UpdateUiFromDetail(detail);

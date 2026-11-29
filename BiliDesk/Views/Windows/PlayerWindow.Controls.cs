@@ -188,6 +188,26 @@ public partial class PlayerWindow : FluentWindow
                 chapter.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
+        // 画面预览(2026-11-29): 按同一个 targetMs 取该时刻的雪碧图帧。
+        // ★ 必须在 Measure 之前调用: 有预览时气泡会多出 160×90 的图框, 先定好尺寸,
+        //   下面的 Measure/定位才会把气泡摆在正确的高度与位置(否则图一上屏就压到轨道上)。
+        UpdateProgressThumbnail(targetMs);
+
+        // ★★★ 2026-11-29 修「鼠标移上去, 气泡/预览图先闪到右下角再归位」:
+        //   根因是 **Collapsed 的 FrameworkElement 调 Measure() 得到的是 0×0**
+        //   (WPF 对不可见元素不做测量)。原顺序是先 Measure 再 Visibility=Visible,
+        //   于是第一帧拿 w=0/h=0 去算位置 → x=centerX、y=-6, 气泡从指针的右下角冒出来;
+        //   直到下一次 MouseMove(元素已可见、Measure 正常)才用真实尺寸纠正, 肉眼就是"闪一下再归位"。
+        //   修法: 先让它**可见但透明**(opacity=0), 此时 Measure 拿到真实尺寸并算准位置,
+        //   落位后再点亮 opacity —— 定位在同一帧内完成, 中间态看不到。
+        //   老的「时长气泡」一直是同一处代码, 所以这个 bug 之前也有。
+        var wasHidden = ProgressHint.Visibility != Visibility.Visible;
+        if (wasHidden)
+        {
+            ProgressHint.Opacity = 0;
+            ProgressHint.Visibility = Visibility.Visible;
+        }
+
         // 量一次气泡的尺寸才能把它摆准(居中于滑块、且不超出轨道两端)。
         ProgressHint.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var w = ProgressHint.DesiredSize.Width;
@@ -214,7 +234,8 @@ public partial class PlayerWindow : FluentWindow
         Canvas.SetTop(ProgressHint, y);
 
         // 不做淡入: 拖动时气泡每帧都在动, 动画只会让位置与透明度不同步, 反而晃眼。
-        ProgressHint.Visibility = Visibility.Visible;
+        // 上一帧若因 wasHidden 被压成 0, 这里同一帧恢复, 不会看到闪烁。
+        ProgressHint.Opacity = 1;
     }
 
     /// <summary>隐藏"进度条时间气泡"(松手 / 鼠标离开 / 换片 / 关闭时调用)。</summary>

@@ -1848,6 +1848,20 @@
                                                         Background="#E6121318" BorderBrush="#26FFFFFF"
                                                         BorderThickness="1" CornerRadius="8" Padding="10,4">
                                                     <StackPanel>
+                                                        <!-- 画面预览(2026-11-29): B 站雪碧图缩略图, 显示指针所指时刻的画面。
+                                                             ★ 固定 160×90: 图未就绪时是一块深色占位; 图异步上屏时**尺寸不变**,
+                                                               所以气泡不会在"只有时间"和"带图"之间跳大小(定位用 Measure 算, 见
+                                                               PlayerWindow.Controls.cs 的 UpdateProgressDragHint)。
+                                                             ★ 没有快照的视频/直播/本地文件由代码把这一层 Collapsed(见
+                                                               PlayerWindow.Thumbnail.cs 的 UpdateProgressThumbnail)。 -->
+                                                        <Border x:Name="ProgressHintThumbFrame" Visibility="Collapsed"
+                                                                Width="160" Height="90" CornerRadius="6"
+                                                                ClipToBounds="True" Margin="0,0,0,6"
+                                                                Background="#33000000" HorizontalAlignment="Center">
+                                                            <Image x:Name="ProgressHintImage" Stretch="Uniform"
+                                                                   SnapsToDevicePixels="True"
+                                                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                                                        </Border>
                                                         <TextBlock x:Name="ProgressHintText" Text="00:00"
                                                                    Foreground="White" FontSize="12"
                                                                    HorizontalAlignment="Center" />
