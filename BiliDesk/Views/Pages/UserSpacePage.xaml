@@ -305,8 +305,9 @@
                  ★ 搜索框与 chip 同一视觉: 高 34、圆角 8(圆角矩形)。
                  ★ 搜索框 Collapsible: 默认一枚 34×34 的圆角方块, 点击向左展开成 240;
                    右边是 Auto 列, 所以展开时**向左生长**, 不会把 Tab 行挤动。
-                 ★ ChipShape.Radius 是 Inherits 的附加属性: 设在 StackPanel 上,
-                   里面三枚 chip 自动继承到(见 Helpers/ChipShape.cs)。 -->
+                 ★ 2026-11-29(用户要求"做成直播页那种矩形圆角按钮"): 三枚排序按钮改用
+                   RectChipStyle —— 直播页分区按钮同款: 圆角 8、未选中透明、选中浅强调底 +
+                   强调色字。选中态仍由 code-behind 写 Tag="on" 驱动。 -->
             <StackPanel Grid.Column="1" Orientation="Horizontal"
                         VerticalAlignment="Center"
                         Visibility="{Binding ShowTabTools, Converter={StaticResource BoolToVis}}">
@@ -317,18 +318,17 @@
                                     PlaceholderText="{Binding SearchPlaceholder}"
                                     Text="{Binding SearchText, Mode=TwoWay}" />
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
-                            helpers:ChipShape.Radius="8"
                             Visibility="{Binding ShowSortChips, Converter={StaticResource BoolToVis}}">
                     <Button x:Name="BtnSortLatest" Content="最新发布"
-                            Style="{StaticResource SortChipStyle}"
+                            Style="{StaticResource RectChipStyle}"
                             Height="34" Padding="14,0"
                             Click="OnSortLatestClick" ToolTip="按发布时间排序" />
                     <Button x:Name="BtnSortPlayed" Content="最多播放"
-                            Style="{StaticResource SortChipStyle}" Margin="8,0,0,0"
+                            Style="{StaticResource RectChipStyle}" Margin="8,0,0,0"
                             Height="34" Padding="14,0"
                             Click="OnSortPlayedClick" ToolTip="按播放量排序" />
                     <Button x:Name="BtnSortFavorited" Content="最多收藏"
-                            Style="{StaticResource SortChipStyle}" Margin="8,0,0,0"
+                            Style="{StaticResource RectChipStyle}" Margin="8,0,0,0"
                             Height="34" Padding="14,0"
                             Click="OnSortFavoritedClick" ToolTip="按收藏数排序" />
                 </StackPanel>

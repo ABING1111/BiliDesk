@@ -7,17 +7,15 @@
     <UserControl.Resources>
         <!--
             右栏排版切换的两枚小 chip(动态卡 / 卡片墙)。
-            ★ 2026-11-28(用户要求"胶囊改成圆角矩形, 动态页也同理"): 不再自己抄一份模板,
-              改成 BasedOn 全局 SortChipStyle —— 圆角由 helpers:ChipShape.Radius 驱动,
-              调用处设 8 就是圆角矩形。原来这里写死 CornerRadius=6 且不认 ChipShape,
-              结果 UP 主页改了、动态页还是老样子(探针 ⑤ 直接抓到)。
-            ★ 选中态**只由 code-behind 写 Tag 驱动** —— 两个按钮的亮/灭在一个地方决定,
-              分散着改必然出现"两边都亮"或"两边都不亮"(沿用播放页那条经验)。
+            ★ 2026-11-28(用户要求"胶囊改成圆角矩形, 动态页也同理"): 不再自己抄一份模板。
+            ★ 2026-11-29(用户要求"做成直播页那种矩形圆角按钮"): 改 BasedOn 全局
+              RectChipStyle —— 直播页分区按钮同款: 圆角 8、未选中透明、选中浅强调底 +
+              强调色字。选中态仍**只由 code-behind 写 Tag 驱动**, 两个按钮的亮/灭在一处决定。
             ★ 绑定必须写 RelativeSource Self: ControlTemplate 的触发器里不写解析不到,
               改用 TemplatedParent 也会静默失效(2026-10-03 探针实测)。
         -->
         <Style x:Key="FeedLayoutChipStyle" TargetType="Button"
-               BasedOn="{StaticResource SortChipStyle}" />
+               BasedOn="{StaticResource RectChipStyle}" />
 
         <!-- 关注 UP 行模板(2026-11-06): 普通列表与搜索结果共用。
              ★ 行本身仍是 Border + 现有选中/红点/角标样式, ListBox 只负责虚拟化;
@@ -457,12 +455,10 @@
                                             PlaceholderText="搜索动态里的视频"
                                             Text="{Binding FeedSearchText, Mode=TwoWay}" />
                         <!-- 排版切换 chip: 与搜索框**同一视觉**(2026-11-28 用户要求)。
-                             ★ 高度 34 / 圆角 8 由 ChipShape.Radius 继承到两枚按钮 ——
-                               与 UP 主页排序 chip 完全同款(同一份 SortChipStyle 模板)。
-                             ★ 不设 Radius 的地方(播放器评论区「热门/时间」)仍是行内小矩形。 -->
+                             ★ 2026-11-29: 改用 RectChipStyle(直播页分区按钮同款, 圆角 8 /
+                               未选中透明 / 选中浅强调底), 与 UP 主页排序、搜索页排序统一。 -->
                         <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right"
-                                    VerticalAlignment="Center"
-                                    helpers:ChipShape.Radius="8">
+                                    VerticalAlignment="Center">
                             <Button x:Name="BtnLayoutCards" Style="{StaticResource FeedLayoutChipStyle}"
                                     Content="动态卡" Click="OnLayoutCardsClick"
                                     Height="34" Padding="14,0"

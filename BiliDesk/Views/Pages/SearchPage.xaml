@@ -66,13 +66,15 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- 排序跟着视频结果区走, 窄窗口收起上方类别标签时仍可切换。 -->
+            <!-- 排序跟着视频结果区走, 窄窗口收起上方类别标签时仍可切换。
+                 2026-11-29 用户要求: 形状改成与直播页分区按钮同款 —— 圆角 8 的矩形,
+                 未选中透明、选中浅强调底 + 强调色字(见 Themes/Styles.xaml 的 RectChipRadioStyle)。 -->
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="36,0,0,8"
                         Visibility="{Binding ShowVideoSort, Converter={StaticResource BoolToVis}}">
-                <RadioButton GroupName="VideoSearchSort" Style="{StaticResource SettingsTabStyle}"
+                <RadioButton GroupName="VideoSearchSort" Style="{StaticResource RectChipRadioStyle}"
                              Content="综合排序" IsChecked="{Binding IsComprehensiveSort, Mode=TwoWay}" />
-                <RadioButton GroupName="VideoSearchSort" Style="{StaticResource SettingsTabStyle}"
-                             Content="最新发布" Margin="2,0,0,0"
+                <RadioButton GroupName="VideoSearchSort" Style="{StaticResource RectChipRadioStyle}"
+                             Content="最新发布" Margin="6,0,0,0"
                              IsChecked="{Binding IsLatestSort, Mode=TwoWay}" />
             </StackPanel>
 
