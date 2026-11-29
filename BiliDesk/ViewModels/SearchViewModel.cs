@@ -21,7 +21,7 @@ public class SearchViewModel : ObservableObject
     private string _error = "";
     private int _page = 1;
     private string? _lastKeyword;
-    private bool _sortByLatest;
+    private SearchVideoOrder _videoOrder = SearchVideoOrder.Comprehensive;
 
     /// <summary>
     /// 搜索代次。**每次发起新搜索 +1**; 请求回来时代次对不上就整包丢弃。
@@ -154,30 +154,32 @@ public class SearchViewModel : ObservableObject
     public bool IsVideoSearch => _kind is ContentKind.Video or ContentKind.Live;
 
     /// <summary>排序只在已提交关键词的视频搜索里显示(直播间虽然也用视频卡, 接口不同)。</summary>
-    public bool ShowVideoSort => IsVideoKind && _lastKeyword != null;
+    public bool ShowVideoSort => SearchVideoSort.ShouldShow(_kind, _lastKeyword);
 
     public bool IsComprehensiveSort
     {
-        get => !_sortByLatest;
-        set { if (value) SetVideoSort(false); }
+        get => _videoOrder == SearchVideoOrder.Comprehensive;
+        set { if (value) SetVideoSort(SearchVideoOrder.Comprehensive); }
     }
 
     public bool IsLatestSort
     {
-        get => _sortByLatest;
-        set { if (value) SetVideoSort(true); }
+        get => _videoOrder == SearchVideoOrder.Latest;
+        set { if (value) SetVideoSort(SearchVideoOrder.Latest); }
     }
 
-    private void SetVideoSort(bool sortByLatest)
+    private void SetVideoSort(SearchVideoOrder order)
     {
-        if (_sortByLatest == sortByLatest) return;
-        _sortByLatest = sortByLatest;
+        if (_videoOrder == order) return;
+        _videoOrder = order;
         OnPropertyChanged(nameof(IsComprehensiveSort));
         OnPropertyChanged(nameof(IsLatestSort));
 
         // ★ 重搜当前结果的关键词, 搜索框里尚未提交的文字仍留给用户编辑。
         // 沿用搜索代次与回顶逻辑, 让上一种排序的在途翻页结果作废。
-        if (ShowVideoSort && _lastKeyword is { } keyword) _ = SearchAsync(keyword);
+        // ★ recordHistory: false —— 排序切换不是"新搜了一个词", 不该把关键词重新挪到
+        //   搜索历史最前(那会白白触发一次落盘与历史条刷新, 还会打乱用户的历史顺序)。
+        if (ShowVideoSort && _lastKeyword is { } keyword) _ = SearchAsync(keyword, recordHistory: false);
     }
 
     /// <summary>空状态提示语跟着类别走 —— "搜索你想看的视频"在直播/番剧类别下就说不通了</summary>
@@ -293,6 +295,7 @@ public class SearchViewModel : ObservableObject
         OnPropertyChanged(nameof(IsBangumiSearch));
         OnPropertyChanged(nameof(IsUserSearch));
         OnPropertyChanged(nameof(IsVideoSearch));
+        OnPropertyChanged(nameof(ShowVideoSort));
         OnPropertyChanged(nameof(IdleHint));
         OnPropertyChanged(nameof(ResultCount));
 
@@ -334,7 +337,7 @@ public class SearchViewModel : ObservableObject
 
     public Task SearchAsync() => SearchAsync(Keyword.Trim());
 
-    private async Task SearchAsync(string kw)
+    private async Task SearchAsync(string kw, bool recordHistory = true)
     {
         if (kw.Length == 0) return;
 
@@ -364,11 +367,12 @@ public class SearchViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowVideoSort));
         // 记进搜索历史(去重后挪到最前)。放在发起请求之前 ——
         // 被风控拦下的搜索也算"我搜过", 用户往往正是要照着重试一次。
-        Svc.SearchHistory.Add(kw);
+        // ★ 排序切换走 recordHistory: false(见 SetVideoSort): 关键词本来就已在历史里。
+        if (recordHistory) Svc.SearchHistory.Add(kw);
 
         try
         {
-            var data = await Svc.Api.SearchAsync(kw, _page, _kind, _sortByLatest);
+            var data = await Svc.Api.SearchAsync(kw, _page, _kind, _videoOrder);
             await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
             {
                 if (gen != _generation) return;   // 已经有更新的一次搜索接管了, 这份结果作废
@@ -418,7 +422,7 @@ public class SearchViewModel : ObservableObject
         LoadingMore = true;
         try
         {
-            var data = await Svc.Api.SearchAsync(_lastKeyword, next, _kind, _sortByLatest);
+            var data = await Svc.Api.SearchAsync(_lastKeyword, next, _kind, _videoOrder);
             await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
             {
                 if (gen != _generation) return;   // 翻页途中又搜了一次 → 这一页属于上一次搜索, 丢掉

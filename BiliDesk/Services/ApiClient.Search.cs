@@ -31,7 +31,8 @@ public partial class ApiClient
     ///   其余三类给 20 条, 所以"还有没有下一页"的页大小必须跟着 kind 走(见下面 pageSize)。
     /// </summary>
     public async Task<SearchData> SearchAsync(
-        string keyword, int page, ContentKind kind = ContentKind.Video, bool sortByLatest = false)
+        string keyword, int page, ContentKind kind = ContentKind.Video,
+        SearchVideoOrder order = SearchVideoOrder.Comprehensive)
     {
         var result = new SearchData();
         // ★★★ 番剧**不能**走 wbi/search/type?search_type=bangumi(2026-11 用户实测报"无法搜索番剧"):
@@ -72,8 +73,12 @@ public partial class ApiClient
                 ["page"] = page.ToString()
             };
             // ★ 视频排序要走服务端: 只重排当前页, 无法保证后续页仍按发布时间降序。
-            // 综合排序沿用接口默认值; 失败重试和降级请求也都从这组参数派生。
-            if (kind == ContentKind.Video && sortByLatest) ps["order"] = "pubdate";
+            //   综合排序不带 order(沿用接口默认值); 「最新发布」传 order=pubdate。
+            //   失败重试和降级请求都从这组参数派生, 因此这里只改一次就全链生效。
+            //   ★ 映射收口在 SearchVideoSort.ToApiOrder: order 字符串写错时接口会静默忽略,
+            //     必须由单测钉死(见 Helpers/SearchVideoSort.cs)。
+            var apiOrder = SearchVideoSort.ToApiOrder(kind, order);
+            if (apiOrder != null) ps["order"] = apiOrder;
 
             var (code, msg, data) = await GetJsonAsync(
                 isBangumi
