@@ -71,7 +71,7 @@ public partial class MainWindow : FluentWindow
 
         _vm.PageChanged += OnPageChanged;
         Svc.Toast.Shown += ShowToast;
-        // 鼠标侧键(拇指键) = 返回上一级。挂在窗口的隧道路由上, 不会被页面里的控件吃掉。
+        // 鼠标侧键(拇指键) = 页面「返回 / 前进」。挂在窗口的隧道路由上, 不会被页面里的控件吃掉。
         PreviewMouseDown += OnPreviewMouseDown;
 
         // 分区面板: 3 列数据, 每列 10 个分区(来源与生成说明见 PartitionCatalog)
@@ -275,36 +275,58 @@ public partial class MainWindow : FluentWindow
     }
 
     /// <summary>
-    /// 鼠标侧键(XButton1/XButton2) = 返回上一级。
+    /// 鼠标侧键 = 页面「返回 / 前进」(2026-11-29 用户要求: 侧键包含前进 + 返回页面)。
     ///
-    /// 具体退哪一层由 <see cref="TryGoBackOneLevel"/> 决定(与 Esc 共用那一条);
-    /// 这里只负责"认键 + 吞事件"。
+    /// 按键映射(用户确认的标准映射):
+    ///   · 后侧键 XButton1 = 返回上一页;
+    ///   · 前侧键 XButton2 = 前进到下一页。
+    /// 语义是**浏览器式页面历史**(见 MainViewModel / PageHistory): 主窗口里任何切页都会被记住,
+    /// 返回能回到上一页(包括首页 / 设置等导航页), 前进能重做刚返回掉的那一页。
     ///
-    /// 两个侧键都当返回: 各家鼠标把拇指键映射成哪个 XButton 并不统一, 本应用也没有
-    /// "前进"这个语义可用(播放器那边同样处理)。
+    /// 内层优先: 动态详情 / 分区面板 / 内嵌页(UP 主主页等)仍先由返回逐层收起 ——
+    /// 前进**不进入**内层, 只在内层都收起后沿页面历史前进。
+    ///
+    /// 为什么用 PreviewMouseDown: 底部的按钮 / 滑块会吃掉普通 MouseDown, 隧道事件从根往下走,
+    /// 挂 Preview 就一定先经过我们这里。
     /// </summary>
     private void OnPreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ChangedButton != MouseButton.XButton1 && e.ChangedButton != MouseButton.XButton2) return;
-        if (TryGoBackOneLevel()) e.Handled = true;
+        if (e.ChangedButton == MouseButton.XButton1)
+        {
+            if (TrySideBack()) e.Handled = true;
+            return;
+        }
+        if (e.ChangedButton == MouseButton.XButton2)
+        {
+            if (TrySideForward()) e.Handled = true;
+        }
+    }
+
+    /// <summary>侧键「返回」: 先逐层收内层(动态详情 / 分区面板 / 内嵌页), 再退页面历史。</summary>
+    private bool TrySideBack()
+    {
+        if (TryGoBackInnerLayers()) return true;
+        var current = _vm.Current;
+        return PageBackPolicy.IsChildPage(current)
+            ? _vm.GoBackFromChild(current)
+            : _vm.TryGoBack();
+    }
+
+    /// <summary>侧键「前进」: 内层可见时不吃(前进不进入内层), 否则沿页面历史前进。</summary>
+    private bool TrySideForward()
+    {
+        if (_dynamicDetailOpen ||
+            PartitionPanel.Visibility == Visibility.Visible ||
+            EmbeddedHost.Visibility == Visibility.Visible)
+            return false;
+        return _vm.TryGoForward();
     }
 
     /// <summary>
-    /// 统一的"返回上一级"(2026-11-28 用户要求): 鼠标侧键与 Esc 共用。
-    ///
-    /// 由**内到外**逐级退 —— 与播放器的 PlayerWindow.HandleBackRequest 同一套路,
-    /// 两个入口走同一个方法, 否则很容易出现"Esc 是对的、侧键直接跳页"这种不一致:
-    ///   ① 动态详情遮罩(最内层; 评论输入面板先收面板) → 关详情;
-    ///   ② 分区面板 → 收起;
-    ///   ③ 内嵌页(UP 主主页 / 番剧详情 / 合集详情) → 弹内嵌返回栈;
-    ///   ④ 子页面(订阅 / 历史 / 稍后再看 / 收藏 / 离线缓存 / 私信) → 回来源页;
-    ///   ⑤ 其它页面(首页 / 动态 / 我的 / 设置 / 搜索 / 分区) → **什么都不做**。
-    ///
-    /// ★ 第 ⑤ 条是刻意的(原实现的注释就写着这条): 没有"上一级"的页面按一下侧键 / Esc
-    ///   就被弹走, 用户的心智是"误触"而不是"返回" —— 别把它做成全局后退按钮。
+    /// 收内层(由内到外): ①动态详情(评论输入面板先收面板) ②分区面板 ③内嵌页。
+    /// 返回 true = 确实收掉了一层。Esc 与侧键返回共用。
     /// </summary>
-    /// <returns>true = 确实退了一层, 调用方据此决定吞不吞这次输入。</returns>
-    private bool TryGoBackOneLevel()
+    private bool TryGoBackInnerLayers()
     {
         if (_dynamicDetailOpen)
         {
@@ -327,16 +349,29 @@ public partial class MainWindow : FluentWindow
             return true;
         }
 
-        // ④ 子页面: 回到进入本页时的来源页(见 MainViewModel._origins 的说明)。
-        var current = _vm.Current;
-        if (!PageBackPolicy.IsChildPage(current)) return false;
-
-        _vm.Navigate(_vm.ResolveBackTarget(current));
-        return true;
+        return false;
     }
 
     /// <summary>
-    /// Esc = 返回上一级(2026-11-28 用户要求, 与侧键共用 <see cref="TryGoBackOneLevel"/>)。
+    /// Esc = 返回上一级(2026-11-28, 语义保持不变): 内层 → 子页面来源页; 导航页不动作。
+    ///
+    /// ★ 与鼠标侧键**不再完全相同**(2026-11-29): 侧键还额外沿页面历史前进/后退,
+    ///   Esc 仍只做"返回上一级" —— 用户没要求把 Esc 也变成浏览器后退, 保持原手感。
+    /// </summary>
+    /// <returns>true = 确实退了一层, 调用方据此决定吞不吞这次输入。</returns>
+    private bool TryGoBackOneLevel()
+    {
+        if (TryGoBackInnerLayers()) return true;
+
+        // ④ 子页面: 回到进入本页时的来源页(见 MainViewModel._origins 的说明)。
+        var current = _vm.Current;
+        if (!PageBackPolicy.IsChildPage(current)) return false;
+        return _vm.GoBackFromChild(current);
+    }
+
+    /// <summary>
+    /// Esc = 返回上一级(2026-11-28 用户要求, 走 <see cref="TryGoBackOneLevel"/>;
+    /// 与鼠标侧键不同, Esc 不做浏览器式页面后退)。
     ///
     /// ★★ 必须挂**冒泡**的 KeyDown, 不能挂 PreviewKeyDown:
     ///   页面里的搜索框(TabSearchBox / SearchBox)自己就在 KeyDown 里处理 Esc(先清关键词、

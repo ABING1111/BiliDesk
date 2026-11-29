@@ -279,9 +279,10 @@ public partial class MessagesPage : UserControl, IRefreshable
     /// <summary>
     /// 返回上一级: 目标与鼠标侧键 / Esc 一致 —— 有来源页回来源页(通常就是首页),
     /// 没有才回首页, 见 MainViewModel.ResolveBackTarget。
+    /// ★ 走 GoBackFromChild 而不是 Navigate: 这样刚离开的本页会进前进栈, 侧键前进能回来。
     /// </summary>
     private void OnBackClick(object sender, RoutedEventArgs e)
-        => App.MainVm.Navigate(App.MainVm.ResolveBackTarget(PageKey.Messages));
+        => App.MainVm.GoBackFromChild(PageKey.Messages);
 
     // ---------------------------------------------------------------- 输入
 

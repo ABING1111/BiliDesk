@@ -19,8 +19,9 @@ public static class PageBackPolicy
 {
     /// <summary>
     /// 有明确"上一级"的页面。共同点: 入口都不在左侧导航栏上, 必须自带一条回去的路。
-    /// 其余页面(首页/动态/分区/搜索/我的/设置)没有"上一级"概念, 侧键落在它们上面不动作
-    /// —— 见 MainWindow.OnPreviewMouseDown 里那条"不擅自把用户弹回首页"的原则。
+    /// 其余页面(首页/动态/分区/搜索/我的/设置)没有"上一级"概念: Esc 落在它们上面不动作;
+    /// 鼠标侧键的**页面后退**自 2026-11-29 起改由 <see cref="PageHistory"/> 处理(可退回上一页),
+    /// 不再是"什么都不做"。
     /// </summary>
     public static bool IsChildPage(PageKey key) => key switch
     {

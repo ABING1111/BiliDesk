@@ -136,7 +136,8 @@ public partial class WatchLaterPage : UserControl
     /// <summary>
     /// 返回"上一级"(入口在「我的」页): 目标与鼠标侧键 / Esc 一致 —— 有来源页回来源页,
     /// 没有才回「我的」, 见 MainViewModel.ResolveBackTarget。
+    /// ★ 走 GoBackFromChild 而不是 Navigate: 这样刚离开的本页会进前进栈, 侧键前进能回来。
     /// </summary>
     private void OnBackToMineClick(object sender, RoutedEventArgs e)
-        => App.MainVm.Navigate(App.MainVm.ResolveBackTarget(PageKey.WatchLater));
+        => App.MainVm.GoBackFromChild(PageKey.WatchLater);
 }

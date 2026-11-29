@@ -299,11 +299,12 @@ public partial class FavoritesPage : UserControl
 
     /// <summary>
     /// 右下角工具列的返回按钮: 回"上一级"。
-    /// 目标与鼠标侧键 / Esc 完全一致(见 MainViewModel.ResolveBackTarget): 有来源页就回来源页,
+    /// 目标与鼠标侧键 / Esc 一致(见 MainViewModel.ResolveBackTarget): 有来源页就回来源页,
     /// 没有才回到入口页「我的」。
+    /// ★ 走 GoBackFromChild 而不是 Navigate: 这样刚离开的本页会进前进栈, 侧键前进能回来。
     /// </summary>
     private void OnBackToMineClick(object sender, RoutedEventArgs e)
-        => App.MainVm.Navigate(App.MainVm.ResolveBackTarget(PageKey.Favorites));
+        => App.MainVm.GoBackFromChild(PageKey.Favorites);
 
     /// <summary>列表滚动: 吸顶位移 + 工具列按钮状态</summary>
     private void OnListScrollChanged(object sender, ScrollChangedEventArgs e)
