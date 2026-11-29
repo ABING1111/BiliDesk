@@ -19,8 +19,10 @@ public static class VideoThumbnailMap
     /// ★ floor 而不是最近的: 预览要表示"这一段正在放的画面", 指针落在 12:34 时应显示
     ///   12:34 之前最近的一帧(≥ 该时间的下一帧还没到)。
     /// ★ 空表返回 -1(调用方按"没有可用帧"处理)。
-    /// ★ 重复时间戳(实测首帧常见 <c>[0,0,5,…]</c>)会让二分落在**最后一个**相等项;
-    ///   这些帧内容通常相同, 无碍。超过最后一帧则夹到最后一帧。
+    /// ★ 重复时间戳会让二分落在**最后一个**相等项; 这些帧内容通常相同, 无碍。
+    ///   (注意: 接口原始 <c>index</c> 的 <c>[0,0,5,…]</c> 里第一个 0 是**哨兵**, 已被
+    ///   <see cref="FrameTimestamps"/> 去掉 —— 见该方法的说明。)
+    ///   超过最后一帧则夹到最后一帧。
     /// </summary>
     public static int FrameIndexAt(double seconds, IReadOnlyList<int>? indexSeconds)
     {
@@ -48,6 +50,25 @@ public static class VideoThumbnailMap
             }
         }
         return result;
+    }
+
+    /// <summary>
+    /// 把接口返回的原始 <c>index</c> 数组**去掉首项哨兵**, 得到逐帧起始秒。
+    ///
+    /// ★ 接口语义(官方文档 + 实测 8 个视频): <c>index[0]</c> **恒为 0, 是哨兵, 不对应任何帧**;
+    ///   真正的帧时间从 <c>index[1]</c> 开始, **第 k 格(0 基)对应 <c>index[k+1]</c>**,
+    ///   因此可用格数 = <c>index.Length - 1</c>。雪碧图里第 <c>index.Length-1</c> 格起是纯黑空格。
+    /// ★ 若把哨兵也算成一帧, 帧号会整体错位一格: 中间段显示"下一段"的画面, 而末尾
+    ///   (指针超过最后一个时间戳)会落到**第一个黑空格**上 —— 就是用户报的"最后几秒缩略图是黑色"。
+    /// ★ 空数组 / 只有哨兵 → 返回空(调用方按"没有可用帧"处理)。
+    /// </summary>
+    public static IReadOnlyList<int> FrameTimestamps(IReadOnlyList<int>? rawIndex)
+    {
+        if (rawIndex == null || rawIndex.Count <= 1) return Array.Empty<int>();
+
+        var frames = new int[rawIndex.Count - 1];
+        for (var i = 1; i < rawIndex.Count; i++) frames[i - 1] = rawIndex[i];
+        return frames;
     }
 
     /// <summary>

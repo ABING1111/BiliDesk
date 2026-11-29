@@ -172,6 +172,10 @@ public partial class PlayerWindow : FluentWindow
         if (_closing || ProgressHint == null || ProgressHintLayer == null) return;
         if (_mp == null || _mp.Length <= 0) return;   // 直播/本地文件没有总时长, 没什么可提示
 
+        // 记住这一次的目标值: 快照异步到达时用它补画(见 PlayerWindow.Thumbnail.cs 的
+        // RefreshThumbnailIfVisible), 这样即使用户把指针停住不动, 图也能自己出来。
+        _thumbPreview.LastHintValue = sliderValue;
+
         // 目标时间与真正 seek 的换算**必须一致** —— 否则气泡显示的时间和实际落点对不上,
         // 用户会以为跳错了。公式见 SeekTo / FinishProgressScrub。
         var targetMs = (long)Math.Round(sliderValue / 1000.0 * _mp.Length);
@@ -246,6 +250,25 @@ public partial class PlayerWindow : FluentWindow
         //   恰好滑出了轨道边界"这条交叉路径 —— 拖动未结束气泡必须留着。
         if (_isSeeking) return;
         ProgressHint.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// 时长刚变为有效(视频加载完成)时, 若指针正压在进度条上, 立刻按**真实时长**重画气泡+缩略图。
+    ///
+    /// ★ 治的病:"刚点开视频、还在缓冲时就把光标移到进度条" —— 那时 <c>_mp.Length</c> 还是 0,
+    ///   <see cref="UpdateProgressDragHint"/> 会早退, 悬停等于没发生; 视频加载完成后如果用户不再动鼠标,
+    ///   气泡要么不出现、要么停在旧时长上, 缩略图也没有机会补画 —— 表现为"时间气泡有了、缩略图没有"。
+    ///   在 <see cref="OnLengthChanged"/> 里补这一下: 加载完成那一刻主动按指针位置重算, 图也就跟着出来。
+    /// </summary>
+    private void RefreshProgressHintAtPointerIfHovering()
+    {
+        if (_closing || ProgressSlider == null) return;
+        if (!ProgressSlider.IsMouseOver) return;
+        var (offset, usable) = TrackMetrics();
+        if (usable <= 0) return;
+        var p = System.Windows.Input.Mouse.GetPosition(ProgressSlider);
+        var ratio = Math.Clamp((p.X - offset) / usable, 0, 1);
+        UpdateProgressDragHint(ratio * 1000);
     }
 
     // ------------------------------------------------------------ 进度条悬停提示(2026-11-07)

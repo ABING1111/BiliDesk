@@ -138,4 +138,68 @@ public class VideoThumbnailMapTests
         Assert.Equal("", VideoThumbnailMap.NormalizeSpriteUrl(null));
         Assert.Equal("", VideoThumbnailMap.NormalizeSpriteUrl("   "));
     }
+
+    // ------------------------------------------------------------------
+    // 2026-11-29 补: 接口 index[0] 是哨兵(恒为0), 第 k 格对应 index[k+1]。
+    // 不去掉它会帧号错位、且末尾越界到雪碧图的黑空格(用户报"最后几秒缩略图是黑色")。
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void 去掉哨兵后逐帧时间与格数一致()
+    {
+        // 真实接口 aid=80433022 的原始 index 形态: 首项是哨兵 0
+        var raw = new[] { 0, 0, 5, 11, 17, 23, 29 };
+        var frames = VideoThumbnailMap.FrameTimestamps(raw);
+        Assert.Equal(new[] { 0, 5, 11, 17, 23, 29 }, frames);
+        Assert.Equal(raw.Length - 1, frames.Count);
+    }
+
+    [Fact]
+    public void 空或仅哨兵时没有可用帧()
+    {
+        Assert.Empty(VideoThumbnailMap.FrameTimestamps(null));
+        Assert.Empty(VideoThumbnailMap.FrameTimestamps(new List<int>()));
+        Assert.Empty(VideoThumbnailMap.FrameTimestamps(new[] { 0 }));
+    }
+
+    [Fact]
+    public void 末尾时间落到最后一个有效格而不是黑空格()
+    {
+        // 模拟真实短片: 原始 index 含哨兵, 去哨兵后 32 帧(0..211 秒), 10×10 一张图。
+        // 雪碧图第 32 格起是黑空格; 旧实现(不去哨兵)会把末尾落到第 32 格 = 黑。
+        var index = new int[33];
+        index[0] = 0; // 哨兵
+        var times = new[]
+        {
+            0, 5, 11, 17, 23, 29, 34, 39, 46, 53, 61, 67, 72, 78, 84, 90,
+            95, 101, 114, 120, 125, 132, 138, 143, 156, 163, 175, 180, 186, 193, 201, 211
+        };
+        for (var i = 0; i < times.Length; i++) index[i + 1] = times[i];
+
+        var frames = VideoThumbnailMap.FrameTimestamps(index);
+        Assert.Equal(32, frames.Count);
+
+        // 指针停在 212 秒(超过最后一帧 211 秒) → 应取最后一格(下标 31)
+        var last = VideoThumbnailMap.FrameIndexAt(212, frames);
+        Assert.Equal(31, last);
+        Assert.True(VideoThumbnailMap.TryLocate(last, 10, 10, 1, out var s, out var c, out var r));
+        Assert.Equal((0, 1, 3), (s, c, r)); // 第 31 格 = 第 4 行第 2 列, 真实画面
+
+        // 对照: 旧实现直接索引含哨兵的原始数组会得到 32 —— 那正是雪碧图里的第一个黑格
+        Assert.Equal(32, VideoThumbnailMap.FrameIndexAt(212, index));
+    }
+
+    [Fact]
+    public void 多图长视频末尾落到最后一张图的有效格()
+    {
+        // 3 张图 10×10, 去哨兵后 213 帧(格 0..212), 最后一张图只有前 14 格有效。
+        var frames = new int[213];
+        for (var i = 0; i < frames.Length; i++) frames[i] = i * 6;
+
+        var last = VideoThumbnailMap.FrameIndexAt(frames[^1] + 100, frames);
+        Assert.Equal(212, last);
+        Assert.True(VideoThumbnailMap.TryLocate(last, 10, 10, 3, out var s, out var c, out var r));
+        Assert.Equal((2, 2, 1), (s, c, r)); // 全局第 212 格 = 第 3 张图内 pos12 = 第1行第2列
+        Assert.Equal(213, frames.Length);
+    }
 }

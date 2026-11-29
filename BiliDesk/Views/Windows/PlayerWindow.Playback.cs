@@ -1460,6 +1460,9 @@ public partial class PlayerWindow : FluentWindow
             // 总时长变了 ⇒ 章节刻度的比例要重算(2026-11-21)。真实流长常与接口给的
             // timelength 差几毫秒到几秒, 刻度必须按**同一个** total 画才不会与气泡/进度条错位。
             RenderChapterMarks();
+            // 视频加载完成、真实时长已知: 若光标正停在进度条上, 立刻按新时长重画气泡+缩略图。
+            // 否则"加载中就把指针放到进度条"的情形会停在旧的/空的状态, 要再动一下鼠标才恢复。
+            RefreshProgressHintAtPointerIfHovering();
         }));
     }
 

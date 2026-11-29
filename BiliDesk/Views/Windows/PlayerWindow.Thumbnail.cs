@@ -39,6 +39,23 @@ public partial class PlayerWindow
         public int Col = -1;
         public int Row = -1;
 
+        /// <summary>
+        /// 正在为哪一代次(_loadGen)拉快照; 0 = 没有在拉。
+        /// ★ 用代次而不是 bool: 换片时旧代次的请求晚回来, 既不能把新一代"正在拉"的标志误清掉,
+        ///   也不能因为旧请求在飞就把新一代的请求挡在门外(后者会让 InfoLoading 永久为真,
+        ///   预览直到重进才恢复 —— 正是"缩略图偶尔没了、退出重进又好了"的坑)。
+        /// </summary>
+        public int InfoLoadingGen;
+
+        /// <summary>已发起快照请求的次数(换片归零; 悬停补拉有上限, 防无快照视频无限请求)。</summary>
+        public int InfoLoadAttempts;
+
+        /// <summary>上一次发起快照请求的时刻(Environment.TickCount64), 用于补拉的冷却节流。</summary>
+        public long LastAttemptTick;
+
+        /// <summary>最近一次气泡对应的滑块值(0~1000), 供"快照晚到时补画"仍定位到同一时刻。</summary>
+        public double LastHintValue;
+
         public void Reset()
         {
             Info = null;
@@ -46,6 +63,10 @@ public partial class PlayerWindow
             Sheet = -1;
             Col = -1;
             Row = -1;
+            InfoLoadingGen = 0;
+            InfoLoadAttempts = 0;
+            LastAttemptTick = 0;
+            LastHintValue = 0;
         }
     }
 
@@ -73,16 +94,64 @@ public partial class PlayerWindow
     {
         if (_closing || _isLive || _isLocalPlayback) return;
         if (aid <= 0 || cid <= 0) return;
+        // 本代次已在拉取就不再叠加(初始拉取与悬停补拉共用本方法)。
+        // ★ 只挡"同代次"的在途请求: 旧代次还没回来时, 新代次仍要能发起(否则会永久卡住)。
+        if (_thumbPreview.InfoLoadingGen == gen) return;
 
-        var (ok, _, info) = await Svc.Api.GetVideoShotAsync(aid, cid);
-        if (_closing || !ok || info == null) return;
-        if (gen != _loadGen) return;
+        _thumbPreview.InfoLoadingGen = gen;
+        _thumbPreview.InfoLoadAttempts++;
+        _thumbPreview.LastAttemptTick = Environment.TickCount64;
+        try
+        {
+            var (ok, _, info) = await Svc.Api.GetVideoShotAsync(aid, cid);
+            if (_closing) return;
+            // 换片/连点: 慢回来的旧响应不能挂到新片上。
+            if (gen != _loadGen) return;
+            if (!ok || info == null) return;
 
-        _thumbPreview.Info = info;
-        _thumbPreview.RequestToken = null;
-        _thumbPreview.Sheet = -1;
-        _thumbPreview.Col = -1;
-        _thumbPreview.Row = -1;
+            _thumbPreview.Info = info;
+            _thumbPreview.RequestToken = null;
+            _thumbPreview.Sheet = -1;
+            _thumbPreview.Col = -1;
+            _thumbPreview.Row = -1;
+            // ★ 关键: 快照是后台异步拉的。若用户在它返回前就把指针停在了进度条上,
+            //   气泡已显示(只是没有图), 但之后不会再收到 MouseMove。这里主动补画,
+            //   否则"换到新视频后缩略图有时不生效, 要动一下鼠标才出来"。
+            RefreshThumbnailIfVisible();
+        }
+        finally
+        {
+            // 只清"自己这一代"的占用: 若期间已有更新的代次接管(InfoLoadingGen 变了),
+            // 绝不能把它清掉, 否则新一代会被旧请求的收尾误判成"没在拉"而重复发起。
+            if (_thumbPreview.InfoLoadingGen == gen) _thumbPreview.InfoLoadingGen = 0;
+        }
+    }
+
+    /// <summary>
+    /// 快照(或单帧图)晚到时的**补画**: 若气泡此刻正显示(用户正悬停/拖动), 用最近一次的
+    /// 滑块值重走一遍 <c>UpdateProgressDragHint</c> —— 重新取帧、量高、定位并上屏。
+    /// 气泡不显示时什么都不做(避免无谓计算)。
+    /// </summary>
+    private void RefreshThumbnailIfVisible()
+    {
+        if (_closing) return;
+        if (ProgressHint == null || ProgressHint.Visibility != Visibility.Visible) return;
+        UpdateProgressDragHint(_thumbPreview.LastHintValue);
+    }
+
+    /// <summary>
+    /// 悬停触发的**按需补拉**: 初始后台拉取偶发失败(多为 B 站 -412 IP 限流抖动)时, 用户一旦悬停
+    /// 就再试一次, 避免"有时打开新视频预览一直空着、要退出重进才好"。用冷却(2.5s)+上限(6 次)
+    /// 节流: 既不连打请求, 也能在 -412 抖动窗口过去后自愈; <see cref="Services.ApiClient"/> 内部
+    /// 还会对单次 -412 做退避重试, 所以通常一两次就能成功。
+    /// </summary>
+    private void MaybeRetryVideoShot()
+    {
+        if (_closing || _isLive || _isLocalPlayback) return;
+        if (_thumbPreview.Info != null || _thumbPreview.InfoLoadingGen == _loadGen) return;
+        if (_thumbPreview.InfoLoadAttempts >= 6) return;
+        if (Environment.TickCount64 - _thumbPreview.LastAttemptTick < 2500) return;
+        _ = LoadVideoShotAsync(_loadGen, ResolveShotAid(), _currentCid);
     }
 
     /// <summary>
@@ -97,9 +166,16 @@ public partial class PlayerWindow
         if (info == null || !info.IsUsable || _isLive || _isLocalPlayback)
         {
             // 没有预览能力(直播/本地/无快照): 收起图片层, 气泡只剩时间与章节名。
+            // ★ 只清"这一次显示", 绝不能 _thumbPreview.Reset() —— 那会把 InfoLoadAttempts /
+            //   InfoLoadingGen / LastHintValue 一起清掉: 悬停补拉的计数永远归零(退化成无限重试)。
             ProgressHintThumbFrame.Visibility = Visibility.Collapsed;
             ProgressHintImage.Source = null;
-            _thumbPreview.Reset();
+            _thumbPreview.RequestToken = null;
+            _thumbPreview.Sheet = -1;
+            _thumbPreview.Col = -1;
+            _thumbPreview.Row = -1;
+            // 没有快照但这是可预览的在线视频: 后台那次可能失败(-412/网络抖动)/被换片代次吃掉了, 悬停补拉。
+            if (info == null) MaybeRetryVideoShot();
             return;
         }
 

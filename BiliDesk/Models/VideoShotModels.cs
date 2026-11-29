@@ -21,7 +21,12 @@ public sealed class VideoShotInfo
     /// <summary>雪碧图地址(已统一补成 https, 可直接喂 CoverLoader)。</summary>
     public IReadOnlyList<string> ImageUrls { get; init; } = Array.Empty<string>();
 
-    /// <summary>每帧的起始时间(秒)。长度就是**有效帧数**(雪碧图里有空格子不算)。</summary>
+    /// <summary>
+    /// 每帧的起始时间(秒)。**已剔除接口原始 <c>index</c> 的首项哨兵**:
+    /// 第 k 项 = 第 k 格(0 基)的时间, 长度 = 有效帧数 = 可用格数。
+    /// (原始 <c>index[0]</c> 恒为 0、不对应任何帧, 见 <see cref="Helpers.VideoThumbnailMap.FrameTimestamps"/>。)
+    /// 长度就是**有效帧数**(雪碧图里有空格子不算)。
+    /// </summary>
     public IReadOnlyList<int> IndexSeconds { get; init; } = Array.Empty<int>();
 
     /// <summary>每行帧数(一般为 10)。</summary>
