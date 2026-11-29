@@ -977,13 +977,13 @@
             ★ 2026-10-06 第二次改: 第一版是**纯文字**(只有颜色变化), 用户反馈
               "热门和时间的可读性比较差, 加入美观的矩形底色" ——
               纯文字在"共 N 条评论"那行 12px 灰字旁边太弱, 用户看不出那俩词是可点的。
-              现在改成**带矩形底的小胶囊**(样式详见 Themes/Styles.xaml 的 SortChipStyle)。
-            ★ 2026-11-28(issue #131): 视觉定义已提到全局 SortChipStyle ——
-              UP 主页的投稿排序用的是同一种 chip。这里只保留一个**别名**,
-              免得玩家页面里几十处 StaticResource 引用全部改一遍。
+            ★ 2026-11-29(用户要求"做成直播页那种矩形圆角按钮"): 改 BasedOn 全局
+              RectChipStyle —— 圆角 8、未选中透明、选中浅强调底 + 强调色字, 与动态页
+              排版切换 / UP 主页排序 / 搜索页排序统一。仍然只保留一个别名, 免得窗口里
+              两处 StaticResource 引用散着改。
         -->
         <Style x:Key="CommentSortLinkStyle" TargetType="Button"
-               BasedOn="{StaticResource SortChipStyle}" />
+               BasedOn="{StaticResource RectChipStyle}" />
 
         <!--
             ============ 播放器的「简介 / 评论」tab(2026-11-21 加底部横条滑动动画) ============
