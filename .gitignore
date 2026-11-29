@@ -14,9 +14,6 @@ obj/
 Publish/*
 !Publish/installer.iss
 
-# 内部开发笔记(项目约定: 不进仓库)
-memory/
-
 # 运行期临时文件
 *.log
 *.tmp
