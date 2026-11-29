@@ -258,8 +258,10 @@ public partial class PlayerWindow : FluentWindow
             //   用户看到的就是"打开长视频直接已播完""拖动进度条又已播完"。
             var resumeTarget = _resumeAfterSwitchMs;
             var resumeByStartTime = _resumeByStartTime;
+            var resumeIsSeekTarget = _resumeIsSeekTarget;
             _resumeAfterSwitchMs = 0;
             _resumeByStartTime = false;
+            _resumeIsSeekTarget = false;
             var effectiveLength = 0L;
             try { effectiveLength = _mp.Length; } catch { /* 原生对象可能已失效 */ }
             if (effectiveLength <= 0) effectiveLength = _totalMs;
@@ -270,6 +272,19 @@ public partial class PlayerWindow : FluentWindow
                 // (那里一旦是流尾, 就会立刻假 EOF, 正好复现"一打开就提示已播完")。
                 WriteLibVLCDebug($"[Resume] 时长未知, 跳过续播 pos={resumeTarget}ms\n");
                 resumeTarget = 0;
+            }
+            else if (resumeTarget > 0 && resumeIsSeekTarget &&
+                     resumeTarget > Math.Max(0, effectiveLength - ResumePolicy.TailGuardMs))
+            {
+                // ★★★ 2026-11-29: **用户明确的跳转目标**落在片尾静默区(或超过 98%) ——
+                //   绝不能像"续播"那样改成从头播(那正是"拖到后面又回到初始位置")。
+                //   只夹到离结尾 500ms 的安全上界(与 SeekTo 的上界一致), 让用户看到他要去的位置。
+                var seekUpper = Math.Max(0, effectiveLength - 500);
+                var clampedSeek = Math.Min(resumeTarget, seekUpper);
+                WriteLibVLCDebug(
+                    $"[Seek] 跳转目标在片尾附近 {resumeTarget}→{clampedSeek}ms " +
+                    $"length={effectiveLength}ms → 只夹取, 不从头播\n");
+                resumeTarget = clampedSeek;
             }
             else if (resumeTarget > 0 && !ResumePolicy.IsResumable(resumeTarget, effectiveLength))
             {

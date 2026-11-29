@@ -269,6 +269,18 @@ public partial class PlayerWindow : FluentWindow
     private bool _eofFallbackToStartTried;
 
     /// <summary>
+    /// 本次 <see cref="_resumeAfterSwitchMs"/> 是不是"用户明确要跳到的 seek 目标"
+    /// (而不是"续播 / 换清晰度恢复进度")。
+    ///
+    /// ★★★ 2026-11-29(修"长视频拖进度条回到初始位置"的又一处漏网):
+    ///   <c>Playing</c> 里对续播会做"太靠片尾 / 超过 98% 就当看完, 从头播"的处理。
+    ///   那对**续播**是对的(避免一打开就播完), 但**对用户拖进度条是错的** ——
+    ///   90 分钟的视频只要拖进最后 2%(约 1 分 49 秒)就会被这条规则改成 0,
+    ///   表现就是"拖到后面又回到初始位置"。用户明确指定的跳转只应夹到安全上界, 绝不能归零。
+    /// </summary>
+    private bool _resumeIsSeekTarget;
+
+    /// <summary>
     /// 进度条按下那一刻的值(松手时比对, 判断"有没有真的挪动过", 见 <see cref="FinishProgressScrub"/>)。
     /// </summary>
     private double _progressDragStartValue;
@@ -306,6 +318,19 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>一次 seek 从发出到"重发/重建"的等待上限。必须大于正常回退过渡(~2.2s)。</summary>
     private const long SeekConfirmTimeoutMs = 3_500;
+
+    /// <summary>
+    /// 远端 fMP4 长视频: "seek 已被受理、位置已 ACK 到目标, 但画面还没恢复"的最长耐心(毫秒)。
+    ///
+    /// ★★★ 2026-11-29(修"长视频拖进度条回到初始位置", 用户提供 BV1pB15zkET9 复现):
+    ///   用 LibVLC 对真实片源实测, 这种远端 fMP4(哪怕只有 480P)一次深跳从发出到画面真正
+    ///   在目标处出帧, **稳定要 6~10 秒甚至更久**(`Time` 先 ACK 到目标, 然后原地不动一大段)。
+    ///   旧看门狗把"ACK 到目标但还没动"当成"没落地", 3.5s 就开始重发、10.5s 直接重建 ——
+    ///   而重建又把位置打回 0 从头再来, 用户看到的就是"拖完回到开头"。
+    ///   ⇒ 只要位置还钉在目标附近没离开, 就**只等不动手**(显示"正在缓冲…"), 给足这个窗口;
+    ///     超过才允许重建一次(用"正常起播 + 设 Time", 不再用 :start-time)。
+    /// </summary>
+    private const long SeekLandingPatienceMs = 30_000;
 
     /// <summary>EOF 时把"最近一次 seek 还没落地"视作假 EOF 的时间窗。</summary>
     private const long SeekEofRecoverWindowMs = 15_000;

@@ -34,6 +34,39 @@ public static class StartTimeLocatePolicy
     public const long MissToleranceMs = 15_000;
 
     /// <summary>
+    /// 重建起播后等多久再验证"<c>:start-time</c> 有没有定位"(毫秒)。
+    ///
+    /// ★ 2026-11-29: 不必等到 EOF 才发现定位失效 —— libvlc 在部分 fMP4 线路上会
+    ///   **从 0 起播、位置一直停在片头**, 而画面看起来"正常在播"(只是位置不对),
+    ///   不一定会立刻 EOF。真机上 2.5s 足够让正常定位把位置推到目标附近; 超过它仍停在
+    ///   片头就应当补一次显式 Time=目标(实测这条比继续等同一条 input 的 :start-time 更快)。
+    /// </summary>
+    public const long ProbeDelayMs = 2_500;
+
+    /// <summary>
+    /// "起播后位置还停在片头、而目标是远处"——该不该**在播放中途**就补一次显式
+    /// <c>Time = 目标</c>(不必等到 EOF)。
+    ///
+    /// ★ 与 <see cref="ShouldRetryWithoutStartTime"/> 同一判据, 只多一道时间闸:
+    ///   刚起播的前几百毫秒位置本来就在 0, 必须等 <see cref="ProbeDelayMs"/> 过后再判,
+    ///   否则每次正常定位都会被误判并多补一次 seek。
+    /// </summary>
+    public static bool ShouldApplyFallbackWhileSeeking(
+        bool rebuiltViaStartTime,
+        bool alreadyRetried,
+        long seekTargetMs,
+        long positionMs,
+        long seekAgeMs,
+        bool isLive,
+        bool isLocal,
+        bool hasSource)
+    {
+        if (seekAgeMs < ProbeDelayMs) return false;
+        return ShouldRetryWithoutStartTime(rebuiltViaStartTime, alreadyRetried,
+            seekTargetMs, positionMs, isLive, isLocal, hasSource);
+    }
+
+    /// <summary>
     /// 这次 EOF 是不是"<c>:start-time</c> 没定位成功"造成的, 该不该换方式重试。
     /// </summary>
     /// <param name="rebuiltViaStartTime">当前这条 input 是用 <c>:start-time</c> 重建的</param>

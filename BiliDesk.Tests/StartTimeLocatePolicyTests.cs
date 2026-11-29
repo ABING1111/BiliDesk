@@ -130,4 +130,87 @@ public class StartTimeLocatePolicyTests
         Assert.False(StartTimeLocatePolicy.ShouldRetryWithoutStartTime(
             true, false, 4_129_817, StartTimeLocatePolicy.MissToleranceMs, false, false, true));
     }
+
+    // ---------------------------------------------------------------- 播放中途就地纠正(2026-11-29)
+
+    /// <summary>
+    /// 旧逻辑只在 EOF 才发现"重建后停在片头"; 现在要在播放中途就发现并补一次 Time=目标。
+    /// 典型: 拖到 50 分钟, 重建后位置一直停在 0, 但视频并没有立刻 EOF(它在从 0 正常播)。
+    /// </summary>
+    [Fact]
+    public void 播放中途位置仍停在片头且超过探针延迟时该补跳()
+        => Assert.True(StartTimeLocatePolicy.ShouldApplyFallbackWhileSeeking(
+            rebuiltViaStartTime: true,
+            alreadyRetried: false,
+            seekTargetMs: 3_000_000,
+            positionMs: 500,
+            seekAgeMs: StartTimeLocatePolicy.ProbeDelayMs,
+            isLive: false,
+            isLocal: false,
+            hasSource: true));
+
+    /// <summary>刚起播的头 2.5 秒位置本来就在 0 —— 必须等过探针延迟, 不能立刻补跳。</summary>
+    [Fact]
+    public void 探针延迟之前不补跳()
+        => Assert.False(StartTimeLocatePolicy.ShouldApplyFallbackWhileSeeking(
+            rebuiltViaStartTime: true,
+            alreadyRetried: false,
+            seekTargetMs: 3_000_000,
+            positionMs: 0,
+            seekAgeMs: StartTimeLocatePolicy.ProbeDelayMs - 1,
+            isLive: false,
+            isLocal: false,
+            hasSource: true));
+
+    /// <summary>预算只有一次: 已经补过还停在片头, 就不再每个心跳重复补跳。</summary>
+    [Fact]
+    public void 已经补跳过的原地重试不重复()
+        => Assert.False(StartTimeLocatePolicy.ShouldApplyFallbackWhileSeeking(
+            rebuiltViaStartTime: true,
+            alreadyRetried: true,
+            seekTargetMs: 3_000_000,
+            positionMs: 500,
+            seekAgeMs: 60_000,
+            isLive: false,
+            isLocal: false,
+            hasSource: true));
+
+    /// <summary>已经定位到目标附近时绝不能补跳 —— 那会把好好的画面打断。</summary>
+    [Fact]
+    public void 已经定位到目标附近时不补跳()
+        => Assert.False(StartTimeLocatePolicy.ShouldApplyFallbackWhileSeeking(
+            rebuiltViaStartTime: true,
+            alreadyRetried: false,
+            seekTargetMs: 3_000_000,
+            positionMs: 3_000_000 - 4_000,
+            seekAgeMs: 60_000,
+            isLive: false,
+            isLocal: false,
+            hasSource: true));
+
+    /// <summary>目标本来就在片头(拖到第 3 秒)时, 停在 0 是正确结果, 不补跳。</summary>
+    [Fact]
+    public void 目标本来就在片头时不补跳()
+        => Assert.False(StartTimeLocatePolicy.ShouldApplyFallbackWhileSeeking(
+            rebuiltViaStartTime: true,
+            alreadyRetried: false,
+            seekTargetMs: 3_000,
+            positionMs: 0,
+            seekAgeMs: 60_000,
+            isLive: false,
+            isLocal: false,
+            hasSource: true));
+
+    /// <summary>不是 :start-time 重建出来的 input 不归这条判据管。</summary>
+    [Fact]
+    public void 非start_time重建不补跳()
+        => Assert.False(StartTimeLocatePolicy.ShouldApplyFallbackWhileSeeking(
+            rebuiltViaStartTime: false,
+            alreadyRetried: false,
+            seekTargetMs: 3_000_000,
+            positionMs: 0,
+            seekAgeMs: 60_000,
+            isLive: false,
+            isLocal: false,
+            hasSource: true));
 }

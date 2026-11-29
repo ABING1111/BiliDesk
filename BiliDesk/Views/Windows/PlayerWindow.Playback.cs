@@ -155,9 +155,13 @@ public partial class PlayerWindow : FluentWindow
         _eofResumeCount = 0;
         _lastEofResumeMs = 0;
         _eofFallbackToStartTried = false;
+        // 重播是新 input: ":start-time 没定位"的补救预算与"当前 input 是怎么造的"都作废
+        _startTimeRebuildRetried = false;
+        _rebuiltViaStartTime = false;
         // 重播本来就是从头播: 任何残留的"起播后恢复进度"都必须作废。
         _resumeAfterSwitchMs = 0;
         _resumeByStartTime = false;
+        _resumeIsSeekTarget = false;
         // "播完后的跳转"那个闸一并清掉: 重播之后用户又能正常拖进度条了。
         // (不清的话, 上一次"播完后点进度条"留下的闸会挡住之后的正常跳转。)
         _seekAfterEndedGuard = false;
@@ -363,7 +367,78 @@ public partial class PlayerWindow : FluentWindow
                 _seekBounceAt = -1;
             }
 
+            var prevObserved = _seekObservedMs;
             _seekObservedMs = time;
+
+            // ★★★ 2026-11-29 (一): :start-time 重建"起播后位置一直停在片头"的就地纠正。
+            //   真实片源实测(BV1pB15zkET9, LibVLC 3.0.24): 带 input-slave 音轨的远端 fMP4 上,
+            //   :start-time 起播后位置仍停在 0、要 ~10.5s 才真正跳到目标; 而**在同一个 input 上
+            //   补一次 Time=目标**, 位置会立刻 ACK 到目标, 画面恢复也提前到 ~2~7s。
+            //   与其干等到超时再整条重建(还可能先被判"没落地"而反复重建), 不如在这里直接补一次。
+            //   预算一次(复用 _startTimeRebuildRetried), 防"补了还不动"时每个心跳都补。
+            if (!settled && !landedElsewhere &&
+                StartTimeLocatePolicy.ShouldApplyFallbackWhileSeeking(
+                    rebuiltViaStartTime: _rebuiltViaStartTime,
+                    alreadyRetried: _startTimeRebuildRetried,
+                    seekTargetMs: _pendingSeekMs,
+                    positionMs: time,
+                    seekAgeMs: now - _seekIssuedAt,
+                    isLive: _isLive,
+                    isLocal: _isLocalPlayback,
+                    hasSource: !string.IsNullOrEmpty(_lastPlayUrl)))
+            {
+                _startTimeRebuildRetried = true;
+                WriteLibVLCDebug(
+                    $"[Seek] :start-time 定位未生效(位置停在 {time}ms, 目标 {_pendingSeekMs}ms) → 就地补发 Time=目标\n");
+                try { _mp.Time = _pendingSeekMs; } catch { }
+                MarkSeekIssued(_pendingSeekMs);
+                return;
+            }
+
+            // ★★★ 2026-11-29 (二): "seek 已受理、位置已 ACK 到目标, 只是画面还没恢复"要耐心等。
+            //   ★ 这条必须放在重发/重建分支之前: 位置钉在目标附近时 farFromBoth 恒为 false,
+            //     旧代码会一路落到"超时 → 重发 → 重建", 而重建把位置打回 0 —— 正是用户报的
+            //     "长视频拖进度条回到初始位置"。实测远端 fMP4 一次深跳要 6~10s 甚至更久才出帧,
+            //     期间 Time 会原地不动; 只要它没离开目标附近, 就只亮"正在缓冲"、绝不动 input。
+            var pinnedNearTarget = Math.Abs(time - _pendingSeekMs) <= SeekSettledToleranceMs;
+            // "没有真正前进": 只看几十毫秒内的原生读数抖动。★ 不能放宽到 100ms —— 等待期心跳是
+            // 100ms 一跳, 正常 1x 播放恰好每拍前进 ~100ms, 放宽会把"已经在正常播放"误判成冻结。
+            var frozenSinceLastBeat = prevObserved >= 0 && Math.Abs(time - prevObserved) <= 15;
+            if (!settled && !landedElsewhere && pinnedNearTarget && frozenSinceLastBeat)
+            {
+                var landingWait = now - _seekIssuedAt;
+                if (landingWait <= SeekLandingPatienceMs)
+                {
+                    // 超过 900ms 还没恢复才亮缓冲提示; 等待期间不重发 seek、不重建 Media ——
+                    // 重发会把已经开始的 Range 抓取打回, 重建会让整条 input 从 0 重来。
+                    if (landingWait > SeekBufferingDelayMs &&
+                        LoadingOverlay != null && LoadingText != null &&
+                        LoadingOverlay.Visibility == Visibility.Collapsed &&
+                        !_isLive && !_isLocalPlayback)
+                    {
+                        ShowLoading(BufferingText);
+                    }
+                    return;
+                }
+
+                // 耐心耗尽仍无画面: 只允许"正常起播 + 设 Time"重建一次(不再用 :start-time),
+                // 仍不行就如实放弃(停在目标刻度), 绝不把用户送回片头。
+                var patienceTarget = _pendingSeekMs;
+                if (!_seekRebuildTried && !_isReliableSeekSource && !string.IsNullOrEmpty(_lastPlayUrl))
+                {
+                    _seekRebuildTried = true;
+                    WriteLibVLCDebug(
+                        $"[Seek] 目标处等待 {landingWait}ms 仍无画面(time={time}ms target={patienceTarget}ms) → 正常起播重建\n");
+                    ShowLoading("正在跳转…");
+                    ClearSeekWatchdog(hideBuffering: false);
+                    RebuildMediaAndSeek(patienceTarget, startTimeLocate: false);
+                }
+                else
+                {
+                    ClearSeekWatchdog();
+                }
+                return;
+            }
 
             if (settled || landedElsewhere)
             {
@@ -1169,6 +1244,12 @@ public partial class PlayerWindow : FluentWindow
         _seekRebuildTried = false;
         _eofSeekRebuildTried = false;
         _eofFallbackToStartTried = false;
+        // ★★★ 2026-11-29: `:start-time` 失败的补救预算也必须**按每次用户跳转**复位。
+        //   它原来只在换片时清 —— 于是同一条长视频里第一次拖动能靠它救回来, 第二次拖动
+        //   预算已经用掉, 就只能走到 RestartFromStart(表现为"又回到开头")。
+        //   这是"修了好几轮仍不彻底"的直接原因之一: 预算按片而非按次。
+        _startTimeRebuildRetried = false;
+        _rebuiltViaStartTime = false;
 
         // ★★★ 2026-11-05 修「播完 → 点进度条 → 画面全黑、重播按钮消失、没有画面」。
         //   已结束的 input 上发 seek 是**无效操作**: libvlc 只把 Time 改成目标值当回执,
@@ -1308,10 +1389,13 @@ public partial class PlayerWindow : FluentWindow
             _resumeAfterSwitchMs = targetMs;
             _resumeByStartTime = false;   // 本地文件走原来的"起播后设 Time"
             _rebuiltViaStartTime = false;
+            // 这是用户明确的跳转目标: Playing 里不要按"续播"规则把它归零(见 _resumeIsSeekTarget)
+            _resumeIsSeekTarget = true;
             try { _mp.Stop(); } catch { }   // 同上: 不 Stop 则 play() 被忽略
             if (!PlayMedia(new Media(_libVLC, path, FromType.FromPath)))
             {
                 _resumeAfterSwitchMs = 0;
+                _resumeIsSeekTarget = false;
                 WriteLibVLCDebug("[Seek] 重建后 play() 未被接受(本地文件)\n");
                 if (retryOnFailure) ShowFail("播放中断，请点击重试");
                 else RestoreEndedOverlay();
@@ -1352,6 +1436,8 @@ public partial class PlayerWindow : FluentWindow
         // ★ 2026-11-20: 记下"这条 input 是靠 :start-time 定位的"。它没生效时
         //   (见 _startTimeRebuildRetried) 下一次自救必须换策略, 不能再走同一条路。
         _rebuiltViaStartTime = startTimeLocate;
+        // 这是用户明确的跳转目标: Playing 里不要按"续播"规则把它归零(见 _resumeIsSeekTarget)
+        _resumeIsSeekTarget = true;
         // ★★ 必须先 Stop: LibVLC 3 里已有 input 在播时 play() 会被**直接忽略**
         //    —— 漏掉这一步就是"黑屏 + 恢复进度丢失"(见方法说明)。
         // ★ 2026-11-05: 播完之后那条 input 已经停在 ENDED(EOF 时刻意不 Stop),
@@ -1371,6 +1457,7 @@ public partial class PlayerWindow : FluentWindow
         {
             _resumeAfterSwitchMs = 0;
             _resumeByStartTime = false;
+            _resumeIsSeekTarget = false;
             WriteLibVLCDebug("[Seek] 重建后 play() 未被接受(远端流)\n");
             // 起播没被接受 ⇒ 屏幕上不会有画面。此时必须把"重播"入口还回去,
             // 否则用户面对的是"遮罩收掉了但什么都没有"(这正是本次要修的那个症状)。

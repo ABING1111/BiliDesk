@@ -982,6 +982,7 @@ public partial class PlayerWindow : FluentWindow
         //   重则目标超过新视频长度, seek 直接落到流尾触发假 EOF("一打开就提示已播完")。
         _resumeAfterSwitchMs = 0;
         _resumeByStartTime = false;
+        _resumeIsSeekTarget = false;
         _eofSeekRebuildTried = false;
         _eofFallbackToStartTried = false;
         _progressDragStartValue = 0;
@@ -1195,6 +1196,7 @@ public partial class PlayerWindow : FluentWindow
         // 换片必须复位, 否则下一条视频会少给一次兜底机会。
         nameof(_startTimeRebuildRetried), nameof(_rebuiltViaStartTime),
         nameof(_eofFallbackToStartTried),
+        nameof(_resumeIsSeekTarget),
         nameof(_progressDragMoved),
         nameof(_audioHealCheckAt),
         nameof(_volumeRestoreDeadline), nameof(_volumeRestoreTries),
