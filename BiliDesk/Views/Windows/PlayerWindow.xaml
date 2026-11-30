@@ -2152,6 +2152,10 @@
                                                         <TextBlock x:Name="SubtitleHintText" Text=""
                                                                    Foreground="#99FFFFFF" FontSize="10.5"
                                                                    Margin="2,8,2,0" TextWrapping="Wrap" MaxWidth="226" />
+                                                        <Button x:Name="BtnSubtitleExport" Style="{StaticResource PlayerGhostTextBtn}"
+                                                                HorizontalAlignment="Left" Margin="0,4,0,0" Padding="8,4"
+                                                                IsEnabled="False" Click="OnExportSubtitleClick"
+                                                                Content="导出字幕…" ToolTip="选择字幕轨后可保存为 SRT 或 TXT" />
                                                     </StackPanel>
                                                 </Border>
                                             </Popup>

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -52,11 +53,11 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>字幕延迟(毫秒, 正 = 字幕延后)。本片内有效, 不持久化 —— 延迟几乎总是"这一片"的特性。</summary>
     private long _subtitleDelayMs;
 
-    /// <summary>字幕加载代次: 换片 +1, 旧请求回来时据此丢弃(与 _loadGen 同款防串)。</summary>
-    private int _subtitleGen;
-
-    /// <summary>字幕请求的取消源: 换片/关窗立刻掐, 别让上一个视频的下载继续跑。</summary>
+    /// <summary>字幕请求的取消源: 换片、切轨和关窗时作废旧请求, 也阻止同片旧轨的响应回写。</summary>
     private CancellationTokenSource? _subtitleCts;
+
+    /// <summary>导出在途闸: 保存对话框打开或文件还在写入时, 不重复发起导出。</summary>
+    private bool _subtitleExporting;
 
     /// <summary>
     /// 字幕刷新心跳(100ms)。★ 为什么不用 TimeChanged 逐条驱动: 那个事件在 seek 等待期
@@ -92,12 +93,13 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private async Task LoadPlayerInfoAsync(int gen)
     {
-        CancelSubtitleFetch();
+        var token = BeginSubtitleFetch();
         _subtitleTracks.Clear();
         _subtitleCues.Clear();
         _subtitleError = "";
         _subtitleNeedsLogin = false;
         _subtitleLoadingTracks = true;
+        _subtitleLoadingCues = false;
         _subtitleOn = false;
         HideSubtitleLayer();
         UpdateSubtitleButton();
@@ -106,8 +108,8 @@ public partial class PlayerWindow : FluentWindow
         try
         {
             var (_, _, tracks, needLogin, chapters) = await Svc.Api.GetPlayerInfoAsync(
-                _currentBvid, _currentCid, _subtitleCts?.Token ?? CancellationToken.None);
-            if (_closing || gen != _loadGen) return;
+                _currentBvid, _currentCid, token);
+            if (_closing || gen != _loadGen || token.IsCancellationRequested) return;
             _subtitleLoadingTracks = false;
             _subtitleNeedsLogin = needLogin;
             _subtitleTracks.AddRange(tracks);
@@ -138,7 +140,7 @@ public partial class PlayerWindow : FluentWindow
         }
         catch (Exception ex)
         {
-            if (_closing || gen != _loadGen) return;
+            if (_closing || gen != _loadGen || token.IsCancellationRequested) return;
             _subtitleLoadingTracks = false;
             _subtitleError = ex.Message;
             UpdateSubtitleButton();
@@ -153,7 +155,7 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private async Task SelectSubtitleTrackAsync(SubtitleTrack track, int gen)
     {
-        CancelSubtitleFetch();
+        var token = BeginSubtitleFetch();
         _subtitleLoadingCues = true;
         _subtitleError = "";
         UpdateSubtitleHint();
@@ -161,9 +163,8 @@ public partial class PlayerWindow : FluentWindow
 
         try
         {
-            var (ok, err, cues) = await Svc.Api.GetSubtitleCuesAsync(
-                track.Url, _subtitleCts?.Token ?? CancellationToken.None);
-            if (_closing || gen != _loadGen) return;
+            var (ok, err, cues) = await Svc.Api.GetSubtitleCuesAsync(track.Url, token);
+            if (_closing || gen != _loadGen || token.IsCancellationRequested) return;
             _subtitleLoadingCues = false;
 
             if (!ok || cues.Count == 0)
@@ -197,7 +198,7 @@ public partial class PlayerWindow : FluentWindow
         }
         catch (Exception ex)
         {
-            if (_closing || gen != _loadGen) return;
+            if (_closing || gen != _loadGen || token.IsCancellationRequested) return;
             _subtitleLoadingCues = false;
             _subtitleError = ex.Message;
             _subtitleOn = false;
@@ -235,7 +236,12 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>关闭字幕(弹层第一项 / 快捷键 C 在开启态下)。只关显示, 轨道数据留着可再开。</summary>
     private void CloseSubtitle()
     {
-        if (!_subtitleOn && SubtitleLayer != null && SubtitleLayer.Visibility != Visibility.Visible) return;
+        if (_subtitleLoadingCues)
+        {
+            CancelSubtitleFetch();
+            _subtitleLoadingCues = false;
+        }
+        else if (!_subtitleOn && SubtitleLayer != null && SubtitleLayer.Visibility != Visibility.Visible) return;
         _subtitleOn = false;
         _subtitleLastText = "";
         HideSubtitleLayer();
@@ -246,10 +252,16 @@ public partial class PlayerWindow : FluentWindow
         Svc.Settings.UpdateSubtitleSettings(false);
     }
 
-    /// <summary>换片/关窗时掐掉还没回来的字幕请求。</summary>
+    private CancellationToken BeginSubtitleFetch()
+    {
+        CancelSubtitleFetch();
+        _subtitleCts = new CancellationTokenSource();
+        return _subtitleCts.Token;
+    }
+
+    /// <summary>换片/切轨/关窗时掐掉还没回来的字幕请求。</summary>
     private void CancelSubtitleFetch()
     {
-        _subtitleGen++;
         var cts = _subtitleCts;
         _subtitleCts = null;
         if (cts == null) return;
@@ -349,6 +361,69 @@ public partial class PlayerWindow : FluentWindow
         BtnSubtitle.ToolTip = _subtitleOn
             ? "字幕: " + _subtitleLan + " (C)"
             : "字幕 (C)";
+        if (BtnSubtitleExport != null) BtnSubtitleExport.IsEnabled = CanExportSubtitle;
+    }
+
+    // ------------------------------------------------------------ 导出
+
+    private bool CanExportSubtitle =>
+        !_closing && !_isLive && !_isLocalPlayback && _subtitleOn &&
+        !_subtitleLoadingTracks && !_subtitleLoadingCues && !_subtitleExporting && _subtitleCues.Count > 0;
+
+    private async void OnExportSubtitleClick(object sender, RoutedEventArgs e)
+    {
+        if (!CanExportSubtitle) return;
+        _subtitleExporting = true;
+        UpdateSubtitleButton();
+        try
+        {
+            // ★ 保存框是模态的, 但仍会泵消息(比如自动连播)。打开前一起快照字幕和文件名,
+            //   避免换片后用旧标题保存新字幕。导出使用轨道原本的时间轴, 播放器的延迟只作用于显示。
+            var cues = _subtitleCues.ToArray();
+            var title = string.IsNullOrWhiteSpace(_videoTitle) ? _currentBvid : _videoTitle;
+            var page = _pages.Count > 1 ? _pages.Find(p => p.Cid == _currentCid) : null;
+            var part = page is { Page: > 0 } ? $"_P{page.Page}" : "";
+            var name = FileNameUtil.Sanitize(title, "字幕") + part + "_" +
+                       FileNameUtil.Sanitize(_subtitleLan, "字幕");
+            SubtitlePopup.IsOpen = false;
+            var dialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "导出字幕",
+                FileName = name + ".srt",
+                Filter = "SRT 字幕 (*.srt)|*.srt|纯文本 (*.txt)|*.txt",
+                DefaultExt = ".srt",
+                AddExtension = true,
+                OverwritePrompt = true
+            };
+            if (dialog.ShowDialog(this) != true) return;
+
+            var path = dialog.FileName;
+            // 手填 .txt / .srt 时以文件扩展名为准, 避免保存出后缀和内容对不上的文件。
+            var plainText = Path.GetExtension(path).ToLowerInvariant() switch
+            {
+                ".txt" => true,
+                ".srt" => false,
+                _ => dialog.FilterIndex == 2
+            };
+            var contents = plainText ? SubtitleExport.ToText(cues) : SubtitleExport.ToSrt(cues);
+            if (contents.Length == 0)
+            {
+                Svc.Toast.Show("当前字幕轨没有可导出的内容");
+                return;
+            }
+            // 复用 UTF-8 原子写入: 保存失败时保留已有文件, 写盘也不阻塞播放界面。
+            await Task.Run(() => AtomicFile.WriteAllText(path, contents));
+            if (!_closing) Svc.Toast.Show("字幕已保存");
+        }
+        catch (Exception ex)
+        {
+            if (!_closing) Svc.Toast.Show("字幕导出失败: " + ex.Message);
+        }
+        finally
+        {
+            _subtitleExporting = false;
+            if (!_closing) UpdateSubtitleButton();
+        }
     }
 
     // ------------------------------------------------------------ 延迟与字号
