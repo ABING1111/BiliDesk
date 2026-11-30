@@ -33,6 +33,19 @@ public static class PlayerWindowPlacement
             && rect.Width >= minWidth && rect.Height >= minHeight;
     }
 
+    /// <summary>
+    /// 恢复窗口几何时, 是否应直接把窗口置于"最大化"。
+    ///
+    /// ★ 三个条件缺一不可: 用户开着窗口记忆、上次关闭时确实是常规最大化、且记下的
+    ///   常规矩形可用(尺寸合法)。少了最后一条, 手改坏的配置(0/NaN)会开出一个
+    ///   "最大化却还原不回正常尺寸"的窗口 —— 所以必须先过 <see cref="IsUsable"/>。
+    /// ★ 只服务**常规最大化**; 全屏/铺满/小窗这些播放模式由调用方提前排除, 不走这里。
+    /// </summary>
+    public static bool ShouldRestoreMaximized(
+        bool rememberPlacement, bool savedMaximized,
+        PlacementRect remembered, double minWidth, double minHeight)
+        => rememberPlacement && savedMaximized && IsUsable(remembered, minWidth, minHeight);
+
     /// <summary>两个矩形的重叠面积(不相交 = 0)。</summary>
     public static double IntersectionArea(PlacementRect a, PlacementRect b)
     {

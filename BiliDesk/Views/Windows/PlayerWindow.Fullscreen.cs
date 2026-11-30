@@ -620,6 +620,16 @@ public partial class PlayerWindow : FluentWindow
     private PlayerWindowPlacement.PlacementRect? _rememberedPlacement;
 
     /// <summary>
+    /// 窗口当前是否处于"常规最大化"(2026-12-01)。
+    ///
+    /// ★ 与 <see cref="_isFullscreen"/> 等播放模式区分: 只有用户按标题栏最大化按钮/双击标题栏
+    ///   得到的常规最大化才算; 全屏(F)/铺满窗口/小窗/详情栏展开期间**不改**这个值 ——
+    ///   它们各自会把 WindowState 也设成 Maximized, 但那是观看模式, 不该被记成"窗口最大化"。
+    /// ★ 落盘时写进设置(见 PersistNormalPlacement), 下次打开按它恢复最大化。
+    /// </summary>
+    private bool _windowWasMaximized;
+
+    /// <summary>
     /// 稳定期采样间隔。注意: 真正的"稳定"判据是**连续两次采样一致**(见 OnPlacementSettleTick),
     /// 不是"过了这么久就算稳定" —— 慢机器/RDP 上 DWM 的还原动画能拖到 500ms 以上,
     /// 只等一次会把"位置已还原、尺寸还是全屏"的中间态采下来(2026-11-14 实测)。
@@ -680,6 +690,36 @@ public partial class PlayerWindow : FluentWindow
         _rememberedPlacement = clamped;
         WritePlacementLog("restore(ctor)",
             $"saved=({left.Value},{top.Value},{w},{h}) applied=({clamped.Left},{clamped.Top},{clamped.Width},{clamped.Height})");
+
+        // 上次是常规最大化 ⇒ 这次也直接最大化(2026-12-01)。
+        // ★ 必须在写完 Left/Top/Width/Height **之后**再设 WindowState: WPF 用它算 RestoreBounds,
+        //   顺序反了会把"最大化前尺寸"记成最大化尺寸(退最大化时窗口回不到原来的大小)。
+        if (PlayerWindowPlacement.ShouldRestoreMaximized(
+                Svc.Settings.RememberPlayerWindowSize, Svc.Settings.PlayerWindowMaximized,
+                clamped, MinWidth, MinHeight))
+        {
+            ApplyRememberedMaximizedState(clamped);
+        }
+    }
+
+    /// <summary>
+    /// 按"上次是常规最大化"恢复窗口: 记好常规几何快照(供关闭/退最大化时落盘),
+    /// 再把 WindowState 设成 Maximized。
+    ///
+    /// ★ 必须同时写好 <see cref="_normalPlacement"/> / <see cref="_hasNormalPlacement"/>:
+    ///   构造期设最大化时 OnStateChanged 可能发生在 IsLoaded 之前(会被跳过), OnLoaded 里
+    ///   CaptureNormalPlacement 又因"非 Normal"不采 —— 两条路都不采的话, 用户"打开就关"
+    ///   会把常规几何丢掉, 下次只能退化成默认尺寸。
+    /// </summary>
+    private void ApplyRememberedMaximizedState(PlayerWindowPlacement.PlacementRect normal)
+    {
+        _windowWasMaximized = true;
+        _normalPlacement = normal;
+        _hasNormalPlacement = PlayerWindowPlacement.IsUsable(
+            normal, SettingsStore.PlayerWindowMinWidth, SettingsStore.PlayerWindowMinHeight);
+        WindowState = WindowState.Maximized;
+        WritePlacementLog("restore(maximized)",
+            $"normal=({normal.Left},{normal.Top},{normal.Width},{normal.Height})");
     }
 
     /// <summary>
@@ -906,13 +946,19 @@ public partial class PlayerWindow : FluentWindow
             && Math.Abs(a.Height - b.Height) < tolerance;
     }
 
-    /// <summary>把快照写进设置(不改变"本次窗口是否已保存"的状态, 供切换/拖动结束时复用)。</summary>
+    /// <summary>
+    /// 把快照写进设置(不改变"本次窗口是否已保存"的状态, 供切换/拖动结束时复用)。
+    /// ★ 同时落盘"是否常规最大化"(2026-12-01): 两件事必须在同一时刻写, 否则会出现
+    ///   "几何是 A 的、状态是 B 的"——例如最大化后关窗只写了状态没写几何, 下次开出来
+    ///   最大化却还原到旧尺寸。
+    /// </summary>
     private void PersistNormalPlacement()
     {
         if (!_hasNormalPlacement || !Svc.Settings.RememberPlayerWindowSize) return;
         Svc.Settings.SetPlayerWindowPlacement(
             _normalPlacement.Width, _normalPlacement.Height,
             _normalPlacement.Left, _normalPlacement.Top);
+        Svc.Settings.SetPlayerWindowMaximized(_windowWasMaximized);
     }
 
     /// <summary>
@@ -988,6 +1034,18 @@ public partial class PlayerWindow : FluentWindow
         if (!IsLoaded || _closing) return;
 
         WritePlacementLog("state", $"={WindowState} fullscreen={_isFullscreen} fill={_isFillWindow}");
+
+        // 常规最大化状态跟着窗口状态更新(2026-12-01)。
+        // ★ 全屏/铺满窗口/小窗/详情栏展开期间**不动**它: 全屏本身也把 WindowState
+        //   设成 Maximized, 但那是观看模式; 若在这里跟着记成"窗口最大化", 退出全屏后重开
+        //   就会莫名其妙变成最大化窗口。
+        // ★ 不排除 _isInfoAutoCollapsed: 它只是"窗口太窄"的结果, 不是观看模式; 从窄窗直接
+        //   最大化时它可能还没被 SizeChanged 清掉, 排除掉就会漏记这次最大化。
+        if (!_isFullscreen && !_isFillWindow && !_isMiniWindow && !_isInfoExpand)
+        {
+            if (WindowState == WindowState.Maximized) _windowWasMaximized = true;
+            else if (WindowState == WindowState.Normal) _windowWasMaximized = false;
+        }
 
         // ★ 自动收起态不采(2026-11-29): 那时窗口是 320~840 的窄宽, 采下来下次按常规布局
         //   打开会被 840 顶回去(同铺满/小窗/详情栏展开); 沿用上一份"信息栏可见"的快照。

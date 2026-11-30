@@ -465,7 +465,9 @@ public class SettingsStore
     ///   也不再写盘 —— 给"不想让窗口被上次操作影响"的用户一个干净入口(多显示器/演示场景常见)。
     /// ★ 位置记忆(2026-11-07 新增)与大小共用这一个开关: 用户的心智是同一件事 ——
     ///   "我摆好的窗口, 下次打开还是那样", 大小归大小、位置归位置拆成两个开关反而难解释。
-    /// ★ 仍不记最大化/全屏状态: 那是临时态, 不该带到下一次启动。
+    /// ★ 会记住**常规最大化**状态(2026-12-01): "最大化后直接关掉、下次还是最大化" 是用户的
+    ///   合理预期(此前重开总会退回常规窗口, 用户报为"最大化后窗口大小没记住")。但全屏(F)/
+    ///   铺满窗口/小窗/详情栏展开这些**播放模式**仍不记 —— 它们是临时观看态, 不该带到下次。
     /// </summary>
     public bool RememberPlayerWindowSize { get; set; } = true;
 
@@ -483,6 +485,14 @@ public class SettingsStore
 
     /// <summary>上一次播放器窗口左上角的 Y(DIP; null = 还没记过, 保持 CenterScreen 居中)</summary>
     public int? PlayerWindowTop { get; set; }
+
+    /// <summary>
+    /// 上次关闭播放器时窗口是否处于**常规最大化**状态(2026-12-01 新增, 默认 false)。
+    /// ★ 只记常规最大化; 全屏/铺满窗口/小窗/详情栏展开不算(那些是临时观看态)。
+    /// ★ 与 <see cref="RememberPlayerWindowSize"/> 共用开关: 关掉窗口记忆时既不读也不写。
+    /// ★ 与 <see cref="Models.AppSettings.PlayerWindowMaximized"/> 是读写契约。
+    /// </summary>
+    public bool PlayerWindowMaximized { get; set; }
 
     // ------------------------------------------------------------ 主界面窗口几何(issue #98)
 
@@ -729,6 +739,22 @@ public class SettingsStore
         PlayerWindowHeight = h;
         PlayerWindowLeft = x;
         PlayerWindowTop = y;
+        Save();
+    }
+
+    /// <summary>
+    /// 记录"关闭时窗口是不是常规最大化", 并落盘(只在"记住窗口大小"开着时生效)。
+    ///
+    /// ★ 与 <see cref="SetPlayerWindowPlacement"/> 分开一个方法: 最大化状态和几何是两次
+    ///   独立判断(用户可能只拖了位置、或在最大化与常规之间切换而不改尺寸), 合并进同一
+    ///   签名会让"尺寸没变就整段 return"把状态变化一起吞掉。
+    /// ★ 只应由播放器在落盘常规几何的同一时刻调用(两处口径一致, 见 PlayerWindow.PersistNormalPlacement)。
+    /// </summary>
+    public void SetPlayerWindowMaximized(bool value)
+    {
+        if (!RememberPlayerWindowSize) return;
+        if (PlayerWindowMaximized == value) return;
+        PlayerWindowMaximized = value;
         Save();
     }
 
@@ -1079,6 +1105,8 @@ public class SettingsStore
         var hasPlayerWindowPos = IsValidPlayerWindowPos(s.PlayerWindowLeft, s.PlayerWindowTop);
         PlayerWindowLeft = hasPlayerWindowPos ? s.PlayerWindowLeft : null;
         PlayerWindowTop = hasPlayerWindowPos ? s.PlayerWindowTop : null;
+        // 常规最大化记忆(2026-12-01): 老配置没有该字段 ⇒ false(上次不是最大化), 无需兼容。
+        PlayerWindowMaximized = s.PlayerWindowMaximized;
 
         // 主界面窗口几何(2026-11-20, issue #98): 老配置没有这些字段 ⇒ 开启 + 未记过,
         // 与属性初始化值一致, 不需要版本兼容。清洗规则与播放器逐条对齐。
@@ -1317,6 +1345,7 @@ public class SettingsStore
         PlayerWindowHeight = PlayerWindowHeight,
         PlayerWindowLeft = PlayerWindowLeft,
         PlayerWindowTop = PlayerWindowTop,
+        PlayerWindowMaximized = PlayerWindowMaximized,
         RememberMainWindowPlacement = RememberMainWindowPlacement,
         MainWindowWidth = MainWindowWidth,
         MainWindowHeight = MainWindowHeight,

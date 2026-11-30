@@ -173,6 +173,17 @@ public class AppSettings
     /// <summary>上次播放器窗口左上角的 Y(DIP; null = 尚未记录, 保持居中)。契约同 <see cref="PlayerWindowLeft"/>。</summary>
     public int? PlayerWindowTop { get; set; }
 
+    /// <summary>
+    /// 上次关闭播放器时窗口是否处于**常规最大化**状态(2026-12-01 新增, 默认 false)。
+    ///
+    /// ★ 只表示"常规最大化"—— 全屏(F)/铺满窗口/小窗/详情栏展开这些播放模式不算,
+    ///   它们是临时观看态, 重开时仍按常规窗口恢复(见 PlayerWindow 的落盘/恢复逻辑)。
+    /// ★ 与 RememberPlayerWindowSize 共用开关: 关掉窗口记忆时既不读也不写。
+    /// ★ 老配置没有这个字段 ⇒ false ⇒ 与"上次不是最大化"一致, 不需要版本兼容。
+    /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
+    /// </summary>
+    public bool PlayerWindowMaximized { get; set; }
+
     // ------------------------------------------------------------ 主界面窗口几何(issue #98)
 
     /// <summary>

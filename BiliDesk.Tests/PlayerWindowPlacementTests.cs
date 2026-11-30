@@ -38,6 +38,44 @@ public class PlayerWindowPlacementTests
         Assert.False(PlayerWindowPlacement.IsUsable(new(0, 0, width, height), 320, 200));
     }
 
+    // ------------------------------------------------------------ 常规最大化记忆(2026-12-01)
+
+    [Fact]
+    public void ShouldRestoreMaximized_三条件齐备_恢复最大化()
+    {
+        Assert.True(PlayerWindowPlacement.ShouldRestoreMaximized(
+            rememberPlacement: true, savedMaximized: true,
+            new(100, 100, 1000, 700), 320, 200));
+    }
+
+    [Fact]
+    public void ShouldRestoreMaximized_关闭窗口记忆_不恢复()
+    {
+        Assert.False(PlayerWindowPlacement.ShouldRestoreMaximized(
+            rememberPlacement: false, savedMaximized: true,
+            new(100, 100, 1000, 700), 320, 200));
+    }
+
+    [Fact]
+    public void ShouldRestoreMaximized_上次不是最大化_不恢复()
+    {
+        Assert.False(PlayerWindowPlacement.ShouldRestoreMaximized(
+            rememberPlacement: true, savedMaximized: false,
+            new(100, 100, 1000, 700), 320, 200));
+    }
+
+    [Fact]
+    public void ShouldRestoreMaximized_记住的常规几何不可用_不恢复()
+    {
+        // 手改坏配置: 0 尺寸 / NaN 坐标都不该开出一个"最大化却没有还原尺寸"的窗口。
+        Assert.False(PlayerWindowPlacement.ShouldRestoreMaximized(
+            rememberPlacement: true, savedMaximized: true,
+            new(double.NaN, 100, 1000, 700), 320, 200));
+        Assert.False(PlayerWindowPlacement.ShouldRestoreMaximized(
+            rememberPlacement: true, savedMaximized: true,
+            new(100, 100, 0, 0), 320, 200));
+    }
+
     [Fact]
     public void ClampToBounds_完全可见_原样返回()
     {
