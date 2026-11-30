@@ -2155,7 +2155,10 @@
                                                         <Button x:Name="BtnSubtitleExport" Style="{StaticResource PlayerGhostTextBtn}"
                                                                 HorizontalAlignment="Left" Margin="0,4,0,0" Padding="8,4"
                                                                 IsEnabled="False" Click="OnExportSubtitleClick"
-                                                                Content="导出字幕…" ToolTip="选择字幕轨后可保存为 SRT 或 TXT" />
+                                                                ToolTip="选择字幕轨后可保存为 SRT 或 TXT"
+                                                                ToolTipService.ShowOnDisabled="True">
+                                                            <TextBlock Text="导出字幕…" Foreground="#F2FFFFFF" />
+                                                        </Button>
                                                     </StackPanel>
                                                 </Border>
                                             </Popup>
