@@ -390,6 +390,7 @@ public partial class PlayerWindow : FluentWindow
             {
                 Title = "导出字幕",
                 FileName = name + ".srt",
+                InitialDirectory = AppPaths.DownloadDir,
                 Filter = "SRT 字幕 (*.srt)|*.srt|纯文本 (*.txt)|*.txt",
                 DefaultExt = ".srt",
                 AddExtension = true,
