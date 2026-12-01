@@ -1421,9 +1421,8 @@ public partial class PlayerWindow : FluentWindow
         // 「播放页」按钮的状态广播缓存: 它记的是"上一次通知出去的值", 换片时新片一开播
         //   就会由 UpdatePlayButton 重新收敛(暂停/停止 → 播放必有一次变化), 不需要清。
         nameof(_reportedIsPlaying),
-        // 字幕加载代次: 与 _mediaEpoch 同为**单调**计数, 换片时 CancelSubtitleFetch 自己 +1。
-        //   清回 0 反而可能让旧请求的代次与新请求撞上(正是它要防的事)。
-        nameof(_subtitleGen),
+        // 字幕导出已有当前轨快照, 可能跨片保存。防重入闸由导出自己的 finally 收尾。
+        nameof(_subtitleExporting),
         // 背景材质的三个 resize 闸(见 VideoArea.cs): 全部挂在**窗口尺寸**上, 与片源无关。
         //   _backdropSuspendQueued 是"已排一次延迟停材质"的合并标记(回调自己复位);
         //   _backdropResizeArmed 是"首次定位已结束"的一次性闸门(只在 OnLoaded 后置 true);
