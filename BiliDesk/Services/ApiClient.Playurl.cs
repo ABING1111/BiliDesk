@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -433,11 +433,20 @@ public partial class ApiClient
     /// 支撑菜单(见 <see cref="FetchDashQualityCatalogAsync"/>)。切档不需要传 ——
     /// 播放器会把新取到的档位合并进已有菜单, 见 Helpers.QualityMenuPolicy。
     /// </param>
+    /// <param name="forceDash">
+    /// 跳过「≤720P 优先走 durl 合流单流」这条优化, 直接用 DASH 分片流(2026-12-01 卡片悬停预览)。
+    ///
+    /// ★ 为什么预览必须强走 DASH: durl 对长视频是一个**整段巨型 MP4**(实测 52 小时稿件 qn=16
+    ///   单文件 201MB), libvlc 用 avformat 打开这种远端大文件要先探测/扫描索引, 首帧会拖很久
+    ///   甚至一直出不来; 而短视频(如 10MB)同一路径毫秒级就能播 —— 正是"长视频预览卡住、
+    ///   短视频正常"的根因。DASH 是 fMP4 分片, 从第一片就能起播, 与时长无关。
+    ///   预览只输出 480×270 软解画面, 360P 分片完全够用。默认 false, 不影响播放器既有的取流策略。
+    /// </param>
     public async Task<(bool ok, string? err, string? url, List<string> backups, long durationMs,
         List<(int qn, string label)> qualities, int actualQn, string? audioUrl, DashStreams? remux,
         long lastPlayMs, long lastPlayCid, List<int> audioIds, int actualAudioId)>
         GetPlayUrlAsync(string bvid, long cid, int qn = 80, AudioTier? audioTier = null,
-            bool needFullQualityMenu = false)
+            bool needFullQualityMenu = false, bool forceDash = false)
     {
         var qualities = new List<(int qn, string label)>();
         try
@@ -474,7 +483,7 @@ public partial class ApiClient
             //      内部换算成 120/4K, 封顶在能正常渲染的最高档)。所以判"是否 ≤720P"必须
             //      **先排除它** —— 直接写 `qn <= 64` 会把 0 也吃进去, 于是用户默认就落进 durl 那条路。
             var isAuto = qn == QualityPreference.AutoQn;
-            if (!isAuto && qn <= 64)
+            if (!isAuto && qn <= 64 && !forceDash)
             {
                 // ★ 目录请求与 durl **并行**: 只在首次加载(needFullQualityMenu)时发,
                 //   起播延迟取两者较慢的那个, 而不是两次请求相加。失败返回空表, 下面回退

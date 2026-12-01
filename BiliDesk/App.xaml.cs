@@ -408,6 +408,9 @@ public partial class App : Application
         Svc.FreezeWatchdog?.Stop();
         // 播放缓存: 停掉回环监听、销毁残留会话(正常情况下各播放窗口已自己清过)。
         PlaybackCacheService.Instance.Shutdown();
+        // 卡片悬停预览: 先停掉预览的 MediaPlayer, 再释放共享 LibVLC —— 顺序反了会让预览的解码线程
+        // 在一个已经销毁的实例上回调(原生访问违例)。
+        VideoPreviewService.Instance.Shutdown();
         VlcCore.Shutdown();
         base.OnExit(e);
     }

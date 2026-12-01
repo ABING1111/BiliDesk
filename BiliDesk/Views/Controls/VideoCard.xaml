@@ -26,6 +26,28 @@
                      设在 Background 上, 子元素不圆角就会把四个角顶成直角(用户实测反馈)。 -->
                 <Border x:Name="CoverBox" CornerRadius="8" behaviors:Cover.Source="{Binding Cover}" />
 
+                <!-- ===== 悬停预览层(2026-12-01) =====
+                     鼠标在卡片上停留一会儿后, 这里贴一块**软渲染**出来的视频帧(LibVLC vmem → WriteableBitmap),
+                     就是 B 站网页/客户端那种"悬停自动预览"。它是一张普通 WPF 位图, 不是 HwndHost,
+                     所以能跟着圆角裁剪、跟着列表滚动、被别的浮层正常盖住(原因见 VideoPreviewService 的注释)。
+                     ★ 为什么用 Border+ImageBrush 而不是 Image: Image 没有圆角, 而父级 Border 的
+                       CornerRadius **只裁它自己的背景/边框, 不裁子元素**(见上面 CoverBox 的说明) ——
+                       直接用 Image 会露出方角, 盖在圆角封面上非常突兀(用户实测反馈)。
+                       把位图放进 Border 的 **Background(ImageBrush)** 里, 就会跟着 Border 的圆角一起裁,
+                       与封面图(CoverBox)同一种做法。
+                     ★ 默认 Collapsed + IsHitTestVisible=False: 不参与命中测试, 点/拖/悬停都与"没有它"完全一致;
+                       真正显示/隐藏由 VideoCard 实现 IVideoPreviewTarget 的 OnPreviewStarted/Ended 控制。
+                     ★ 放在 CoverBox **之后**、角标/阴影**之前**: 盖住封面, 又不会把"稍后再看"按钮、
+                       底部阴影盖掉。Stretch=Fill: 预览帧就是按卡片封面的 16:9 比例生成的(RV32 480×270)。 -->
+                <Border x:Name="PreviewBox" CornerRadius="8"
+                        IsHitTestVisible="False" Visibility="Collapsed"
+                        RenderOptions.BitmapScalingMode="LowQuality"
+                        SnapsToDevicePixels="True">
+                    <Border.Background>
+                        <ImageBrush x:Name="PreviewBrush" Stretch="Fill" />
+                    </Border.Background>
+                </Border>
+
                 <!-- 底部阴影(2026-11-28): 角标改成 B 站式纯白文字/图标后不再各自带黑底,
                      读不读得清全看这一层。透明 → 60% 黑的渐变只在底部, 不压整张画面。
                      ★ 不参与悬停淡出(角标淡出是因为放大的画面被挡住, 阴影本身就是画面的一部分)。

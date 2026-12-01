@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
 using BiliDesk.Services;
@@ -25,7 +26,7 @@ namespace BiliDesk.Views.Controls;
 ///   (VideoItem.ProgressRatio / DurationBadgeText / ViewTimeText, 只有云端历史会填),
 ///   其它页面取到的都是空值/0, 卡片外观与改前完全一致 —— 这个卡片全站共用, 改它必须保持这条。
 /// </summary>
-public partial class VideoCard : UserControl
+public partial class VideoCard : UserControl, IVideoPreviewTarget
 {
     private TranslateTransform _trans = null!;
     private ScaleTransform _coverScale = null!;
@@ -305,7 +306,14 @@ public partial class VideoCard : UserControl
         ContextMenuOpening += OnContextMenuOpening;
         // 卡片被复用/换数据时清掉手势标记: 列表容器回收时旧的一次 Down 可能没有配对的 Up,
         // 不清的话下一条视频会带着上一张卡片的"已按下"状态, 一个漏进来的 Up 就能误播。
-        DataContextChanged += (_, _) => _pressInside = false;
+        DataContextChanged += (_, _) =>
+        {
+            _pressInside = false;
+            // 换数据 = 这张卡已经不再代表刚才那条视频, 预览必须收掉(否则旧画面会贴到新条目上)。
+            VideoPreviewService.Instance.Leave(this);
+        };
+        // 卡片被虚拟化/切页销毁时也要收预览: 否则隐藏的卡片会继续在后台解码耗流量。
+        Unloaded += (_, _) => VideoPreviewService.Instance.Leave(this);
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -349,6 +357,7 @@ public partial class VideoCard : UserControl
     {
         AnimateCoverScale(1.04);
         ShowLaterBar(true);
+        StartPreviewHover();
     }
 
     /// <summary>
@@ -373,6 +382,56 @@ public partial class VideoCard : UserControl
         _pressInside = false;
         AnimateCoverScale(1);
         ShowLaterBar(false);
+        // 移开就收掉预览(待生效的防抖与正在播的都算)
+        VideoPreviewService.Instance.Leave(this);
+    }
+
+    // ------------------------------------------------------------ 悬停自动预览(2026-12-01)
+
+    /// <summary>
+    /// 悬停开始: 交给进程级 <see cref="VideoPreviewService"/> 排一个"停留一会儿再起播"的防抖任务。
+    /// 编辑模式(Selectable)下点卡片是勾选而不是播放, 预览只会碍事, 直接不做。
+    /// </summary>
+    private void StartPreviewHover()
+    {
+        if (Selectable) return;
+        if (DataContext is not VideoItem v) return;
+        if (!VideoPreviewPolicy.IsPreviewable(v, Selectable)) return;
+        VideoPreviewService.Instance.Hover(this, v);
+    }
+
+    void IVideoPreviewTarget.OnPreviewStarted(WriteableBitmap frame) => ShowPreview(frame);
+
+    void IVideoPreviewTarget.OnPreviewEnded() => HidePreview();
+
+    /// <summary>预览是锦上添花: 取流失败就安静地保持封面, 不弹提示、不打扰用户。</summary>
+    void IVideoPreviewTarget.OnPreviewFailed() { }
+
+    /// <summary>
+    /// 贴预览画面并淡入(与卡片其它淡入保持同一节奏)。
+    /// ★ 位图交给 Border 的 ImageBrush 显示(而不是 Image.Source): 这样预览画面跟着封面的圆角一起裁,
+    ///   不会在四角露出方角。WriteableBitmap 原地更新时 ImageBrush 会自动重绘, 不必每帧换 Source。
+    /// </summary>
+    private void ShowPreview(WriteableBitmap frame)
+    {
+        if (PreviewBox == null || PreviewBrush == null) return;
+        PreviewBrush.ImageSource = frame;
+        PreviewBox.Visibility = Visibility.Visible;
+        PreviewBox.BeginAnimation(UIElement.OpacityProperty,
+            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160))
+            {
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+            });
+    }
+
+    /// <summary>收起预览: 松掉位图引用(位图由服务侧会话持有, 这里只是不再画它)。</summary>
+    private void HidePreview()
+    {
+        if (PreviewBox == null || PreviewBrush == null) return;
+        PreviewBox.BeginAnimation(UIElement.OpacityProperty, null);
+        PreviewBox.Opacity = 1;
+        PreviewBrush.ImageSource = null;
+        PreviewBox.Visibility = Visibility.Collapsed;
     }
 
     // ------------------------------------------------------------ 「稍后再看」状态
@@ -493,6 +552,10 @@ public partial class VideoCard : UserControl
     /// <summary>打开这条视频。封面与标题是两个入口, 逻辑共用一份。</summary>
     private void OpenVideo()
     {
+        // 点开 = 这一条的预览到此为止: 先收掉预览层(播放器窗口要复用同一套 LibVLC 资源),
+        // 再走原来的打开流程。
+        VideoPreviewService.Instance.Leave(this);
+
         if (DataContext is not VideoItem v) return;
 
         // 编辑模式下点击 = 勾选/取消勾选, 不再播放。
