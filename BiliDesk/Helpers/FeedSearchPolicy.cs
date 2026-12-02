@@ -38,11 +38,27 @@ public static class FeedSearchPolicy
     }
 
     /// <summary>
-    /// 给 <see cref="FilterService.Attach"/> 的 extra 谓词用: 非 <see cref="DynamicItem"/>
+    /// 给 <see cref="FilterService.Attach"/> 的 extra 谓词用: 非动态/视频条目
     /// (探针/别的列表误挂)一律放行, 不掺和别人的列表。
     /// </summary>
     public static bool Matches(object? item, IReadOnlyList<string> terms)
-        => item is not DynamicItem dynamicItem || Matches(dynamicItem, terms);
+        => item switch
+        {
+            DynamicItem dynamicItem => Matches(dynamicItem, terms),
+            VideoItem video => Matches(video, terms),
+            _ => true
+        };
+
+    /// <summary>空间投稿卡片墙的搜索口径: 视频标题与 UP 昵称。</summary>
+    public static bool Matches(VideoItem? item, IReadOnlyList<string> terms)
+    {
+        if (terms == null || terms.Count == 0) return true;
+        if (item == null) return false;
+        foreach (var term in terms)
+            if (!Contains(item.Title, term) && !Contains(item.Author, term))
+                return false;
+        return true;
+    }
 
     /// <summary>
     /// 单个词是否出现在这条动态(或它转发的原动态)的标题 / 正文 / UP 昵称里。

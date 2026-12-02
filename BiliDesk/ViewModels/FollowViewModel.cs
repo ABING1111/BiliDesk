@@ -22,7 +22,8 @@ namespace BiliDesk.ViewModels;
 ///     (有未读时头像左侧显示红点、头像右下角显示条数角标);
 ///   · 右栏 = 当前选中对象的内容, 两档排版由 <see cref="UseCardWall"/> 切:
 ///       - 全部动态: 关注的所有 UP 近期的**综合动态**(视频/图文/文字/专栏/转发, feed/all 游标分页);
-///       - 具体某 UP: 同样是 TA 的**综合动态**(视频/图文/文字/专栏/直播/转发, feed/space 游标分页)。
+///       - 具体某 UP: 动态卡显示 TA 的**综合动态**(feed/space 游标分页);
+///         卡片墙改走空间投稿分页, 避免把"近期动态"误当成"全部投稿"而漏卡。
 ///
 /// ★★★ 2026-11-21 修「左栏时间与动态卡上发布时间不符」(用户截图):
 ///   右栏原来走 arc/search(该 UP 的**投稿视频**列表), 而左栏的"最近更新"时间来自
@@ -95,6 +96,14 @@ public class FollowViewModel : ObservableObject
     /// </summary>
     public ObservableCollection<VideoItem> WallItems { get; } = new();
     private const int WallItemLimit = 300;
+
+    /// <summary>
+    /// 单个 UP 的卡片墙源数据。综合动态只覆盖近期发过动态的投稿, 不能代表该 UP 的全部视频;
+    /// 卡片墙因此改走空间投稿接口, 动态卡模式仍保留原来的综合动态。
+    /// </summary>
+    private readonly List<VideoItem> _upWallVideos = new();
+    private int _upWallPage;
+    private int _upWallEmptyPages;
 
     /// <summary>卡片墙分帧补齐的目标快照(null = 没有待补内容)。</summary>
     private List<VideoItem>? _wallAppendTarget;
@@ -177,7 +186,12 @@ public class FollowViewModel : ObservableObject
     /// 切 UP / 回全部动态时右栏换血, 若还整页盖 spinner 会闪烁 —— 那种情况
     /// 让旧内容留着、右栏自己呈现加载状态更稳。
     /// </summary>
-    public bool ShowFullLoading => Loading && FeedItems.Count == 0;
+    public bool ShowFullLoading => Loading && CurrentContentCount == 0;
+
+    /// <summary>当前排版实际使用的数据源条数(用于加载遮罩与空态, 不能只看 FeedItems)。</summary>
+    private int CurrentContentCount => UseCardWall && SelectedUp != null
+        ? _upWallVideos.Count
+        : FeedItems.Count;
 
     /// <summary>右栏动态流正在加载下一页(底部转圈只绑这个)。</summary>
     public bool LoadingMore { get => _loadingMore; private set => SetProperty(ref _loadingMore, value); }
@@ -493,6 +507,9 @@ public class FollowViewModel : ObservableObject
             Users.Clear();
             FollowingSearchResults.Clear();
             FeedItems.Clear();
+            _upWallVideos.Clear();
+            _upWallPage = 0;
+            _upWallEmptyPages = 0;
             CancelWallAppends();
             WallItems.Clear();
             // 集合清空了, 缓存的"可见视频总数"也得跟着归零, 否则提示会留在空墙上。
@@ -732,6 +749,10 @@ public class FollowViewModel : ObservableObject
             // 否则它永远没机会自己清(旧回调看到世代不符已经 return), 之后再也翻不了页。
             LoadingMore = false;
             FeedItems.Clear();
+            _upWallVideos.Clear();
+            _upWallPage = 0;
+            _upWallEmptyPages = 0;
+            OnPropertyChanged(nameof(ShowFullLoading));
             // 右栏换血时卡片墙也要立刻空掉(不然加载期间会留着上一个 UP / 上一轮的内容)。
             // 这里是**一次性**清空, 不是逐条事件, 代价只有一次。
             if (UseCardWall) SyncWallItems();
@@ -761,6 +782,12 @@ public class FollowViewModel : ObservableObject
 
         try
         {
+            if (UseCardWall && forUp != null)
+            {
+                await LoadUpWallPageAsync(forUp, reset, generation);
+                return;
+            }
+
             if (forUp == null)
             {
                 var (rOk, rErr, rItems, nextOffset, rHasMore) =
@@ -920,12 +947,84 @@ public class FollowViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// 单个 UP 的卡片墙分页。这里必须用空间投稿(feed/space 只代表动态, 不是投稿全集),
+    /// 否则近期只发过图文/直播的 UP 会漏掉大量已投稿视频。
+    /// </summary>
+    private async Task LoadUpWallPageAsync(FollowUser forUp, bool reset, int generation)
+    {
+        const int pageSize = 50;
+        var page = reset ? 1 : _upWallPage + 1;
+        var (ok, err, videos, total, _) =
+            await Svc.Api.GetSpaceVideosAsync(forUp.Mid, page, pageSize);
+
+        await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+        {
+            if (generation != _feedGeneration || SelectedUp != forUp) return;
+            Loading = false;
+            LoadingMore = false;
+            if (!ok || videos == null)
+            {
+                if (reset || CurrentContentCount == 0) Error = err ?? "加载投稿失败";
+                else LoadMoreError = true;
+                return;
+            }
+
+            var added = 0;
+            foreach (var video in videos)
+            {
+                if (string.IsNullOrEmpty(video.Author)) video.Author = forUp.Name;
+                if (string.IsNullOrEmpty(video.AuthorFace)) video.AuthorFace = forUp.Face;
+                if (video.OwnerMid <= 0) video.OwnerMid = forUp.Mid;
+
+                // 投稿接口偶尔跨页重复; 只按 bvid 去重, 空 bvid 的条目仍保留以免再次漏卡。
+                if (!string.IsNullOrEmpty(video.Bvid) && !_seenBvid.Add(video.Bvid)) continue;
+                _upWallVideos.Add(video);
+                added++;
+            }
+
+            _upWallPage = page;
+            if (reset) _upWallEmptyPages = 0;
+            if (added == 0) _upWallEmptyPages++;
+            else _upWallEmptyPages = 0;
+
+            // page.count 是权威总数; 降级接口没有 total 时只能翻到空页为止,
+            // 不能因为最后一页不足 50 条就提前判断到底。
+            var hasMore = videos.Count > 0 &&
+                          (total > 0 ? page < PagerMath.TotalPages(total, pageSize) : true);
+            if (_upWallEmptyPages >= 2) hasMore = false;
+            HasMore = hasMore;
+            LoadMoreError = false;
+            Error = "";
+
+            if (_upWallVideos.Count > 0)
+            {
+                var newest = _upWallVideos.Max(v => v.Pubdate);
+                if (newest > forUp.LatestPubdate) forUp.LatestPubdate = newest;
+            }
+
+            var wallPending = SyncWallItems();
+            if (wallPending && !reset)
+            {
+                _wallAppendHoldsLoadingMore = true;
+                LoadingMore = true;
+            }
+            RefreshWallLimitHint();
+
+            if (_upWallVideos.Count == 0) Error = "该 UP 暂时没有投稿视频";
+            if (!hasMore && _upWallVideos.Count > 0) SetAtFeedBottom(true);
+            OnPropertyChanged(nameof(ShowFullLoading));
+            OnPropertyChanged(nameof(ShowFeedSearchEmpty));
+            ApplyNotifyStates();
+        });
+    }
+
     // ------------------------------------------------------------ 右栏排版
 
     private bool _useCardWall = Svc.Settings.FollowCardWall;
     private bool _showWallLimitHint;
 
-    /// <summary>FeedItems 里"视频动态且没被屏蔽"的条数 —— 卡片墙的目标总量, 可能超过 300。
+    /// <summary>当前卡片墙数据源里"没被屏蔽/筛掉"的条数 —— 目标总量, 可能超过 300。
     /// 由 <see cref="SyncWallItems"/> 遍历时数一次, 提示刷新就不用再扫集合。</summary>
     private int _wallVisibleVideoCount;
 
@@ -934,8 +1033,7 @@ public class FollowViewModel : ObservableObject
     ///
     /// ★ 初值直接读设置(用户偏好, 重启/切页都保持); 改一次就落盘 —— 与"卡片列数"同一类,
     ///   这不是"每片状态", 不该跟着数据刷新走。
-    /// ★ 切换只改这个 bool: 界面上两套 ItemsControl 各自绑 Its Visibility(见 FollowPage),
-    ///   所以不需要重建列表, 滚动位置也不会丢。
+    /// ★ 全部动态只是切换可见性; 单个 UP 因两种排版的数据源不同, 切换时会重载当前选择。
     /// </summary>
     public bool UseCardWall
     {
@@ -945,7 +1043,19 @@ public class FollowViewModel : ObservableObject
             if (!SetProperty(ref _useCardWall, value)) return;
             Svc.Settings.FollowCardWall = value;
             Svc.Settings.Save();
-            if (value) SyncWallItems();
+            OnPropertyChanged(nameof(ShowFullLoading));
+            if (SelectedUp != null)
+            {
+                // 单个 UP 的两种排版使用不同数据源: 动态卡看综合动态, 卡片墙看全部投稿。
+                // 切换时必须重载, 否则会继续显示另一套数据的剩余页。先作废在途请求,
+                // 避免用户恰好在上一次加载途中切换时被 Loading 闸门挡住。
+                _feedGeneration++;
+                Loading = false;
+                LoadingMore = false;
+                CancelWallAppends();
+                _ = LoadSelectionAsync(reset: true);
+            }
+            else if (value) SyncWallItems();
             RefreshWallLimitHint();
         }
     }
@@ -968,8 +1078,8 @@ public class FollowViewModel : ObservableObject
         _wallVisibleVideoCount > WallItems.Count;
 
     /// <summary>
-    /// 把 FeedItems 里的**视频动态**(前 300 条)同步到卡片墙集合。
-    /// 图文/文字/专栏不进卡片墙 —— VideoCard 依赖 16:9 封面与播放数据, 硬塞会破坏网格。
+    /// 把当前数据源里的**视频**(前 300 条)同步到卡片墙集合。
+    /// 全部动态从 FeedItems 提取视频动态; 单个 UP 直接使用空间投稿, 避免动态条数限制。
     ///
     /// ★★ 增量同步(2026-11-07): 只有"整批内容被换过"时才整墙清空, 其余情况只补缺少的条目。
     ///   整墙清空 = CardWallPanel 把最多 300 个卡片容器全部销毁再重建; 连续下滑时
@@ -993,20 +1103,34 @@ public class FollowViewModel : ObservableObject
         // 下面的首尾引用比对才稳定。
         var videos = new List<VideoItem>(WallItemLimit);
         var visible = 0;
-        foreach (var it in FeedItems)
+        if (SelectedUp != null)
         {
-            if (!it.HasAnyVideo) continue;
-            // ★ 2026-11-20: 卡片墙**不再挂 view.Filter** —— 它不虚拟化, view.Refresh 一发 Reset
-            //   就会把几百张 VideoCard 在同一个回调里销毁重建(用户报的"屏蔽后卡 1 秒")。
-            //   这里按同一套全局屏蔽条件自己过滤, 规则变化时只对差异做增删(见 ReconcileWall)。
-            if (!FilterService.Instance.IsVisible(it)) continue;
-            // 页内搜索(2026-11-25): 与动态卡列表同一个谓词 —— 否则"筛过一遍"和"卡片墙"会各说各话
-            if (!MatchesFeedSearch(it)) continue;
-            // ★ 计数不跟着 300 条截断: 提示要回答的是"还有没有没显示的视频"。
-            visible++;
-            if (videos.Count >= WallItemLimit) continue;
-            var v = it.AsVideoItem();
-            if (v != null) videos.Add(v);
+            // 单个 UP 的卡片墙来自空间投稿, 不再受综合动态条数限制。
+            foreach (var video in _upWallVideos)
+            {
+                // ★ 2026-11-20: 卡片墙**不再挂 view.Filter** —— 它不虚拟化, view.Refresh 一发 Reset
+                //   就会把几百张 VideoCard 在同一个回调里销毁重建(用户报的"屏蔽后卡 1 秒")。
+                //   这里按同一套全局屏蔽条件自己过滤, 规则变化时只对差异做增删(见 ReconcileWall)。
+                if (!FilterService.Instance.IsVisible(video)) continue;
+                // 页内搜索(2026-11-25): 与动态卡列表同一个谓词 —— 否则"筛过一遍"和"卡片墙"会各说各话
+                if (!MatchesFeedSearch(video)) continue;
+                // ★ 计数不跟着 300 条截断: 提示要回答的是"还有没有没显示的视频"。
+                visible++;
+                if (videos.Count < WallItemLimit) videos.Add(video);
+            }
+        }
+        else
+        {
+            foreach (var it in FeedItems)
+            {
+                if (!it.HasAnyVideo) continue;
+                if (!FilterService.Instance.IsVisible(it)) continue;
+                if (!MatchesFeedSearch(it)) continue;
+                visible++;
+                if (videos.Count >= WallItemLimit) continue;
+                var v = it.AsVideoItem();
+                if (v != null) videos.Add(v);
+            }
         }
         _wallVisibleVideoCount = visible;
 
@@ -1512,6 +1636,8 @@ public class FollowViewModel : ObservableObject
         get
         {
             if (!HasFeedSearch) return false;
+            if (UseCardWall && SelectedUp != null)
+                return !_upWallVideos.Any(v => FilterService.Instance.IsVisible(v) && MatchesFeedSearch(v));
             var view = System.Windows.Data.CollectionViewSource.GetDefaultView(FeedItems) as ICollectionView;
             return view?.IsEmpty ?? FeedItems.Count == 0;
         }

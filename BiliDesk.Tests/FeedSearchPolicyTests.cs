@@ -93,7 +93,23 @@ public class FeedSearchPolicyTests
     }
 
     [Fact]
-    public void Matches_Object重载_非动态条目放行()
+    public void Matches_空间投稿按标题与UP名筛选()
+    {
+        var item = new VideoItem { Title = "黑神话 全流程攻略", Author = "某UP" };
+        Assert.True(FeedSearchPolicy.Matches(item, FeedSearchPolicy.SplitTerms("黑神话")));
+        Assert.True(FeedSearchPolicy.Matches(item, FeedSearchPolicy.SplitTerms("某UP")));
+        Assert.False(FeedSearchPolicy.Matches(item, FeedSearchPolicy.SplitTerms("速通")));
+    }
+
+    [Fact]
+    public void Matches_Object重载_空间投稿不再无条件放行()
+    {
+        var item = new VideoItem { Title = "攻略", Author = "某UP" };
+        Assert.False(FeedSearchPolicy.Matches((object)item, FeedSearchPolicy.SplitTerms("不存在的词")));
+    }
+
+    [Fact]
+    public void Matches_Object重载_非动态视频条目放行()
     {
         Assert.True(FeedSearchPolicy.Matches((object)"任意对象", FeedSearchPolicy.SplitTerms("不存在的词")));
     }
