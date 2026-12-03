@@ -4,11 +4,15 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 「这次 EOF 到底是不是播完了」的决策规则(2026-11-19, issue #88 / #93)。
+/// 「这次 EOF 到底是不是播完了」的决策规则(2026-11-19, issue #88 / #93;
+/// 2026-12-03 补直播断流, issue #146)。
 ///
-/// 最关键的一条契约: **位置还在中间时, 任何分支都不允许返回 Finished**。
+/// 最关键的两条契约:
+///   · **位置还在中间时, 任何分支都不允许返回 Finished**;
+///   · **直播永远不返回 Finished** —— 直播 EOF 是断流/CDN 轮换, 先自动重连。
 /// 老代码在"重建预算用完"后直接显示「已播完」, 正是用户报的
-/// "拖动进度条/从历史打开长视频后直接提示已播完"。
+/// "拖动进度条/从历史打开长视频后直接提示已播完";
+/// 把"直播 EOF"判成播完, 就是 issue #146「看直播时明明没播完却弹出已播完」。
 /// </summary>
 public class PlaybackEndPolicyTests
 {
@@ -23,9 +27,12 @@ public class PlaybackEndPolicyTests
         int resumeCount = 0,
         int resumeMax = 3,
         bool restartTried = false,
-        bool hasSource = true)
+        bool hasSource = true,
+        int liveReconnectCount = 0,
+        int liveReconnectMax = 3)
         => PlaybackEndPolicy.Decide(pos, dur, isLive, seekPending, seekLooksUnlanded,
-            seekRebuildTried, canResume, resumeCount, resumeMax, restartTried, hasSource);
+            seekRebuildTried, canResume, resumeCount, resumeMax, restartTried, hasSource,
+            liveReconnectCount, liveReconnectMax);
 
     [Fact]
     public void 真正播完才显示已播完()
@@ -33,7 +40,38 @@ public class PlaybackEndPolicyTests
         Assert.Equal(PlaybackEndAction.Finished, Decide(pos: 600_000));
         Assert.Equal(PlaybackEndAction.Finished, Decide(pos: 600_000 - ResumePolicy.TailGuardMs));
         Assert.Equal(PlaybackEndAction.Finished, Decide(pos: 300_000, dur: 0));
-        Assert.Equal(PlaybackEndAction.Finished, Decide(pos: 300_000, isLive: true));
+    }
+
+    // ------------------------------------------------------------ 直播断流(issue #146)
+    // 「看直播时明明没播完却弹出已播完」: 直播的 EOF 是断流/CDN 轮换, 不是播完。
+    // 契约: 直播任何情况下都不返回 Finished; 先自动重连, 预算用完才失败。
+
+    [Fact]
+    public void 直播断流先自动重连_绝不显示已播完()
+    {
+        Assert.Equal(PlaybackEndAction.ReconnectLive, Decide(pos: 0, dur: 0, isLive: true));
+        Assert.Equal(PlaybackEndAction.ReconnectLive,
+            Decide(pos: 3_600_000, dur: 0, isLive: true));
+        Assert.Equal(PlaybackEndAction.ReconnectLive,
+            Decide(pos: 0, dur: 0, isLive: true, liveReconnectCount: 2));
+        Assert.NotEqual(PlaybackEndAction.Finished,
+            Decide(pos: 600_000, dur: 600_000, isLive: true));
+    }
+
+    [Fact]
+    public void 直播重连预算用完后失败_而不是已播完()
+    {
+        Assert.Equal(PlaybackEndAction.Fail,
+            Decide(isLive: true, liveReconnectCount: 3));
+        Assert.Equal(PlaybackEndAction.Fail,
+            Decide(isLive: true, liveReconnectCount: 5, liveReconnectMax: 3));
+    }
+
+    [Fact]
+    public void 直播没有可用地址时直接失败_退到重试入口()
+    {
+        Assert.Equal(PlaybackEndAction.Fail,
+            Decide(isLive: true, hasSource: false));
     }
 
     [Fact]

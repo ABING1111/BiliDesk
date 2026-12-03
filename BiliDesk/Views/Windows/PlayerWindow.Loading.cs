@@ -647,6 +647,13 @@ public partial class PlayerWindow : FluentWindow
         ShowLoading("正在连接直播间…");
         FailOverlay.Visibility = Visibility.Collapsed;
 
+        // ★ issue #146: 这是一次新的直播连接会话 —— 作废还挂在 await 里的旧重连任务,
+        //   并把断流重连预算清零(用户重试/换房间不该继承上一轮的次数)。
+        _liveConnectionGen++;
+        _liveReconnectAttempts = 0;
+        _liveReconnectInFlight = false;
+        _livePlayingSince = 0;
+
         try
         {
             if (!string.IsNullOrEmpty(VideoTitleText.Text))
@@ -1070,6 +1077,9 @@ public partial class PlayerWindow : FluentWindow
         _urlRefreshInFlight = false;
         _playUrlRefreshedAt = 0;
         _errorRecoveryTried = false;
+        // 直播断流自动重连(issue #146): 预算/在途闸/会话代次都属于"这一片",
+        // 换片必须复位 —— 否则上一间直播的重连任务会拿旧房间号去重连。
+        ResetLiveReconnectState();
         // 进度显示的两个基线一并清: 不清的话"尾部只进不退"钳制会把新片钉在上一片的旧进度上
         _anchorMs = -1;
         _displayedMs = -1;
