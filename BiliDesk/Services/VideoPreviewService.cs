@@ -365,7 +365,13 @@ public sealed class VideoPreviewService
             _buffer = Marshal.AllocHGlobal(_length);
             Frame = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
 
-            Player = new VlcMediaPlayer(lib) { Mute = true };
+            // ★★★ 不要设 `Mute = true`(2026-12-03 修"debug 版 BiliDesk 每次都被系统静音"):
+            //   LibVLC 的 Mute 是**共享 LibVLC 实例级**的状态, 不是单个 MediaPlayer 的私有开关。
+            //   探针实测(mutecheck): 主播放器正在播时, 同进程再 `new MediaPlayer(lib){ Mute = true }`,
+            //   主播放器的 `Mute` 会立刻变成 True; 预览 Dispose 之后**仍然是 True**, 不会复原。
+            //   结果就是 Windows 音量合成器里整个 BiliDesk 被静音, 用户每次都得去设置里手动取消。
+            //   预览媒体本来就带 `:no-audio`(见 BuildMedia), 根本没有声音, 不需要也不允许碰 Mute。
+            Player = new VlcMediaPlayer(lib);
             // RV32 = libvlc 的 32 位 RGB(little-endian 字节序 B,G,R,A), 正好对上 WPF 的 Bgra32。
             // 指定固定 480×270: libvlc 的转换链会把源帧缩放/转到这个格式, 我们不必关心源分辨率。
             Player.SetVideoFormat("RV32", (uint)width, (uint)height, (uint)_pitch);

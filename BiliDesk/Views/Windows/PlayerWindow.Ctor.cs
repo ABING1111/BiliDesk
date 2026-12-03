@@ -252,6 +252,11 @@ public partial class PlayerWindow : FluentWindow
             // 放在函数最前: 后面 _resumeAfterSwitchMs 的 MarkSeekIssued 可能立刻进入 seek 静音,
             // 顺序反了会把静音状态顶掉(声音先于画面出来)。
             try { _mp.Volume = _volumeCache; } catch { }
+            // ★★★ 2026-12-03(修"debug 版 BiliDesk 每次都被系统静音"): LibVLC 的 Mute 是
+            //   共享实例级状态, 卡片视频预览曾用 `Mute = true` 把主播放器一起静音, 而且 Windows
+            //   还会记住应用级静音。这里在 aout 已就绪(Playing)时显式解除 —— 探针实测此时可生效;
+            //   aout 未就绪时置 false 才会"改不动"(见 Lifetime.cs 的旧结论)。用户真要静音走 Volume=0。
+            try { _mp.Mute = false; } catch { }
             LogAudioStateOnce();
             // ★★★ 2026-11-19(issue #88 / #93): 续播位置先按**真实流长**校验/夹取, 再决定要不要 seek。
             //   旧代码直接 `_mp.Time = resume`: 目标落在片尾/超过流长时会立刻触发假 EOF,
