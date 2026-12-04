@@ -5,81 +5,93 @@
              xmlns:controls="clr-namespace:BiliDesk.Views.Controls"
              Background="{DynamicResource AppBackgroundBrush}"
              PreviewMouseDown="OnPagePreviewMouseDown">
+    <UserControl.Resources>
+        <!-- 类别胶囊的容器: 底色、描边、圆角、投影只写这一处, 排序圆(TabSortBox)内部用的是同一套值。
+             ★ 显隐不在这里用 DataTrigger 绑档位, 而是由 code-behind 的 UpdateFilterRowVisibility 决定:
+               除了窄档要收起, 还要处理"类别胶囊 + 排序圆"横向撞到搜索框的情况(见那个方法的说明)。 -->
+        <Style x:Key="FilterCapsuleStyle" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource FrostedPanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="22" />
+            <Setter Property="Padding" Value="5" />
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <DropShadowEffect BlurRadius="14" ShadowDepth="1" Opacity="0.08" />
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- 类别 tab 用全局 SettingsTabStyle(内边距 20,8 的原始尺寸), 2026-12-04 用户要求
+             "tab 大小改为与原来一致" —— 之前为了塞下排序圆把它收窄到 12, 那是错的取法:
+             空间不够时该让排序胶囊展开时让位(藏搜索框), 而不是永久压小类别 tab。 -->
+    </UserControl.Resources>
     <Grid>
-        <!-- ===== 搜索类别(视频 / 直播间 / 番剧 / UP主): 左上角常驻 =====
-             2026-10-03 用户要求把它从搜索卡内部挪到页面左上角 —— 搜索框聚焦才展开,
-             类别不该藏在里面。白椭圆底 + 投影, 与收藏页夹子条同一形态。
-             四类内容来自**完全不同的接口**(search_type=video / live_room / bangumi / bili_user),
-             切换时必须重搜一次 —— 由 VM 的 Kind setter 负责。
-             ★ 番剧这一档是 2026-10-11 用户要求加的; UP主 是 2026-11-06 修 issue #47 加的。
+        <!-- ===== 左上角筛选行(与搜索框同一行): 类别胶囊 + 可折叠排序圆 =====
+             2026-12-04 用户要求: 放回左上角与搜索框同行, 「综合排序 / 最新发布」默认收起成一颗圆钮
+             (参考设置页那颗可折叠搜索, 见 controls:TabSortBox)。
 
-             ★ 窄档收起(2026-11-07 用户要求"直接隐藏标签 tab"):
-               窗口 840 时内容区只有约 743, 居中的 440 搜索框左缘在 x≈152, 而这排标签右缘
-               约 x≈316 —— 横向必然重叠。这里直接绑继承来的档位，而不是走 VisualState：
-               这个状态只有一个离散的 Visibility 动画，在当前"带过渡进入 Compact"的路径下
-               实测不会真正落值（标签一直不消失）；绑到 Class 上则宽窄切换和切页回来都可靠。 -->
-        <!-- ★ 底色用 FrostedPanelBrush(磨砂浮层): 这排标签浮在搜索结果卡片墙上,
-             亚克力下半透明但把封面压住保证标签可读(太透糊字 / 全不透明死白都不行, 见 ThemeService)。 -->
-        <Border x:Name="KindTabs" HorizontalAlignment="Left" VerticalAlignment="Top"
-                Margin="36,24,0,0" Panel.ZIndex="5"
-                Background="{DynamicResource FrostedPanelBrush}"
-                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
-                CornerRadius="22" Padding="5">
-            <Border.Style>
-                <Style TargetType="Border">
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding (helpers:Responsive.Class), RelativeSource={RelativeSource Self}}"
-                                     Value="{x:Static helpers:WidthClass.Compact}">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </Border.Style>
-            <Border.Effect>
-                <DropShadowEffect BlurRadius="14" ShadowDepth="1" Opacity="0.08" />
-            </Border.Effect>
-            <StackPanel Orientation="Horizontal">
-                <RadioButton GroupName="SearchKind" Style="{StaticResource SettingsTabStyle}"
-                             Content="视频" IsChecked="{Binding IsVideoKind, Mode=TwoWay}" />
-                <RadioButton GroupName="SearchKind" Style="{StaticResource SettingsTabStyle}"
-                             Content="直播间" Margin="2,0,0,0"
-                             IsChecked="{Binding IsLiveKind, Mode=TwoWay}" />
-                <RadioButton GroupName="SearchKind" Style="{StaticResource SettingsTabStyle}"
-                             Content="番剧" Margin="2,0,0,0"
-                             IsChecked="{Binding IsBangumiKind, Mode=TwoWay}" />
-                <!-- 用户 / UP 主(2026-11-06 新增, issue #47):
-                     B 站网页版把"用户"单列一档, 程序里以前完全没有这一类 —— 按 UP 主名字搜索
-                     只能搜到 TA 的视频、搜不到账号本身。走 search_type=bili_user。 -->
-                <RadioButton GroupName="SearchKind" Style="{StaticResource SettingsTabStyle}"
-                             Content="UP主" Margin="2,0,0,0"
-                             IsChecked="{Binding IsUserKind, Mode=TwoWay}" />
-            </StackPanel>
-        </Border>
+             ★ 排序默认收起的直接原因也是横向空间: 两枚排序 tab 展开有 166px 宽, 常驻的话
+               在 Medium 档必然压到搜索框上; 收起态只是一颗圆, 与类别胶囊并排刚好放得下。
+             ★ Panel.ZIndex=40(高于搜索卡的 31): 排序胶囊展开时**左缘不动、向右长**(与设置页那颗
+               搜索同一套约定, 类别胶囊不会被推歪)。展开后若右缘会撞到搜索框, 由 code-behind 把
+               搜索框整个藏起来(2026-12-04 用户要求"位置不够就隐藏搜索框"), 收起后原样放回;
+               只要展开后**不重叠**就不藏 —— 窗口足够宽(约 ≥1532)时搜索框保持显示。
+             ★ 类别仍然**不在搜索卡里**: 搜索卡要聚焦才展开, 类别必须常驻可见(2026-10-03 的要求)。
+             ★ 窄档(Compact)没有地方放类别胶囊, 整个收起; 排序圆单独留在左上角, 排序仍然可用。
+               较窄的 Medium 里"类别胶囊 + 排序圆"也会撞到搜索框 —— 同样由 code-behind 收起类别胶囊,
+               只留排序圆(见 UpdateFilterRowVisibility)。
+             ★ 四类内容来自**完全不同的接口**(search_type=video / live_room / bangumi / bili_user),
+               切换时必须重搜一次 —— 由 VM 的 Kind setter 负责。
+               番剧这一档是 2026-10-11 用户要求加的; UP主 是 2026-11-06 修 issue #47 加的。
+             ★ 底色用 FrostedPanelBrush(磨砂浮层), 与历史 / 收藏 / 设置页的胶囊条同一形态。 -->
+        <Grid HorizontalAlignment="Left" VerticalAlignment="Top" Margin="36,24,0,0" Panel.ZIndex="40">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <!-- ★ 与排序圆之间的 8px 写在胶囊自己的右外边距上(不写在排序圆左边): 窄档胶囊收起后
+                 它的外边距不占位, 排序圆就贴到 x=36, 不会在左边凭空多出 8px。 -->
+            <Border x:Name="KindTabs" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0"
+                    Style="{StaticResource FilterCapsuleStyle}">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton GroupName="SearchKind" Style="{StaticResource SettingsTabStyle}"
+                                 Content="视频" IsChecked="{Binding IsVideoKind, Mode=TwoWay}" />
+                    <RadioButton GroupName="SearchKind" Style="{StaticResource SettingsTabStyle}"
+                                 Content="直播间" Margin="2,0,0,0"
+                                 IsChecked="{Binding IsLiveKind, Mode=TwoWay}" />
+                    <RadioButton GroupName="SearchKind" Style="{StaticResource SettingsTabStyle}"
+                                 Content="番剧" Margin="2,0,0,0"
+                                 IsChecked="{Binding IsBangumiKind, Mode=TwoWay}" />
+                    <!-- 用户 / UP 主(2026-11-06 新增, issue #47):
+                         B 站网页版把"用户"单列一档, 程序里以前完全没有这一类 —— 按 UP 主名字搜索
+                         只能搜到 TA 的视频、搜不到账号本身。走 search_type=bili_user。 -->
+                    <RadioButton GroupName="SearchKind" Style="{StaticResource SettingsTabStyle}"
+                                 Content="UP主" Margin="2,0,0,0"
+                                 IsChecked="{Binding IsUserKind, Mode=TwoWay}" />
+                </StackPanel>
+            </Border>
+
+            <!-- 排序圆: 只在"已提交关键词的视频搜索"里出现(VM.ShowVideoSort) ——
+                 直播间 / 番剧 / UP主 的接口没有排序参数, 没搜过关键词时也没有可排的结果。
+                 ★ 直径**由 code-behind 设成类别胶囊的实际高度**(见 SyncSortPillHeight), 与胶囊等高;
+                   不要在 XAML 里写死 / 用 MinHeight: 之前写死 46, 而胶囊实际只有 44.5,
+                   圆比胶囊大一圈, 用户一眼就看出来了(2026-12-04 反馈)。
+                 ★ 2026-11-29 曾按用户要求改成圆角 8 的矩形 chip, 2026-12-04 改成可折叠圆钮。 -->
+            <controls:TabSortBox x:Name="SortPill" Grid.Column="1"
+                                 VerticalAlignment="Center"
+                                 Visibility="{Binding ShowVideoSort, Converter={StaticResource BoolToVis}}"
+                                 IsComprehensive="{Binding IsComprehensiveSort, Mode=TwoWay}"
+                                 IsLatest="{Binding IsLatestSort, Mode=TwoWay}" />
+        </Grid>
 
         <!-- 结果区。顶部空出的 76 = 16(上边距) + 48(收起态搜索框高) + 12(间隙) ——
              搜索框是**浮在上面**的(见文件末尾那块, 不参与这层布局), 所以展开时它直接盖住结果区顶部,
-             结果列表不会被挤得抖一下(与首页那张卡一个思路)。
-             窄档收起分类标签栏后搜索框仍在 y=16, 所以这里不需要跟着动。 -->
+             结果列表不会被挤得抖一下(与首页那张卡一个思路)。 -->
         <Grid Margin="0,76,0,0">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-
-            <!-- 排序跟着视频结果区走, 窄窗口收起上方类别标签时仍可切换。
-                 2026-11-29 用户要求: 形状改成与直播页分区按钮同款 —— 圆角 8 的矩形,
-                 未选中透明、选中浅强调底 + 强调色字(见 Themes/Styles.xaml 的 RectChipRadioStyle)。 -->
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="36,0,0,8"
-                        Visibility="{Binding ShowVideoSort, Converter={StaticResource BoolToVis}}">
-                <RadioButton GroupName="VideoSearchSort" Style="{StaticResource RectChipRadioStyle}"
-                             Content="综合排序" IsChecked="{Binding IsComprehensiveSort, Mode=TwoWay}" />
-                <RadioButton GroupName="VideoSearchSort" Style="{StaticResource RectChipRadioStyle}"
-                             Content="最新发布" Margin="6,0,0,0"
-                             IsChecked="{Binding IsLatestSort, Mode=TwoWay}" />
-            </StackPanel>
 
             <!-- 初始空状态 -->
-            <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
                         Visibility="{Binding IsIdle, Converter={StaticResource BoolToVis}}">
                 <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                            FontSize="44" Foreground="{DynamicResource TextTertiaryBrush}"
@@ -89,14 +101,14 @@
             </StackPanel>
 
             <!-- 搜索中 -->
-            <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
                         Visibility="{Binding Searching, Converter={StaticResource BoolToVis}}">
                 <controls:LoadingRing HorizontalAlignment="Center" />
                 <TextBlock Text="正在搜索…" Style="{StaticResource MetaTextStyle}"
                            Margin="0,10,0,0" HorizontalAlignment="Center" />
             </StackPanel>
 
-            <Grid x:Name="ResultArea" Grid.Row="1">
+            <Grid x:Name="ResultArea">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
