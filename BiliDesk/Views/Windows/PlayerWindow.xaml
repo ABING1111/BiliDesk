@@ -1855,35 +1855,129 @@
                                             <Canvas x:Name="ProgressHintLayer" IsHitTestVisible="False"
                                                     ClipToBounds="False">
                                                 <Border x:Name="ProgressHint" Visibility="Collapsed"
-                                                        Background="#E6121318" BorderBrush="#26FFFFFF"
-                                                        BorderThickness="1" CornerRadius="8" Padding="10,4">
+                                                        Background="Transparent" Padding="0">
                                                     <StackPanel>
-                                                        <!-- 画面预览(2026-11-29): B 站雪碧图缩略图, 显示指针所指时刻的画面。
-                                                             ★ 固定 160×90: 图未就绪时是一块深色占位; 图异步上屏时**尺寸不变**,
-                                                               所以气泡不会在"只有时间"和"带图"之间跳大小(定位用 Measure 算, 见
-                                                               PlayerWindow.Controls.cs 的 UpdateProgressDragHint)。
+                                                        <!-- 画面预览(2026-11-29, 2026-12-04 重绘): B 站雪碧图缩略图,
+                                                             显示指针所指时刻的画面。
+                                                             ★ 样式(2026-12-04 按用户要求): **不加任何外框/描边/外发光** ——
+                                                               画面自己就是主体, 只做圆角 + 底部时间胶囊。
+                                                               (用户参考图里那圈蓝边是视频画面**本身**的内容, 不是预览框。)
+                                                             ★ 固定 192×108: 图未就绪时是一块带播放图标的占位; 图异步上屏时
+                                                               **尺寸不变**, 所以气泡不会在"只有时间"和"带图"之间跳大小
+                                                               (定位用 Measure 算, 见 PlayerWindow.Controls.cs 的
+                                                               UpdateProgressDragHint)。
+                                                             ★ 192×108 = 160×90 帧的 1.2 倍: 单帧实测常见 160×90, 也有
+                                                               480×270 的; HighQuality 双线性放大 1.2 倍肉眼看不出软, 换来
+                                                               明显更清楚的预览。改尺寸时**必须同步** Image.Clip 的 Rect
+                                                               与这里注释(裁剪按固定像素写死, 见下方)。
                                                              ★ 没有快照的视频/直播/本地文件由代码把这一层 Collapsed(见
-                                                               PlayerWindow.Thumbnail.cs 的 UpdateProgressThumbnail)。 -->
-                                                        <Border x:Name="ProgressHintThumbFrame" Visibility="Collapsed"
-                                                                Width="160" Height="90" CornerRadius="6"
-                                                                ClipToBounds="True" Margin="0,0,0,6"
-                                                                Background="#33000000" HorizontalAlignment="Center">
-                                                            <Image x:Name="ProgressHintImage" Stretch="Uniform"
-                                                                   SnapsToDevicePixels="True"
-                                                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                                                               PlayerWindow.Thumbnail.cs 的 SetThumbFrameVisible)。 -->
+                                                        <Grid x:Name="ProgressHintThumbFrame" Visibility="Collapsed"
+                                                              Width="192" Height="108" Margin="0,0,0,6"
+                                                              HorizontalAlignment="Center">
+                                                            <Border CornerRadius="9" ClipToBounds="True">
+                                                                <Grid>
+                                                                    <!-- 占位层: Image.Source 为 null 时自然透出, 无需代码切换。
+                                                                         ★ 同样要显式圆角裁剪: 它是 Border 的子元素, 而
+                                                                           Border.CornerRadius + ClipToBounds 只做矩形裁剪,
+                                                                           不裁的话占位块的四个直角会戳出圆角框(与 Image 同坑)。 -->
+                                                                    <Grid>
+                                                                        <Grid.Clip>
+                                                                            <RectangleGeometry Rect="0,0,192,108"
+                                                                                               RadiusX="9" RadiusY="9" />
+                                                                        </Grid.Clip>
+                                                                        <Grid.Background>
+                                                                            <LinearGradientBrush StartPoint="0,0"
+                                                                                                 EndPoint="0,1">
+                                                                                <GradientStop Color="#33FFFFFF" Offset="0" />
+                                                                                <GradientStop Color="#0DFFFFFF" Offset="1" />
+                                                                            </LinearGradientBrush>
+                                                                        </Grid.Background>
+                                                                        <TextBlock Text="&#xE714;"
+                                                                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                                                   FontSize="22" Foreground="#4DFFFFFF"
+                                                                                   HorizontalAlignment="Center"
+                                                                                   VerticalAlignment="Center" />
+                                                                    </Grid>
+
+                                                                    <!-- ★★★ 圆角必须显式裁(2026-12-04): Border.CornerRadius
+                                                                         + ClipToBounds **不会**把子元素裁成圆角(WPF 的
+                                                                         ClipToBounds 只做矩形裁剪) —— 不设这个 Clip, 帧的四角
+                                                                         会直角戳出圆角框(与 ListenCover 同一个坑)。
+                                                                         Rect 必须与图框尺寸一致(192×108)。
+                                                                         ★ Stretch=UniformToFill 而不是 Uniform: 雪碧图帧实测
+                                                                         就是 16:9(160×90 / 480×270), 与图框比例一致, 两者等价;
+                                                                         万一遇到非 16:9 的帧, 宁可裁掉边缘也不要留黑边
+                                                                         (黑边会让预览看起来像"图没加载好")。 -->
+                                                                    <Image x:Name="ProgressHintImage" Stretch="UniformToFill"
+                                                                           SnapsToDevicePixels="True"
+                                                                           RenderOptions.BitmapScalingMode="HighQuality">
+                                                                        <Image.Clip>
+                                                                            <RectangleGeometry Rect="0,0,192,108"
+                                                                                               RadiusX="9" RadiusY="9" />
+                                                                        </Image.Clip>
+                                                                    </Image>
+
+                                                                    <!-- 底部压暗: 让时间胶囊与亮画面分开。比卡片角标的 scrim
+                                                                         弱一档, 只在底部很浅地压一层, 不糊整张画面。
+                                                                         ★ 下沿两角必须自己圆: 外层 Border 的 ClipToBounds 是矩形裁剪,
+                                                                           不圆的话这层压暗会把画面底部的圆角"补成直角"。 -->
+                                                                    <Border VerticalAlignment="Bottom" Height="46"
+                                                                            IsHitTestVisible="False"
+                                                                            CornerRadius="0,0,9,9"
+                                                                            Background="{StaticResource CoverBottomScrimBrush}"
+                                                                            Opacity="0.7" />
+
+                                                                    <!-- 时间读数(2026-12-04, 参照参考图): 压在画面**底部居中**的
+                                                                         深色小胶囊里, 白字 + 等宽数字, 像播放器 OSD。
+                                                                         ★ 与 ProgressHintText 互斥, 由 SetThumbFrameVisible 统一切换。 -->
+                                                                    <Border x:Name="ProgressHintTimeChip"
+                                                                            HorizontalAlignment="Center"
+                                                                            VerticalAlignment="Bottom"
+                                                                            Margin="0,0,0,7"
+                                                                            Padding="9,3"
+                                                                            CornerRadius="6"
+                                                                            Background="#CC000000"
+                                                                            BorderBrush="#26FFFFFF"
+                                                                            BorderThickness="1">
+                                                                        <TextBlock x:Name="ProgressHintTimeOverlay" Text="00:00"
+                                                                                   Foreground="White" FontSize="13"
+                                                                                   FontWeight="SemiBold"
+                                                                                   FontFamily="Consolas, Segoe UI" />
+                                                                    </Border>
+                                                                </Grid>
+                                                            </Border>
+                                                        </Grid>
+                                                        <!-- 没有预览能力(直播/本地/无快照)时的回退时间行: 图框收起后气泡
+                                                             只剩这一行 + 章节名, 不会出现"图没了时间也没了"。
+                                                             ★ 气泡底板已改成透明(2026-12-04 参照参考图), 所以这一行必须
+                                                               自带深色胶囊, 否则白字直接压在亮画面上会看不清。
+                                                             ★ 与 ProgressHintTimeOverlay 互斥(见 SetThumbFrameVisible)。 -->
+                                                        <Border x:Name="ProgressHintTextChip"
+                                                                Background="#CC000000" BorderBrush="#33FFFFFF"
+                                                                BorderThickness="1" CornerRadius="6"
+                                                                Padding="9,3" HorizontalAlignment="Center">
+                                                            <TextBlock x:Name="ProgressHintText" Text="00:00"
+                                                                       Foreground="White" FontSize="13"
+                                                                       FontWeight="SemiBold"
+                                                                       FontFamily="Consolas, Segoe UI" />
                                                         </Border>
-                                                        <TextBlock x:Name="ProgressHintText" Text="00:00"
-                                                                   Foreground="White" FontSize="12"
-                                                                   HorizontalAlignment="Center" />
                                                         <!-- 章节名(2026-11-21): 第二行, 只有指针落在某一章里才显示。
-                                                             ★ MaxWidth 是为了长章名不把气泡撑到半条轨道宽;
-                                                               超出用省略号, 完整名字在章节弹层里看。 -->
-                                                        <TextBlock x:Name="ProgressHintChapter" Text=""
-                                                                   Visibility="Collapsed"
-                                                                   Foreground="#B3FFFFFF" FontSize="11"
-                                                                   Margin="0,2,0,0" MaxWidth="220"
-                                                                   TextTrimming="CharacterEllipsis"
-                                                                   HorizontalAlignment="Center" />
+                                                             ★ MaxWidth 与预览同宽(192): 长章名不能把气泡撑得比画面还宽,
+                                                               否则"气泡宽 = 画面宽"的整体感就没了; 超出用省略号,
+                                                               完整名字在章节弹层里看。
+                                                             ★ 与时间行一样自带深色胶囊: 底板透明后, 灰白小字直接压在
+                                                               视频上几乎不可读(2026-12-04)。 -->
+                                                        <Border x:Name="ProgressHintChapterChip"
+                                                                Visibility="Collapsed"
+                                                                Background="#B3000000" BorderBrush="#26FFFFFF"
+                                                                BorderThickness="1" CornerRadius="6"
+                                                                Padding="8,2" Margin="0,4,0,0"
+                                                                MaxWidth="192" HorizontalAlignment="Center">
+                                                            <TextBlock x:Name="ProgressHintChapter" Text=""
+                                                                       Foreground="#E6FFFFFF" FontSize="11"
+                                                                       TextTrimming="CharacterEllipsis" />
+                                                        </Border>
                                                     </StackPanel>
                                                 </Border>
                                             </Canvas>

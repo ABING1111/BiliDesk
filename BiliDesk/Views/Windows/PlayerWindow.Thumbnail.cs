@@ -155,6 +155,27 @@ public partial class PlayerWindow
     }
 
     /// <summary>
+    /// 切换气泡的「带图 / 只有时间」两种形态(2026-12-04)。
+    ///
+    /// ★ 时间读数有两个宿主: 有预览时是压在画面底部居中的深色胶囊
+    ///   (<c>ProgressHintTimeChip</c>, 里面是 <c>ProgressHintTimeOverlay</c>),
+    ///   没有预览(直播/本地/无快照)时退回图框下方那个胶囊
+    ///   (<c>ProgressHintTextChip</c>, 里面是 <c>ProgressHintText</c>)。
+    ///   两者必须**一起**切 —— 否则图框收起后时间也跟着消失, 气泡就成了空壳。
+    /// ★ 切的是**胶囊**而不是里面的 TextBlock: 气泡底板在 2026-12-04 改成透明后,
+    ///   胶囊本身是有底/有描边的可视元素, 只把文字 Collapsed 会留下一个空胶囊。
+    /// </summary>
+    private void SetThumbFrameVisible(bool on)
+    {
+        if (ProgressHintThumbFrame != null)
+            ProgressHintThumbFrame.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        if (ProgressHintTimeChip != null)
+            ProgressHintTimeChip.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        if (ProgressHintTextChip != null)
+            ProgressHintTextChip.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>
     /// 按目标时间更新气泡里的画面预览。由 <c>UpdateProgressDragHint</c> 在算好 <paramref name="targetMs"/>
     /// 之后调用(悬停与拖动两条路径共用)。
     /// </summary>
@@ -168,7 +189,7 @@ public partial class PlayerWindow
             // 没有预览能力(直播/本地/无快照): 收起图片层, 气泡只剩时间与章节名。
             // ★ 只清"这一次显示", 绝不能 _thumbPreview.Reset() —— 那会把 InfoLoadAttempts /
             //   InfoLoadingGen / LastHintValue 一起清掉: 悬停补拉的计数永远归零(退化成无限重试)。
-            ProgressHintThumbFrame.Visibility = Visibility.Collapsed;
+            SetThumbFrameVisible(false);
             ProgressHintImage.Source = null;
             _thumbPreview.RequestToken = null;
             _thumbPreview.Sheet = -1;
@@ -179,8 +200,8 @@ public partial class PlayerWindow
             return;
         }
 
-        // 先亮出图框(固定 160×90), 让后续 Measure 拿到稳定尺寸; 图还没到就是深色占位。
-        ProgressHintThumbFrame.Visibility = Visibility.Visible;
+        // 先亮出图框(固定 192×108), 让后续 Measure 拿到稳定尺寸; 图还没到就是占位图标。
+        SetThumbFrameVisible(true);
 
         var frame = VideoThumbnailMap.FrameIndexAt(targetMs / 1000.0, info.IndexSeconds);
         if (!VideoThumbnailMap.TryLocate(frame, info.XLen, info.YLen, info.ImageUrls.Count,

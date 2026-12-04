@@ -181,19 +181,26 @@ public partial class PlayerWindow : FluentWindow
         var targetMs = (long)Math.Round(sliderValue / 1000.0 * _mp.Length);
         targetMs = Math.Clamp(targetMs, 0, _mp.Length);
 
-        ProgressHintText.Text = FormatClock(TimeSpan.FromMilliseconds(targetMs));
+        // 时间读数有两个宿主(2026-12-04): 带图形态压在画面底部居中, 回退形态在图框下方。
+        // ★ 两个都写: 由 SetThumbFrameVisible 决定此刻哪个可见, 这里不该关心。
+        var clock = FormatClock(TimeSpan.FromMilliseconds(targetMs));
+        ProgressHintText.Text = clock;
+        if (ProgressHintTimeOverlay != null) ProgressHintTimeOverlay.Text = clock;
         // 章节名(2026-11-21): 气泡第二行, 指针落在某一章里才显示。
         // ★ 用同一个 targetMs 查: 气泡说的章与实际会跳到的地方永远一致(与时间行的理由相同)。
+        // ★ 2026-12-04: 底板改透明后, 章名外面套了一层深色胶囊(ProgressHintChapterChip),
+        //   所以要切的是**胶囊**的可见性 —— 只切里面的 TextBlock 会留下一个空胶囊。
         if (ProgressHintChapter != null)
         {
             var chapter = ChapterAt(targetMs);
             ProgressHintChapter.Text = chapter;
-            ProgressHintChapter.Visibility =
-                chapter.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            var chip = ProgressHintChapterChip ?? (ProgressHintChapter.Parent as FrameworkElement);
+            if (chip != null)
+                chip.Visibility = chapter.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         // 画面预览(2026-11-29): 按同一个 targetMs 取该时刻的雪碧图帧。
-        // ★ 必须在 Measure 之前调用: 有预览时气泡会多出 160×90 的图框, 先定好尺寸,
+        // ★ 必须在 Measure 之前调用: 有预览时气泡会多出 192×108 的图框, 先定好尺寸,
         //   下面的 Measure/定位才会把气泡摆在正确的高度与位置(否则图一上屏就压到轨道上)。
         UpdateProgressThumbnail(targetMs);
 
