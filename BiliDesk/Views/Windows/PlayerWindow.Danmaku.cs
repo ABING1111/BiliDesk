@@ -683,7 +683,7 @@ public partial class PlayerWindow : FluentWindow
             // ★ 传当前实际清晰度做默认档、传当前 cid(播放器手里就有, 不用再查详情),
             //   这样用户"看着 1080P 点下载"时菜单里默认就是 1080P。
             var saved = await DownloadActions.ShowAndDownloadAsync(
-                bvid, _currentCid, VideoTitleText.Text, _currentQn, this);
+                bvid, _currentCid, VideoTitleText.Text, _currentQn, this, _coverUrl);
             if (_closing) return;
             // 期间用户可能已经换片: 只给"还是当前这条"的按钮点绿
             if (saved != null && string.Equals(bvid, _currentBvid, StringComparison.Ordinal))

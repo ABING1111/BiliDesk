@@ -29,6 +29,7 @@ public partial class DownloadWindow : FluentWindow
     private readonly long _cid;
     private readonly string _title;
     private readonly int _preferredQn;
+    private readonly string _cover;
 
     private DownloadOptions? _options;
     private DownloadQualityOption? _selected;
@@ -38,17 +39,29 @@ public partial class DownloadWindow : FluentWindow
     public VideoDownloadRequest? Request { get; private set; }
 
     /// <param name="preferredQn">默认选中的清晰度(播放器传当前实际清晰度; 列表页传设置里的默认画质)</param>
-    public DownloadWindow(string bvid, long cid, string? title, int preferredQn)
+    /// <param name="cover">封面地址(2026-12-04 新增): 窗口顶部预览 + 写进下载记录</param>
+    public DownloadWindow(string bvid, long cid, string? title, int preferredQn, string? cover = null)
     {
         InitializeComponent();
         _bvid = bvid;
         _cid = cid;
         _title = title ?? "";
         _preferredQn = preferredQn;
+        _cover = cover ?? "";
 
         TitleText.Text = string.IsNullOrWhiteSpace(_title) ? "下载视频" : _title;
+        RefreshCover();
         RefreshPathText();
         Loaded += OnLoadedOnce;
+    }
+
+    /// <summary>头部封面缩略图: 有封面就贴, 没有就显示占位图标。</summary>
+    private void RefreshCover()
+    {
+        var hasCover = !string.IsNullOrWhiteSpace(_cover);
+        CoverBox.Visibility = hasCover ? Visibility.Visible : Visibility.Collapsed;
+        CoverPlaceholder.Visibility = hasCover ? Visibility.Collapsed : Visibility.Visible;
+        if (hasCover) Cover.SetSource(CoverBox, _cover);
     }
 
     /// <summary>
@@ -242,6 +255,13 @@ public partial class DownloadWindow : FluentWindow
             FallbackHint.Visibility = Visibility.Collapsed;
         }
 
+        // 头部元信息: 时长 + 档位数(让用户在选之前对"这条视频有什么"有个预期)
+        var parts = new System.Collections.Generic.List<string>(2);
+        if (options.DurationMs > 0)
+            parts.Add("时长 " + VideoItem.FormatSeconds((int)Math.Round(options.DurationMs / 1000.0)));
+        parts.Add($"{options.Qualities.Count} 个可选清晰度");
+        MetaText.Text = string.Join(" · ", parts);
+
         UpdateFileNameText();
     }
 
@@ -379,6 +399,7 @@ public partial class DownloadWindow : FluentWindow
             EstimatedBytes = _selected.EstimatedBytes,
             EstimatedVideoBytes = _selected.EstimatedVideoBytes,
             EstimatedAudioBytes = _selected.EstimatedAudioBytes,
+            Cover = _cover,
             OpenFolderWhenDone = OpenFolderCheck.IsChecked == true
         };
         Close();

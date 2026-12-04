@@ -85,4 +85,14 @@ public partial class CachePage : UserControl
         if ((sender as FrameworkElement)?.DataContext is CacheEntry entry)
             Vm?.DeleteCommand.Execute(entry);
     }
+
+    /// <summary>
+    /// 「中断下载」(2026-12-04): 取这一行的 ActiveDownloadItem 交给 VM。
+    /// ★ 确认对话框在 VM 里弹 —— 这里只做转发, 与播放/删除的写法保持一致。
+    /// </summary>
+    private void OnCancelDownloadClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is ActiveDownloadItem item)
+            Vm?.CancelDownloadCommand.Execute(item);
+    }
 }

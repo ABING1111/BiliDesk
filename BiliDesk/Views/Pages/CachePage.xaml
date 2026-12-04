@@ -2,7 +2,40 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:BiliDesk.Views.Controls"
+             xmlns:helpers="clr-namespace:BiliDesk.Helpers"
              Background="{DynamicResource AppBackgroundBrush}">
+    <UserControl.Resources>
+        <!--
+            已下载卡片(2026-12-04 改版): 从"图标 + 文字行"换成 B 站式的"封面 + 标题 + 元信息"。
+            ★ 封面用 16:9 圆角, 右下角叠时长角标; 没有封面的旧文件显示占位图标, 不发网络请求。
+            ★ 悬停只改边框色, 不做位移动画 —— 列表里几十行同时动会显得吵。
+        -->
+        <Style x:Key="CacheRowStyle" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="10" />
+            <Setter Property="Margin" Value="0,0,0,10" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBorderFillBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- 正在下载卡片: 底色比已下载的浅一档, 视觉上"还没落定" -->
+        <Style x:Key="ActiveRowStyle" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource ControlFillDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="10" />
+            <Setter Property="Margin" Value="0,0,0,10" />
+        </Style>
+    </UserControl.Resources>
+
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -63,7 +96,112 @@
                           ScrollChanged="OnScrollChanged"
                           Visibility="{Binding Error, Converter={StaticResource InvStrToVis}}">
                 <StackPanel Margin="36,0,36,220">
-                    <!-- 空状态: 没有任何缓存文件时才显示 -->
+
+                    <!-- ============ 正在下载(2026-12-04) ============
+                         数据来自 DownloadProgressService, 每一条都能「中断下载」。
+                         没有任务时整块 Collapsed, 不占位、不留空白。 -->
+                    <StackPanel Visibility="{Binding HasActiveDownloads, Converter={StaticResource BoolToVis}}"
+                                Margin="0,0,0,6">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <TextBlock Text="正在下载" FontSize="14" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding ActiveSummary}" FontSize="12" Margin="8,0,0,0"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextTertiaryBrush}" />
+                        </StackPanel>
+
+                        <ItemsControl ItemsSource="{Binding ActiveDownloads}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource ActiveRowStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <!-- 封面(16:9 小图); 没有封面时露出占位底 + 图标 -->
+                                            <Border Grid.Column="0" Width="96" Height="54" CornerRadius="8"
+                                                    ClipToBounds="True"
+                                                    Background="{DynamicResource PlaceholderBrush}">
+                                                <Grid>
+                                                    <Border CornerRadius="8"
+                                                            helpers:Cover.Source="{Binding Cover}" />
+                                                    <TextBlock Text="&#xE896;"
+                                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                               FontSize="18" HorizontalAlignment="Center"
+                                                               VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource TextTertiaryBrush}"
+                                                               Visibility="{Binding Cover, Converter={StaticResource InvStrToVis}}" />
+                                                </Grid>
+                                            </Border>
+
+                                            <StackPanel Grid.Column="1" Margin="12,0,12,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Title}" FontSize="13.5"
+                                                           FontWeight="SemiBold"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding Title}" />
+
+                                                <!-- 进度条: 用 ScaleX 缩放填充条(不参与布局, 不需要比例→宽度转换器) -->
+                                                <Grid Height="4" Margin="0,8,0,0">
+                                                    <Rectangle Fill="{DynamicResource ControlFillPressedBrush}"
+                                                               RadiusX="2" RadiusY="2" />
+                                                    <Rectangle Fill="{DynamicResource AccentBrush}"
+                                                               RadiusX="2" RadiusY="2"
+                                                               RenderTransformOrigin="0,0.5">
+                                                        <Rectangle.RenderTransform>
+                                                            <ScaleTransform ScaleX="{Binding ProgressRatio}" />
+                                                        </Rectangle.RenderTransform>
+                                                    </Rectangle>
+                                                </Grid>
+
+                                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                                    <TextBlock Text="{Binding StatusText}" FontSize="11.5"
+                                                               Foreground="{DynamicResource AccentTextBrush}" />
+                                                    <TextBlock Text=" · " FontSize="11.5"
+                                                               Foreground="{DynamicResource TextTertiaryBrush}" />
+                                                    <TextBlock Text="{Binding PercentText}" FontSize="11.5"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                    <TextBlock Text=" · " FontSize="11.5"
+                                                               Foreground="{DynamicResource TextTertiaryBrush}" />
+                                                    <TextBlock Text="{Binding BytesText}" FontSize="11.5"
+                                                               Foreground="{DynamicResource TextTertiaryBrush}" />
+                                                </StackPanel>
+                                            </StackPanel>
+
+                                            <!-- 中断下载: 明确的危险色文字按钮, 点击前会再确认一次 -->
+                                            <Button Grid.Column="2" Style="{StaticResource SubtleButtonStyle}"
+                                                    Padding="14,6" VerticalAlignment="Center"
+                                                    Foreground="{DynamicResource DangerTextBrush}"
+                                                    ToolTip="中断这个下载并删除已下载的部分"
+                                                    IsEnabled="{Binding CanCancel}"
+                                                    Click="OnCancelDownloadClick">
+                                                <TextBlock>
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Text" Value="中断下载" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsCancelling}" Value="True">
+                                                                    <Setter Property="Text" Value="正在中断…" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <!-- 已下载小标题: 只有同时存在"正在下载"和已完成文件时才显示, 起分隔作用 -->
+                    <TextBlock Text="已下载" FontSize="14" FontWeight="SemiBold" Margin="0,4,0,10"
+                               Visibility="{Binding ShowCompletedHeader, Converter={StaticResource BoolToVis}}" />
+
+                    <!-- 空状态: 没有任何缓存文件、也没有正在下载的任务时才显示 -->
                     <StackPanel Margin="0,40,0,0" HorizontalAlignment="Center"
                                 Visibility="{Binding ShowEmpty, Converter={StaticResource BoolToVis}}">
                         <TextBlock Text="&#xE896;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
@@ -81,10 +219,7 @@
                     <ItemsControl ItemsSource="{Binding Items}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="{DynamicResource CardBackgroundBrush}"
-                                        BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
-                                        CornerRadius="10" Padding="12,10" Margin="0,0,0,10"
-                                        Cursor="Hand" MouseLeftButtonUp="OnRowClick">
+                                <Border Style="{StaticResource CacheRowStyle}" MouseLeftButtonUp="OnRowClick">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
@@ -92,18 +227,36 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
 
-                                        <Border Grid.Column="0" Width="38" Height="38" CornerRadius="10"
-                                                Background="{DynamicResource AccentSoftFillBrush}">
-                                            <TextBlock Text="&#xE768;"
-                                                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                       FontSize="16"
-                                                       Foreground="{DynamicResource AccentTextBrush}"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        <!-- 封面 16:9 + 右下角时长角标 -->
+                                        <Border Grid.Column="0" Width="112" Height="63" CornerRadius="8"
+                                                ClipToBounds="True"
+                                                Background="{DynamicResource PlaceholderBrush}">
+                                            <Grid>
+                                                <Border CornerRadius="8"
+                                                        helpers:Cover.Source="{Binding Cover}" />
+                                                <TextBlock Text="&#xE768;"
+                                                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                           FontSize="18" HorizontalAlignment="Center"
+                                                           VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource TextTertiaryBrush}"
+                                                           Visibility="{Binding Cover, Converter={StaticResource InvStrToVis}}" />
+
+                                                <!-- 时长: 纯白文字 + 底部渐变压底(与视频卡片同一套观感) -->
+                                                <Border VerticalAlignment="Bottom" Height="26"
+                                                        CornerRadius="0,0,8,8" IsHitTestVisible="False"
+                                                        Background="{StaticResource CoverBottomScrimBrush}" />
+                                                <TextBlock Text="{Binding DurationText}"
+                                                           Style="{StaticResource CoverStatTextStyle}"
+                                                           HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                           Margin="0,0,6,3"
+                                                           Visibility="{Binding DurationText, Converter={StaticResource StrToVis}}" />
+                                            </Grid>
                                         </Border>
 
                                         <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold"
-                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       ToolTip="{Binding Name}" />
                                             <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                                                 <TextBlock Text="{Binding SizeText}"
                                                            Style="{StaticResource MetaTextStyle}" />
@@ -111,6 +264,14 @@
                                                            Margin="4,0" />
                                                 <TextBlock Text="{Binding TimeText}"
                                                            Style="{StaticResource MetaTextStyle}" />
+
+                                                <!-- 清晰度小标签: 只有记录里有才显示 -->
+                                                <Border Margin="8,0,0,0" Padding="6,1" CornerRadius="4"
+                                                        Background="{DynamicResource AccentSoftFillBrush}"
+                                                        Visibility="{Binding QualityText, Converter={StaticResource StrToVis}}">
+                                                    <TextBlock Text="{Binding QualityText}" FontSize="10.5"
+                                                               Foreground="{DynamicResource AccentTextBrush}" />
+                                                </Border>
                                             </StackPanel>
                                         </StackPanel>
 
@@ -150,8 +311,8 @@
              与历史/收藏/稍后再看/首页同一套: FloatingIconButtonStyle 三种状态都不透明,
              浮在列表上不会糊进底色; 外面不加底板, 投影在样式模板里。
              ★ Panel.ZIndex 浮在内容之上、不占独立列 —— 占列会把滚动条挤到按钮左边。
-               右边留 16 正好避让滚动条; 列表底部留了 220px(播放页入口也亮着时 4 颗按钮
-               约占 214px), 最后一行不会被压住。 -->
+                右边留 16 正好避让滚动条; 列表底部留了 220px(播放页入口也亮着时 4 颗按钮
+                约占 214px), 最后一行不会被压住。 -->
         <StackPanel x:Name="ToolBar" Grid.Row="0" Grid.RowSpan="3" Panel.ZIndex="20"
                     HorizontalAlignment="Right" VerticalAlignment="Bottom"
                     Margin="0,0,16,20">

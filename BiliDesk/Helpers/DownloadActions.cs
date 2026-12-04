@@ -20,9 +20,11 @@ public static class DownloadActions
     /// </summary>
     /// <param name="cid">已知的 cid; ≤0 时会先查一次视频详情(列表页的卡片都走这条)</param>
     /// <param name="preferredQn">默认选中的清晰度(播放器传当前实际清晰度; 列表页传设置里的默认画质)</param>
+    /// <param name="cover">封面地址(2026-12-04 新增): 下载成功后写进 downloads.json, 离线缓存页显示封面</param>
     /// <returns>下载成功后返回文件路径; 用户取消或失败返回 null</returns>
     public static async System.Threading.Tasks.Task<string?> ShowAndDownloadAsync(
-        string? bvid, long cid, string? title, int preferredQn, Window? owner = null)
+        string? bvid, long cid, string? title, int preferredQn, Window? owner = null,
+        string? cover = null)
     {
         if (string.IsNullOrEmpty(bvid))
         {
@@ -41,10 +43,12 @@ public static class DownloadActions
             }
             cid = detail.Cid;
             if (string.IsNullOrWhiteSpace(title)) title = detail.Title;
+            // 调用方没给封面时, 用详情里的 pic 补上
+            if (string.IsNullOrWhiteSpace(cover)) cover = detail.Pic;
         }
 
         // 2) 弹窗收集选择。窗口自己负责"读取清晰度/提示位置", 这里只管结果。
-        var win = new DownloadWindow(bvid, cid, title, preferredQn);
+        var win = new DownloadWindow(bvid, cid, title, preferredQn, cover);
         var host = owner ?? Application.Current?.MainWindow;
         if (host != null && !ReferenceEquals(host, win) && host.IsLoaded) win.Owner = host;
         // ★ 必须在 ShowDialog 之前夹高度: CenterOwner 在 Show 那一刻按当时高度算位置,

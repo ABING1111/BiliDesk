@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
@@ -14,19 +15,29 @@ using BiliDesk.Views.Windows;
 namespace BiliDesk.ViewModels;
 
 /// <summary>
-/// 离线缓存页: 管理下载目录(`AppPaths.DownloadDir`)里的视频文件。
+/// 离线缓存页: 管理下载目录(`AppPaths.DownloadDir`)里的视频文件, 并显示正在下载的任务。
 ///
 /// 为什么不再单开一套缓存存储: 应用的「下载视频到本地」本来就是把完整的 MP4 落到下载目录,
 /// 下完即可离线播放。再做一份私有缓存等于同一份文件存两遍, 既费磁盘又容易两边不同步。
 /// 所以这一页的职责就是"看见 + 播 + 删": 列目录、在应用内播放、打开所在位置、删除、看总占用。
+///
+/// ★ 2026-12-04 改版:
+///   · 每一条已下载文件显示**封面**(来自 <see cref="DownloadedVideoStore"/> 的下载记录);
+///   · 顶部新增「正在下载」区, 数据来自 <see cref="DownloadProgressService"/>;
+///   · 正在下载的任务可以「中断下载」。
 /// </summary>
 public class CacheViewModel : ObservableObject
 {
     public ObservableCollection<CacheEntry> Items { get; } = new();
 
+    /// <summary>正在下载的任务(新的在前)。</summary>
+    public ObservableCollection<ActiveDownloadItem> ActiveDownloads { get; } = new();
+
     private bool _loading;
     private string _error = "";
     private string _summary = "";
+    private bool _subscribed;
+    private bool _reloadQueued;
 
     public bool Loading
     {
@@ -43,10 +54,26 @@ public class CacheViewModel : ObservableObject
     /// <summary>"N 个文件 · 共 XXX MB"</summary>
     public string Summary { get => _summary; private set => SetProperty(ref _summary, value); }
 
-    /// <summary>是否显示"还没有离线缓存"空状态(加载中 / 出错时不显示)</summary>
-    public bool ShowEmpty => !Loading && Items.Count == 0 && Error.Length == 0;
+    /// <summary>正在下载的摘要(如 "2 个任务"); 没有任务时为空串。</summary>
+    public string ActiveSummary { get; private set; } = "";
 
-    private void RaiseEmpty() => OnPropertyChanged(nameof(ShowEmpty));
+    public bool HasActiveDownloads => ActiveDownloads.Count > 0;
+
+    public bool HasItems => Items.Count > 0;
+
+    /// <summary>"已下载"分组标题: 只有在同时存在正在下载的任务和已完成文件时才显示(起分隔作用)。</summary>
+    public bool ShowCompletedHeader => HasActiveDownloads && Items.Count > 0;
+
+    /// <summary>是否显示"还没有离线缓存"空状态(加载中 / 出错 / 有正在下载的任务时不显示)</summary>
+    public bool ShowEmpty => !Loading && Items.Count == 0 && Error.Length == 0 && ActiveDownloads.Count == 0;
+
+    private void RaiseEmpty()
+    {
+        OnPropertyChanged(nameof(ShowEmpty));
+        OnPropertyChanged(nameof(HasItems));
+        OnPropertyChanged(nameof(HasActiveDownloads));
+        OnPropertyChanged(nameof(ShowCompletedHeader));
+    }
 
     /// <summary>缓存目录的实际路径(直接显示出来, 用户点"打开文件夹"之前就知道文件在哪)。
     /// 名字不能叫 Directory —— 会和 System.IO.Directory 撞名, 同文件里调用静态方法就会报 CS0120。
@@ -59,6 +86,7 @@ public class CacheViewModel : ObservableObject
     public ICommand RevealCommand { get; }
     public ICommand DeleteCommand { get; }
     public ICommand OpenFolderCommand { get; }
+    public ICommand CancelDownloadCommand { get; }
 
     /// <summary>认作"可离线播放的视频"的扩展名</summary>
     private static readonly string[] MediaExts =
@@ -71,10 +99,15 @@ public class CacheViewModel : ObservableObject
         RevealCommand = new RelayCommand(p => { if (p is CacheEntry e) RevealInExplorer(e.FilePath); });
         DeleteCommand = new RelayCommand(p => { if (p is CacheEntry e) Delete(e); });
         OpenFolderCommand = new RelayCommand(OpenFolder);
+        CancelDownloadCommand = new RelayCommand(p => { if (p is ActiveDownloadItem i) CancelDownload(i); });
 
         // 下载位置在设置页改掉时, 这一页也要跟着换路径 + 重扫目录。
         // 本 VM 随主窗口一直活着(页面实例被 MainWindow 缓存), 订阅不用退订。
         Svc.Settings.DownloadDirChanged += OnDownloadDirChanged;
+
+        // 下载任务变化: 只在"有任务"或"刚有任务结束"时刷新。
+        // ★ 订阅本身不摘: VM 与主窗口同生命周期, 摘了反而会在切页后漏掉任务。
+        SubscribeProgress();
     }
 
     private void OnDownloadDirChanged()
@@ -82,6 +115,126 @@ public class CacheViewModel : ObservableObject
         OnPropertyChanged(nameof(CacheDirectory));
         _ = LoadAsync();
     }
+
+    // ------------------------------------------------------------ 正在下载
+
+    private void SubscribeProgress()
+    {
+        if (_subscribed) return;
+        _subscribed = true;
+        Svc.DownloadProgress.Changed += OnDownloadProgressChanged;
+        SyncActiveDownloads();
+    }
+
+    /// <summary>
+    /// 下载服务在**任意线程**发通知: 统一切回 UI 线程再改集合。
+    /// 用 BeginInvoke(而不是 Invoke)是因为这里可能在下载的 IO 回调里被调用,
+    /// 同步等待 UI 线程会拖慢下载。
+    /// </summary>
+    private void OnDownloadProgressChanged()
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher == null) return;
+        if (dispatcher.CheckAccess()) SyncActiveDownloads();
+        else dispatcher.BeginInvoke(new Action(SyncActiveDownloads));
+    }
+
+    /// <summary>
+    /// 把 <see cref="ActiveDownloads"/> 与服务里的任务对齐。
+    ///
+    /// 用"按 Job 引用对齐"而不是整体 Clear+Add: 整体重建会让进度条每 300ms 闪一次
+    /// (容器被销毁重建), 与 DownloadProgressBanner 当初修的是同一类问题。
+    /// </summary>
+    private void SyncActiveDownloads()
+    {
+        IReadOnlyList<DownloadProgressService.Job> jobs;
+        try { jobs = Svc.DownloadProgress.Snapshot(); }
+        catch { return; }
+
+        var removedAny = false;
+
+        // 1) 去掉已经结束的任务
+        for (var i = ActiveDownloads.Count - 1; i >= 0; i--)
+        {
+            var item = ActiveDownloads[i];
+            if (jobs.Any(j => ReferenceEquals(j, item.Job))) continue;
+            ActiveDownloads.RemoveAt(i);
+            removedAny = true;
+        }
+
+        // 2) 新增任务(按服务给的顺序插到对应位置: 新的在前)
+        for (var i = 0; i < jobs.Count; i++)
+        {
+            var job = jobs[i];
+            var existing = ActiveDownloads.FirstOrDefault(a => ReferenceEquals(a.Job, job));
+            if (existing != null)
+            {
+                existing.Refresh();
+                continue;
+            }
+            ActiveDownloads.Insert(Math.Min(i, ActiveDownloads.Count), new ActiveDownloadItem(job));
+        }
+
+        ActiveSummary = ActiveDownloads.Count == 0
+            ? ""
+            : $"{ActiveDownloads.Count} 个任务";
+        OnPropertyChanged(nameof(ActiveSummary));
+        RaiseEmpty();
+
+        // 3) 有任务结束 = 磁盘上可能多了一个成品文件: 稍等一下再重扫目录。
+        //    ★ 不能立刻扫: 下载器是先 Dispose 任务、再 File.Move/写记录,
+        //      这里如果抢在前面, 会扫到一个"还不存在"的目录状态。
+        if (removedAny) QueueReloadAfterDownload();
+    }
+
+    /// <summary>任务结束后延迟重扫(合并多次结束, 只扫一次)。</summary>
+    private void QueueReloadAfterDownload()
+    {
+        if (_reloadQueued) return;
+        _reloadQueued = true;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(600).ConfigureAwait(false);
+                var dispatcher = Application.Current?.Dispatcher;
+                if (dispatcher == null) return;
+                await dispatcher.InvokeAsync(() =>
+                {
+                    _reloadQueued = false;
+                    _ = LoadAsync();
+                });
+            }
+            catch
+            {
+                _reloadQueued = false;
+            }
+        });
+    }
+
+    /// <summary>中断一个下载任务(确认后调 Job.Cancel, 真正的清理在下载器里)。</summary>
+    private void CancelDownload(ActiveDownloadItem item)
+    {
+        if (item == null || !item.Job.CanCancel) return;
+
+        if (!ConfirmDialog.Show(
+                $"确定要中断这个下载吗?\n\n{item.Title}\n已下载的部分会被删除。",
+                "中断下载", "中断"))
+            return;
+
+        try
+        {
+            item.Job.Cancel();
+            Svc.Toast.Show("正在中断下载…");
+            item.Refresh();
+        }
+        catch (Exception ex)
+        {
+            Svc.Toast.Show("中断失败: " + ex.Message);
+        }
+    }
+
+    // ------------------------------------------------------------ 已下载列表
 
     public async Task LoadAsync()
     {
@@ -104,6 +257,7 @@ public class CacheViewModel : ObservableObject
             Summary = list.Count == 0
                 ? "还没有离线缓存"
                 : $"{list.Count} 个文件 · 共 {FormatSize(total)}";
+            OnPropertyChanged(nameof(HasItems));
         }
         catch (Exception ex)
         {
@@ -131,13 +285,24 @@ public class CacheViewModel : ObservableObject
                 // 下载中途的 .part 文件不该出现在列表里
                 if (f.Name.EndsWith(".part", StringComparison.OrdinalIgnoreCase)) continue;
 
+                // 下载时记下的元数据: 封面 / 清晰度 / 时长。旧文件没有记录 → 空串, 界面显示占位图。
+                var meta = Svc.DownloadedVideos.TryGet(f.FullName);
+
                 result.Add(new CacheEntry
                 {
                     FilePath = f.FullName,
                     Name = Path.GetFileNameWithoutExtension(f.Name),
+                    Title = string.IsNullOrWhiteSpace(meta?.Title)
+                        ? Path.GetFileNameWithoutExtension(f.Name)
+                        : meta!.Title,
                     Bytes = f.Length,
                     SizeText = FormatSize(f.Length),
-                    TimeText = f.LastWriteTime.ToString("yyyy-MM-dd HH:mm")
+                    TimeText = f.LastWriteTime.ToString("yyyy-MM-dd HH:mm"),
+                    Cover = meta?.Cover ?? "",
+                    QualityText = meta?.QualityLabel ?? "",
+                    DurationText = meta is { DurationMs: > 0 }
+                        ? VideoItem.FormatSeconds((int)Math.Round(meta.DurationMs / 1000.0))
+                        : ""
                 });
                 total += f.Length;
             }
@@ -179,6 +344,10 @@ public class CacheViewModel : ObservableObject
             Svc.Toast.Show("删除失败: " + ex.Message);
             return;
         }
+
+        // 文件没了, 对应的封面记录也一并清掉(否则 downloads.json 会越积越多)
+        Svc.DownloadedVideos.Remove(entry.FilePath);
+
         Items.Remove(entry);
         UpdateSummary();
         Svc.Toast.Show("已删除");

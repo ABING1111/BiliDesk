@@ -15,6 +15,8 @@ public static class Svc
     public static ToastService Toast => ToastService.Instance;
     /// <summary>下载进度中心: 同时下多个视频时合并成一条稳定进度, 见 issue #38</summary>
     public static DownloadProgressService DownloadProgress => DownloadProgressService.Instance;
+    /// <summary>下载产物的元数据索引(封面/清晰度/时长), 离线缓存页用它显示封面</summary>
+    public static DownloadedVideoStore DownloadedVideos => DownloadedVideoStore.Instance;
     public static ApiClient Api { get; } = new();
     /// <summary>「这一季我追了吗」的查询与缓存(详情页追番按钮的状态来源)</summary>
     public static BangumiFollowCache BangumiFollow => BangumiFollowCache.Instance;

@@ -55,6 +55,9 @@
           高度居中的, 内容一多就整体顶出屏幕下沿 —— 表现是勾选框和"开始下载"被裁掉。
           现在正文放进 ScrollViewer(占 * 行), 窗口高度由 MaxHeight 夹在工作区内,
           超出的部分在正文里滚动, 底部按钮永远看得见。
+        ★ 2026-12-04: 头部改成"封面缩略图 + 标题 + 元信息"的横排。
+          竖着放一张 16:9 大图会吃掉近 200px 高度, 清晰度一多就得滚 —— 横排放进头部,
+          既让用户确认"下的是哪一条", 又不挤占正文。
     -->
     <Grid Background="{DynamicResource AppBackgroundBrush}">
         <Grid.RowDefinitions>
@@ -63,10 +66,34 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- 标题 -->
-        <TextBlock x:Name="TitleText" Grid.Row="0" Text="下载视频" FontSize="16" FontWeight="SemiBold"
-                   Margin="24,20,24,0" TextTrimming="CharacterEllipsis"
-                   Foreground="{DynamicResource TextPrimaryBrush}" />
+        <!-- 标题 + 封面缩略图 -->
+        <Grid Grid.Row="0" Margin="24,20,24,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- 160×90 缩略图: 没有封面时显示占位图标(旧入口/番剧可能没有 pic) -->
+            <Border Grid.Column="0" Width="160" Height="90" CornerRadius="8" ClipToBounds="True"
+                    Background="{DynamicResource PlaceholderBrush}">
+                <Grid>
+                    <Border x:Name="CoverBox" CornerRadius="8" Visibility="Collapsed" />
+                    <TextBlock x:Name="CoverPlaceholder" Text="&#xE896;"
+                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                               FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextTertiaryBrush}" />
+                </Grid>
+            </Border>
+
+            <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
+                <TextBlock x:Name="TitleText" Text="下载视频" FontSize="16" FontWeight="SemiBold"
+                           TextWrapping="Wrap" MaxHeight="48" TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                <TextBlock x:Name="MetaText" FontSize="12" Margin="0,6,0,0"
+                           TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource TextTertiaryBrush}" />
+            </StackPanel>
+        </Grid>
 
         <!-- 正文(内容多时在这里滚动, 不撑破窗口)
              ★ 横向边距挂在内容上(2026-11-19): 挂在 ScrollViewer 上会把滚动条一起内缩 24px,

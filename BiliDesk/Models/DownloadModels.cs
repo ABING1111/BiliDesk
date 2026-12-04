@@ -98,6 +98,12 @@ public sealed class VideoDownloadRequest
     /// </summary>
     public string QualityLabel { get; init; } = "";
 
+    /// <summary>
+    /// 封面地址(2026-12-04 新增)。下载成功后写进 downloads.json,
+    /// 离线缓存页据此给这一条显示封面; 空串 = 没有封面, 界面显示占位图。
+    /// </summary>
+    public string Cover { get; init; } = "";
+
     /// <summary>视频流候选地址(第一项优先)</summary>
     public List<string> VideoUrls { get; init; } = new();
 
