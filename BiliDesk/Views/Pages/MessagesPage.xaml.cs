@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
+using BiliDesk.Utils;
 using BiliDesk.ViewModels;
 using BiliDesk.Views.Windows;
 
@@ -356,6 +357,33 @@ public partial class MessagesPage : UserControl, IRefreshable
     {
         if ((sender as FrameworkElement)?.DataContext is MsgItem m && m.ImageUrl.Length > 0)
             MediaActions.ShowImage(m.ImageUrl, m.IsEmote ? "表情" : "私信图片", Window.GetWindow(this));
+    }
+
+    /// <summary>
+    /// 点击私信里的分享卡片(issue #148: 转发到私信的视频只剩标题、无法跳转)。
+    /// 视频分享优先进内置播放器; 番剧/专栏/动态等没有 BV 号的用内置浏览器打开原地址。
+    /// ★ 这里刻意不弹"复制链接"之类的多余确认: 和点视频卡片一样, 点一下就该有结果。
+    /// </summary>
+    private void OnMessageShareClick(object sender, MouseButtonEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not MsgItem m || m.Share is not { } share) return;
+
+        // 能拿到 BV 号(分享自带, 或从 url 里抠出来) ⇒ 直接进内置播放器
+        var bvid = share.Bvid.Length > 0 ? share.Bvid : (UrlParser.ExtractBvid(share.Url) ?? "");
+        if (bvid.Length > 0)
+        {
+            Svc.Player.PlayVideo(bvid, share.Title);
+            return;
+        }
+
+        // 番剧 / 专栏 / 动态 / 直播等没有 BV 号的, 交给内置浏览器
+        if (share.Url.Length > 0)
+        {
+            Services.LinkLauncher.OpenInBrowser(share.Url, Window.GetWindow(this));
+            return;
+        }
+
+        Svc.Toast.Show("这个分享没有可跳转的地址");
     }
 
     private async void OnLoadOlderClick(object sender, RoutedEventArgs e)

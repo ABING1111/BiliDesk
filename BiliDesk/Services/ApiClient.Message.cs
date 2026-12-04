@@ -242,6 +242,22 @@ public partial class ApiClient
                                 item.Text = ExtractSystemTip(content);
                                 break;
 
+                            // ★ issue #148: 转发到私信的视频/番剧/专栏等走这两类。
+                            //   msg_type=7 分享消息(source=5 视频, 带 bvid/title/thumb/author);
+                            //   msg_type=11 视频推送(带 bvid/title/cover/rid)。
+                            //   以前落到 default 只从 JSON 里取出了 title ⇒ 界面上只剩一行标题、点不了。
+                            //   现在解析成可点击的分享卡片(见 Helpers/MsgShareParser.cs)。解析不出来
+                            //   再退回旧行为(至少显示标题), 不让消息凭空消失。
+                            case 7:   // 分享消息(视频/番剧/专栏/动态…)
+                            case 11:  // 视频推送
+                                item.Share = MsgShareParser.Parse(content, msgType);
+                                if (item.Share == null)
+                                {
+                                    item.Text = DecodeMsgContent(content);
+                                    if (item.Text.Length == 0) item.Text = "[分享]";
+                                }
+                                break;
+
                             default:
                                 item.Text = DecodeMsgContent(content);
                                 if (item.Text.Length == 0) item.Text = "[暂不支持的消息类型]";
@@ -530,6 +546,12 @@ public partial class ApiClient
         var msgType = GetInt(lastMsg, "msg_type");
         if (msgType == 2) return "[图片]";
         if (msgType == 6) return "[表情]";
+        // 分享/视频推送: 摘要显示 "[视频] 标题" 之类, 比只给标题更清楚
+        if (msgType == 7 || msgType == 11)
+        {
+            var share = MsgShareParser.Parse(GetStr(lastMsg, "content"), msgType);
+            return share?.PreviewText ?? "[分享]";
+        }
         var text = DecodeMsgContent(GetStr(lastMsg, "content"));
         if (text.Length > 0) return text;
         return "";

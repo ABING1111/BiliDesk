@@ -147,6 +147,53 @@ public class MsgSession : System.ComponentModel.INotifyPropertyChanged
     public string DisplayName => string.IsNullOrEmpty(Name) ? $"UID {TalkerId}" : Name;
 }
 
+/// <summary>
+/// 私信里的「分享卡片」数据(issue #148)。
+///
+/// ★ 转发到私信的视频/番剧/专栏/动态等, 服务端下发的不是普通文字, 而是一条
+///   **msg_type=7(分享消息)** 或 **msg_type=11(视频推送)** 的消息, content 是一段
+///   说明"分享的是什么"的 JSON(bvid/title/thumb/author/url/source…)。
+///   旧版把它当普通文字解, 只取出了 title ⇒ 界面上只剩一行标题、点了也不能跳转。
+///   这里把它解析成一个可点击的卡片(见 <see cref="Helpers.MsgShareParser"/>)。
+///
+/// ★ 解析后只读: 界面只绑定、不再改。字段刻意做成纯数据, 方便单测。
+/// </summary>
+public sealed class MsgShare
+{
+    /// <summary>原始消息类型: 7 = 分享消息 / 11 = 视频推送</summary>
+    public int MsgType { get; set; }
+
+    /// <summary>msg_type=7 的 source 枚举(5=视频 6=专栏 7/16/17=番剧 8=音乐 …); 11 推送为 0</summary>
+    public int Source { get; set; }
+
+    public string Title { get; set; } = "";
+    public string Author { get; set; } = "";
+    public string CoverUrl { get; set; } = "";
+    /// <summary>视频 BV 号(能直接进内置播放器的那一类才有)</summary>
+    public string Bvid { get; set; } = "";
+    /// <summary>分享内容的跳转地址(视频常为空, 靠 bvid; 番剧/专栏等靠它)</summary>
+    public string Url { get; set; } = "";
+    public string Desc { get; set; } = "";
+
+    /// <summary>是不是可以进内置播放器的视频分享</summary>
+    public bool IsVideo { get; set; }
+
+    /// <summary>类型文字: "视频" / "番剧" / "专栏" / "动态" / "直播" / "音乐" / "图文" / "分享"</summary>
+    public string KindText { get; set; } = "";
+
+    public bool HasCover => CoverUrl.Length > 0;
+
+    /// <summary>会话列表里的一行摘要: "[视频] 标题"(标题空时退回 "[分享]")</summary>
+    public string PreviewText
+    {
+        get
+        {
+            var title = Title.Length > 0 ? Title : "分享";
+            return KindText.Length > 0 ? $"[{KindText}] {title}" : title;
+        }
+    }
+}
+
 /// <summary>一条私信</summary>
 public class MsgItem : System.ComponentModel.INotifyPropertyChanged
 {
@@ -161,8 +208,18 @@ public class MsgItem : System.ComponentModel.INotifyPropertyChanged
     public string ImageUrl { get; set; } = "";
     public string TimeText { get; set; } = "";
 
-    /// <summary>消息类型(msg_type)。1=文字 2=图片 6=自定义表情 18=系统提示 …</summary>
+    /// <summary>消息类型(msg_type)。1=文字 2=图片 6=自定义表情 7=分享 11=视频推送 18=系统提示 …</summary>
     public int MsgType { get; set; } = 1;
+
+    /// <summary>
+    /// 分享卡片数据(msg_type=7 分享 / 11 视频推送)。普通消息为 null。
+    /// ★ 非 null 时界面渲染成可点击的视频/内容卡片; <see cref="Text"/> 保持空串,
+    ///   所以既有的文字气泡判断(IsBubbleText 要求 Text.Length&gt;0)会自动不画气泡。
+    /// </summary>
+    public MsgShare? Share { get; set; }
+
+    /// <summary>是否为分享卡片消息</summary>
+    public bool IsShare => Share != null;
 
     /// <summary>秒级时间戳(排序/分组用; 0 = 接口没给)</summary>
     public long Timestamp { get; set; }

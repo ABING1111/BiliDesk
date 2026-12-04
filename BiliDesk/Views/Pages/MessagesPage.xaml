@@ -516,6 +516,65 @@
                                                            Visibility="{Binding IsEmote, Converter={StaticResource BoolToVis}}"
                                                            behaviors:Cover.ImageSource="{Binding ImageUrl}"
                                                            MouseLeftButtonUp="OnMessageImageClick" Cursor="Hand" />
+
+                                                    <!-- ===== 分享卡片(issue #148: 转发到私信的视频等) =====
+                                                         以前分享/视频推送消息只解出了标题, 点不了也看不了。
+                                                         现在渲染成封面 + 标题 + 类型的可点击卡片:
+                                                         视频进内置播放器, 其它(番剧/专栏…)开内置浏览器,
+                                                         见 MessagesPage.xaml.cs 的 OnMessageShareClick。
+                                                         ★ 与图片一样不套气泡底色, 但用卡片底/边框区分。 -->
+                                                    <Border x:Name="PeerShare" Width="268" MaxWidth="300"
+                                                            Margin="0,2,0,0" HorizontalAlignment="Left"
+                                                            CornerRadius="8" ClipToBounds="True"
+                                                            Background="{DynamicResource CardBackgroundBrush}"
+                                                            BorderBrush="{DynamicResource CardBorderBrush}"
+                                                            BorderThickness="1" Cursor="Hand"
+                                                            ToolTip="{Binding Share.Url}"
+                                                            MouseLeftButtonUp="OnMessageShareClick"
+                                                            Visibility="{Binding IsShare, Converter={StaticResource BoolToVis}}">
+                                                        <Grid>
+                                                            <Grid.RowDefinitions>
+                                                                <RowDefinition Height="150" />
+                                                                <RowDefinition Height="Auto" />
+                                                            </Grid.RowDefinitions>
+                                                            <Border Grid.Row="0" CornerRadius="8,8,0,0"
+                                                                    ClipToBounds="True"
+                                                                    Background="{DynamicResource PlaceholderBrush}">
+                                                                <Grid>
+                                                                    <Border CornerRadius="8,8,0,0"
+                                                                            behaviors:Cover.Source="{Binding Share.CoverUrl}" />
+                                                                    <!-- 视频播放角标: 只有视频分享显示 -->
+                                                                    <Border Width="44" Height="44" CornerRadius="22"
+                                                                            HorizontalAlignment="Center"
+                                                                            VerticalAlignment="Center"
+                                                                            Background="#8C000000"
+                                                                            Visibility="{Binding Share.IsVideo,
+                                                                                Converter={StaticResource BoolToVis}}">
+                                                                        <TextBlock Text="&#xE768;"
+                                                                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                                                   FontSize="17" Foreground="White"
+                                                                                   HorizontalAlignment="Center"
+                                                                                   VerticalAlignment="Center" />
+                                                                    </Border>
+                                                                </Grid>
+                                                            </Border>
+                                                            <StackPanel Grid.Row="1" Margin="10,8,10,9">
+                                                                <TextBlock Text="{Binding Share.Title}" FontSize="12.5"
+                                                                           FontWeight="SemiBold" TextWrapping="Wrap"
+                                                                           LineHeight="17" LineStackingStrategy="BlockLineHeight"
+                                                                           MaxHeight="34" TextTrimming="CharacterEllipsis"
+                                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                                                    <TextBlock Text="{Binding Share.KindText}" FontSize="10.5"
+                                                                               Foreground="{DynamicResource AccentTextBrush}" />
+                                                                    <TextBlock Text="{Binding Share.Author}" FontSize="10.5"
+                                                                               Margin="6,0,0,0"
+                                                                               Foreground="{DynamicResource TextTertiaryBrush}"
+                                                                               TextTrimming="CharacterEllipsis" MaxWidth="170" />
+                                                                </StackPanel>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </Border>
                                                 </StackPanel>
 
                                                 <!-- 自己头像(靠右, 只在组首显示) -->
@@ -575,6 +634,59 @@
                                                            Visibility="{Binding IsEmote, Converter={StaticResource BoolToVis}}"
                                                            behaviors:Cover.ImageSource="{Binding ImageUrl}"
                                                            MouseLeftButtonUp="OnMessageImageClick" Cursor="Hand" />
+
+                                                    <!-- 分享卡片(自己转发的, 靠右)。样式与 PeerShare 一致, 只是对齐方向不同 -->
+                                                    <Border x:Name="MineShare" Width="268" MaxWidth="300"
+                                                            Margin="0,2,0,0" HorizontalAlignment="Right"
+                                                            CornerRadius="8" ClipToBounds="True"
+                                                            Background="{DynamicResource CardBackgroundBrush}"
+                                                            BorderBrush="{DynamicResource CardBorderBrush}"
+                                                            BorderThickness="1" Cursor="Hand"
+                                                            ToolTip="{Binding Share.Url}"
+                                                            MouseLeftButtonUp="OnMessageShareClick"
+                                                            Visibility="{Binding IsShare, Converter={StaticResource BoolToVis}}">
+                                                        <Grid>
+                                                            <Grid.RowDefinitions>
+                                                                <RowDefinition Height="150" />
+                                                                <RowDefinition Height="Auto" />
+                                                            </Grid.RowDefinitions>
+                                                            <Border Grid.Row="0" CornerRadius="8,8,0,0"
+                                                                    ClipToBounds="True"
+                                                                    Background="{DynamicResource PlaceholderBrush}">
+                                                                <Grid>
+                                                                    <Border CornerRadius="8,8,0,0"
+                                                                            behaviors:Cover.Source="{Binding Share.CoverUrl}" />
+                                                                    <Border Width="44" Height="44" CornerRadius="22"
+                                                                            HorizontalAlignment="Center"
+                                                                            VerticalAlignment="Center"
+                                                                            Background="#8C000000"
+                                                                            Visibility="{Binding Share.IsVideo,
+                                                                                Converter={StaticResource BoolToVis}}">
+                                                                        <TextBlock Text="&#xE768;"
+                                                                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                                                   FontSize="17" Foreground="White"
+                                                                                   HorizontalAlignment="Center"
+                                                                                   VerticalAlignment="Center" />
+                                                                    </Border>
+                                                                </Grid>
+                                                            </Border>
+                                                            <StackPanel Grid.Row="1" Margin="10,8,10,9">
+                                                                <TextBlock Text="{Binding Share.Title}" FontSize="12.5"
+                                                                           FontWeight="SemiBold" TextWrapping="Wrap"
+                                                                           LineHeight="17" LineStackingStrategy="BlockLineHeight"
+                                                                           MaxHeight="34" TextTrimming="CharacterEllipsis"
+                                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                                                    <TextBlock Text="{Binding Share.KindText}" FontSize="10.5"
+                                                                               Foreground="{DynamicResource AccentTextBrush}" />
+                                                                    <TextBlock Text="{Binding Share.Author}" FontSize="10.5"
+                                                                               Margin="6,0,0,0"
+                                                                               Foreground="{DynamicResource TextTertiaryBrush}"
+                                                                               TextTrimming="CharacterEllipsis" MaxWidth="170" />
+                                                                </StackPanel>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </Border>
                                                 </StackPanel>
                                             </Grid>
                                         </Grid>
