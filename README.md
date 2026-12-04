@@ -146,6 +146,16 @@ dotnet build BiliDesk/BiliDesk.csproj -c Release
 LibVLC 原生库由 NuGet 包（`VideoLAN.LibVLC.Windows`）自动部署，无需手动安装。
 完整发布（便携版 zip + Inno 安装器载荷）运行仓库根目录的 `发布.ps1`。
 
+## ⭐ Star History
+
+<a href="https://star-history.com/#ABING1111/BiliDesk&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=ABING1111/BiliDesk&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=ABING1111/BiliDesk&type=Date" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=ABING1111/BiliDesk&type=Date" width="100%" />
+  </picture>
+</a>
+
 ## ⚖️ 许可
 
 本项目基于 [GPL-3.0](LICENSE) 协议开源。
