@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -44,7 +44,7 @@ public partial class ApiClient
     /// </summary>
     public async Task<(bool ok, string? err, List<CommentItem> items, long total, long next, bool isEnd)>
         GetCommentsAsync(long aid, int count = 20, int mode = 3, long next = 0,
-            int type = 1, long upperMid = 0)
+            int type = 1, long upperMid = 0, long seekRpid = 0)
     {
         var result = new List<CommentItem>();
         var total = 0L;
@@ -62,6 +62,10 @@ public partial class ApiClient
             // 首屏不带游标; 之后原样带上上一页的 cursor.next。
             // ★ 不要再带 pn: 这个接口不认页码, 带着只会让人误以为"分页是靠 pn 做的"。
             if (next > 0) ps["next"] = next.ToString();
+            // ★ seek_rpid(2026-12-04): 让接口直接返回**包含某条评论的那一页**,
+            //   用于消息页「点击回复 → 播放器定位到这条评论」。服务端不认时会被忽略
+            //   (等价于普通首屏), 所以带上不会有副作用。
+            if (seekRpid > 0) ps["seek_rpid"] = seekRpid.ToString();
             // ★ fingerprint: 按**登录态**决定带不带 Cookie。
             //
             // 实测(2026-09-25, 冷启动单请求, 同一个 aid):

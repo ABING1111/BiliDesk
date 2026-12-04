@@ -798,6 +798,8 @@
                                         <Border Grid.Column="0" Width="38" Height="38" CornerRadius="19"
                                                 VerticalAlignment="Top" ClipToBounds="True"
                                                 Background="{DynamicResource AccentSoftFillBrush}"
+                                                Cursor="Hand" ToolTip="查看主页"
+                                                MouseLeftButtonUp="OnFeedAvatarClick"
                                                 behaviors:Cover.Source="{Binding UserFace}">
                                             <TextBlock Text="&#xE77B;"
                                                        FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"

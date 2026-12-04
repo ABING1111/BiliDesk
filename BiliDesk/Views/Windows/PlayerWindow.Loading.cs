@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
@@ -73,14 +73,47 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
+    /// 待定位的评论(消息页「点击回复 → 在播放器里定位到这条评论」用, 2026-12-04)。
+    /// 0 = 没有待定位目标。换片时由 <see cref="ResetForNewMedia"/> 之后显式设置。
+    /// </summary>
+    private long _pendingFocusRpid;
+    private long _pendingFocusRootRpid;
+
+    /// <summary>
     /// 切换视频(用于 PlayerService 复用窗口场景): 停止当前播放, 加载新 bvid。
-    ///
-    /// ★ <paramref name="bangumi"/>: 番剧选集页带进来的整季分集表(2026-11-19)。
-    ///   传 null = 普通视频 ⇒ 清掉上一个番剧的选集上下文(点相关视频/卡片时都走这里)。
-    /// ★ 上下文必须在 ResetForNewMedia **之前**写好: 那个方法负责清每片状态,
-    ///   而这份选集表是**跨片保持**的(同一季连播几集都用它)。
     /// </summary>
     public void PlayVideo(string bvid, BangumiPlaylist? bangumi = null)
+        => PlayVideoCore(bvid, bangumi, 0, 0);
+
+    /// <summary>
+    /// 播放视频并定位到某条评论(消息页卡片点「回复」时调用)。
+    /// 复用窗口时也生效: 若本来就是这条视频在播, 不重新加载, 直接跳到评论区定位。
+    /// </summary>
+    public void PlayVideoAndFocusComment(string bvid, long commentRpid, long rootRpid)
+    {
+        if (_closing || string.IsNullOrEmpty(bvid)) return;
+        // 同一条视频正在播: 不必重载, 直接定位(否则会把正在看的位置冲掉)
+        if (bvid == _currentBvid && _mp.IsPlaying)
+        {
+            _pendingFocusRpid = commentRpid;
+            _pendingFocusRootRpid = rootRpid;
+            // 确保评论页在、且评论已加载(不然根评论定位没有列表可用)
+            if (TabComments != null && TabComments.IsChecked != true)
+                TabComments.IsChecked = true;
+            else if (!_commentsLoaded)
+                _ = LoadCommentsAsync();
+            _ = FocusPendingCommentAfterVideoReadyAsync();
+            return;
+        }
+        PlayVideoCore(bvid, null, commentRpid, rootRpid);
+    }
+
+    /// <summary>
+    /// <see cref="PlayVideo"/> / <see cref="PlayVideoAndFocusComment"/> 的共同实现。
+    /// ★ 聚焦目标必须在 <see cref="ResetForNewMedia"/> **之后**写: 那个方法会把每片状态清空。
+    /// </summary>
+    private void PlayVideoCore(string bvid, BangumiPlaylist? bangumi,
+        long focusRpid, long focusRootRpid)
     {
         if (_closing || string.IsNullOrEmpty(bvid)) return;
         if (bvid == _currentBvid && _mp.IsPlaying) return;
@@ -94,6 +127,8 @@ public partial class PlayerWindow : FluentWindow
         DiagnosticsState.Note($"开始播放 {bvid}");
         SetBangumiPlaylist(bangumi);
         ResetForNewMedia();
+        _pendingFocusRpid = focusRpid;
+        _pendingFocusRootRpid = focusRootRpid;
         _ = LoadVideoAsync();
     }
 
@@ -899,6 +934,10 @@ public partial class PlayerWindow : FluentWindow
         CancelRemuxPrefetch();
         _ownerMid = 0;
         _commentsLoaded = false;
+        // 消息页的"定位评论"目标属于上一片: 换片默认清掉。
+        // ★ PlayVideoAndFocusComment 会在本方法**之后**重新写入, 不会被这里误清。
+        _pendingFocusRpid = 0;
+        _pendingFocusRootRpid = 0;
         // 评论翻页状态属于"上一条视频": 游标必须清, 否则新片会拿旧游标去要第二页,
         // 拿回来的是别人家评论。失败标记/防重入闸也一起复位。
         // ★ 代次 +1: 上一条视频在途的首屏/翻页请求回来时必须被丢弃。
@@ -938,8 +977,8 @@ public partial class PlayerWindow : FluentWindow
         // 换片时把评论详情也收掉(tab 文案与返回链接一并还原),
         // 否则新片子一进来右侧就挂着上一条视频的评论详情页
         if (CommentDetailPanel != null) CloseCommentDetail();
-        // 弹出式评论卡片同样属于"上一条视频": 换片必须关掉, 否则卡片里还留着旧评论
-        CloseCommentCard();
+        // 弹出式评论卡片同样属于"上一条视频": 换片先把这张卡藏起来(不销毁, 下次秒开)
+        HideCommentCardForReuse();
         if (CommentList != null) CommentList.ItemsSource = null;
         if (CommentHint != null) CommentHint.Text = "加载评论中…";
         // 上一条视频没写完的评论草稿不能带到下一条去(用户点开新视频发现输入框里
@@ -1727,7 +1766,21 @@ public partial class PlayerWindow : FluentWindow
             //   用户看到的就是"停在评论区、一片空白, 必须先点简介再点回来"(2026-10-30)。
             //   这里补一次(与取流并行, 不占起播时间)。
             WriteLibVLCDebug($"\n[Load] 详情就绪 aid={_aid} cid={_currentCid} tabComments={TabComments?.IsChecked}\n");
-            if (TabComments?.IsChecked == true) _ = LoadCommentsAsync();
+            if (_pendingFocusRpid > 0)
+            {
+                // 消息页「打开出处」带的定位目标: 确保切到评论页并做定位(评论列表/楼中楼)。
+                // ★ 已经在评论 tab 时 Checked 不会再触发, 必须显式再拉一次 —— 否则新视频
+                //   的评论根本没加载, 定位必然落空(用户看到的就是"没有高亮、要自己翻")。
+                if (TabComments != null && TabComments.IsChecked != true)
+                    TabComments.IsChecked = true;   // 触发 TabComments_Checked → LoadCommentsAsync
+                else
+                    _ = LoadCommentsAsync();
+                _ = FocusPendingCommentAfterVideoReadyAsync();
+            }
+            else if (TabComments?.IsChecked == true)
+            {
+                _ = LoadCommentsAsync();
+            }
 
             // ★ 片段查询**立刻发起, 与下面"取播放地址 / 合流下载"并行** ——
             // 起播**不等它**(服务端首包实测 2.6s, 等了也拿不到); 回来得早才做开场空降,

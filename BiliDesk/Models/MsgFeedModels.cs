@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using BiliDesk.Services;
 
 namespace BiliDesk.Models;
 
@@ -94,6 +95,50 @@ public class MsgFeedItem
     /// <summary>来源业务: 1=视频 11=动态 …(只用于显示类型标签, 取不到就是 0)</summary>
     public int BusinessId { get; set; }
 
+    // ---------------------------------------------------------------- 跳转评论(2026-12-04)
+    //
+    // ★ 消息页点击「回复我的 / @我的 / 收到的赞」后不再打开视频, 而是用评论卡片
+    //   (CommentCardWindow) 展示**对应的那条评论**。下面的字段就是从 msgfeed 的
+    //   `item` 里解析出来、用来定位这条评论的:
+    //     · subject_id = 评论区对象 id(视频 aid / 动态 id) —— 赞/踩/删要用它当 oid;
+    //     · root_id    = 线程根评论 id;
+    //     · source_id  = 触发通知的那条评论(回复/@ 的正文就在它身上);
+    //     · target_id  = 被回复的那条评论。
+    //   ★ 这些字段缺失时 HasComment=false, 页面自动回退到"打开视频/浏览器"的老行为。
+
+    /// <summary>评论区对象 id(视频 aid / 动态 id)</summary>
+    public long SubjectId { get; set; }
+
+    /// <summary>线程根评论 id</summary>
+    public long RootId { get; set; }
+
+    /// <summary>通知来源评论 id(回复/@ 时是别人发的那条)</summary>
+    public long SourceId { get; set; }
+
+    /// <summary>被回复评论 id</summary>
+    public long TargetId { get; set; }
+
+    /// <summary>来源类型字符串(item.type: video / dynamic / reply …)</summary>
+    public string ReplyType { get; set; } = "";
+
+    /// <summary>来源业务字符串(item.business)</summary>
+    public string Business { get; set; } = "";
+
+    /// <summary>最终要展示的评论 rpid(解析器按通知类别推导; 0 = 无法定位)</summary>
+    public long CommentId { get; set; }
+
+    /// <summary>B 站评论区类型代码: 1 稿件 / 11 相簿 / 12 专栏 / 17 动态</summary>
+    public int CommentType { get; set; } = 1;
+
+    /// <summary>本条属于哪个互动 Tab(解析时写入, 用于区分回复/@/赞)</summary>
+    public MsgTab Kind { get; set; }
+
+    /// <summary>点赞通知的对象是不是"评论"(否则可能是视频/动态, 不应弹评论卡片)</summary>
+    public bool IsCommentLike { get; set; }
+
+    /// <summary>能否把这条通知定位到一条评论(定位不到就回退老行为)</summary>
+    public bool HasComment => CommentId > 0 && (Kind != MsgTab.Like || IsCommentLike);
+
     public long Time { get; set; }
     public string TimeText { get; set; } = "";
 
@@ -106,6 +151,78 @@ public class MsgFeedItem
     public bool HasContent => Content.Length > 0;
     public bool HasContext => ContextTitle.Length > 0;
     public bool CanOpen => ContextUri.Length > 0 || Bvid.Length > 0;
+
+    /// <summary>
+    /// 用消息字段拼出评论卡片(<see cref="BiliDesk.Views.Windows.CommentCardWindow"/>)要的
+    /// <see cref="CommentItem"/>。
+    ///
+    /// ★ 消息接口只给"那条评论的正文 / 作者 / 时间", 没有点赞数、图片、楼中楼 ——
+    ///   这里如实留空, 卡片按"无图无回复"渲染即可。
+    /// ★ 表情: msgfeed 不直接下发表情图, 但正文里的短代码(`[doge]`)可以拿本地表情面板
+    ///   (与评论区同一个 `/x/emote/user/panel/web` 接口, 见 <see cref="CommentEmoteService"/>)
+    ///   反查图片地址。不补这一步, 卡片里的表情就只会显示成 `[doge]` 文字。
+    /// ★ 「收到的赞」通知里 item 的作者是"点赞的人", 而被赞的是**我自己的评论**:
+    ///   所以点赞类把作者显示成"我"(Mid 用当前登录 mid), 否则会张冠李戴。
+    /// </summary>
+    public CommentItem ToCommentCardComment()
+    {
+        var selfMid = long.TryParse(SessionManager.Instance.Current.DedeUserID, out var v) ? v : 0;
+        var isLike = Kind == MsgTab.Like;
+        var item = new CommentItem
+        {
+            Rpid = CommentId,
+            Mid = isLike ? selfMid : UserMid,
+            UserName = isLike ? "我" : UserName,
+            UserFace = isLike ? "" : UserFace,
+            Content = Content,
+            Ctime = Time,
+            RcTime = TimeText,
+            // 删除入口: 自己的评论可删, 别人的不可删(CanDelete 会按 Mid==SelfMid 判定)
+            SelfMid = selfMid,
+            LikeCount = 0,
+            ReplyCount = 0,
+            OwnerMid = 0
+        };
+        AttachEmotes(item);
+        return item;
+    }
+
+    /// <summary>
+    /// 按正文里的 `[短代码]` 从本地表情面板补全 <see cref="CommentItem.Emotes"/>。
+    /// ★ 面板还没拉到(首次进入消息页时是异步预热的)时字典为空, 卡片先按文字显示;
+    ///   面板到位后由页面重新调用本方法并刷新卡片(见 MessagesPage.EnsureFeedCardEmotes)。
+    /// </summary>
+    private void AttachEmotes(CommentItem item)
+    {
+        var text = item.Content;
+        if (string.IsNullOrEmpty(text) || text.IndexOf('[') < 0) return;
+
+        var byCode = Svc.CommentEmotes.ByCode;
+        if (byCode.Count == 0) return;
+
+        var i = 0;
+        while (i < text.Length)
+        {
+            if (text[i] == '[')
+            {
+                var end = text.IndexOf(']', i + 1);
+                // 短代码最长也就几十个字符, 避免为一堆孤立的 '[' 反复 IndexOf
+                if (end > i && end - i <= 40)
+                {
+                    var code = text.Substring(i, end - i + 1);
+                    if (!item.Emotes.ContainsKey(code)
+                        && byCode.TryGetValue(code, out var emote)
+                        && emote.Url.Length > 0)
+                    {
+                        item.Emotes[code] = new CommentEmote { Url = emote.Url, Size = emote.Size };
+                    }
+                    i = end + 1;
+                    continue;
+                }
+            }
+            i++;
+        }
+    }
 }
 
 /// <summary>一页互动消息</summary>

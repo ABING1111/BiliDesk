@@ -16,7 +16,7 @@
         ★ 遮罩铺满整块窗口, 点遮罩空白关闭; 点卡片内部不关闭(OnScrimClick 判定)。
         ★ 底色用恒不透明的 OverlaySurfaceBrush, 深/浅主题都能读清, 不会被视频透上来。
     -->
-    <Grid x:Name="Scrim" Background="#73000000" MouseLeftButtonDown="OnScrimClick">
+    <Grid x:Name="Scrim" Background="#73000000" MouseLeftButtonUp="OnScrimClick">
         <Border x:Name="CardBorder" Width="760"
                 HorizontalAlignment="Center" VerticalAlignment="Center"
                 Background="{DynamicResource OverlaySurfaceBrush}"

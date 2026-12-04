@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -20,7 +20,13 @@ public partial class CommentCardWindow : Window
     private readonly Window? _owner;
 
     /// <summary>本卡片正在展示的评论(宿主据此判断"删的是不是这张卡")。</summary>
-    public CommentItem? Comment { get; }
+    public CommentItem? Comment { get; private set; }
+
+    /// <summary>
+    /// 用户关闭(点遮罩/右上角/Esc)时是否只**隐藏**留作复用(2026-12-04)。
+    /// true = 隐藏, 下次打开复用(秒开); 宿主真正要销毁时把它置 false 再 Close。
+    /// </summary>
+    public bool ReuseOnHide { get; set; } = true;
 
     /// <summary>卡片内容控件(供宿主注入回调)。</summary>
     public CommentCardView View => CardView;
@@ -56,6 +62,29 @@ public partial class CommentCardWindow : Window
         Reflow();
     }
 
+    /// <summary>
+    /// 复用同一张卡片窗口时换一条评论(2026-12-04: 修"打开卡片不是秒开")。
+    /// 不再 new Window / 重新解析 XAML, 只重绑内容并重新贴合播放器。
+    /// </summary>
+    public void SetComment(CommentItem comment)
+    {
+        Comment = comment;
+        CardView.SetComment(comment);
+        Reflow();
+        // 换片时卡片只是 Hide 起来复用: 这里必须负责重新显示, 否则"打开"了却看不见。
+        if (!IsVisible)
+        {
+            Show();
+            Reflow();
+            Activate();
+            BtnClose?.Focus();
+        }
+        else
+        {
+            Activate();
+        }
+    }
+
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         Reflow();
@@ -69,12 +98,14 @@ public partial class CommentCardWindow : Window
     private void OnOwnerStateChanged(object? sender, EventArgs e)
     {
         if (!IsOwnerUsable()) { Close(); return; }
+        if (!IsVisible) return;
         Reflow();
     }
 
     private void OnOwnerGeometryChanged(object? sender, EventArgs e)
     {
         if (!IsOwnerUsable()) { Close(); return; }
+        if (!IsVisible) return;
         Reflow();
     }
 
@@ -99,20 +130,30 @@ public partial class CommentCardWindow : Window
         CardBorder.MaxHeight = CommentCardPlacement.CardMaxHeight(h);
     }
 
+    /// <summary>用户主动关闭: 默认只隐藏以便复用; 宿主销毁流程会先把 ReuseOnHide 置 false。</summary>
+    private void Dismiss()
+    {
+        if (ReuseOnHide)
+        {
+            try { Hide(); return; } catch { /* 隐藏失败就退回关闭 */ }
+        }
+        Close();
+    }
+
     private void OnScrimClick(object sender, MouseButtonEventArgs e)
     {
         // 点在卡片内部 → 不关闭; 只有点遮罩空白才关。
         if (CardBorder != null && CardBorder.IsMouseOver) return;
-        Close();
+        Dismiss();
         e.Handled = true;
     }
 
-    private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
+    private void OnCloseClick(object sender, RoutedEventArgs e) => Dismiss();
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Escape) return;
-        Close();
+        Dismiss();
         e.Handled = true;
     }
 

@@ -172,6 +172,18 @@
                                Foreground="{DynamicResource TextTertiaryBrush}" />
                 </StackPanel>
             </Button>
+            <!-- 打开这条评论的出处(视频/动态), 跳过去并高亮定位(仅消息页卡片显示) -->
+            <Button x:Name="BtnOpenSource" Style="{StaticResource CommentActionButtonStyle}"
+                    Margin="4,0,0,0" Click="OnOpenSourceClick" ToolTip="打开这条评论的出处"
+                    Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE8A7;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                               FontSize="13" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextTertiaryBrush}" />
+                    <TextBlock Text="打开出处" FontSize="12" Margin="4,0,0,0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextTertiaryBrush}" />
+                </StackPanel>
+            </Button>
             <Button Style="{StaticResource CommentActionButtonStyle}" Margin="4,0,0,0"
                     Click="OnDeleteClick"
                     IsEnabled="{Binding CanDeleteNow}"
@@ -182,6 +194,29 @@
                            Foreground="{DynamicResource TextTertiaryBrush}" />
             </Button>
         </StackPanel>
+
+        <!-- ===== 卡片内联回复输入框(仅消息页卡片启用, 由宿主能力决定) ===== -->
+        <Border x:Name="ReplyComposer" Margin="0,10,0,0" Padding="10,8" CornerRadius="8"
+                Background="{DynamicResource ControlFillDefaultBrush}"
+                BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1"
+                Visibility="Collapsed">
+            <StackPanel>
+                <TextBlock x:Name="ReplyToLabel" Text="" FontSize="11.5" Margin="2,0,0,4"
+                           Foreground="{DynamicResource TextTertiaryBrush}" Visibility="Collapsed" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="ReplyInput" Grid.Column="0" Style="{StaticResource FluentTextBoxStyle}"
+                             AcceptsReturn="True" TextWrapping="Wrap" MinHeight="34" MaxHeight="120"
+                             VerticalScrollBarVisibility="Auto" />
+                    <Button x:Name="ReplySendButton" Grid.Column="1" Content="发送" Margin="8,0,0,0"
+                            Style="{StaticResource AccentButtonStyle}" Padding="16,6"
+                            Click="OnInlineReplySend" />
+                </Grid>
+            </StackPanel>
+        </Border>
 
         <!-- ===== 楼中楼: 卡片里保持展开(与右栏"评论详情"一致), 不再只显示预览条 ===== -->
         <Border Margin="0,14,0,0" Padding="14,12" CornerRadius="8"

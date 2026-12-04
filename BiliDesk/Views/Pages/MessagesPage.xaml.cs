@@ -6,6 +6,7 @@ using System.Windows.Input;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
 using BiliDesk.ViewModels;
+using BiliDesk.Views.Windows;
 
 namespace BiliDesk.Views.Pages;
 
@@ -19,6 +20,9 @@ public partial class MessagesPage : UserControl, IRefreshable
 
     /// <summary>互动列表是否已经请求过下一页(防止滚到底时连发几次)</summary>
     private bool _feedMorePending;
+
+    /// <summary>当前弹出的评论卡片(互动消息点击后展示; 单实例, 换一条先关旧的)</summary>
+    private CommentCardWindow? _feedCardWindow;
 
     /// <summary>
     /// 有一次右键引起的选中变化还没处理。WPF 的 ListBoxItem.OnMouseRightButtonDown 默认
@@ -405,10 +409,18 @@ public partial class MessagesPage : UserControl, IRefreshable
         finally { _feedMorePending = false; }
     }
 
-    /// <summary>点互动卡片: 视频进内置播放器, 其它用内置浏览器打开</summary>
+    /// <summary>
+    /// 点互动卡片:
+    /// ★ 2026-12-04 用户要求: 「回复我的 / @我的 / 收到的赞」点击后**直接看对应的评论**,
+    ///   而不是打开视频 —— 用评论卡片(CommentCardWindow)展示这条评论。
+    ///   定位不到评论(老接口形态 / 点赞对象是视频)时回退到原行为:
+    ///   视频进内置播放器, 其它用内置浏览器打开。
+    /// </summary>
     private void OnFeedItemClick(object sender, MouseButtonEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is not MsgFeedItem item) return;
+
+        if (TryOpenFeedCommentCard(item)) return;
 
         if (item.Bvid.Length > 0)
         {
@@ -419,5 +431,84 @@ public partial class MessagesPage : UserControl, IRefreshable
         {
             Services.LinkLauncher.OpenInBrowser(item.ContextUri, Window.GetWindow(this));
         }
+    }
+
+    /// <summary>点互动卡片的头像: 直接打开这个人的主页(不触发卡片本身的评论点击)。</summary>
+    private void OnFeedAvatarClick(object sender, MouseButtonEventArgs e)
+    {
+        // 头像在整卡 Border 内部, MouseLeftButtonUp 会冒泡到 OnFeedItemClick —— 先吃掉。
+        e.Handled = true;
+        if ((sender as FrameworkElement)?.DataContext is MsgFeedItem item)
+            OpenUserSpace(item.UserMid);
+    }
+
+    /// <summary>
+    /// 用评论卡片展示这条互动消息对应的评论。返回 false = 这条消息定位不到评论,
+    /// 调用方继续走"打开视频/浏览器"的老逻辑。
+    /// </summary>
+    private bool TryOpenFeedCommentCard(MsgFeedItem item)
+    {
+        if (!item.HasComment) return false;
+
+        var owner = Window.GetWindow(this) ?? Services.SvcWindow.Main;
+        if (owner == null)
+        {
+            Svc.Toast.Show("窗口还没准备好, 暂时打不开评论卡片");
+            return false;
+        }
+
+        try
+        {
+            var comment = item.ToCommentCardComment();
+            var host = new MsgFeedCommentCardHost(item, owner);
+            var win = new CommentCardWindow(comment, host, owner);
+            // 消息页这张卡不做隐藏复用: 关闭即销毁, 避免残留一个隐藏顶层窗
+            win.ReuseOnHide = false;
+            host.Window = win;
+
+            // 单实例: 换一条评论时先关掉上一张卡
+            _feedCardWindow?.Close();
+            win.Closed += (_, _) =>
+            {
+                if (ReferenceEquals(_feedCardWindow, win)) _feedCardWindow = null;
+            };
+            _feedCardWindow = win;
+            win.Show();
+            // 表情面板可能还没拉完: 到位后把卡片正文重绑一次, 让 [短代码] 变成表情图
+            EnsureFeedCardEmotes(win, item);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            App.ReportError(ex);
+            _feedCardWindow = null;
+            Svc.Toast.Show("打开评论卡片失败");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 保证弹出的评论卡片能显示表情。
+    /// ★ 卡片的内容是从 msgfeed 字段拼的, 表情图要靠本地表情面板反查短代码;
+    ///   面板是异步预热的, 首次点开时可能还没到位 —— 这里补一次加载, 并在到位后
+    ///   用新的 CommentItem 重绑卡片正文(CommentText 会据此重排版, 短代码变图片)。
+    /// </summary>
+    private void EnsureFeedCardEmotes(CommentCardWindow win, MsgFeedItem item)
+    {
+        if (Svc.CommentEmotes.HasEmotes) return;   // 打开时已经带上表情了
+
+        _ = Svc.CommentEmotes.EnsureLoadedAsync();
+
+        void OnChanged()
+        {
+            if (!Svc.CommentEmotes.HasEmotes) return;
+            Svc.CommentEmotes.Changed -= OnChanged;
+            if (!ReferenceEquals(_feedCardWindow, win)) return;
+            win.View.SetComment(item.ToCommentCardComment());
+        }
+
+        Svc.CommentEmotes.Changed += OnChanged;
+        // 卡片先关掉就退订, 避免面板晚到时还握着一个已经关闭的窗口
+        win.Closed += (_, _) => Svc.CommentEmotes.Changed -= OnChanged;
     }
 }

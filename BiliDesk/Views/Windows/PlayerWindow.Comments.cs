@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
@@ -412,7 +412,9 @@ public partial class PlayerWindow : FluentWindow
         // ★ 记住发起时的 aid: 网络回来时用户可能已经换片了。没有这道的话,
         //   上一条视频的评论会灌进新视频(列表/条数/排序入口全是旧的)。
         var aidAtStart = _aid;
-        WriteLibVLCDebug($"\n[Comments] start aid={aidAtStart} loaded={_commentsLoaded} force={force}\n");
+        // 消息页定位评论: 首屏让接口直接回"包含这条评论的那一页"(没有定位目标时为 0)
+        var seekRpid = ResolvePendingSeekRpid();
+        WriteLibVLCDebug($"\n[Comments] start aid={aidAtStart} loaded={_commentsLoaded} force={force} seek={seekRpid}\n");
         // force: 刚发表完评论要重新拉一次(rpid/楼层/审核状态本地编不出来)。
         // 但"看过就不再拉"这个短路必须保留 —— 切 Tab 会反复调到这里, 不短路就是白刷接口。
         // ★ 切换排序必须走 force=true: 它要的就是"同一份数据换个顺序重拉"。
@@ -454,7 +456,8 @@ public partial class PlayerWindow : FluentWindow
         try
         {
             var (cmtOk, cmtErr, list, total, nextCursor, isEnd) =
-                await Svc.Api.GetCommentsAsync(aidAtStart, 30, _commentSort, upperMid: _ownerMid);
+                await Svc.Api.GetCommentsAsync(aidAtStart, 30, _commentSort, upperMid: _ownerMid,
+                    seekRpid: seekRpid);
             // 实际拿到的列表按哪个顺序排(热门的"空列表回退"会把它改成 2)。
             // ★ 不回写 _commentSort: 那是用户跨视频记住的偏好, 不能因为一个视频热门为空
             //   就永久改成时间; 排序入口只按本次实际顺序点亮。
@@ -476,7 +479,8 @@ public partial class PlayerWindow : FluentWindow
             if (cmtOk && _commentSort == 3 && CommentWindow.ShouldFallbackHot(hotRootCount, total))
             {
                 var (fbOk, _, fbList, fbTotal, fbNext, fbEnd) =
-                    await Svc.Api.GetCommentsAsync(aidAtStart, 30, 2, upperMid: _ownerMid);
+                    await Svc.Api.GetCommentsAsync(aidAtStart, 30, 2, upperMid: _ownerMid,
+                        seekRpid: seekRpid);
                 if (fbOk && fbList.Count > list.Count && _commentSort == 3)
                 {
                     WriteLibVLCDebug(
@@ -557,6 +561,8 @@ public partial class PlayerWindow : FluentWindow
                 // 主动检查一次, 否则用户看到的就是"只有这一页, 也滑不动"。
                 ScheduleCommentAutoLoad();
                 QueueCommentContentWindow();
+                // 消息页定位评论: 首屏刚填充完, 排到布局之后再滚动/高亮/弹回复
+                if (_pendingFocusRpid > 0) SchedulePendingCommentFocus();
             });
         }
         catch
@@ -1506,7 +1512,7 @@ public partial class PlayerWindow : FluentWindow
         _replyBoxPressPoint = e.GetPosition(this);
     }
 
-    private void ShowCommentDetail(CommentItem threadRoot, CommentItem focus)
+    private void ShowCommentDetail(CommentItem threadRoot, CommentItem focus, bool autoExpand = true)
     {
         _detailThreadRoot = threadRoot;
         _detailFocus = focus;
@@ -1541,7 +1547,7 @@ public partial class PlayerWindow : FluentWindow
         // 「回到顶部」只属于评论列表: 详情页这一格让给「返回评论列表」
         UpdateCommentBackToTop(InfoScroll);
         // "楼中楼自动展开所有评论": 进来就把这条线程剩下的回复补全, 不再要用户点"展开更多"
-        if (threadRoot.HasMoreReplies) _ = AutoCompleteThreadRepliesAsync(threadRoot);
+        if (autoExpand && threadRoot.HasMoreReplies) _ = AutoCompleteThreadRepliesAsync(threadRoot);
         // 滚动交给外层右面板的 ScrollViewer: 让详情面板滚进视野
         CommentDetailPanel.BringIntoView();
     }
@@ -1696,6 +1702,257 @@ public partial class PlayerWindow : FluentWindow
             FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop
         };
         fe.BeginAnimation(OpacityProperty, flash);
+    }
+
+    // ------------------------------------------------------------ 消息页「点回复」定位评论(2026-12-04)
+
+    /// <summary>评论首屏该向接口要的 seek_rpid(根评论); 0 = 普通首屏。</summary>
+    private long ResolvePendingSeekRpid()
+        => _pendingFocusRpid > 0
+            ? (_pendingFocusRootRpid > 0 ? _pendingFocusRootRpid : _pendingFocusRpid)
+            : 0;
+
+    private void SchedulePendingCommentFocus()
+    {
+        if (_closing || _pendingFocusRpid <= 0) return;
+        // 楼中楼目标由 FocusNestedCommentAsync 单独处理, 不走"根评论列表"这条路
+        if (_pendingFocusRootRpid > 0 && _pendingFocusRootRpid != _pendingFocusRpid) return;
+        Dispatcher.BeginInvoke(new Action(TryApplyPendingCommentFocus),
+            System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    /// <summary>
+    /// 视频详情就绪后执行定位:
+    ///  · 目标是楼中楼里的一条 → 直接按 root 拉取整条线程(不依赖首屏是否包含它);
+    ///  · 目标就是根评论 → 等评论首屏(带 seek_rpid)加载后, 由
+    ///    <see cref="TryApplyPendingCommentFocus"/> 定位。
+    /// </summary>
+    private async Task FocusPendingCommentAfterVideoReadyAsync()
+    {
+        var anchor = _pendingFocusRpid;
+        var rootId = _pendingFocusRootRpid;
+        if (anchor <= 0 || _closing || _aid <= 0) return;
+
+        // 全屏 / 小窗 / 铺满状态下右侧信息栏是收起的: 先退掉这些模式, 否则评论根本看不见
+        EnsureInfoPanelVisibleForFocus();
+
+        // 确保停在评论页(复用同一条正在播的视频时, 可能还停在简介页)
+        if (TabComments != null && TabComments.IsChecked != true) TabComments.IsChecked = true;
+
+        if (rootId > 0 && rootId != anchor)
+        {
+            await FocusNestedCommentAsync(rootId, anchor);
+            return;
+        }
+        // 根评论: 评论首屏会用 seek_rpid 定位; 加载完成的回调里会再调 TryApplyPendingCommentFocus
+        if (_commentsLoaded) TryApplyPendingCommentFocus();
+    }
+
+    /// <summary>定位评论前确保右侧信息栏可见(全屏/小窗/铺满会把 InfoPanel 收起来)。</summary>
+    private void EnsureInfoPanelVisibleForFocus()
+    {
+        if (_closing) return;
+        if (!_isFullscreen && !_isMiniWindow && !_isFillWindow) return;
+
+        if (_isFullscreen)
+        {
+            BeginPlacementTransition();
+            _isFullscreen = false;
+            ApplyFullscreen(false);
+        }
+        if (_isMiniWindow) ExitMiniWindow();
+        if (_isFillWindow)
+        {
+            _isFillWindow = false;
+            UpdateFillWindowButton();
+        }
+        ApplyInfoPanelState();
+    }
+
+    /// <summary>
+    /// 定位一条楼中楼回复: 按 root_id 拉取该线程的回复(分页直到找到 anchor),
+    /// 然后进「评论详情」把 anchor 滚进视野并弹出回复框。
+    /// ★ 不依赖根评论是否出现在首屏 —— 通知里已经给了 root_id, 直接拉线程即可。
+    /// </summary>
+    private async Task FocusNestedCommentAsync(long rootId, long anchor)
+    {
+        var aidAtStart = _aid;
+        var root = new CommentItem { Rpid = rootId };
+        CommentItem? target = null;
+
+        // 用户之前点开过这条线程: 先复用已加载的回复
+        if (_commentItems.FirstOrDefault(c => c.Rpid == rootId) is { } existingRoot)
+        {
+            target = existingRoot.Replies.FirstOrDefault(r => r.Rpid == anchor);
+            if (target != null) root = existingRoot;
+        }
+
+        var page = 1;
+        var guard = 0;
+        while (target == null && guard++ < 20)
+        {
+            var (ok, _, more) = await Svc.Api.GetReplyRepliesAsync(
+                aidAtStart, rootId, pn: page, ps: 20, upperMid: _ownerMid);
+            if (_closing || _aid != aidAtStart) return;
+            if (!ok || more.Count == 0) break;
+
+            foreach (var r in more)
+                if (r.Rpid > 0 && root.Replies.All(x => x.Rpid != r.Rpid))
+                    root.Replies.Add(r);
+            page++;
+            target = root.Replies.FirstOrDefault(r => r.Rpid == anchor);
+            if (more.Count < 20) break;   // 最后一页
+        }
+
+        if (target == null)
+        {
+            _pendingFocusRpid = 0;
+            _pendingFocusRootRpid = 0;
+            Svc.Toast.Show("没能定位到这条评论, 可能已被删除");
+            return;
+        }
+
+        _pendingFocusRpid = 0;
+        _pendingFocusRootRpid = 0;
+        root.ReplyCount = Math.Max(root.ReplyCount, root.Replies.Count);
+        // 打开详情(不自动补全: 回复已经按需拉到目标所在页)
+        ShowCommentDetail(threadRoot: root, focus: target, autoExpand: false);
+        await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+        ScrollDetailReplyToAndFlash(root, target);
+    }
+
+    /// <summary>
+    /// 根评论定位: 首屏(带 seek_rpid)加载完成后, 在根评论列表里找到这条,
+    /// 滚进视野 + 闪两下 + 弹出回复框。
+    /// </summary>
+    private void TryApplyPendingCommentFocus()
+    {
+        var anchor = _pendingFocusRpid;
+        if (anchor <= 0 || _closing || !_commentsLoaded) return;
+        // 楼中楼目标由 FocusNestedCommentAsync 单独处理, 这里只管根评论
+        if (_pendingFocusRootRpid > 0 && _pendingFocusRootRpid != anchor) return;
+
+        var target = _commentItems.FirstOrDefault(c => c.Rpid == anchor);
+        if (target == null)
+        {
+            // 首屏没命中(seek_rpid 被忽略/评论在更深页): 继续翻页找
+            _ = PageUntilPendingFoundAsync();
+            return;
+        }
+
+        _pendingFocusRpid = 0;
+        _pendingFocusRootRpid = 0;
+
+        var fe = CommentList?.ItemContainerGenerator.ContainerFromItem(target) as FrameworkElement;
+        if (fe == null && CommentList != null)
+        {
+            CommentList.UpdateLayout();
+            fe = CommentList.ItemContainerGenerator.ContainerFromItem(target) as FrameworkElement;
+        }
+        if (fe != null)
+        {
+            fe.BringIntoView();
+            RestoreVisibleCommentCardsNow(forceLayout: true);
+            FlashCommentCard(fe);
+        }
+    }
+
+    /// <summary>首屏没命中时继续翻页查找(有上限, 避免深坑无限请求)。</summary>
+    private async Task PageUntilPendingFoundAsync()
+    {
+        var anchor = _pendingFocusRpid;
+        if (anchor <= 0) return;
+        var guard = 0;
+        while (_pendingFocusRpid == anchor && _commentHasMore && guard++ < 8 && !_closing)
+        {
+            await LoadMoreCommentsAsync();
+            RevealPendingComments(int.MaxValue);
+            await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+            if (_commentItems.Any(c => c.Rpid == anchor))
+            {
+                TryApplyPendingCommentFocus();
+                return;
+            }
+        }
+        if (_pendingFocusRpid == anchor)
+        {
+            _pendingFocusRpid = 0;
+            _pendingFocusRootRpid = 0;
+            Svc.Toast.Show("没能定位到这条评论, 可能已被删除");
+        }
+    }
+
+    /// <summary>详情页里把某条回复滚进视野并高亮。</summary>
+    private void ScrollDetailReplyToAndFlash(CommentItem root, CommentItem target)
+    {
+        if (_closing || !IsCommentDetailOpen || !ReferenceEquals(_detailThreadRoot, root)) return;
+        var fe = DetailRepliesList?.ItemContainerGenerator.ContainerFromItem(target) as FrameworkElement;
+        if (fe == null && DetailRepliesList != null)
+        {
+            DetailRepliesList.UpdateLayout();
+            fe = DetailRepliesList.ItemContainerGenerator.ContainerFromItem(target) as FrameworkElement;
+        }
+        if (fe != null)
+        {
+            fe.BringIntoView();
+            FlashCommentCard(fe);
+        }
+    }
+
+    /// <summary>
+    /// 让一张评论卡片闪两下 + **铺一层强调色底**（2026-12-04 用户报"跳过去没有高亮标记"）。
+    /// 底色比单纯闪透明度更容易一眼看到"就是这一条"。
+    /// </summary>
+    private static void FlashCommentCard(FrameworkElement fe)
+    {
+        if (fe == null) return;
+
+        var border = FindCommentCardBorder(fe);
+        if (border != null)
+        {
+            try
+            {
+                // B 站粉 40% 透明, 深浅主题下都够醒目、又不遮住正文
+                var brush = new SolidColorBrush(Color.FromArgb(0x66, 0xFB, 0x72, 0x99)) { Opacity = 0 };
+                border.Background = brush;
+                var glow = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(200))
+                {
+                    AutoReverse = true,
+                    RepeatBehavior = new RepeatBehavior(2),
+                    FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop
+                };
+                glow.Completed += (_, _) =>
+                {
+                    try { border.ClearValue(Border.BackgroundProperty); } catch { /* 卡片已回收 */ }
+                };
+                brush.BeginAnimation(Brush.OpacityProperty, glow,
+                    HandoffBehavior.SnapshotAndReplace);
+            }
+            catch { /* 高亮失败不影响定位 */ }
+        }
+
+        // 再叠一个透明度脉冲, 滚动到位时观感更明确
+        var flash = new DoubleAnimation(1, 0.35, TimeSpan.FromMilliseconds(160))
+        {
+            AutoReverse = true,
+            RepeatBehavior = new RepeatBehavior(3),
+            FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop
+        };
+        fe.BeginAnimation(OpacityProperty, flash);
+    }
+
+    /// <summary>找到评论卡片模板根那颗带底部分隔线的 Border(用于高亮背景)。</summary>
+    private static Border? FindCommentCardBorder(DependencyObject root)
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is Border b && b.BorderThickness.Bottom > 0) return b;
+            var found = FindCommentCardBorder(child);
+            if (found != null) return found;
+        }
+        return null;
     }
 
 }

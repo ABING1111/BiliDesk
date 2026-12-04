@@ -85,6 +85,7 @@ public static class MsgFeedParser
         var item = new MsgFeedItem
         {
             Id = GetLong(e, "id"),
+            Kind = kind,
             ActionText = DefaultAction(kind)
         };
 
@@ -119,7 +120,7 @@ public static class MsgFeedParser
 
         // ---------------------------------------------------------------- 详情
         if (e.TryGetProperty("item", out var detail) && detail.ValueKind == JsonValueKind.Object)
-            ReadDetail(item, detail);
+            ReadDetail(item, detail, kind);
 
         // 时间: 按类别取对应字段, 再退回 item 里的通用时间
         item.Time = kind switch
@@ -149,7 +150,7 @@ public static class MsgFeedParser
         item.UserFace = UrlUtil.Normalize(GetStr(u, "avatar"));
     }
 
-    private static void ReadDetail(MsgFeedItem item, JsonElement d)
+    private static void ReadDetail(MsgFeedItem item, JsonElement d, MsgTab kind)
     {
         // 别人说了什么: source_content 是"直接回复/被@的那条内容", reply_content 是备选
         var content = GetStr(d, "source_content");
@@ -168,6 +169,14 @@ public static class MsgFeedParser
 
         item.BusinessId = GetInt(d, "business_id");
 
+        // 定位评论要用的标识(2026-12-04)。缺字段一律 0, 由 HasComment 决定回退。
+        item.SubjectId = GetLong(d, "subject_id");
+        item.RootId = GetLong(d, "root_id");
+        item.SourceId = GetLong(d, "source_id");
+        item.TargetId = GetLong(d, "target_id");
+        item.ReplyType = GetStr(d, "type");
+        item.Business = GetStr(d, "business");
+
         // 能直接拿 BV 号最好(进内置播放器); 拿不到再从 uri 里抠
         var bvid = GetStr(d, "bvid");
         if (bvid.Length == 0) bvid = DynamicParser.ExtractBvidFromJumpUrl(uri);
@@ -184,6 +193,83 @@ public static class MsgFeedParser
             if (title.Length > 0 && item.Content.Length == 0) item.Content = title;
             item.ContextTitle = "";
         }
+
+        // ★ 宽容兜底: 点赞条目的正文偶尔不在 title 而在 desc/content/message 里(不同灰度)。
+        //   不补这一步, "打开自己的评论卡片"就会是一张只有头像和按钮的空卡。
+        if (item.Content.Length == 0)
+        {
+            foreach (var key in new[] { "content", "desc", "summary", "message" })
+            {
+                var alt = GetStr(d, key);
+                if (alt.Length > 0) { item.Content = alt; break; }
+            }
+        }
+
+        // ★ 推导"要展示/定位的那条评论":
+        //   · 回复/@: source_id 就是别人发的那条(正文在 source_content 里); 缺了退回 target_id;
+        //   · 点赞: item_id 只有"被赞对象是评论"时才是评论 rpid —— 赞了视频/动态时不能当评论。
+        switch (kind)
+        {
+            case MsgTab.Reply:
+            case MsgTab.At:
+                item.CommentId = item.SourceId > 0 ? item.SourceId : item.TargetId;
+                // ★ root_id 缺失时用 target_id 兜底: 「回复我的」常见形态是别人回复了我的某条
+                //   评论, target_id 就是被回复的那条 —— 拿它当线程根去拉楼中楼, 通常能直接
+                //   找到这条回复(否则会退化成"根评论定位", 大概率找不到、要用户自己翻)。
+                if (item.RootId <= 0 && item.TargetId > 0 && item.TargetId != item.CommentId)
+                    item.RootId = item.TargetId;
+                break;
+
+            case MsgTab.Like:
+                item.IsCommentLike = LooksLikeCommentObject(item);
+                if (item.IsCommentLike)
+                {
+                    var likedId = GetLong(d, "item_id");
+                    item.CommentId = likedId > 0 ? likedId : item.SourceId;
+                }
+                break;
+        }
+
+        if (item.CommentId > 0) item.CommentType = ResolveCommentType(item);
+    }
+
+    /// <summary>
+    /// 点赞通知的对象是不是"评论"。
+    /// ★ 点赞接口的 type 可能是 video / reply / dynamic, business 可能是 "视频" / "评论";
+    ///   只有落到评论(评论/回复)上才该弹评论卡片, 赞了视频仍然走"打开视频"。
+    /// </summary>
+    private static bool LooksLikeCommentObject(MsgFeedItem item)
+    {
+        static bool Has(string s, string needle)
+            => s.Length > 0 && s.Contains(needle, StringComparison.OrdinalIgnoreCase);
+
+        var type = item.ReplyType;
+        var business = item.Business;
+        return Has(type, "reply") || Has(type, "comment")
+            || Has(business, "评论") || Has(business, "reply") || Has(business, "comment");
+    }
+
+    /// <summary>
+    /// 推断 B 站评论区类型代码(1 稿件 / 11 相簿 / 12 专栏 / 17 动态)。
+    /// ★ 优先按来源地址/类型字符串判断(它们比 business_id 更直观), 判不出再信
+    ///   business_id, 最后兜底 1 —— 这个值只影响赞/踩/删请求的 type 参数。
+    /// </summary>
+    private static int ResolveCommentType(MsgFeedItem item)
+    {
+        static bool Has(string s, string needle)
+            => s.Length > 0 && s.Contains(needle, StringComparison.OrdinalIgnoreCase);
+        static bool Eq(string s, string t)
+            => string.Equals(s, t, StringComparison.OrdinalIgnoreCase);
+
+        var uri = item.ContextUri;
+        var type = item.ReplyType;
+
+        if (item.Bvid.Length > 0 || Has(uri, "/video/") || Eq(type, "video")) return 1;
+        if (Has(uri, "t.bilibili.com") || Has(uri, "/dynamic/") || Eq(type, "dynamic")) return 17;
+        if (Has(uri, "/read/") || Eq(type, "article")) return 12;
+        if (Has(uri, "album") || Eq(type, "album") || Eq(type, "pic")) return 11;
+
+        return item.BusinessId is 1 or 11 or 12 or 17 ? item.BusinessId : 1;
     }
 
     /// <summary>读分页游标</summary>

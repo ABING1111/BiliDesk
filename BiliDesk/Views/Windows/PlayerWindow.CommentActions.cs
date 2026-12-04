@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -820,25 +820,39 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
     private void OpenCommentCard(CommentItem item)
     {
         if (_closing || item == null) return;
-        // 单实例: 已开着的先关(换一条评论时直接替换)
-        CloseCommentCard();
 
-        var win = new CommentCardWindow(item, this, this);
-        win.Closed += (_, _) =>
+        // ★ 2026-12-04 修"打开卡片不是秒开": 复用同一个 CommentCardWindow,
+        //   不再每次 new 一个 Window(AllowsTransparency + 阴影窗首次创建/解析 XAML 很慢)。
+        //   用户关掉卡片时 Closed 会把 _commentCardWindow 置空, 下次再新建。
+        var win = _commentCardWindow;
+        if (win == null)
         {
-            if (ReferenceEquals(_commentCardWindow, win)) _commentCardWindow = null;
-        };
-        _commentCardWindow = win;
-        try
-        {
-            win.Show();
+            win = new CommentCardWindow(item, this, this);
+            win.Closed += (_, _) =>
+            {
+                if (ReferenceEquals(_commentCardWindow, win)) _commentCardWindow = null;
+            };
+            _commentCardWindow = win;
+            try
+            {
+                win.Show();
+            }
+            catch (Exception ex)
+            {
+                App.ReportError(ex);
+                _commentCardWindow = null;
+                Svc.Toast.Show("打开评论卡片失败");
+                return;
+            }
         }
-        catch (Exception ex)
+        else
         {
-            App.ReportError(ex);
-            _commentCardWindow = null;
-            Svc.Toast.Show("打开评论卡片失败");
-            return;
+            // 换一条评论: 先把上一条线程的回复收回预览(内存), 再复用窗口重绑内容
+            var old = win.Comment;
+            if (old != null && old.HasReplies &&
+                !(IsCommentDetailOpen && ReferenceEquals(_detailThreadRoot, old)))
+                old.TrimRepliesToPreview();
+            win.SetComment(item);
         }
 
         // 卡片里楼中楼保持展开: 进来就把这条线程的回复自动补全(与右栏详情同一套)
@@ -851,9 +865,29 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
         _commentCardWindow = null;
         if (win == null) return;
         var comment = win.Comment;
+        // 真正销毁(切 tab / 关播放器), 不要走"隐藏复用"那条路
+        win.ReuseOnHide = false;
         try { win.Close(); } catch { /* 关闭失败不影响播放器 */ }
         // 卡片里自动补全的楼中楼收回到预览量(内存优化, 见 CommentItem.TrimRepliesToPreview)。
         // ★ 右栏详情正开着同一条线程时不能收 —— 那是它在用的数据。
+        if (comment != null && comment.HasReplies)
+        {
+            if (!(IsCommentDetailOpen && ReferenceEquals(_detailThreadRoot, comment)))
+                comment.TrimRepliesToPreview();
+        }
+    }
+
+    /// <summary>
+    /// 换片时只**隐藏**卡片窗口而不销毁(2026-12-04, 修"打开卡片不是秒开")。
+    /// ★ 每换一个视频都 Close + 新建的话, 每次首次点开卡片都要重新造一个
+    ///   AllowsTransparency 顶层窗(明显慢)。藏起来复用, 下次点开几乎是瞬时的。
+    /// </summary>
+    private void HideCommentCardForReuse()
+    {
+        var win = _commentCardWindow;
+        if (win == null) return;
+        var comment = win.Comment;
+        try { win.Hide(); } catch { /* 隐藏失败就下次重建 */ }
         if (comment != null && comment.HasReplies)
         {
             if (!(IsCommentDetailOpen && ReferenceEquals(_detailThreadRoot, comment)))
@@ -873,7 +907,7 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
 
     /// <summary>卡片是否仍显示着这条评论(异步补全/加载中途关闭或换条时据此收手)。</summary>
     private bool IsCardShowing(CommentItem comment)
-        => _commentCardWindow != null && ReferenceEquals(_commentCardWindow.Comment, comment);
+        => _commentCardWindow is { IsVisible: true } w && ReferenceEquals(w.Comment, comment);
 
     /// <summary>
     /// 卡片里把一条线程的楼中楼**自动补全**(与右栏 ShowCommentDetail 后的行为一致):
@@ -991,6 +1025,15 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
     }
 
     void ICommentCardHost.CloseCard() => CloseCommentCard();
+
+    // 播放器卡片保持原行为: 「回复」交回右栏评论详情; 不显示「打开出处」、不支持内联回复。
+    bool ICommentCardHost.SupportsInlineReply => false;
+    bool ICommentCardHost.SupportsOpenSource => false;
+
+    Task<(bool ok, string? err)> ICommentCardHost.PostReplyAsync(CommentItem target, string text)
+        => Task.FromResult<(bool, string?)>((false, "请在右侧评论详情里回复"));
+
+    void ICommentCardHost.OpenSource(CommentItem item) { /* 播放器卡片不需要 */ }
 
     void ICommentCardHost.OpenUserSpace(long mid)
     {

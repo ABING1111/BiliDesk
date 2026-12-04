@@ -64,6 +64,15 @@ public class PlayerService
         => Play(title, win => win.PlayVideo(bvid, bangumi));
 
     /// <summary>
+    /// 播放视频并**定位到某条评论**(消息页卡片里点「回复」时用, 2026-12-04)。
+    /// 播放器起播后会自动切到评论页、找到这条评论并弹出回复输入框。
+    /// </summary>
+    /// <param name="commentRpid">要定位/回复的那条评论 rpid</param>
+    /// <param name="rootRpid">该评论所在线程的根评论 rpid(与 commentRpid 相同表示它本身是根评论)</param>
+    public void PlayVideoAndFocusComment(string bvid, long commentRpid, long rootRpid, string? title = null)
+        => Play(title, win => win.PlayVideoAndFocusComment(bvid, commentRpid, rootRpid));
+
+    /// <summary>
     /// 打开直播间(首页「直播」tab 用)。复用同一个播放器窗口, 走"直播"分支:
     /// 不查视频详情、不加载弹幕、不查三连状态、不上报历史进度。
     /// </summary>

@@ -306,10 +306,16 @@ public class MessagesViewModel : ObservableObject
         var sessionsTask = Svc.Api.GetMsgSessionsAsync();
         var unreadTask = Svc.Api.GetMsgUnreadAsync();
         var profileTask = LoadMyProfileAsync();
-        // ★ 顺带把表情面板预热一次(2026-11-28): 私信历史里的表情图, 服务端 e_infos 会漏掉
-        //   "我自己发的"那些, 要靠这份本地面板兜底(见 AttachEmotes)。面板是跨页面单例,
-        //   拉过一次就一直有; 不 await —— 它是兜底数据, 不该拖慢首屏。
-        _ = Svc.CommentEmotes.EnsureLoadedAsync();
+        // ★ 2026-12-04 修"第一次进入私信页卡顿": 表情面板不要在首屏同一拍去拉。
+        //   它会在返回后触发一轮"缺表情消息补全 + 气泡重建", 和首屏渲染撞在一起就是明显卡顿。
+        //   这里延到 ApplicationIdle(首屏画完)再拉; 补全本身也分帧进行(见 FillMissingEmotes)。
+        var warmupDispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (warmupDispatcher != null)
+            _ = warmupDispatcher.BeginInvoke(
+                new Action(() => _ = Svc.CommentEmotes.EnsureLoadedAsync()),
+                System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        else
+            _ = Svc.CommentEmotes.EnsureLoadedAsync();
         try
         {
             var (ok, err, sessions) = await sessionsTask;
@@ -485,8 +491,15 @@ public class MessagesViewModel : ObservableObject
                 ThreadError = err ?? "私信内容加载失败";
                 return;
             }
-            foreach (var m in items) Messages.Add(m);
-            MarkGroups();
+            // ★ 2026-12-04 修"第一次进私信页卡顿": 消息气泡是 RichTextBox, 一次性 Add 三十条
+            //   会让同一帧里建三十棵富文本树。先算好分组, 再分批入列、每批让一帧, 把建树摊开。
+            MarkGroups(items);
+            var added = 0;
+            foreach (var m in items)
+            {
+                Messages.Add(m);
+                if (++added % 8 == 0) await YieldBackgroundAsync();
+            }
             // ★ 服务端 e_infos 会漏掉"我自己发的"表情 —— 用本地面板补上(见 AttachEmotes)
             FillMissingEmotes();
             if (Messages.Count == 0) ThreadError = "还没有聊过, 发条消息打个招呼吧";
@@ -520,14 +533,17 @@ public class MessagesViewModel : ObservableObject
     /// ★ 单独抽出来是因为"发完消息追加一条"之后也要重算末尾这一组 ——
     ///   否则刚发的第二条还会带着头像, 和上面那几条不一样。
     /// </summary>
-    private void MarkGroups()
+    private void MarkGroups() => MarkGroups(Messages);
+
+    /// <summary>在**入列前**按顺序算好 ShowHeader(批量加消息时不至于先渲染错分组)。</summary>
+    private static void MarkGroups(IEnumerable<MsgItem> items)
     {
         // ★ 分组键用"IsMine ? 0 : SenderUid"而不是裸 SenderUid:
         //   自己发的消息里, 服务端回来的带真实 mid, 乐观追加的那条填的是 MyMid
         //   (取不到时是 -1) —— 直接用 SenderUid 会让"刚发的这条"另起一组,
         //   界面上表现为自己连着发的两句之间突然又冒出一次头像。
         long prevKey = long.MinValue;
-        foreach (var m in Messages)
+        foreach (var m in items)
         {
             if (m.IsSystem)
             {
@@ -540,6 +556,14 @@ public class MessagesViewModel : ObservableObject
             m.ShowHeader = key != prevKey;
             prevKey = key;
         }
+    }
+
+    /// <summary>把 UI 线程让到 Background 一帧(让布局/渲染先跑, 避免一次建太多气泡卡住)。</summary>
+    private static async Task YieldBackgroundAsync()
+    {
+        if (System.Windows.Application.Current?.Dispatcher == null) return;
+        await System.Windows.Threading.Dispatcher.Yield(
+            System.Windows.Threading.DispatcherPriority.Background);
     }
 
     /// <summary>加载更早的消息(向上翻页)</summary>
@@ -719,9 +743,9 @@ public class MessagesViewModel : ObservableObject
     ///   与私信是同一个接口, 图地址完全一致。
     /// ★ 只从真实表里查(面板), **不凭"正文里有方括号"造表情**: 用户可能真在写 `[0]`、`[待办]`。
     /// </summary>
-    private void AttachEmotes(MsgItem item)
+    private bool AttachEmotes(MsgItem item)
     {
-        if (item.Text.Length == 0) return;
+        if (item.Text.Length == 0) return false;
 
         var added = false;
         foreach (var code in MsgContentParser.Shortcodes(item.Text))
@@ -734,6 +758,7 @@ public class MessagesViewModel : ObservableObject
         }
 
         if (added) item.RaiseEmotesChanged();
+        return added;
     }
 
     /// <summary>
@@ -741,14 +766,22 @@ public class MessagesViewModel : ObservableObject
     ///
     /// ★ 面板是懒加载的: 私信历史往往先回来、面板后到。没这一步的话,
     ///   "先打开私信页、再点表情按钮"这条路上, 已经显示成短代码的那些消息永远不会变成图。
+    /// ★★ 2026-12-04 改成分帧补: 每条消息补完表情都会让它的气泡重建(FlowDocument),
+    ///   一次性补几十条会在 UI 线程上排一大摞, 表现就是"刚进私信页卡一下"。
+    ///   这里每补一条就 Background 让一帧, 把重建摊到多帧里。
     /// </summary>
-    private void FillMissingEmotes()
+    private async void FillMissingEmotes()
     {
         if (Svc.CommentEmotes.Packages.Count == 0) return;
-        foreach (var item in Messages)
+        // 快照: 补的过程中用户可能发消息/切会话改了集合
+        var snapshot = Messages.ToList();
+        foreach (var item in snapshot)
         {
             if (item.IsSystem || item.Text.Length == 0) continue;
-            AttachEmotes(item);
+            if (!AttachEmotes(item)) continue;
+            if (System.Windows.Application.Current?.Dispatcher != null)
+                await System.Windows.Threading.Dispatcher.Yield(
+                    System.Windows.Threading.DispatcherPriority.Background);
         }
     }
 

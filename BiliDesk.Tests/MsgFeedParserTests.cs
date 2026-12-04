@@ -283,6 +283,117 @@ public class MsgFeedParserTests
         """);
         Assert.Equal("BV1GJ411x7h7", MsgFeedParser.ParsePage(MsgTab.Reply, data).Items[0].Bvid);
     }
+
+    // ---------------------------------------------------------------- 跳转评论(2026-12-04)
+
+    [Fact]
+    public void Reply_ParsesCommentTarget()
+    {
+        var data = Parse("""
+        {
+          "items": [ {
+            "id": 1,
+            "user": { "mid": 42, "nickname": "小明" },
+            "item": {
+              "subject_id": 123456,
+              "root_id": 900,
+              "source_id": 901,
+              "target_id": 800,
+              "type": "video",
+              "business_id": 1,
+              "source_content": "回复内容",
+              "uri": "https://www.bilibili.com/video/BV1xx411c7mD"
+            },
+            "reply_time": 1700000000
+          } ]
+        }
+        """);
+
+        var item = MsgFeedParser.ParsePage(MsgTab.Reply, data).Items[0];
+        Assert.True(item.HasComment);
+        Assert.Equal(901, item.CommentId);   // 回复通知定位"别人回复的那条"
+        Assert.Equal(123456, item.SubjectId);
+        Assert.Equal(900, item.RootId);
+        Assert.Equal(800, item.TargetId);
+        Assert.Equal(1, item.CommentType);
+
+        var c = item.ToCommentCardComment();
+        Assert.Equal(901, c.Rpid);
+        Assert.Equal("小明", c.UserName);
+        Assert.Equal("回复内容", c.Content);
+    }
+
+    [Fact]
+    public void Reply_FallsBackRootIdToTargetId()
+    {
+        // 缺 root_id 时用 target_id 当线程根, 让播放器能按"楼中楼"直接拉到这条回复
+        var data = Parse("""
+        { "items": [ {
+            "id": 1,
+            "user": { "mid": 42, "nickname": "小明" },
+            "item": { "subject_id": 123, "source_id": 901, "target_id": 800,
+                      "type": "video", "source_content": "回复内容",
+                      "uri": "https://www.bilibili.com/video/BV1xx411c7mD" },
+            "reply_time": 1700000000
+        } ] }
+        """);
+
+        var item = MsgFeedParser.ParsePage(MsgTab.Reply, data).Items[0];
+        Assert.Equal(901, item.CommentId);
+        Assert.Equal(800, item.RootId);
+    }
+
+    [Fact]
+    public void At_FallsBackToTargetIdWhenSourceMissing()
+    {
+        var data = Parse("""
+        { "items": [ {
+            "id": 2,
+            "user": { "mid": 7, "nickname": "阿伟" },
+            "item": { "subject_id": 55, "target_id": 777, "type": "dynamic",
+                      "source_content": "@我 看这个", "uri": "https://t.bilibili.com/55" },
+            "at_time": 1700000000
+        } ] }
+        """);
+
+        var item = MsgFeedParser.ParsePage(MsgTab.At, data).Items[0];
+        Assert.True(item.HasComment);
+        Assert.Equal(777, item.CommentId);
+        Assert.Equal(17, item.CommentType);   // 动态评论
+    }
+
+    [Fact]
+    public void Like_CommentTargetIsShownButVideoLikeIsNot()
+    {
+        // 赞的是"我的评论" → 能定位到评论
+        var commentLike = Parse("""
+        { "latest": { "items": [ {
+            "id": 1, "users": [ { "mid": 2, "nickname": "甲" } ], "like_time": 100,
+            "item": { "item_id": 888, "subject_id": 123, "type": "reply", "business": "评论",
+                      "title": "我的评论", "uri": "https://www.bilibili.com/video/BV1aa" }
+        } ] }, "total": { "cursor": { "is_end": true }, "items": [] } }
+        """);
+        var ci = MsgFeedParser.ParsePage(MsgTab.Like, commentLike).Items[0];
+        Assert.True(ci.IsCommentLike);
+        Assert.True(ci.HasComment);
+        Assert.Equal(888, ci.CommentId);
+        Assert.Equal(123, ci.SubjectId);
+        Assert.Equal(1, ci.CommentType);
+        // 被赞的是自己的评论 → 卡片作者显示"我"
+        Assert.Equal("我", ci.ToCommentCardComment().UserName);
+
+        // 赞的是"视频" → 不该弹评论卡片, 应回退到打开视频
+        var videoLike = Parse("""
+        { "latest": { "items": [ {
+            "id": 2, "users": [ { "mid": 3, "nickname": "乙" } ], "like_time": 101,
+            "item": { "item_id": 4242, "type": "video", "business": "视频",
+                      "title": "某视频", "uri": "https://www.bilibili.com/video/BV1bb" }
+        } ] }, "total": { "cursor": { "is_end": true }, "items": [] } }
+        """);
+        var vi = MsgFeedParser.ParsePage(MsgTab.Like, videoLike).Items[0];
+        Assert.False(vi.IsCommentLike);
+        Assert.False(vi.HasComment);
+    }
 }
 
 /// <summary>表情短代码切分(私信气泡与输入框共用同一套规则)</summary>
