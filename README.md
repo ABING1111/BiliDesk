@@ -14,6 +14,7 @@
 [![Platform](https://img.shields.io/badge/Windows-10%2B-0078D4?logo=windows11&logoColor=white&style=flat-square)](#-下载安装)
 [![.NET](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white&style=flat-square)](#-从源码构建)
 [![License](https://img.shields.io/github/license/ABING1111/BiliDesk?style=flat-square)](LICENSE)
+[![Stars](https://img.shields.io/github/stars/ABING1111/BiliDesk?style=flat-square&label=Stars)](https://github.com/ABING1111/BiliDesk/stargazers)
 
 [下载](https://github.com/ABING1111/BiliDesk/releases/latest) · [功能特性](#-功能特性) · [软件预览](#-软件预览) · [快捷键](#-快捷键) · [从源码构建](#-从源码构建)
 
