@@ -21,13 +21,12 @@
     -->
     <Grid>
         <!-- 磨砂圆底。Effect 挂在这层空 Border 上, 不要挂到内容上 —— 否则文字会被
-             整棵子树栅格化而发糊(与 FloatingIconButtonStyle 同一个坑)。 -->
+             整棵子树栅格化而发糊(与 FloatingIconButtonStyle 同一个坑)。
+             投影统一用全局 CapsuleShadowEffect(2026-12-04), 与各页吸顶胶囊同一档。 -->
         <Border x:Name="Shell" CornerRadius="22"
                 Background="{DynamicResource FrostedPanelBrush}"
-                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1">
-            <Border.Effect>
-                <DropShadowEffect BlurRadius="14" ShadowDepth="1" Opacity="0.08" />
-            </Border.Effect>
+                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                Effect="{StaticResource CapsuleShadowEffect}">
         </Border>
 
         <!-- 放大镜: 收起/展开都在同一个位置, 展开时它自然变到输入框左端 -->

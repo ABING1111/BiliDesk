@@ -24,10 +24,8 @@
     <Grid>
         <Border x:Name="Shell" CornerRadius="23"
                 Background="{DynamicResource FrostedPanelBrush}"
-                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1">
-            <Border.Effect>
-                <DropShadowEffect BlurRadius="14" ShadowDepth="1" Opacity="0.08" />
-            </Border.Effect>
+                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                Effect="{StaticResource CapsuleShadowEffect}">
         </Border>
 
         <!-- 收起态图标: 只在收起时出现, 展开后让位给两枚 tab -->

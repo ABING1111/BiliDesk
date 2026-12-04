@@ -6,20 +6,16 @@
              Background="{DynamicResource AppBackgroundBrush}"
              PreviewMouseDown="OnPagePreviewMouseDown">
     <UserControl.Resources>
-        <!-- 类别胶囊的容器: 底色、描边、圆角、投影只写这一处, 排序圆(TabSortBox)内部用的是同一套值。
+        <!-- 类别胶囊的**内容层**: 底色透明(磨砂底与投影都由下面那颗空投影底层 CapsuleShadowLayerStyle 画),
+             描边、圆角、内边距仍写这一处。排序圆(TabSortBox)内部用同一套磨砂底 + CapsuleShadowEffect。
              ★ 显隐不在这里用 DataTrigger 绑档位, 而是由 code-behind 的 UpdateFilterRowVisibility 决定:
                除了窄档要收起, 还要处理"类别胶囊 + 排序圆"横向撞到搜索框的情况(见那个方法的说明)。 -->
         <Style x:Key="FilterCapsuleStyle" TargetType="Border">
-            <Setter Property="Background" Value="{DynamicResource FrostedPanelBrush}" />
+            <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="22" />
             <Setter Property="Padding" Value="5" />
-            <Setter Property="Effect">
-                <Setter.Value>
-                    <DropShadowEffect BlurRadius="14" ShadowDepth="1" Opacity="0.08" />
-                </Setter.Value>
-            </Setter>
         </Style>
         <!-- 类别 tab 用全局 SettingsTabStyle(内边距 20,8 的原始尺寸), 2026-12-04 用户要求
              "tab 大小改为与原来一致" —— 之前为了塞下排序圆把它收窄到 12, 那是错的取法:
@@ -52,25 +48,29 @@
 
             <!-- ★ 与排序圆之间的 8px 写在胶囊自己的右外边距上(不写在排序圆左边): 窄档胶囊收起后
                  它的外边距不占位, 排序圆就贴到 x=36, 不会在左边凭空多出 8px。 -->
-            <Border x:Name="KindTabs" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0"
-                    Style="{StaticResource FilterCapsuleStyle}">
-                <StackPanel Orientation="Horizontal">
-                    <RadioButton GroupName="SearchKind" Style="{StaticResource SettingsTabStyle}"
-                                 Content="视频" IsChecked="{Binding IsVideoKind, Mode=TwoWay}" />
-                    <RadioButton GroupName="SearchKind" Style="{StaticResource SettingsTabStyle}"
-                                 Content="直播间" Margin="2,0,0,0"
-                                 IsChecked="{Binding IsLiveKind, Mode=TwoWay}" />
-                    <RadioButton GroupName="SearchKind" Style="{StaticResource SettingsTabStyle}"
-                                 Content="番剧" Margin="2,0,0,0"
-                                 IsChecked="{Binding IsBangumiKind, Mode=TwoWay}" />
-                    <!-- 用户 / UP 主(2026-11-06 新增, issue #47):
-                         B 站网页版把"用户"单列一档, 程序里以前完全没有这一类 —— 按 UP 主名字搜索
-                         只能搜到 TA 的视频、搜不到账号本身。走 search_type=bili_user。 -->
-                    <RadioButton GroupName="SearchKind" Style="{StaticResource SettingsTabStyle}"
-                                 Content="UP主" Margin="2,0,0,0"
-                                 IsChecked="{Binding IsUserKind, Mode=TwoWay}" />
-                </StackPanel>
-            </Border>
+            <!-- 投影底层(2026-12-04): 空 Border 承载磨砂底 + 投影, 类别胶囊内容层透明 ⇒
+                 投影不会把 Tab 文字栅格化; 填充只在这一层, 亚克力半透明度不叠实。 -->
+            <Grid Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
+                <Border Style="{StaticResource CapsuleShadowLayerStyle}" />
+                <Border x:Name="KindTabs" Style="{StaticResource FilterCapsuleStyle}">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton GroupName="SearchKind" Style="{StaticResource SettingsTabStyle}"
+                                     Content="视频" IsChecked="{Binding IsVideoKind, Mode=TwoWay}" />
+                        <RadioButton GroupName="SearchKind" Style="{StaticResource SettingsTabStyle}"
+                                     Content="直播间" Margin="2,0,0,0"
+                                     IsChecked="{Binding IsLiveKind, Mode=TwoWay}" />
+                        <RadioButton GroupName="SearchKind" Style="{StaticResource SettingsTabStyle}"
+                                     Content="番剧" Margin="2,0,0,0"
+                                     IsChecked="{Binding IsBangumiKind, Mode=TwoWay}" />
+                        <!-- 用户 / UP 主(2026-11-06 新增, issue #47):
+                             B 站网页版把"用户"单列一档, 程序里以前完全没有这一类 —— 按 UP 主名字搜索
+                             只能搜到 TA 的视频、搜不到账号本身。走 search_type=bili_user。 -->
+                        <RadioButton GroupName="SearchKind" Style="{StaticResource SettingsTabStyle}"
+                                     Content="UP主" Margin="2,0,0,0"
+                                     IsChecked="{Binding IsUserKind, Mode=TwoWay}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
 
             <!-- 排序圆: 只在"已提交关键词的视频搜索"里出现(VM.ShowVideoSort) ——
                  直播间 / 番剧 / UP主 的接口没有排序参数, 没搜过关键词时也没有可排的结果。
