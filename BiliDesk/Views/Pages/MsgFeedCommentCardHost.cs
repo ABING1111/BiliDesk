@@ -231,8 +231,9 @@ internal sealed class MsgFeedCommentCardHost : ICommentCardHost
 
     /// <summary>
     /// 打开这条评论的出处:
-    ///  · 视频 → 内置播放器并定位/高亮到这条评论(修复"没有高亮、位置要自己翻");
-    ///  · 其它(动态/专栏等) → 内置浏览器打开 <c>#reply&lt;rpid&gt;</c>(网页会定位并高亮)。
+    ///  · 视频 → 内置播放器并定位/高亮到这条评论;
+    ///  · 图文/动态 → **软件内**打开动态详情卡片(不新开浏览器);
+    ///  · 其它(专栏等失败兜底) → 内置浏览器 <c>#reply&lt;rpid&gt;</c>。
     /// </summary>
     public void OpenSource(CommentItem item)
     {
@@ -252,14 +253,84 @@ internal sealed class MsgFeedCommentCardHost : ICommentCardHost
             return;
         }
 
+        var owner = Window ?? _owner;
+
+        // 图文/动态: 在软件内的动态详情卡片里打开, 不拉起浏览器
+        if (ShouldOpenAsDynamic())
+        {
+            var dynamicId = ResolveDynamicId();
+            Window?.Close();
+            _ = OpenDynamicSourceAsync(dynamicId, commentRpid, owner);
+            return;
+        }
+
         var url = ResolveSourceUrl(commentRpid);
         if (url.Length == 0)
         {
             Svc.Toast.Show("没有可打开的来源地址");
             return;
         }
-        LinkLauncher.OpenInBrowser(url, Window ?? _owner);
+        LinkLauncher.OpenInBrowser(url, owner);
         Window?.Close();
+    }
+
+    /// <summary>是否是"图文/动态"类来源(播放器不支持, 但有软件内动态详情卡片)。</summary>
+    private bool ShouldOpenAsDynamic()
+    {
+        if (_item.CommentType is 11 or 12 or 17) return true;
+        var uri = _item.ContextUri;
+        return uri.Contains("t.bilibili.com/", StringComparison.OrdinalIgnoreCase)
+            || uri.Contains("/opus/", StringComparison.OrdinalIgnoreCase)
+            || uri.Contains("/dynamic/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>取出动态 id: 优先 subject_id(动态评论), 否则从 uri 的 opus/dynamic 地址里抠。</summary>
+    private long ResolveDynamicId()
+    {
+        if (_item.SubjectId > 0 && _item.CommentType != 1) return _item.SubjectId;
+
+        var uri = _item.ContextUri;
+        if (string.IsNullOrEmpty(uri)) return _item.SubjectId;
+
+        foreach (var marker in new[] { "/opus/", "t.bilibili.com/", "/dynamic/" })
+        {
+            var idx = uri.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+            if (idx < 0) continue;
+            var start = idx + marker.Length;
+            var end = start;
+            while (end < uri.Length && char.IsDigit(uri[end])) end++;
+            if (end > start && long.TryParse(uri[start..end], out var id) && id > 0) return id;
+        }
+        return _item.SubjectId;
+    }
+
+    /// <summary>
+    /// 拉动态详情并在主窗口的**动态详情卡片**里打开(2026-12-04: 图文不再跳浏览器)。
+    /// 失败时兜底回浏览器锚点, 保证至少能打开。
+    /// </summary>
+    private async Task OpenDynamicSourceAsync(long dynamicId, long commentRpid, Window? owner)
+    {
+        try
+        {
+            if (dynamicId > 0)
+            {
+                var (ok, _, dyn) = await Svc.Api.GetDynamicDetailAsync(dynamicId.ToString());
+                if (ok && dyn != null && Services.SvcWindow.Main is { } main)
+                {
+                    main.ShowDynamicDetail(dyn, focusComments: true);
+                    return;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            App.ReportError(ex);
+        }
+
+        // 兜底: 动态详情打不开时仍用浏览器锚点定位
+        var url = ResolveSourceUrl(commentRpid);
+        if (url.Length > 0) LinkLauncher.OpenInBrowser(url, owner);
+        else Svc.Toast.Show("打开出处失败");
     }
 
     private string ResolveSourceUrl(long rpid)
