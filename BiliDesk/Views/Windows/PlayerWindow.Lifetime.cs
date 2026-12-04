@@ -195,6 +195,8 @@ public partial class PlayerWindow : FluentWindow
     private void OnClosed(object? sender, EventArgs e)
     {
         _closing = true;
+        // 弹出式评论卡片是播放器的附属窗: 播放器关闭时一并关掉(owned 窗也会自动关, 这里显式兜底)
+        CloseCommentCard();
         // 后台合流任务要停: 窗口都没了, 下完也没地方切(而且它还在往磁盘写)
         CancelRemuxPrefetch();
         // ★ 全部定时器在这里统一停 —— 漏掉任何一个都会让整个窗口漏掉(见 StopAllTimers 的说明)

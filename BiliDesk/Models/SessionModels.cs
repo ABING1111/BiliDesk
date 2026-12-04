@@ -120,6 +120,16 @@ public class AppSettings
     public bool ShowInfoExpandGrip { get; set; } = true;
 
     /// <summary>
+    /// 点楼中楼预览框时直接打开「图文动态式」评论卡片(默认**关**)。
+    ///
+    /// ★ 默认关 = 保持原行为(点楼中楼在右侧信息栏展开评论详情)。
+    /// ★ 开启后: 点楼中楼直接在覆盖播放器的卡片里看整层楼(与右栏详情同一套数据)。
+    /// ★ 老配置没有这个字段 ⇒ false ⇒ 与改动前一致。
+    /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
+    /// </summary>
+    public bool ThreadClickOpensCard { get; set; }
+
+    /// <summary>
     /// 自动连播(2026-11-19 新增, 默认**开**)。
     ///
     /// ★ 播完后自动播下一条: 多P 视频先接下一个 P, 再接合集/番剧的下一集,

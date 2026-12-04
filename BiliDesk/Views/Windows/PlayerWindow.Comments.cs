@@ -39,6 +39,8 @@ public partial class PlayerWindow : FluentWindow
         ReleaseAllCommentContent();
         CommentsPanel.Visibility = Visibility.Collapsed;
         CloseCommentDetail();
+        // 切走评论 tab: 弹出式评论卡片也只属于评论区, 一并收起
+        CloseCommentCard();
         // 切走评论 tab: FAB 与展开的输入面板一起收掉(它们只属于评论区)
         UpdateCommentComposer();
         // 「回到顶部」只属于评论列表, 切走时一并熄灭
@@ -1484,6 +1486,12 @@ public partial class PlayerWindow : FluentWindow
             && (Math.Abs(up.X - down.X) > ReplyBoxClickTolerance
                 || Math.Abs(up.Y - down.Y) > ReplyBoxClickTolerance))
             return;
+        // 设置「点楼中楼直接打开详情卡」开启时: 直接弹卡片(整层楼), 不在右栏展开详情
+        if (Svc.Settings.ThreadClickOpensCard)
+        {
+            OpenCommentCard(item);
+            return;
+        }
         ShowCommentDetail(threadRoot: item, focus: item);
     }
 

@@ -1,0 +1,315 @@
+<UserControl x:Class="BiliDesk.Views.Controls.CommentCardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:BiliDesk.Views.Controls"
+             xmlns:helpers="clr-namespace:BiliDesk.Helpers"
+             Background="Transparent" Focusable="False">
+    <!--
+        单条评论的「图文动态式」卡片内容(2026-12-04)。
+
+        ★ 与 DynamicCard / DynamicDetailView 同一套版式语言: 头部(头像+昵称+
+          等级/UP/置顶+时间/属地) → 正文 → 大图网格 → "UP主觉得很赞" → 操作行
+          → 楼中楼预览。可直接绑 CommentItem, 图片由代码映射后塞进 ImageGrid。
+
+        ★ 只做展示与事件转发: 赞/踩/回复/删除/看全部回复全部交给宿主
+          (ICommentCardHost), 网络与登录校验都不在这里 —— 避免与右栏评论区
+          再写一份而分叉。
+    -->
+    <UserControl.Resources>
+        <!-- 等级/UP/置顶三枚身份标: 与播放器评论区同款观感(色值写死, 不跟主题走)。 -->
+        <Style x:Key="CardLevelBadgeStyle" TargetType="Border">
+            <Setter Property="Background" Value="#5B8FF9" />
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="Padding" Value="4,0,4,1" />
+            <Setter Property="Margin" Value="5,0,0,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="CardUpBadgeStyle" TargetType="Border">
+            <Setter Property="Background" Value="#FB7299" />
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="Padding" Value="4,0,4,1" />
+            <Setter Property="Margin" Value="4,0,0,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="CardPinnedBadgeStyle" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="4,0,4,1" />
+            <Setter Property="Margin" Value="0,0,5,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </UserControl.Resources>
+
+    <StackPanel x:Name="RootPanel" Margin="20,16,20,18">
+        <!-- ===== 头部 ===== -->
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Width="44" Height="44" CornerRadius="22" ClipToBounds="True"
+                    VerticalAlignment="Top"
+                    Background="{DynamicResource AccentSoftFillBrush}"
+                    Cursor="Hand" ToolTip="进入 TA 的主页"
+                    MouseLeftButtonUp="OnAvatarClick"
+                    helpers:Cover.Source="{Binding UserFace}">
+                <TextBlock Text="&#xE77B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                           FontSize="18" Foreground="{DynamicResource AccentTextBrush}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal">
+                    <Border Style="{StaticResource CardPinnedBadgeStyle}"
+                            Visibility="{Binding IsPinned, Converter={StaticResource BoolToVis}}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE718;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                       FontSize="9" Margin="0,0,2,0" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextOnAccentBrush}" />
+                            <TextBlock Text="置顶" FontSize="9" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextOnAccentBrush}" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="{Binding UserName}" FontSize="14" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <Border Style="{StaticResource CardLevelBadgeStyle}"
+                            Visibility="{Binding HasLevel, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{Binding LevelText}" FontSize="9" Foreground="White" />
+                    </Border>
+                    <Border Style="{StaticResource CardUpBadgeStyle}"
+                            Visibility="{Binding IsUp, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="UP" FontSize="9" FontWeight="SemiBold" Foreground="White" />
+                    </Border>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                    <TextBlock Text="{Binding RcTime}" FontSize="11"
+                               Foreground="{DynamicResource TextTertiaryBrush}" />
+                    <TextBlock Text="{Binding Location}" FontSize="11" Margin="8,0,0,0"
+                               Foreground="{DynamicResource TextTertiaryBrush}"
+                               Visibility="{Binding HasLocation, Converter={StaticResource BoolToVis}}" />
+                </StackPanel>
+            </StackPanel>
+        </Grid>
+
+        <!-- ===== 正文 ===== -->
+        <controls:CommentText Comment="{Binding}" FontSize="15"
+                              Margin="0,12,0,0"
+                              Foreground="{DynamicResource TextPrimaryBrush}"
+                              MentionForeground="{DynamicResource AccentTextBrush}" />
+
+        <!-- ===== 图片网格(大图版, 复用动态详情的排版) ===== -->
+        <controls:DynamicImageGrid x:Name="ImageGrid" Margin="0,12,0,0"
+                                   UseDetail="True" ShowAll="True"
+                                   Visibility="Collapsed" />
+
+        <!-- ===== UP主觉得很赞 ===== -->
+        <Border Style="{StaticResource UpLikedBadgeStyle}" Margin="0,10,0,0"
+                Visibility="{Binding IsUpLiked, Converter={StaticResource BoolToVis}}">
+            <TextBlock Text="{Binding UpLikedText}" FontSize="10"
+                       Foreground="{DynamicResource TextOnAccentBrush}" />
+        </Border>
+
+        <!-- ===== 操作行 ===== -->
+        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+            <Button Style="{StaticResource CommentActionButtonStyle}"
+                    Click="OnLikeClick" IsEnabled="{Binding CanLike}"
+                    ToolTip="点赞 / 取消点赞">
+                <StackPanel Orientation="Horizontal">
+                    <Path Data="{StaticResource LikeIconGeometry}" Width="13" Height="13"
+                          Stretch="Uniform" VerticalAlignment="Center">
+                        <Path.Style>
+                            <Style TargetType="Path">
+                                <Setter Property="Fill" Value="{DynamicResource TextTertiaryBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsLiked}" Value="True">
+                                        <Setter Property="Fill" Value="{DynamicResource AccentTextBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Path.Style>
+                    </Path>
+                    <TextBlock Text="{Binding LikeText}" FontSize="12" Margin="4,0,0,0"
+                               VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsLiked}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
+            </Button>
+            <Button Style="{StaticResource CommentActionButtonStyle}" Margin="4,0,0,0"
+                    Click="OnDislikeClick" IsEnabled="{Binding CanLike}"
+                    ToolTip="点踩 / 取消点踩">
+                <Path Data="{StaticResource LikeIconGeometry}" Width="13" Height="13"
+                      Stretch="Uniform" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                    <Path.RenderTransform>
+                        <ScaleTransform ScaleY="-1" />
+                    </Path.RenderTransform>
+                    <Path.Style>
+                        <Style TargetType="Path">
+                            <Setter Property="Fill" Value="{DynamicResource TextTertiaryBrush}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsDisliked}" Value="True">
+                                    <Setter Property="Fill" Value="{DynamicResource AccentTextBrush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Path.Style>
+                </Path>
+            </Button>
+            <Button Style="{StaticResource CommentActionButtonStyle}" Margin="4,0,0,0"
+                    Click="OnReplyClick" ToolTip="回复这条评论">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE90A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                               FontSize="13" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextTertiaryBrush}" />
+                    <TextBlock Text="回复" FontSize="12" Margin="4,0,0,0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextTertiaryBrush}" />
+                </StackPanel>
+            </Button>
+            <Button Style="{StaticResource CommentActionButtonStyle}" Margin="4,0,0,0"
+                    Click="OnDeleteClick"
+                    IsEnabled="{Binding CanDeleteNow}"
+                    ToolTip="删除这条评论"
+                    Visibility="{Binding CanDelete, Converter={StaticResource BoolToVis}}">
+                <TextBlock Text="&#xE74D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                           FontSize="13" VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextTertiaryBrush}" />
+            </Button>
+        </StackPanel>
+
+        <!-- ===== 楼中楼: 卡片里保持展开(与右栏"评论详情"一致), 不再只显示预览条 ===== -->
+        <Border Margin="0,14,0,0" Padding="14,12" CornerRadius="8"
+                Background="{DynamicResource ControlFillDefaultBrush}"
+                BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1"
+                Visibility="{Binding HasReplies, Converter={StaticResource BoolToVis}}">
+            <StackPanel>
+                <Grid>
+                    <TextBlock Text="{Binding ReplyCount, StringFormat=相关回复共 {0} 条}"
+                               FontSize="12" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <controls:LoadingRing Width="16" Height="16" HorizontalAlignment="Right"
+                                          Visibility="{Binding IsLoadingReplies, Converter={StaticResource BoolToVis}}" />
+                </Grid>
+
+                <ItemsControl x:Name="ReplyList" ItemsSource="{Binding Replies}" Margin="0,2,0,0">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1"
+                                    Padding="0,8,0,8">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Width="26" Height="26" CornerRadius="13"
+                                            VerticalAlignment="Top" ClipToBounds="True"
+                                            Background="{DynamicResource AccentSoftFillBrush}"
+                                            Cursor="Hand" ToolTip="进入 TA 的主页"
+                                            MouseLeftButtonUp="OnAvatarClick"
+                                            helpers:Cover.Source="{Binding UserFace}">
+                                        <TextBlock Text="&#xE77B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                   FontSize="11" Foreground="{DynamicResource AccentTextBrush}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding UserName}" FontSize="12.5" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <Border Style="{StaticResource CardLevelBadgeStyle}"
+                                                    Visibility="{Binding HasLevel, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="{Binding LevelText}" FontSize="9" Foreground="White" />
+                                            </Border>
+                                            <Border Style="{StaticResource CardUpBadgeStyle}"
+                                                    Visibility="{Binding IsUp, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="UP" FontSize="9" FontWeight="SemiBold" Foreground="White" />
+                                            </Border>
+                                            <TextBlock Text="{Binding RcTime}" FontSize="10" Margin="8,1,0,0"
+                                                       Foreground="{DynamicResource TextTertiaryBrush}" />
+                                        </StackPanel>
+                                        <controls:CommentText Comment="{Binding}" FontSize="13" Margin="0,6,0,0"
+                                                              Foreground="{DynamicResource TextPrimaryBrush}"
+                                                              MentionForeground="{DynamicResource AccentTextBrush}" />
+                                        <!-- 回复里的图片(少见, 点开看大图) -->
+                                        <ItemsControl Margin="0,6,0,0" ItemsSource="{Binding Pictures}"
+                                                      Visibility="{Binding HasPictures, Converter={StaticResource BoolToVis}}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel Orientation="Horizontal" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Width="110" Height="110" Margin="0,0,6,6"
+                                                            CornerRadius="6" ClipToBounds="True" Cursor="Hand"
+                                                            ToolTip="点击查看大图"
+                                                            Background="{DynamicResource PlaceholderBrush}"
+                                                            MouseLeftButtonUp="OnReplyPictureClick"
+                                                            helpers:Cover.Source="{Binding Url}" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <Border Style="{StaticResource UpLikedBadgeStyle}" Margin="0,4,0,0"
+                                                Visibility="{Binding IsUpLiked, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{Binding UpLikedText}" FontSize="10"
+                                                       Foreground="{DynamicResource TextOnAccentBrush}" />
+                                        </Border>
+                                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                            <Button Style="{StaticResource CommentActionButtonStyle}"
+                                                    Click="OnLikeClick" IsEnabled="{Binding CanLike}"
+                                                    ToolTip="点赞 / 取消点赞">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Data="{StaticResource LikeIconGeometry}" Width="11" Height="11"
+                                                          Stretch="Uniform" VerticalAlignment="Center">
+                                                        <Path.Style>
+                                                            <Style TargetType="Path">
+                                                                <Setter Property="Fill" Value="{DynamicResource TextTertiaryBrush}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsLiked}" Value="True">
+                                                                        <Setter Property="Fill" Value="{DynamicResource AccentTextBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Path.Style>
+                                                    </Path>
+                                                    <TextBlock Text="{Binding LikeText}" FontSize="11" Margin="3,0,0,0"
+                                                               VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource TextTertiaryBrush}" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Style="{StaticResource CommentActionButtonStyle}" Margin="4,0,0,0"
+                                                    Click="OnReplyClick" ToolTip="回复这条回复">
+                                                <TextBlock Text="&#xE90A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                           FontSize="11" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource TextTertiaryBrush}" />
+                                            </Button>
+                                            <Button Style="{StaticResource CommentActionButtonStyle}" Margin="4,0,0,0"
+                                                    Click="OnDeleteClick"
+                                                    IsEnabled="{Binding CanDeleteNow}"
+                                                    ToolTip="删除这条回复"
+                                                    Visibility="{Binding CanDelete, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="&#xE74D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                           FontSize="11" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource TextTertiaryBrush}" />
+                                            </Button>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <Button Content="展开更多回复" Style="{StaticResource SubtleButtonStyle}"
+                        HorizontalAlignment="Center" Margin="0,10,0,0" Padding="16,6" FontSize="12"
+                        Click="OnShowMoreRepliesClick"
+                        Visibility="{Binding HasMoreReplies, Converter={StaticResource BoolToVis}}" />
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

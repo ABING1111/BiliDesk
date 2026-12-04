@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -423,6 +423,13 @@ public class SettingsStore
     /// ★ 与 <see cref="Models.AppSettings.ShowInfoExpandGrip"/> 是读写契约。
     /// </summary>
     public bool ShowInfoExpandGrip { get; set; } = true;
+
+    /// <summary>
+    /// 点楼中楼预览框时直接打开评论卡片(默认**关**)。
+    /// ★ 行为在点击那一刻读本属性, 无需广播事件(改完立即生效)。
+    /// ★ 与 <see cref="Models.AppSettings.ThreadClickOpensCard"/> 是读写契约。
+    /// </summary>
+    public bool ThreadClickOpensCard { get; set; }
 
     /// <summary>
     /// 自动连播(2026-11-19 新增, 默认**开**)。
@@ -1069,6 +1076,9 @@ public class SettingsStore
         // 详情栏展开把手(2026-11-28): 老配置缺字段 ⇒ AppSettings 的初始化值 true(默认开启)。
         ShowInfoExpandGrip = s.ShowInfoExpandGrip;
 
+        // 点楼中楼直接开卡片(2026-12-04): 老配置缺字段 ⇒ false(保持原行为)。
+        ThreadClickOpensCard = s.ThreadClickOpensCard;
+
         // 自动连播(2026-11-19): 老配置缺字段 ⇒ AppSettings 的初始化值 true(默认开启)。
         AutoPlayNext = s.AutoPlayNext;
 
@@ -1336,6 +1346,7 @@ public class SettingsStore
         AutoResume = AutoResume,
         ShowRelatedVideos = ShowRelatedVideos,
         ShowInfoExpandGrip = ShowInfoExpandGrip,
+        ThreadClickOpensCard = ThreadClickOpensCard,
         AutoPlayNext = AutoPlayNext,
         SubtitleEnabled = SubtitleEnabled,
         SubtitleLan = SubtitleLan,
@@ -1590,6 +1601,17 @@ public class SettingsStore
         ShowInfoExpandGrip = value;
         Save();
         InfoExpandGripChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// 改「点楼中楼直接开卡片」并落盘。
+    /// ★ 不需要广播: 行为在点击那一刻读 <see cref="ThreadClickOpensCard"/>, 改完立即生效。
+    /// </summary>
+    public void SetThreadClickOpensCard(bool value)
+    {
+        if (ThreadClickOpensCard == value) return;
+        ThreadClickOpensCard = value;
+        Save();
     }
 
     /// <summary>

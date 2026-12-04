@@ -759,6 +759,16 @@
                                    FontSize="12" VerticalAlignment="Center"
                                    Foreground="{DynamicResource TextTertiaryBrush}" />
                     </Button>
+                    <!-- ★ 在卡片中查看(2026-12-04): 把这条评论以「图文动态式」弹出卡片
+                         精读(放大看正文/图片), 与右栏的评论详情并存 —— 右栏管浏览/回复,
+                         卡片管单条精读。整行模板(列表/详情根/详情回复)共用, 一处加三处生效。 -->
+                    <Button Style="{StaticResource CommentActionButtonStyle}" Margin="4,0,0,0"
+                            Click="OnOpenCommentCardClick"
+                            ToolTip="在卡片中查看（图文/正文）">
+                        <TextBlock Text="&#xE8A7;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                   FontSize="12" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextTertiaryBrush}" />
+                    </Button>
                     <!-- ★ IP 属地摆在**回复键右边**(2026-11-12 用户要求)。
                          接口给的 Location 已自带 "IP属地：" 前缀, 直接显示即可;
                          没有就整块不显示(用户可在 B 站设置里关掉 / 未登录时接口不下发)。 -->

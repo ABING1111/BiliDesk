@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Windows.Input;
@@ -1417,6 +1417,27 @@ public class SettingsViewModel : ObservableObject
     public string ShowInfoExpandGripHint => Svc.Settings.ShowInfoExpandGrip
         ? "详情栏左缘显示一条展开把手, 点一下让详情栏(含评论区)铺满整个窗口"
         : "已隐藏该把手; 详情栏保持常规宽度, 已展开的窗口仍可按 Esc 收回";
+
+    // ----------------- 点楼中楼直接开卡片(2026-12-04) -----------------
+
+    /// <summary>
+    /// 点楼中楼预览框时直接打开图文卡片(默认关)。关 = 保持原行为(右栏展开详情)。
+    /// </summary>
+    public bool ThreadClickOpensCard
+    {
+        get => Svc.Settings.ThreadClickOpensCard;
+        set
+        {
+            if (value == Svc.Settings.ThreadClickOpensCard) return;
+            Svc.Settings.SetThreadClickOpensCard(value);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ThreadClickOpensCardHint));
+        }
+    }
+
+    public string ThreadClickOpensCardHint => Svc.Settings.ThreadClickOpensCard
+        ? "点楼中楼会直接弹出图文卡片(覆盖播放器, 整层楼自动展开)"
+        : "点楼中楼在右侧信息栏展开评论详情; 开启后改为直接弹出图文卡片";
 
     // ----------------- 自动连播(2026-11-19) -----------------
 

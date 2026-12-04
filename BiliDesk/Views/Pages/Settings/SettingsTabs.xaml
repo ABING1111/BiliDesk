@@ -802,6 +802,25 @@
                                   IsChecked="{Binding ShowInfoExpandGrip, Mode=TwoWay}" />
                     </Grid>
 
+                    <Border Style="{StaticResource SettingsRowDivider}" />
+
+                    <!-- 点楼中楼直接开卡片(2026-12-04): 默认关, 保持"点楼中楼在右栏展开详情"。
+                         ★ 开启后点预览框直接弹出覆盖播放器的图文卡片(整层楼自动展开)。 -->
+                    <Grid Style="{StaticResource SettingsRowStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="点楼中楼直接打开详情卡" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="{Binding ThreadClickOpensCardHint}"
+                                       Style="{StaticResource SettingsRowDescStyle}" />
+                        </StackPanel>
+                        <CheckBox Grid.Column="1" Style="{StaticResource SettingsToggleStyle}"
+                                  VerticalAlignment="Center"
+                                  IsChecked="{Binding ThreadClickOpensCard, Mode=TwoWay}" />
+                    </Grid>
+
                     <!-- ★ 组五: 字幕(2026-11-15)
                          B 站的 CC/AI 字幕是"有人要"的增强功能, 默认关 —— 想要的用户
                          在播放器点一次 CC 就会记住语言, 这里给"找回入口"一个总开关。 -->

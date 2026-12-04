@@ -19,6 +19,7 @@ using System.Windows.Threading;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
 using BiliDesk.Services;
+using BiliDesk.Views.Controls;
 using BiliDesk.Views.Windows;
 using LibVLCSharp.Shared;
 using LibVLCSharp.WPF;
@@ -26,7 +27,7 @@ using MediaPlayer = LibVLCSharp.Shared.MediaPlayer;
 
 namespace BiliDesk.Views;
 
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : FluentWindow, ICommentCardHost
 {
     // ------------------------------------------------------------ 头像跳转 / 踩 / 回复 / 详情页发表
 
@@ -235,7 +236,14 @@ public partial class PlayerWindow : FluentWindow
     {
         if (_closing || _aid <= 0) return;
         if ((sender as FrameworkElement)?.DataContext is not CommentItem item) return;
-        if (item.Rpid <= 0 || item.LikeBusy) return;
+        await ToggleCommentLikeAsync(item);
+    }
+
+    /// <summary>给一条评论点赞 / 取消点赞(右栏评论区与弹出卡片共用同一份实现, 避免分叉)。</summary>
+    private async Task ToggleCommentLikeAsync(CommentItem item)
+    {
+        if (_closing || _aid <= 0) return;
+        if (item == null || item.Rpid <= 0 || item.LikeBusy) return;
         if (!Svc.Session.HasLogin)
         {
             Svc.Toast.Show("请先登录后再点赞");
@@ -283,7 +291,14 @@ public partial class PlayerWindow : FluentWindow
     {
         if (_closing || _aid <= 0) return;
         if ((sender as FrameworkElement)?.DataContext is not CommentItem item) return;
-        if (item.Rpid <= 0 || item.LikeBusy) return;
+        await ToggleCommentDislikeAsync(item);
+    }
+
+    /// <summary>点踩 / 取消点踩(与 <see cref="ToggleCommentLikeAsync"/> 同一套乐观更新 + 回滚)。</summary>
+    private async Task ToggleCommentDislikeAsync(CommentItem item)
+    {
+        if (_closing || _aid <= 0) return;
+        if (item == null || item.Rpid <= 0 || item.LikeBusy) return;
         if (!Svc.Session.HasLogin)
         {
             Svc.Toast.Show("请先登录后再点踩");
@@ -342,7 +357,14 @@ public partial class PlayerWindow : FluentWindow
     {
         if (_closing || _aid <= 0) return;
         if ((sender as FrameworkElement)?.DataContext is not CommentItem item) return;
-        if (item.Rpid <= 0 || !item.CanDelete || item.DeleteBusy) return;
+        await DeleteCommentAsync(item);
+    }
+
+    /// <summary>删除一条评论(右栏与卡片共用)。dialogOwner: 从卡片发起时传卡片窗, 确认框才盖在卡片之上。</summary>
+    private async Task DeleteCommentAsync(CommentItem item, Window? dialogOwner = null)
+    {
+        if (_closing || _aid <= 0) return;
+        if (item == null || item.Rpid <= 0 || !item.CanDelete || item.DeleteBusy) return;
         if (!Svc.Session.HasLogin)
         {
             Svc.Toast.Show("请先登录后再删除评论");
@@ -353,7 +375,7 @@ public partial class PlayerWindow : FluentWindow
         var body = mine
             ? "确定删除这条评论吗？删除后无法恢复。"
             : "你是本视频的 UP 主，确定删除这条评论吗？删除后无法恢复。";
-        if (!ConfirmDialog.Show(body, "删除评论", "删除", owner: this)) return;
+        if (!ConfirmDialog.Show(body, "删除评论", "删除", owner: dialogOwner ?? this)) return;
 
         var aidAtStart = _aid;
         item.DeleteBusy = true;
@@ -369,6 +391,8 @@ public partial class PlayerWindow : FluentWindow
             // 请求期间用户可能已经换片: 旧视频的删除结果不能套到新列表上
             if (_aid != aidAtStart) return;
             RemoveDeletedComment(item);
+            // 弹出的卡片正在展示这条 → 一并关掉, 免得残留一条已删除的内容
+            if (ReferenceEquals(_commentCardWindow?.Comment, item)) CloseCommentCard();
             Svc.Toast.Show("评论已删除");
         }
         catch (Exception ex)
@@ -775,6 +799,203 @@ public partial class PlayerWindow : FluentWindow
                 UpdatePostCommentButton();
             }
         }
+    }
+
+    // ------------------------------------------------------------ 弹出式评论卡片(2026-12-04)
+    //
+    // ★ 与右栏评论详情**并存**: 右栏负责浏览/回复, 卡片只负责把单条评论当"图文动态"精读
+    //   (放大看图/读长文)。赞/踩/删就地执行并同步右栏(同一 CommentItem + INPC);
+    //   楼中楼在卡片里**保持展开**(自动补全, 与右栏评论详情一致), 回复输入仍交还右栏。
+
+    private CommentCardWindow? _commentCardWindow;
+
+    private void OnOpenCommentCardClick(object sender, RoutedEventArgs e)
+    {
+        if (_closing) return;
+        if ((sender as FrameworkElement)?.DataContext is not CommentItem item) return;
+        // 点楼中楼里某条回复的入口时, 卡片展示**整层楼**(线程根 + 全部回复), 而不是单条回复
+        OpenCommentCard(ThreadRootFor(item));
+    }
+
+    private void OpenCommentCard(CommentItem item)
+    {
+        if (_closing || item == null) return;
+        // 单实例: 已开着的先关(换一条评论时直接替换)
+        CloseCommentCard();
+
+        var win = new CommentCardWindow(item, this, this);
+        win.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_commentCardWindow, win)) _commentCardWindow = null;
+        };
+        _commentCardWindow = win;
+        try
+        {
+            win.Show();
+        }
+        catch (Exception ex)
+        {
+            App.ReportError(ex);
+            _commentCardWindow = null;
+            Svc.Toast.Show("打开评论卡片失败");
+            return;
+        }
+
+        // 卡片里楼中楼保持展开: 进来就把这条线程的回复自动补全(与右栏详情同一套)
+        if (item.HasReplies) _ = ExpandCardThreadAsync(item);
+    }
+
+    private void CloseCommentCard()
+    {
+        var win = _commentCardWindow;
+        _commentCardWindow = null;
+        if (win == null) return;
+        var comment = win.Comment;
+        try { win.Close(); } catch { /* 关闭失败不影响播放器 */ }
+        // 卡片里自动补全的楼中楼收回到预览量(内存优化, 见 CommentItem.TrimRepliesToPreview)。
+        // ★ 右栏详情正开着同一条线程时不能收 —— 那是它在用的数据。
+        if (comment != null && comment.HasReplies)
+        {
+            if (!(IsCommentDetailOpen && ReferenceEquals(_detailThreadRoot, comment)))
+                comment.TrimRepliesToPreview();
+        }
+    }
+
+    /// <summary>一条评论所属的线程根: 打开卡片/回复时用于定位右栏详情。</summary>
+    private CommentItem ThreadRootFor(CommentItem item)
+    {
+        if (_detailThreadRoot != null && _detailThreadRoot.Replies.Contains(item)) return _detailThreadRoot;
+        // 卡片自己展开的楼中楼: 回复对象在卡片根的 Replies 里, 根就是卡片展示的那条
+        var cardRoot = _commentCardWindow?.Comment;
+        if (cardRoot != null && cardRoot.Replies.Contains(item)) return cardRoot;
+        return item;
+    }
+
+    /// <summary>卡片是否仍显示着这条评论(异步补全/加载中途关闭或换条时据此收手)。</summary>
+    private bool IsCardShowing(CommentItem comment)
+        => _commentCardWindow != null && ReferenceEquals(_commentCardWindow.Comment, comment);
+
+    /// <summary>
+    /// 卡片里把一条线程的楼中楼**自动补全**(与右栏 ShowCommentDetail 后的行为一致):
+    /// 最多补 3 页(约 60 条), 剩下的交给卡片里的「展开更多回复」。
+    /// ★ 每页之间让出一帧: 一次实例化几十棵回复视觉树会卡 UI。
+    /// </summary>
+    private async Task ExpandCardThreadAsync(CommentItem root)
+    {
+        if (_closing || root == null || !root.HasMoreReplies) return;
+        if (root.IsLoadingReplies) return;
+        root.IsLoadingReplies = true;
+        try
+        {
+            var guard = 0;
+            while (!_closing && root.HasMoreReplies && guard++ < 3)
+            {
+                var added = await LoadOneReplyPageAsync(root);
+                if (added <= 0) break;
+                await Dispatcher.Yield(DispatcherPriority.Background);
+            }
+            if (!IsCardShowing(root)) return;
+            SortRepliesInPlace(root);
+            root.NotifyRepliesChanged();
+            root.SyncPreviewReplies();
+        }
+        catch (Exception ex)
+        {
+            App.ReportError(ex);
+        }
+        finally
+        {
+            root.IsLoadingReplies = false;
+        }
+    }
+
+    /// <summary>
+    /// 给一条线程补**一页**楼中楼, 返回新增条数(0 = 已无更多 / 被打断 / 失败)。
+    /// 卡片自动展开与「展开更多回复」共用。失败不抛出(卡片展示属锦上添花)。
+    /// </summary>
+    private async Task<int> LoadOneReplyPageAsync(CommentItem root)
+    {
+        if (_closing || root == null || root.Rpid <= 0) return 0;
+        if (!IsCardShowing(root)) return 0;
+
+        var aidAtStart = _aid;
+        var page = root.RepliesNextPage;
+        try
+        {
+            var (_, _, more) = await Svc.Api.GetReplyRepliesAsync(
+                aidAtStart, root.Rpid, pn: page, ps: 20, upperMid: _ownerMid);
+            if (_closing || _aid != aidAtStart) return 0;
+            if (!IsCardShowing(root)) return 0;
+
+            if (more.Count == 0)
+            {
+                // 服务端取不全: 用实际条数收口, 否则「展开更多」会一直挂着
+                root.ReplyCount = root.Replies.Count;
+                return 0;
+            }
+
+            root.RepliesNextPage++;
+            var seen = new HashSet<long>(root.Replies.Select(x => x.Rpid));
+            var added = 0;
+            foreach (var r in more)
+            {
+                if (r.Rpid > 0 && seen.Add(r.Rpid)) { root.Replies.Add(r); added++; }
+            }
+            return added;
+        }
+        catch (Exception ex)
+        {
+            App.ReportError(ex);
+            return 0;
+        }
+    }
+
+    // ---- ICommentCardHost: 卡片操作回到播放器既有的评论区逻辑 ----
+
+    async Task ICommentCardHost.ToggleLikeAsync(CommentItem item) => await ToggleCommentLikeAsync(item);
+
+    async Task ICommentCardHost.ToggleDislikeAsync(CommentItem item) => await ToggleCommentDislikeAsync(item);
+
+    async Task ICommentCardHost.DeleteAsync(CommentItem item)
+        => await DeleteCommentAsync(item, _commentCardWindow);
+
+    async Task ICommentCardHost.ShowMoreRepliesAsync(CommentItem item)
+    {
+        if (_closing || item == null || item.IsLoadingReplies) return;
+        if (!IsCardShowing(item)) return;
+        item.IsLoadingReplies = true;
+        try
+        {
+            var added = await LoadOneReplyPageAsync(item);
+            if (added > 0)
+            {
+                SortRepliesInPlace(item);
+                item.NotifyRepliesChanged();
+                item.SyncPreviewReplies();
+            }
+        }
+        finally
+        {
+            item.IsLoadingReplies = false;
+        }
+    }
+
+    void ICommentCardHost.Reply(CommentItem item)
+    {
+        if (_closing) return;
+        var root = ThreadRootFor(item);
+        CloseCommentCard();
+        if (TabComments != null) TabComments.IsChecked = true;
+        ShowCommentDetail(threadRoot: root, focus: item);
+        SetReplyTarget(item, focus: true, openPanel: true);
+    }
+
+    void ICommentCardHost.CloseCard() => CloseCommentCard();
+
+    void ICommentCardHost.OpenUserSpace(long mid)
+    {
+        if (_closing || mid <= 0) return;
+        new NavigationDispatcher(this).OpenUserSpace(mid.ToString());
     }
 
 }

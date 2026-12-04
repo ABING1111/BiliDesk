@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
@@ -938,6 +938,8 @@ public partial class PlayerWindow : FluentWindow
         // 换片时把评论详情也收掉(tab 文案与返回链接一并还原),
         // 否则新片子一进来右侧就挂着上一条视频的评论详情页
         if (CommentDetailPanel != null) CloseCommentDetail();
+        // 弹出式评论卡片同样属于"上一条视频": 换片必须关掉, 否则卡片里还留着旧评论
+        CloseCommentCard();
         if (CommentList != null) CommentList.ItemsSource = null;
         if (CommentHint != null) CommentHint.Text = "加载评论中…";
         // 上一条视频没写完的评论草稿不能带到下一条去(用户点开新视频发现输入框里

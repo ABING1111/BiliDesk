@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -153,6 +153,8 @@ public static class SettingsSearchCatalog
                 "连播 自动播放 下一条 队列"),
             new(TabPlayback, TabTitles[TabPlayback], "播放页", "详情栏展开把手",
                 "详情栏 把手 展开 信息栏 评论"),
+            new(TabPlayback, TabTitles[TabPlayback], "播放页", "点楼中楼直接打开详情卡",
+                "评论 楼中楼 详情 卡片 弹出 楼层"),
             new(TabPlayback, TabTitles[TabPlayback], "字幕", "自动显示字幕",
                 "字幕 cc ai 字幕 自动"),
             new(TabPlayback, TabTitles[TabPlayback], "字幕", "字幕字号",
