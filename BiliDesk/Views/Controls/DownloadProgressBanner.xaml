@@ -2,7 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              MaxWidth="300" HorizontalAlignment="Right" VerticalAlignment="Top"
-             IsHitTestVisible="False" Visibility="Collapsed" Opacity="0">
+             Visibility="Collapsed" Opacity="0">
     <!--
         下载进度条(issue #38)。
         ★ 外观刻意跟 Toast 一致(同一组画刷), 但它是**独立的一块**:
@@ -10,22 +10,80 @@
         ★ MaxWidth 300 + 省略号: 播放器填充模式最窄 320, 再长就会盖满视频。
         ★ 文案由 DownloadProgressService.Summary 合并好(多个任务一行显示),
           这样两个任务同时下载时不会出现"45% → 12% → 47%"来回跳。
+
+        ★★ 2026-12-05: 右上角这块提示里加了「终止」按钮。
+           只让**按钮**参与命中测试 —— 底板与文字都 IsHitTestVisible=False,
+           所以浮在视频上的这块提示仍然不会吞掉底下的点击(播放/暂停、拖进度条)。
+           以前整个 UserControl 是 IsHitTestVisible=False, 现在把它去掉, 改成逐元素控制。
     -->
-    <Border Padding="14,9" CornerRadius="8"
-            Background="{DynamicResource ToastBackgroundBrush}"
-            BorderBrush="{DynamicResource ToastBorderBrush}" BorderThickness="1">
-        <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="&#xE896;"
-                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                       FontSize="13" Margin="0,0,8,0" VerticalAlignment="Center"
-                       Foreground="{DynamicResource AccentTextBrush}" />
-            <TextBlock Grid.Column="1" x:Name="Text" FontSize="13"
-                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                       Foreground="{DynamicResource TextPrimaryBrush}" />
-        </Grid>
-    </Border>
+    <UserControl.Resources>
+        <!--
+            紧凑的「终止」按钮: 11.5px 危险色文字 + 悬停浅底。
+            ★ 内容用 TextBlock 而不是 Content="终止": 全局隐式 TextBlock 样式会覆盖
+              ContentPresenter 继承下来的前景色, 直接写 TextBlock 最省事也最可控
+              (与 IconButtonStyle 里那段 ContentPresenter.Resources 补丁是同一个坑)。
+        -->
+        <Style x:Key="BannerCancelButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="5"
+                                Background="{TemplateBinding Background}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background"
+                                        Value="{DynamicResource ControlFillHoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background"
+                                        Value="{DynamicResource ControlFillPressedBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <!-- 底板 + 文字: 不参与命中测试, 点击穿透到底下的视频/页面。
+             右侧留 48 的内边距给「终止」按钮(按钮自身约 39 宽 + 右缘 6), 避免文字被按钮压住。 -->
+        <Border x:Name="Shell" Padding="14,9,48,9" CornerRadius="8"
+                IsHitTestVisible="False"
+                Background="{DynamicResource ToastBackgroundBrush}"
+                BorderBrush="{DynamicResource ToastBorderBrush}" BorderThickness="1">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="&#xE896;"
+                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                           FontSize="13" Margin="0,0,8,0" VerticalAlignment="Center"
+                           Foreground="{DynamicResource AccentTextBrush}" />
+                <TextBlock Grid.Column="1" x:Name="Text" FontSize="13"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource TextPrimaryBrush}" />
+            </Grid>
+        </Border>
+
+        <!-- 终止按钮: 唯一可点的元素。右缘与底板留 7px, 与 9px 的上下内边距视觉对齐 -->
+        <Button x:Name="CancelButton" Style="{StaticResource BannerCancelButtonStyle}"
+                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,7,0"
+                ToolTip="终止下载" AutomationProperties.Name="终止下载"
+                Click="OnCancelClick">
+            <TextBlock Text="终止" FontSize="11.5"
+                       Foreground="{DynamicResource DangerTextBrush}" />
+        </Button>
+    </Grid>
 </UserControl>
