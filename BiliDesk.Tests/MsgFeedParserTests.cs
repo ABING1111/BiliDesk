@@ -394,6 +394,29 @@ public class MsgFeedParserTests
         Assert.False(vi.IsCommentLike);
         Assert.False(vi.HasComment);
     }
+
+    // ---------------------------------------------------------------- 打开出处: 动态 id(2026-12-04)
+
+    [Fact]
+    public void 动态id_优先取opus地址而不是专栏cv号()
+    {
+        // 真实形态:图文挂在专栏下时 subject_id 是专栏 cv 号(53127120),
+        // 动态详情接口要的是 /opus/ 后面的 19 位动态 id。
+        var id = MsgFeedParser.ResolveDynamicTargetId(
+            "https://www.bilibili.com/opus/1250769544048279552", 53127120);
+
+        Assert.Equal(1250769544048279552L, id);
+    }
+
+    [Theory]
+    [InlineData("https://t.bilibili.com/7788990011", 0, 7788990011L)]
+    [InlineData("https://www.bilibili.com/dynamic/123456789", 0, 123456789L)]
+    [InlineData("", 456, 456L)]
+    [InlineData("https://www.bilibili.com/read/cv53127120", 53127120, 53127120L)]
+    public void 动态id_地址无动态标记时退回subject_id(string uri, long subject, long expected)
+    {
+        Assert.Equal(expected, MsgFeedParser.ResolveDynamicTargetId(uri, subject));
+    }
 }
 
 /// <summary>表情短代码切分(私信气泡与输入框共用同一套规则)</summary>

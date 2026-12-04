@@ -272,6 +272,35 @@ public static class MsgFeedParser
         return item.BusinessId is 1 or 11 or 12 or 17 ? item.BusinessId : 1;
     }
 
+    /// <summary>
+    /// 取"打开图文/动态出处"要用的动态 id(2026-12-04)。
+    ///
+    /// ★ 必须**优先从来源地址**的 <c>/opus/</c>、<c>t.bilibili.com/</c>、<c>/dynamic/</c>
+    ///   里取数字 —— 动态详情接口(/x/polymer/web-dynamic/v1/detail)只认这个动态 id。
+    /// ★ 不能优先用 subject_id: 图文如果内容是一条专栏, subject_id 是**专栏 cv 号**
+    ///   (实测 53127120), 拿它请求详情会返回 DYNAMIC_TYPE_NONE, 于是被判失败而
+    ///   退到浏览器 —— 这正是"图文/动态评论点打开出处还是会拉起浏览器"的原因。
+    /// ★ 地址里取不到时才退回 subject_id(纯动态评论时它就是动态 id)。
+    /// </summary>
+    public static long ResolveDynamicTargetId(string uri, long subjectId)
+    {
+        if (!string.IsNullOrEmpty(uri))
+        {
+            foreach (var marker in new[] { "/opus/", "t.bilibili.com/", "/dynamic/" })
+            {
+                var idx = uri.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+                if (idx < 0) continue;
+
+                var start = idx + marker.Length;
+                var end = start;
+                while (end < uri.Length && char.IsDigit(uri[end])) end++;
+                if (end > start && long.TryParse(uri[start..end], out var id) && id > 0)
+                    return id;
+            }
+        }
+        return subjectId;
+    }
+
     /// <summary>读分页游标</summary>
     private static void ReadCursor(JsonElement data, MsgFeedPage page)
     {

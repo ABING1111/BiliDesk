@@ -284,25 +284,13 @@ internal sealed class MsgFeedCommentCardHost : ICommentCardHost
             || uri.Contains("/dynamic/", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>取出动态 id: 优先 subject_id(动态评论), 否则从 uri 的 opus/dynamic 地址里抠。</summary>
+    /// <summary>
+    /// 取出动态 id。★ 优先从来源地址(opus/dynamic)取 —— 动态详情接口只认这个 id;
+    ///   图文若挂专栏, subject_id 是专栏 cv 号, 拿它请求详情必然失败(见
+    ///   <see cref="MsgFeedParser.ResolveDynamicTargetId"/>)。
+    /// </summary>
     private long ResolveDynamicId()
-    {
-        if (_item.SubjectId > 0 && _item.CommentType != 1) return _item.SubjectId;
-
-        var uri = _item.ContextUri;
-        if (string.IsNullOrEmpty(uri)) return _item.SubjectId;
-
-        foreach (var marker in new[] { "/opus/", "t.bilibili.com/", "/dynamic/" })
-        {
-            var idx = uri.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
-            if (idx < 0) continue;
-            var start = idx + marker.Length;
-            var end = start;
-            while (end < uri.Length && char.IsDigit(uri[end])) end++;
-            if (end > start && long.TryParse(uri[start..end], out var id) && id > 0) return id;
-        }
-        return _item.SubjectId;
-    }
+        => MsgFeedParser.ResolveDynamicTargetId(_item.ContextUri, _item.SubjectId);
 
     /// <summary>
     /// 拉动态详情并在主窗口的**动态详情卡片**里打开(2026-12-04: 图文不再跳浏览器)。

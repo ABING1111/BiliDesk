@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
 using Xunit;
@@ -110,5 +110,30 @@ public class CommentCardTests
         Assert.True(CommentCardPlacement.OwnerUsable(isVisible: true, isMinimized: false));
         Assert.False(CommentCardPlacement.OwnerUsable(isVisible: true, isMinimized: true));
         Assert.False(CommentCardPlacement.OwnerUsable(isVisible: false, isMinimized: false));
+    }
+
+    [Fact]
+    public void 客户区换算_按DPI缩放还原为DIP()
+    {
+        // 125% 缩放:客户区左上角物理 (200,120), 尺寸物理 2400x1500 ⇒ DIP (160,96) 1920x1200
+        var (x, y, w, h) = CommentCardPlacement.OverlayFromClient(
+            200, 120, 2400, 1500, dpiScaleX: 1.25, dpiScaleY: 1.25);
+
+        Assert.Equal(160, x, 3);
+        Assert.Equal(96, y, 3);
+        Assert.Equal(1920, w, 3);
+        Assert.Equal(1200, h, 3);
+    }
+
+    [Fact]
+    public void 客户区换算_缩放非法时按1处理且宽高不为负()
+    {
+        var (x, y, w, h) = CommentCardPlacement.OverlayFromClient(
+            -6, -6, -100, -50, dpiScaleX: 0, dpiScaleY: -1);
+
+        Assert.Equal(-6, x);
+        Assert.Equal(-6, y);
+        Assert.Equal(0, w);
+        Assert.Equal(0, h);
     }
 }

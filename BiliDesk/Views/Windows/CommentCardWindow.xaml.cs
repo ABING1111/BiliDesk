@@ -2,6 +2,7 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
 using BiliDesk.Views.Controls;
@@ -117,8 +118,8 @@ public partial class CommentCardWindow : Window
     private void Reflow()
     {
         if (_owner == null) return;
-        var (x, y, w, h) = CommentCardPlacement.Overlay(
-            _owner.Left, _owner.Top, _owner.ActualWidth, _owner.ActualHeight);
+
+        var (x, y, w, h) = MeasureOwnerClientDip();
         if (w <= 0 || h <= 0) return;
 
         Left = x;
@@ -128,6 +129,39 @@ public partial class CommentCardWindow : Window
 
         CardBorder.MaxWidth = Math.Max(320, w - CommentCardPlacement.EdgePadding * 2);
         CardBorder.MaxHeight = CommentCardPlacement.CardMaxHeight(h);
+    }
+
+    /// <summary>
+    /// 取 owner 当前**客户区**的 DIP 覆盖矩形。
+    /// ★ 用客户区左上角的屏幕坐标 + 当前客户区尺寸, 而不是 owner.Left/Top ——
+    ///   最大化后 Left/Top 停留在还原位置(见 <see cref="CommentCardPlacement.OverlayFromClient"/>)。
+    /// </summary>
+    private (double X, double Y, double Width, double Height) MeasureOwnerClientDip()
+    {
+        var owner = _owner;
+        if (owner == null) return (0, 0, 0, 0);
+        try
+        {
+            var origin = owner.PointToScreen(new Point(0, 0));   // 客户区左上角(屏幕物理像素)
+            var dpi = GetDpiScale(owner);
+            var w = owner.ActualWidth * dpi.X;
+            var h = owner.ActualHeight * dpi.Y;
+            if (w <= 0 || h <= 0) throw new InvalidOperationException("owner has no size");
+            return CommentCardPlacement.OverlayFromClient(origin.X, origin.Y, w, h, dpi.X, dpi.Y);
+        }
+        catch
+        {
+            // 极端兜底(还没实体化/句柄无效): 退回老算法, 至少不会抛
+            return CommentCardPlacement.Overlay(
+                owner.Left, owner.Top, owner.ActualWidth, owner.ActualHeight);
+        }
+    }
+
+    private static (double X, double Y) GetDpiScale(Visual visual)
+    {
+        var dpi = VisualTreeHelper.GetDpi(visual);
+        return (dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1,
+                dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1);
     }
 
     /// <summary>用户主动关闭: 默认只隐藏以便复用; 宿主销毁流程会先把 ReuseOnHide 置 false。</summary>

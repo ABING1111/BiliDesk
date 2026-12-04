@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace BiliDesk.Helpers;
 
@@ -19,6 +19,29 @@ public static class CommentCardPlacement
     public static (double X, double Y, double Width, double Height) Overlay(
         double left, double top, double width, double height)
         => (left, top, Math.Max(0, width), Math.Max(0, height));
+
+    /// <summary>
+    /// 把 owner **客户区**的屏幕物理矩形换算成 DIP 覆盖矩形(2026-12-04, 修最大化错位)。
+    ///
+    /// ★ 为什么不能再用 <c>owner.Left/Top</c>:
+    ///   窗口最大化后, WPF 的 <c>Left/Top</c> 仍停留在**最大化之前**的位置(还原矩形),
+    ///   而 <c>ActualWidth/ActualHeight</c> 却是当前(最大化)尺寸。两者一混, 覆盖窗就被
+    ///   平移到"还原左上角 + 屏宽"—— 卡片右移、遮罩/阴影贴不到窗口边缘。
+    ///   客户区左上角的屏幕坐标(PointToScreen / ClientToScreen 得到)才是当前真实位置。
+    ///
+    /// ★ 物理像素 ÷ 每 DIP 像素 = DIP。scale 非法(0/负)时按 1 处理。
+    /// </summary>
+    public static (double X, double Y, double Width, double Height) OverlayFromClient(
+        double clientOriginXPhysical, double clientOriginYPhysical,
+        double clientWidthPhysical, double clientHeightPhysical,
+        double dpiScaleX, double dpiScaleY)
+    {
+        var sx = dpiScaleX > 0 ? dpiScaleX : 1;
+        var sy = dpiScaleY > 0 ? dpiScaleY : 1;
+        return Overlay(
+            clientOriginXPhysical / sx, clientOriginYPhysical / sy,
+            clientWidthPhysical / sx, clientHeightPhysical / sy);
+    }
 
     /// <summary>卡片内容可用高度 = 覆盖高度减去上下留白(永远不为负)。</summary>
     public static double CardMaxHeight(double overlayHeight)
