@@ -1056,15 +1056,19 @@ public partial class PlayerWindow : FluentWindow
         try
         {
             // 传视频总时长, 让接口只拉真正需要的分段(6 分钟一段), 长视频不再白拉几十个请求。
-            // 条数上限 6000: 覆盖绝大多数视频的完整弹幕量, 同时不至于让内存/排序压力过大。
+            // ★ 2026-12-05: 条数上限随视频时长放宽 —— 原来固定 6000, 几小时的长视频
+            //   后半段弹幕会被整体丢弃(接口按时间序填满就停); 现在由 DanmakuQuota 决定上限,
+            //   超限时按段均分配额抽样, 保证整条时间轴上都有弹幕。
             var durationSec = _totalMs > 0 ? (int)(_totalMs / 1000) : 0;
-            var list = await Svc.Api.GetDanmakuAsync(cid, durationSec, 6000);
+            var max = DanmakuQuota.MaxForDuration(durationSec);
+            var list = await Svc.Api.GetDanmakuAsync(cid, durationSec, max);
             await Dispatcher.InvokeAsync(() =>
             {
                 if (_closing) return;
-                // 原始列表按时间排好序存下来, 供后续"改过滤设置立即重算"使用
+                // 原始列表按时间排好序存下来, 供后续"改过滤设置立即重算"使用。
+                // ★ 接口返回的已经按时间排好(见 GetDanmakuAsync), 不必再 OrderBy 复制一份。
                 _danmakuRaw.Clear();
-                _danmakuRaw.AddRange(list.OrderBy(d => d.Time));
+                _danmakuRaw.AddRange(list);
 
                 _danmaku.Clear();
                 _danmaku.AddRange(ApplyDanmakuFilter(_danmakuRaw));

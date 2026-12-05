@@ -25,12 +25,23 @@ namespace BiliDesk.Services;
 /// </summary>
 public sealed class LiveDanmakuService : IDisposable
 {
-    private const int MaxReconnect = 3;
-
-    /// <summary>重连退避(毫秒)。每次重连都要重新取 token —— token 会过期。</summary>
-    private static readonly int[] ReconnectBackoffMs = { 2_000, 5_000, 10_000 };
-
     private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// 接收侧活性超时: 这么久**一个包都没收到**就判连接已死, 主动走重连。
+    ///
+    /// ★ 为什么必须有(2026-12-05): 原来 <c>ReceiveAsync</c> 直接挂在外部 token 上,
+    ///   TCP 半开(拔网线 / NAT 老化 / 中间设备静默丢包)时它会**永久挂起** ——
+    ///   心跳照发(SendAsync 只写进本地缓冲, 不会报错), 于是既不重连也不报错,
+    ///   用户看到的就是"直播看着看着弹幕再也不动了"。
+    /// ★ 取 2.5 × 心跳间隔: 服务端每 30s 回一个 op=3 心跳回执, 允许连丢两次,
+    ///   第三次仍无任何包才判死 —— 宁可晚 15 秒重连, 也不要因为一次丢包就断线。
+    /// ★ 不设 <c>ClientWebSocketOptions.KeepAliveInterval</c>: 它发的是 WebSocket 层 PING,
+    ///   对端不回 PONG 时 .NET 会直接中止连接; B 站弹幕服务端是否回 PONG 未实测,
+    ///   拿一个没验证过的行为去赌"直播弹幕能不能用"不划算。应用层超时已经覆盖半开检测。
+    /// </summary>
+    private static readonly TimeSpan ReceiveTimeout = TimeSpan.FromMilliseconds(75_000);
+
     private const int ConnectTimeoutMs = 8_000;
     private const int MaxMessageBytes = 4 * 1024 * 1024;
 
@@ -116,7 +127,10 @@ public sealed class LiveDanmakuService : IDisposable
         var needLoginReported = false;
         try
         {
-            for (var attempt = 0; !ct.IsCancellationRequested; attempt++)
+            // ★ attempt = 当前预算窗口内**已经重连过几次**。稳定连接够久会被清零
+            //   (见 LiveDanmakuReconnectPolicy), 所以长时观看不会因为累计断线几次就永久没弹幕。
+            var attempt = 0;
+            while (!ct.IsCancellationRequested)
             {
                 StateChanged?.Invoke(LiveDanmakuConnectionState.Connecting, null);
 
@@ -131,10 +145,10 @@ public sealed class LiveDanmakuService : IDisposable
                     break;
                 }
 
-                var result = await RunOnceAsync(endpoint, ct).ConfigureAwait(false);
+                var outcome = await RunOnceAsync(endpoint, ct).ConfigureAwait(false);
                 if (ct.IsCancellationRequested) break;
 
-                if (result == RunResult.NeedLogin)
+                if (outcome.Result == RunResult.NeedLogin)
                 {
                     // 只提示一次: 重连也照样会被踢, 反复弹提示只是噪音。
                     if (!needLoginReported)
@@ -145,16 +159,21 @@ public sealed class LiveDanmakuService : IDisposable
                     break;
                 }
 
-                if (attempt >= MaxReconnect)
+                // ★ 预算回满: 刚才那条连接稳定存活够久 ⇒ 之前的断线是偶发, 不是"连不上"。
+                if (LiveDanmakuReconnectPolicy.ShouldResetBudget(outcome.DurationMs)) attempt = 0;
+
+                if (LiveDanmakuReconnectPolicy.ShouldGiveUp(attempt))
                 {
                     StateChanged?.Invoke(LiveDanmakuConnectionState.Disconnected, "直播弹幕连接已断开");
                     break;
                 }
 
                 // 退避后重连。取消要能立刻打断等待, 所以用带 token 的 Delay。
-                var backoff = ReconnectBackoffMs[Math.Min(attempt, ReconnectBackoffMs.Length - 1)];
+                var backoff = LiveDanmakuReconnectPolicy.BackoffFor(attempt);
                 try { await Task.Delay(backoff, ct).ConfigureAwait(false); }
                 catch (OperationCanceledException) { break; }
+
+                attempt++;
             }
         }
         finally
@@ -180,9 +199,33 @@ public sealed class LiveDanmakuService : IDisposable
         NeedLogin,
     }
 
+    /// <summary>
+    /// 一次连接的结果 + 它存活了多久(毫秒)。
+    /// ★ 存活时长是重连预算的判据: 稳定够久就把预算回满(见 <see cref="LiveDanmakuReconnectPolicy"/>)。
+    /// </summary>
+    private readonly struct RunOutcome
+    {
+        public readonly RunResult Result;
+        public readonly long DurationMs;
+
+        public RunOutcome(RunResult result, long durationMs)
+        {
+            Result = result;
+            DurationMs = durationMs;
+        }
+    }
+
     // ------------------------------------------------------------ 单次连接
 
-    private async Task<RunResult> RunOnceAsync(LiveDanmakuEndpoint endpoint, CancellationToken ct)
+    /// <summary>连一次并量出它活了多久(计时包在外面, 免得每个 return 分支都要记得记时间)。</summary>
+    private async Task<RunOutcome> RunOnceAsync(LiveDanmakuEndpoint endpoint, CancellationToken ct)
+    {
+        var startedAt = Environment.TickCount64;
+        var result = await RunOnceCoreAsync(endpoint, ct).ConfigureAwait(false);
+        return new RunOutcome(result, Environment.TickCount64 - startedAt);
+    }
+
+    private async Task<RunResult> RunOnceCoreAsync(LiveDanmakuEndpoint endpoint, CancellationToken ct)
     {
         ClientWebSocket? socket = null;
         var connectedAt = 0L;
@@ -205,6 +248,14 @@ public sealed class LiveDanmakuService : IDisposable
 
             using var heartbeatCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             var heartbeat = HeartbeatLoopAsync(socket, heartbeatCts.Token);
+
+            // ★ 接收侧活性(2026-12-05): 每次收到包都续期; 超过 ReceiveTimeout 一个包都没来
+            //   就让 ReceiveAsync 抛 OperationCanceledException ⇒ 落到下面的 catch, 按 Closed
+            //   走重连。半开连接(拔网线/NAT 老化/静默丢包)从此不会永久挂起。
+            //   ★ 用同一个 CTS 反复 CancelAfter 续期, 而不是每包 new 一个 —— 热门房间每秒
+            //     几百个包, 每包一个 CTS 会变成新的 GC 压力。
+            using var recvCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            recvCts.CancelAfter(ReceiveTimeout);
             try
             {
                 var buffer = new byte[16 * 1024];
@@ -217,7 +268,10 @@ public sealed class LiveDanmakuService : IDisposable
                     ValueWebSocketReceiveResult result;
                     do
                     {
-                        result = await socket.ReceiveAsync(buffer.AsMemory(), ct).ConfigureAwait(false);
+                        result = await socket.ReceiveAsync(buffer.AsMemory(), recvCts.Token)
+                            .ConfigureAwait(false);
+                        // 收到任何一帧都续期(分片续收也要续, 否则大包分片期间会被误判超时)
+                        recvCts.CancelAfter(ReceiveTimeout);
                         if (result.MessageType == WebSocketMessageType.Close)
                             return Finish(authenticated);
                         if (result.MessageType != WebSocketMessageType.Binary) continue;
@@ -267,6 +321,11 @@ public sealed class LiveDanmakuService : IDisposable
                                 }
                                 break;
                             }
+                            case LiveDanmakuProtocol.OpHeartbeatReply:
+                                // ★ 心跳回执(2026-12-05): 安静房间只有它会来 —— 接收超时靠
+                                //   "每次收包续期"判定, 所以这条**不需要**做任何事, 存在只是为了
+                                //   明确"它不是被忽略的未知包"。
+                                break;
                         }
                     }
                 }

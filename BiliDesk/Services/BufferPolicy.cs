@@ -150,15 +150,7 @@ public static class BufferPolicy
         var now = Environment.TickCount64;
         lock (StallGate)
         {
-            if (!StallTimes.TryGetValue(host, out var list))
-            {
-                list = new List<long>();
-                StallTimes[host] = list;
-            }
-            list.Add(now);
-            list.RemoveAll(t => now - t > StallWindow.TotalMilliseconds);
-            if (list.Count > StallRecordCap)
-                list.RemoveRange(0, list.Count - StallRecordCap);
+            RecordLocked(StallTimes, host, now, StallWindow.TotalMilliseconds, StallRecordCap);
         }
     }
 
@@ -174,6 +166,143 @@ public static class BufferPolicy
             var recent = list.Count(t => now - t <= StallWindow.TotalMilliseconds);
             return recent >= StallCountToBoost ? StallBoostValueMs : 0;
         }
+    }
+
+    // ------------------------------------------------------------ 直播缓冲(2026-12-05)
+    //
+    // ★ 为什么直播要单独一档: `:live-caching` 原来与 `:network-caching` 同值(自动档 2000ms),
+    //   而直播**不进卡顿检测**(见 ReportStall 的说明) ⇒ StallBoostMs 恒为 0,
+    //   也就是直播的缓冲永远不会自适应。VLC 自己的 live-caching 默认是 10000ms,
+    //   2000ms 对"长连接 + CDN 节点轮换"的直播流偏激进。
+    //
+    // ★ 记账口径也不同: 点播看"卡顿", 直播看"断流重连"(直播没有"卡一下"这个可观测信号,
+    //   真卡住时 libvlc 直接给 EndReached)。所以这里单独记一份, 不复用 StallTimes。
+
+    /// <summary>直播 <c>:live-caching</c> 的自动档(比 network-caching 那一档更深)。</summary>
+    private const int LiveCachingAutoMs = 3_000;
+
+    /// <summary>手动档直播 <c>:live-caching</c> 的保底: 低于它对持续流太激进。</summary>
+    private const int LiveCachingManualFloorMs = 2_000;
+
+    /// <summary>
+    /// <c>:live-caching</c> 自己的夹取范围。
+    /// ★ 故意**不**复用设置页那对 300~3000(<c>NetworkCachingMinMs/MaxMs</c>):
+    ///   那是给 <c>:network-caching</c> 的用户档位, 而 <c>:live-caching</c> 是另一颗旋钮
+    ///   (VLC 自己的默认值是 10000ms)。套用 3000 的上限会让"断流后加深 1000ms"直接被夹掉,
+    ///   等于自适应白做。
+    /// </summary>
+    private const int LiveCachingMinMs = 1_000;
+
+    /// <summary><c>:live-caching</c> 的上限(见 <see cref="LiveCachingMinMs"/>)。</summary>
+    private const int LiveCachingMaxMs = 10_000;
+
+    /// <summary>直播断流记录的时间窗: 5 分钟内的断流才参与计数(比点播的 60s 宽, 断流本身更稀有)。</summary>
+    private static readonly TimeSpan LiveReconnectWindow = TimeSpan.FromMinutes(5);
+
+    /// <summary>窗口内断流几次才触发加深(1 次可能是切源/节点轮换, 2 次才像线路劣化)。</summary>
+    private const int LiveReconnectCountToBoost = 2;
+
+    /// <summary>触发后的 <c>:live-caching</c> 加深量(毫秒)。</summary>
+    private const int LiveReconnectBoostValueMs = 1_000;
+
+    /// <summary>每个 host 最多记几条。</summary>
+    private const int LiveReconnectRecordCap = 8;
+
+    private static readonly Dictionary<string, List<long>> LiveReconnectTimes = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// 上报一次直播断流重连。由播放器的 <c>ReconnectLiveAsync</c> 在重连起播前调用。
+    /// 只影响**之后**新建的直播 input, 不会去动正在播的那条。
+    /// </summary>
+    public static void ReportLiveReconnect(string? mediaUrl)
+    {
+        var host = HostOf(mediaUrl);
+        if (host.Length == 0) return;
+        var now = Environment.TickCount64;
+        lock (StallGate)
+        {
+            RecordLocked(LiveReconnectTimes, host, now, LiveReconnectWindow.TotalMilliseconds,
+                LiveReconnectRecordCap);
+        }
+    }
+
+    /// <summary>
+    /// 这条直播线路要不要加深 <c>:live-caching</c>(加深多少毫秒)。
+    /// 命中条件见 <see cref="LiveReconnectCountToBoost"/>。
+    /// </summary>
+    public static int LiveReconnectBoostMs(string? mediaUrl)
+    {
+        var host = HostOf(mediaUrl);
+        if (host.Length == 0) return 0;
+        var now = Environment.TickCount64;
+        lock (StallGate)
+        {
+            if (!LiveReconnectTimes.TryGetValue(host, out var list)) return 0;
+            var recent = list.Count(t => now - t <= LiveReconnectWindow.TotalMilliseconds);
+            return recent >= LiveReconnectCountToBoost ? LiveReconnectBoostValueMs : 0;
+        }
+    }
+
+    /// <summary>
+    /// 直播 <c>:live-caching</c> 该用多少毫秒(与 <see cref="Resolve"/> 的 network-caching 分开决策)。
+    /// </summary>
+    /// <param name="mediaUrl">直播流地址(只用来按 host 归因断流)</param>
+    /// <param name="userMs">用户设置的手动值(已夹取)</param>
+    /// <param name="auto">是否自动档</param>
+    public static int ResolveLiveCaching(string? mediaUrl, int userMs, bool auto)
+    {
+        var boost = LiveReconnectBoostMs(mediaUrl);
+        var baseMs = auto
+            ? LiveCachingAutoMs + boost
+            : Math.Max(userMs, LiveCachingManualFloorMs) + boost;
+
+        return Math.Clamp(baseMs, LiveCachingMinMs, LiveCachingMaxMs);
+    }
+
+    /// <summary>
+    /// 当前被记账的 host 数(诊断/单测用)。
+    /// ★ 为什么要盯它: 这两张表是**进程级 static**, key 是 CDN host, 原来只写不删 ——
+    ///   长时间运行 + 线路频繁轮换时条目会一路涨(每个 host 最多 8 条时间戳, 但 host 种类无上限)。
+    /// </summary>
+    public static int TrackedHostCount
+    {
+        get { lock (StallGate) return StallTimes.Count + LiveReconnectTimes.Count; }
+    }
+
+    /// <summary>两张记账表加起来超过这么多就顺手清一次过期 host。</summary>
+    private const int MaxTrackedHosts = 32;
+
+    /// <summary>记一条时间戳, 并在表变大时清掉"窗口内一条都没有"的 host。</summary>
+    private static void RecordLocked(Dictionary<string, List<long>> map, string host, long now,
+        double windowMs, int cap)
+    {
+        if (!map.TryGetValue(host, out var list))
+        {
+            list = new List<long>();
+            map[host] = list;
+        }
+        list.Add(now);
+        list.RemoveAll(t => now - t > windowMs);
+        if (list.Count > cap) list.RemoveRange(0, list.Count - cap);
+
+        // 表变大时顺手清一次: 只清"窗口内一条都没有"的 host, 正在计数的那些不受影响。
+        if (StallTimes.Count + LiveReconnectTimes.Count <= MaxTrackedHosts) return;
+        PruneExpiredHostsLocked(StallTimes, now, StallWindow.TotalMilliseconds);
+        PruneExpiredHostsLocked(LiveReconnectTimes, now, LiveReconnectWindow.TotalMilliseconds);
+    }
+
+    private static void PruneExpiredHostsLocked(Dictionary<string, List<long>> map, long now, double windowMs)
+    {
+        List<string>? dead = null;
+        foreach (var kv in map)
+        {
+            var alive = false;
+            foreach (var t in kv.Value)
+                if (now - t <= windowMs) { alive = true; break; }
+            if (!alive) (dead ??= new List<string>()).Add(kv.Key);
+        }
+        if (dead == null) return;
+        foreach (var key in dead) map.Remove(key);
     }
 
     /// <summary>从媒体地址提取 host(非 http / 解析失败都返回空串, 调用方按"无 host"处理)</summary>

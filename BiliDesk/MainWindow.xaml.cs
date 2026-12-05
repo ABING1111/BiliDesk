@@ -196,7 +196,14 @@ public partial class MainWindow : FluentWindow
             // 后台/最小化由 Deactivated 那条路负责, 这里只处理"窗口在前台但没人动"
             if (!IsActive || !IsVisible || WindowState != WindowState.Normal) return;
             if (Environment.TickCount64 - _lastInputTick < ForegroundIdleMs) return;
-            if (VlcCore.HasLivePlayers) return;
+            // 正在看视频: 不做阻塞式 GC/交还工作集(会打断播放/渲染), 但也不能"完全不回收" ——
+            // 连续看几小时内存只涨不落。播放期改走温和路径(后台并发回收, 不阻塞 UI),
+            // 闸门见 MemoryTrimPolicy(2026-12-05)。
+            if (VlcCore.HasLivePlayers)
+            {
+                MemoryTrim.RequestPlaybackTrim();
+                return;
+            }
             MemoryTrim.RequestIdleRelease();
         };
         _foregroundIdleTimer.Start();
@@ -231,7 +238,12 @@ public partial class MainWindow : FluentWindow
             // 最小化窗口的 IsVisible 是 false, 不能把它当成"隐藏到托盘"跳过。
             if (!IsVisible && WindowState != WindowState.Minimized) return;
             // 正在看视频时不要做阻塞式 GC/交还工作集 —— 会打断播放/渲染。
-            if (VlcCore.HasLivePlayers) return;
+            // ★ 2026-12-05: 但不能"完全不回收"(长时播放内存只涨不落) ⇒ 改走温和的播放期路径。
+            if (VlcCore.HasLivePlayers)
+            {
+                MemoryTrim.RequestPlaybackTrim();
+                return;
+            }
             MemoryTrim.RequestIdleRelease();
         };
         return t;

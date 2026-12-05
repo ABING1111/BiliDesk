@@ -644,6 +644,16 @@ public partial class PlayerWindow : FluentWindow
     private string? _lastPlayUrl;
 
     /// <summary>
+    /// 当前直播档位下的**全部候选线路**(主线路 + 备用 CDN, 按接口顺序)。
+    /// ★ 2026-12-05: 以前只留 <c>url_info[0]</c> 一条, 线路劣化时重连还是取同一条 ⇒ 反复断流。
+    ///   现在断流重连会轮换 host(见 <see cref="PickNextLiveUrl"/>)。
+    /// </summary>
+    private List<string> _liveUrlCandidates = new();
+
+    /// <summary>线路轮换游标: 上一次用的是候选里的第几条。</summary>
+    private int _liveUrlIndex;
+
+    /// <summary>
     /// 上一次用的音轨地址(DASH 才有, 单文件源为 null)。
     /// 留着它只为一件事: 「重播」。DASH 的音视频是两个文件, 重播必须原样重建这个组合,
     /// 否则重播会变成"只有画面没有声音"。

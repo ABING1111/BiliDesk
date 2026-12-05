@@ -233,21 +233,82 @@ public partial class PlayerWindow : FluentWindow
 
     private void OnLiveDanmakuStateChanged(LiveDanmakuConnectionState state, string? message)
     {
-        if (state != LiveDanmakuConnectionState.NeedLogin) return;
+        // ★ 2026-12-05: 以前这里**只**处理 NeedLogin —— 重连预算用尽(Disconnected)和硬失败
+        //   (Failed)被完全忽略, 用户看到的就是"弹幕突然不动了", 既没有提示也没有重连入口。
+        //   长时看直播最容易撞上这两条(CDN 轮换 / 切源 / 网络抖动累计断线)。
+        if (state is not (LiveDanmakuConnectionState.Connecting
+            or LiveDanmakuConnectionState.Connected
+            or LiveDanmakuConnectionState.NeedLogin
+            or LiveDanmakuConnectionState.Disconnected
+            or LiveDanmakuConnectionState.Failed))
+            return;
+
         try
         {
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 if (_closing || !_isLive) return;
-                // 只在直播里提示一次: 服务端拒绝鉴权/连上即踢是最典型的"没登录"。
-                Svc.Toast.Show("登录后才能接收直播弹幕");
-                if (DanmakuCountText != null) DanmakuCountText.Text = "需登录";
+
+                switch (state)
+                {
+                    case LiveDanmakuConnectionState.NeedLogin:
+                        // 只在直播里提示一次: 服务端拒绝鉴权/连上即踢是最典型的"没登录"。
+                        Svc.Toast.Show("登录后才能接收直播弹幕");
+                        if (DanmakuCountText != null) DanmakuCountText.Text = "需登录";
+                        SetLiveDanmakuLinkState(disconnected: false, "需登录");
+                        break;
+
+                    case LiveDanmakuConnectionState.Connecting:
+                        SetLiveDanmakuLinkState(disconnected: false, "连接中…");
+                        break;
+
+                    case LiveDanmakuConnectionState.Connected:
+                        SetLiveDanmakuLinkState(disconnected: false, "实时");
+                        break;
+
+                    default:
+                        // Disconnected(预算用尽) / Failed(拿不到房间或密钥): 给出可见提示 + 手动重连入口。
+                        var hint = state == LiveDanmakuConnectionState.Failed &&
+                                   !string.IsNullOrWhiteSpace(message)
+                            ? message!
+                            : "弹幕已断开";
+                        SetLiveDanmakuLinkState(disconnected: true, hint);
+                        break;
+                }
             }));
         }
         catch
         {
             // 窗口正在销毁, Dispatcher 已不可用
         }
+    }
+
+    /// <summary>
+    /// 直播弹幕连接状态的界面反馈: 聊天区标题旁的那行小字 + 「重连」按钮。
+    /// ★ 只有"真的连不上了"才亮按钮; 重连中/已连上时收起, 免得用户以为每次都在报错。
+    /// </summary>
+    private void SetLiveDanmakuLinkState(bool disconnected, string hint)
+    {
+        if (LiveChatHintText != null) LiveChatHintText.Text = hint;
+        if (LiveChatReconnectButton != null)
+            LiveChatReconnectButton.Visibility = disconnected ? Visibility.Visible : Visibility.Collapsed;
+        if (disconnected && DanmakuCountText != null) DanmakuCountText.Text = "弹幕已断开";
+    }
+
+    /// <summary>
+    /// 「重连」按钮: 重建一条弹幕连接。
+    /// ★ 新建 service 实例 ⇒ 重连预算天然归零(见 <see cref="LiveDanmakuReconnectPolicy"/>),
+    ///   所以这条路径是"预算用尽"之后唯一的自助恢复手段。
+    /// </summary>
+    private void OnLiveDanmakuReconnectClick(object sender, RoutedEventArgs e)
+    {
+        if (_closing || !_isLive || _liveRoomId <= 0) return;
+
+        StopLiveDanmaku();
+        StartLiveDanmaku(_liveRoomId);
+        // StopLiveDanmaku 会顺手停掉主播信息定时器(它只做本地格式化, 不发请求), 这里补回来。
+        StartLiveInfoTimer();
+        SetLiveDanmakuLinkState(disconnected: false, "连接中…");
     }
 
     /// <summary>

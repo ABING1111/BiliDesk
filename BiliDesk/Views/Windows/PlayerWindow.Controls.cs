@@ -1320,7 +1320,7 @@ public partial class PlayerWindow : FluentWindow
         try
         {
             ShowLoading("正在切换清晰度…");
-            var (ok, err, url, actualQn, qualities) =
+            var (ok, err, url, actualQn, qualities, urls) =
                 await Svc.Api.GetLivePlayUrlAsync(_liveRoomId, qn);
             if (_closing || !_isLive) return;
 
@@ -1338,6 +1338,9 @@ public partial class PlayerWindow : FluentWindow
 
             _lastPlayUrl = url;
             _lastAudioUrl = null;
+            // 换档 = 换了一批候选线路, 轮换游标跟着归零。
+            _liveUrlCandidates = urls;
+            _liveUrlIndex = 0;
 
             // 新 input 的媒体时间从 0 开始: 在飞的弹幕时间轴对不上, 清掉(右侧聊天列表保留)。
             ResetLiveDanmakuLayer();

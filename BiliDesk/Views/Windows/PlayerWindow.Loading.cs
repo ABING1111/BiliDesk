@@ -741,7 +741,7 @@ public partial class PlayerWindow : FluentWindow
             // 主播信息面板同样并行, 晚一点回填不影响播放
             _ = LoadLiveRoomInfoAsync(roomId);
 
-            var (ok, err, url, actualQn, qualities) = await Svc.Api.GetLivePlayUrlAsync(roomId, _liveQn);
+            var (ok, err, url, actualQn, qualities, urls) = await Svc.Api.GetLivePlayUrlAsync(roomId, _liveQn);
             if (_closing) return;
             if (!ok || string.IsNullOrEmpty(url))
             {
@@ -751,6 +751,9 @@ public partial class PlayerWindow : FluentWindow
             }
             _lastPlayUrl = url;
             _lastAudioUrl = null;   // 直播是单流, 没有独立的音轨
+            // 记下全部候选线路: 之后断流重连要靠它轮换 host(见 PickNextLiveUrl)。
+            _liveUrlCandidates = urls;
+            _liveUrlIndex = 0;
 
             // 直播清晰度菜单: 以接口给的 g_qn_desc 为准(直播 qn 与点播不是同一套)
             _qualities.Clear();
@@ -781,6 +784,10 @@ public partial class PlayerWindow : FluentWindow
     {
         var liveCaching = BufferPolicy.Resolve(BufferMediaKind.Live, url, shortVideo: false,
             Svc.Settings.NetworkCachingMs, Svc.Settings.AutoBufferPolicy);
+        // ★ 2026-12-05: :live-caching 单独决策 —— 原来与 network-caching 同值,
+        //   直播又不进卡顿检测, 所以缓冲永远不会自适应; 现在按"断流重连次数"加深。
+        var liveStreamCaching = BufferPolicy.ResolveLiveCaching(url,
+            Svc.Settings.NetworkCachingMs, Svc.Settings.AutoBufferPolicy);
         var liveOptions = new List<string>
         {
             ":no-video-title-show",
@@ -790,7 +797,7 @@ public partial class PlayerWindow : FluentWindow
             ":http-reconnect",
             // 直播是持续流: 加大缓存, 别让 LibVLC 因为"看起来卡住"就早早判定结束
             ":network-caching=" + liveCaching,
-            ":live-caching=" + liveCaching
+            ":live-caching=" + liveStreamCaching
         };
 
         var media = new Media(_libVLC, new Uri(url), liveOptions.ToArray());
@@ -892,6 +899,9 @@ public partial class PlayerWindow : FluentWindow
         _mediaEpoch++;
 
         _indexInLib = 0;
+        // 换片: 软解恢复的"稳定播放时长"重新计(见 NoteStablePlayback)。
+        _vodStableMs = 0;
+        _vodStableLastTick = 0;
         // 换片: 音频链路诊断重新记一次(每个片源一条, 见 LogAudioStateOnce)
         _audioStateLogged = false;
         // 「听视频」的音轨地址属于上一条视频 —— 不清的话换成新片时会拿旧音轨去播。

@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Windows;
+using BiliDesk.Helpers;
 using BiliDesk.Services;
 
 namespace BiliDesk.Views;
@@ -68,6 +70,30 @@ public partial class PlayerWindow : FluentWindow
         _liveReconnectInFlight = false;
         _livePlayingSince = 0;
         _liveConnectionGen++;
+        // 候选线路属于"上一场直播", 换片后不能再拿来轮换。
+        _liveUrlCandidates = new List<string>();
+        _liveUrlIndex = 0;
+    }
+
+    /// <summary>
+    /// 从候选里挑下一条直播线路: **优先 host 与当前正在播的那条不同**, 并推进轮换游标。
+    /// 候选为空返回 null(调用方退回接口给的第一条)。
+    /// </summary>
+    private string? PickNextLiveUrl(IReadOnlyList<string> candidates)
+    {
+        if (candidates == null || candidates.Count == 0) return null;
+        if (candidates.Count == 1)
+        {
+            _liveUrlIndex = 0;
+            return candidates[0];
+        }
+
+        // 先找"换一条线路"; 全都同 host(接口只给了一个 CDN)时退化成单纯轮换。
+        var idx = LiveUrlRotation.FindAlternateIndex(candidates, _lastPlayUrl, _liveUrlIndex + 1);
+        if (idx < 0) idx = LiveUrlRotation.NextIndex(_liveUrlIndex, candidates.Count);
+
+        _liveUrlIndex = idx;
+        return candidates[idx];
     }
 
     /// <summary>
@@ -135,7 +161,7 @@ public partial class PlayerWindow : FluentWindow
                 WriteLibVLCDebug(
                     $"[Live] 断流重连第 {_liveReconnectAttempts}/{LiveReconnectMaxAttempts} 次 room={roomId}\n");
 
-                var (ok, err, url, actualQn, qualities) =
+                var (ok, err, url, actualQn, qualities, urls) =
                     await Svc.Api.GetLivePlayUrlAsync(roomId, _liveQn);
                 if (!IsCurrentLiveSession(roomId, gen)) return;
 
@@ -153,7 +179,11 @@ public partial class PlayerWindow : FluentWindow
                 }
                 else
                 {
-                    _lastPlayUrl = url;
+                    // ★ 2026-12-05: 断流重连优先**换一条线路**(host 与刚才那条不同)。
+                    //   以前每次都取 url_info[0], 线路劣化时会反复断在同一条上。
+                    _liveUrlCandidates = urls;
+                    var next = PickNextLiveUrl(urls) ?? url;
+                    _lastPlayUrl = next;
                     _lastAudioUrl = null;   // 直播是单流, 没有独立音轨
                     _qualities.Clear();
                     _qualities.AddRange(qualities);
@@ -167,9 +197,12 @@ public partial class PlayerWindow : FluentWindow
                     // LibVLC 3 里已有 input 时 play() 会被忽略, 必须先 Stop。
                     try { _mp.Stop(); } catch { /* 旧 input 可能已经拆解 */ }
 
-                    if (PlayLiveStream(url, roomId))
+                    // 直播缓冲自适应: 记一次断流, 之后同一条线路的 :live-caching 会加深。
+                    BufferPolicy.ReportLiveReconnect(next);
+
+                    if (PlayLiveStream(next, roomId))
                     {
-                        WriteLibVLCDebug($"[Live] 重连起播成功 host={HostOf(url)}\n");
+                        WriteLibVLCDebug($"[Live] 重连起播成功 host={HostOf(next)}\n");
                         return;   // 遮罩由 Playing 事件收起
                     }
                     WriteLibVLCDebug("[Live] 重连取到地址但起播失败\n");

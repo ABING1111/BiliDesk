@@ -3981,6 +3981,13 @@
                             <TextBlock Text="直播弹幕" FontSize="14" FontWeight="SemiBold" />
                             <TextBlock x:Name="LiveChatHintText" Style="{StaticResource MetaTextStyle}"
                                        Text="实时" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            <!-- ★ 弹幕连接断开/失败时才出现(2026-12-05): 以前这两种状态在界面上
+                                 完全没有反馈, 用户只会看到"弹幕突然不动了", 只能重进直播间。 -->
+                            <Button x:Name="LiveChatReconnectButton" Content="重连"
+                                    Style="{StaticResource LinkButtonStyle}"
+                                    FontSize="12" Padding="0,2" Margin="10,0,0,0"
+                                    VerticalAlignment="Center" Visibility="Collapsed"
+                                    Click="OnLiveDanmakuReconnectClick" />
                         </StackPanel>
                     </Border>
 

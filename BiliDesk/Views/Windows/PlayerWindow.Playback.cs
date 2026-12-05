@@ -263,6 +263,13 @@ public partial class PlayerWindow : FluentWindow
     {
         if (_closing || _mp == null) return;
 
+        // ★ 累计稳定播放时长(够久就允许撤销"强制软解", 见 NoteStablePlayback)。
+        //   放在最前面: 它与看门狗/跳转无关, 每拍都要跑。
+        NoteStablePlayback();
+
+        // ★ 播放期内存回收(2026-12-05): 粗节拍, 每分钟最多检查一次。
+        MaybeRequestPlaybackTrim();
+
         // ★ 直播弹幕时钟(2026-11-13, 2026-11-17 改为纯墙钟):
         //   直播的时间轴按块上报、带抖动、缓冲后会前跳, 每 500ms 拿它硬拽一次基准,
         //   表现就是弹幕"匀速走一小段再突然跳一截"(卡顿)。所以直播的标定路由
@@ -1165,6 +1172,71 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>本片是否已经记录过“拿不到画面统计”(只记一次, 免得日志每秒一行)</summary>
     private bool _voutStatsUnavailableLogged;
+
+    /// <summary>播放期内存回收的检查节拍: 每分钟最多一次(闸门本身还有 256MB/5 分钟, 见 MemoryTrimPolicy)。</summary>
+    private const int PlaybackTrimCheckIntervalMs = 60_000;
+
+    /// <summary>上一次检查播放期内存回收的时刻(0 = 还没检查过)。</summary>
+    private long _lastPlaybackTrimCheck;
+
+    /// <summary>
+    /// 播放期间定期请求一次**温和**内存回收(后台并发, 不阻塞 UI, 不交还工作集)。
+    ///
+    /// ★ 为什么需要: 原来只要有播放器窗口活着, 主窗口那两条空闲回收路径就 `return`
+    ///   —— 连续看几小时视频/直播时内存只涨不落。这里补一条播放期路径, 闸门(256MB + 5 分钟冷却)
+    ///   见 <see cref="MemoryTrimPolicy"/>, 不会因为"回收太勤"跟解码/渲染抢 CPU。
+    /// </summary>
+    private void MaybeRequestPlaybackTrim()
+    {
+        var now = Environment.TickCount64;
+        if (_lastPlaybackTrimCheck != 0 && now - _lastPlaybackTrimCheck < PlaybackTrimCheckIntervalMs) return;
+        _lastPlaybackTrimCheck = now;
+        MemoryTrim.RequestPlaybackTrim();
+    }
+
+    // ------------------------------------------------------------ 软解回退的恢复(2026-12-05)
+
+    /// <summary>这一片/这一场已经稳定播放了多久(毫秒); 换片清零。</summary>
+    private long _vodStableMs;
+
+    /// <summary>上一拍的时间戳(用来算这一拍过了多久, 暂停期间的间隔不会被算进去)。</summary>
+    private long _vodStableLastTick;
+
+    /// <summary>
+    /// 累计"已经稳定播了多久", 够久就允许把强制软解撤掉、回到硬解。
+    ///
+    /// ★ 为什么需要: <see cref="PlaybackCompatibility"/> 原来一旦因为画面冻结切到软解就
+    ///   **永不复位** —— 一次偶发冻结之后, 这个进程里所有视频(尤其 4K/HEVC)全程软解,
+    ///   长时间播放时 CPU 长期高占用。判据与重试上限见 <see cref="SoftwareDecodeFallbackPolicy"/>。
+    /// ★ 点播与直播都累计: 画面冻结自愈在两条路上都会触发(见 UpdateVoutFreezeDetector),
+    ///   只给点播恢复就等于直播仍然永久软解。
+    /// ★ 只在真的在播、且不在自愈/跳转中时累计; 暂停与缓冲不计入。
+    /// ★ 恢复只影响**之后新建的 Media**(重建 / 切清晰度 / 下一条视频 / 直播重连),
+    ///   不会去动正在播的 input。
+    /// </summary>
+    private void NoteStablePlayback()
+    {
+        if (_mp == null) return;
+
+        var now = Environment.TickCount64;
+        var delta = _vodStableLastTick > 0 ? now - _vodStableLastTick : 0;
+        _vodStableLastTick = now;
+
+        if (_voutRecoveryInFlight || _isSeeking) return;
+        bool playing;
+        try { playing = _mp.IsPlaying; } catch { return; }
+        if (!playing) return;
+
+        _vodStableMs += delta;
+        if (_vodStableMs < SoftwareDecodeFallbackPolicy.StablePlayMs) return;
+
+        if (PlaybackCompatibility.TryRestoreHardwareDecoding(_vodStableMs))
+        {
+            WriteLibVLCDebug(
+                $"[Vout] 稳定播放 {_vodStableMs / 60_000} 分钟 → 撤销强制软解, 之后新建 Media 回到硬解" +
+                $"(已用重试 {PlaybackCompatibility.RetriesUsed}/{SoftwareDecodeFallbackPolicy.MaxRetries})\n");
+        }
+    }
 
     // ------------------------------------------------------------ 音频卡顿 / 掉线的自愈
 

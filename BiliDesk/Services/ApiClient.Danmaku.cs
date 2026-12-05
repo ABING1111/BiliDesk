@@ -82,20 +82,26 @@ public partial class ApiClient
             try { await Task.WhenAll(tasks).ConfigureAwait(false); }
             catch { /* 个别段失败无所谓 */ }
 
-            // 合并所有段并按时间排序
+            // ★ 2026-12-05: 按段配额采样(原来是"合并后从前往后填满 max 就 break" ——
+            //   几小时的长视频弹幕上万, 于是后半段一条都没有)。
+            //   段内先排序(等间隔抽样才有意义), 每段按 DanmakuQuota.PerSegmentQuota 抽,
+            //   最后整体再按时间排一次。总数不会超过 max。
+            var nonEmpty = 0;
+            foreach (var seg in segments)
+                if (seg is { Count: > 0 }) nonEmpty++;
+            if (nonEmpty == 0) return result;
+
+            var quota = DanmakuQuota.PerSegmentQuota(max, nonEmpty);
             var merged = new List<RawDanmaku>();
             foreach (var seg in segments)
-                if (seg is { Count: > 0 }) merged.AddRange(seg);
-
-            if (merged.Count == 0) return result;
-            merged.Sort((a, b) => a.Time.CompareTo(b.Time));
-
-            foreach (var d in merged)
             {
-                if (result.Count >= max) break;
-                if (string.IsNullOrWhiteSpace(d.Text)) continue;
-                result.Add(d);
+                if (seg is not { Count: > 0 }) continue;
+                seg.Sort((a, b) => a.Time.CompareTo(b.Time));
+                DanmakuQuota.SampleInto(seg, quota, merged);
             }
+
+            merged.Sort((a, b) => a.Time.CompareTo(b.Time));
+            return merged;
         }
         catch (Exception ex)
         {

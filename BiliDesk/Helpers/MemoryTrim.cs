@@ -67,6 +67,31 @@ public static class MemoryTrim
     public static void RequestTrim() => Request(releaseWorkingSet: false, heavy: false);
 
     /// <summary>
+    /// **播放期间**的温和回收(2026-12-05): 长时间看视频/直播时内存只涨不落的问题。
+    ///
+    /// ★ 与 <see cref="RequestTrim"/> 同一条非阻塞路径(后台并发回收, UI 线程不参与),
+    ///   但闸门更保守 —— 256MB + 5 分钟冷却, 判据见 <see cref="MemoryTrimPolicy"/>。
+    /// ★ 绝不在这里交还工作集 / 压缩 LOH: 那两件事会停住 UI 上百毫秒, 播放中就是一次卡顿。
+    ///   真正的"数字回落"留给关窗那一次 <see cref="RequestTrimAndRelease"/>。
+    /// </summary>
+    public static void RequestPlaybackTrim()
+    {
+        var now = Environment.TickCount64;
+        if (!MemoryTrimPolicy.ShouldPlaybackTrim(
+                now,
+                Interlocked.Read(ref _lastPlaybackTrimTick),
+                PrivateBytes(),
+                Interlocked.Read(ref _lastTrimBytes)))
+            return;
+
+        Interlocked.Exchange(ref _lastPlaybackTrimTick, now);
+        Request(releaseWorkingSet: false, heavy: false);
+    }
+
+    /// <summary>上一次播放期回收的时刻(0 = 从没回收过)。</summary>
+    private static long _lastPlaybackTrimTick;
+
+    /// <summary>
     /// **重载之后**请求回收: 除了托管回收, 还压缩大对象堆, 并把已经空出来的物理页交还系统。
     ///
     /// 只给"刚刚放掉一大批东西"的地方用 —— 目前就是**播放器窗口关闭**: 它手里有视频解码缓冲、
