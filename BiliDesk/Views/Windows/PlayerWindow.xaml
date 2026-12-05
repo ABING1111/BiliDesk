@@ -366,6 +366,26 @@
             </Setter>
         </Style>
 
+        <!-- 播放器「幽灵」可点区域(Border 版): 给 StaysOpen=False 弹层里的操作项用。
+             ★★ 必须用 Border + PreviewMouseLeftButtonDown, **不能**用 Button:
+                SubtitlePopup 是 StaysOpen="False", 弹层自身握着鼠标捕获(PopupRoot);
+                Button 在按下的瞬间会 CaptureMouse() 抢走捕获, 两者互相卡死 ——
+                Click 永远不触发, 捕获却一直挂在 Button 上, 于是"点完之后整个应用都没反应"
+                (真机实测: 点「导出字幕」后 SaveFileDialog 不出现, Mouse.Captured == Button 且不释放)。
+                Border 不捕获鼠标; PreviewMouseLeftButtonDown 在弹层捕获下仍能送达(Down 可达 / Up 不可达)。
+             观感照抄 PlayerGhostTextBtn(平时无底, 悬停浮一层淡白)。 -->
+        <Style x:Key="PlayerGhostBorder" TargetType="Border">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#1AFFFFFF" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
         <!-- ============ 详情栏展开把手(2026-11-28) ============
              贴在信息栏左缘正中的一条窄"拉手": 常态一层极淡的底, 悬停/按下加深。
              ★ 为什么常态要给底(而不是全透明): 全透明的话用户根本不知道这里有个入口 ——
@@ -2599,33 +2619,39 @@
                                                             </Grid.ColumnDefinitions>
                                                             <TextBlock Text="延迟" Foreground="#E6FFFFFF" FontSize="{DynamicResource Fs120}"
                                                                        VerticalAlignment="Center" />
-                                                            <Button Grid.Column="1" x:Name="SubtitleDelayMinus"
-                                                                    Style="{StaticResource PlayerGhostTextBtn}"
-                                                                    Padding="8,2" Click="OnSubtitleDelayMinusClick"
+                                                            <!-- ★ 这两个也必须是 Border + PreviewDown: 同一个 StaysOpen=False 弹层里的 Button
+                                                                 会被 ButtonBase 抢走鼠标捕获(Click 不触发 + 捕获卡住整窗失灵), 实测点「+0.2s」
+                                                                 后 _subtitleDelayMs 不变、Mouse.Captured 停在 Button 上。 -->
+                                                            <Border Grid.Column="1" x:Name="SubtitleDelayMinus"
+                                                                    Style="{StaticResource PlayerGhostBorder}"
+                                                                    Padding="8,2" PreviewMouseLeftButtonDown="OnSubtitleDelayMinusPreviewMouseDown"
                                                                     ToolTip="字幕提前(画面还没说到, 字幕先出)">
                                                                 <TextBlock Text="−0.2s" Foreground="#F2FFFFFF" FontSize="{DynamicResource Fs110}" />
-                                                            </Button>
+                                                            </Border>
                                                             <TextBlock Grid.Column="2" x:Name="SubtitleDelayValue" Text="0.0s"
                                                                        Foreground="#99FFFFFF" FontSize="{DynamicResource Fs110}"
                                                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                            <Button Grid.Column="3" x:Name="SubtitleDelayPlus"
-                                                                    Style="{StaticResource PlayerGhostTextBtn}"
-                                                                    Padding="8,2" Click="OnSubtitleDelayPlusClick"
+                                                            <Border Grid.Column="3" x:Name="SubtitleDelayPlus"
+                                                                    Style="{StaticResource PlayerGhostBorder}"
+                                                                    Padding="8,2" PreviewMouseLeftButtonDown="OnSubtitleDelayPlusPreviewMouseDown"
                                                                     ToolTip="字幕延后(声音说完了字幕才出)">
                                                                 <TextBlock Text="+0.2s" Foreground="#F2FFFFFF" FontSize="{DynamicResource Fs110}" />
-                                                            </Button>
+                                                            </Border>
                                                         </Grid>
 
                                                         <TextBlock x:Name="SubtitleHintText" Text=""
                                                                    Foreground="#99FFFFFF" FontSize="{DynamicResource Fs105}"
                                                                    Margin="2,8,2,0" TextWrapping="Wrap" LineHeight="{DynamicResource Lh160}" MaxWidth="226" />
-                                                        <Button x:Name="BtnSubtitleExport" Style="{StaticResource PlayerGhostTextBtn}"
-                                                                HorizontalAlignment="Left" Margin="0,4,0,0" Padding="8,4"
-                                                                IsEnabled="False" Click="OnExportSubtitleClick"
+                                                        <!-- ★ Border 而不是 Button: 见 PlayerGhostBorder 的说明 ——
+                                                             StaysOpen=False 弹层里 ButtonBase 会抢鼠标捕获导致 Click 不触发且整窗失灵。 -->
+                                                        <Border x:Name="BtnSubtitleExport" Style="{StaticResource PlayerGhostBorder}"
+                                                                HorizontalAlignment="Left" Margin="0,4,0,0"
+                                                                IsEnabled="False" Opacity="0.4"
+                                                                PreviewMouseLeftButtonDown="OnExportSubtitlePreviewMouseDown"
                                                                 ToolTip="选择字幕轨后可保存为 SRT 或 TXT"
                                                                 ToolTipService.ShowOnDisabled="True">
                                                             <TextBlock Text="导出字幕…" Foreground="#F2FFFFFF" />
-                                                        </Button>
+                                                        </Border>
                                                     </StackPanel>
                                                 </Border>
                                             </Popup>

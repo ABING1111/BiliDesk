@@ -361,7 +361,12 @@ public partial class PlayerWindow : FluentWindow
         BtnSubtitle.ToolTip = _subtitleOn
             ? "字幕: " + _subtitleLan + " (C)"
             : "字幕 (C)";
-        if (BtnSubtitleExport != null) BtnSubtitleExport.IsEnabled = CanExportSubtitle;
+        if (BtnSubtitleExport != null)
+        {
+            var canExport = CanExportSubtitle;
+            BtnSubtitleExport.IsEnabled = canExport;
+            BtnSubtitleExport.Opacity = canExport ? 1.0 : 0.4;
+        }
     }
 
     // ------------------------------------------------------------ 导出
@@ -370,7 +375,23 @@ public partial class PlayerWindow : FluentWindow
         !_closing && !_isLive && !_isLocalPlayback && _subtitleOn &&
         !_subtitleLoadingTracks && !_subtitleLoadingCues && !_subtitleExporting && _subtitleCues.Count > 0;
 
-    private async void OnExportSubtitleClick(object sender, RoutedEventArgs e)
+    /// <summary>
+    /// 导出入口。★ 用 PreviewMouseLeftButtonDown 而不是 Button.Click / PreviewMouseLeftButtonUp:
+    ///   SubtitlePopup 是 StaysOpen="False", 弹层自身握着鼠标捕获(PopupRoot)。
+    ///   · Up 在弹层捕获下根本送不进可视树(实测 PreviewDown=1 / PreviewUp=0);
+    ///   · 而 ButtonBase 在按下时会 CaptureMouse() 抢走捕获, 和弹层互相卡死 ——
+    ///     Click 永远不触发, 捕获却一直挂在按钮上 ⇒ 整个应用鼠标都失灵("点了没反应")。
+    ///   所以这里把「导出字幕…」做成 Border(不捕获鼠标) + PreviewDown 直接触发, 并吞掉这一下
+    ///   以免再走 ButtonBase 那条抢捕获的路径。参见 XAML 里 PlayerGhostBorder 的说明。
+    /// </summary>
+    private void OnExportSubtitlePreviewMouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != System.Windows.Input.MouseButton.Left) return;
+        e.Handled = true;
+        _ = ExportSubtitleAsync();
+    }
+
+    private async Task ExportSubtitleAsync()
     {
         if (!CanExportSubtitle) return;
         _subtitleExporting = true;
@@ -429,8 +450,20 @@ public partial class PlayerWindow : FluentWindow
 
     // ------------------------------------------------------------ 延迟与字号
 
-    private void OnSubtitleDelayPlusClick(object sender, RoutedEventArgs e) => ShiftSubtitleDelay(+1);
-    private void OnSubtitleDelayMinusClick(object sender, RoutedEventArgs e) => ShiftSubtitleDelay(-1);
+    // 延迟 ± 与导出一致: 用 PreviewMouseLeftButtonDown(Border 不抢捕获), 见 PlayerGhostBorder 说明。
+    private void OnSubtitleDelayPlusPreviewMouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != System.Windows.Input.MouseButton.Left) return;
+        e.Handled = true;
+        ShiftSubtitleDelay(+1);
+    }
+
+    private void OnSubtitleDelayMinusPreviewMouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != System.Windows.Input.MouseButton.Left) return;
+        e.Handled = true;
+        ShiftSubtitleDelay(-1);
+    }
 
     /// <summary>延迟步进。±10s 夹取 —— 出了这范围该换轨而不是继续调。</summary>
     private void ShiftSubtitleDelay(int sign)
