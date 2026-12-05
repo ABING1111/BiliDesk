@@ -361,18 +361,36 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 显示/收起头部那一行右侧的连播胶囊。
     ///
-    /// ★ 为什么要收口成一个方法(2026-12-05 胶囊从右下角移进动作行): 胶囊现在是 WrapPanel 的
-    ///   一个子项, **可见性会改变整行的可用宽度** —— UP 名的 MaxWidth 由
-    ///   <see cref="ApplyEndHeaderResponsive"/> 按"视频区宽 − 已占用"算, 不重算就会出现
-    ///   "胶囊出现了, 名字却还按没有胶囊时的宽度排" ⇒ 整行被顶到两行。
+    /// ★ 为什么要收口成一个方法(2026-12-05 胶囊从右下角移进动作行): 胶囊现在是右侧组
+    ///   (EndRightGroup)的一部分, **可见性会改变整组的宽度** —— UP 名的 MaxWidth 由
+    ///   <see cref="ApplyEndHeaderResponsive"/> 按"视频区宽 − 左侧固定 − 右侧组实测宽"算,
+    ///   不重算就会出现"胶囊出现了, 名字却还按没有胶囊时的宽度排" ⇒ 整行被顶到两行。
     ///   Collapsed 不占布局, 所以只有"变成可见"那一次需要重算。
+    /// ★ 组宽要等一帧布局后才更新(Visibility 改完 ActualWidth 还是旧值), 所以重算排在
+    ///   Loaded 优先级之后 —— 直接同步调会读到上一轮的组宽, 等于没重算。
     /// </summary>
     private void SetEndAutoPanelVisible(bool visible)
     {
         if (EndAutoPanel == null) return;
         var was = EndAutoPanel.Visibility == Visibility.Visible;
         EndAutoPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        if (visible && !was) ApplyEndHeaderResponsive(VideoAreaRoot?.ActualWidth ?? 0);
+        if (visible && !was) QueueEndHeaderRelayout();
+    }
+
+    /// <summary>
+    /// 等这一轮布局跑完再重算头部宽度。
+    /// ★ 用 Dispatcher 而不是直接调: 改了 Visibility 之后 EndRightGroup.ActualWidth
+    ///   还是**旧值**, 此刻重算等于拿错数据算一遍(而且看起来"改对了"、下次才翻车)。
+    ///   用 Background 优先级排在布局之后, 一次即可, 不需要节流计时器。
+    /// </summary>
+    private void QueueEndHeaderRelayout()
+    {
+        if (_closing) return;
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (_closing) return;
+            ApplyEndHeaderResponsive(VideoAreaRoot?.ActualWidth ?? 0);
+        }), DispatcherPriority.Background);
     }
 
     private void UpdateAutoPlayCountdownText()

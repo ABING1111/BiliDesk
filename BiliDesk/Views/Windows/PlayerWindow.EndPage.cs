@@ -304,21 +304,44 @@ public partial class PlayerWindow : FluentWindow
     ///
     /// ★ 为什么需要(探针实测): 头部是 WrapPanel, UP 名不设上限时一个长名字(20+ 字)
     ///   会把右侧动作栏永远顶到第二行, 宽屏上看着像"按钮掉下来了"。
-    ///   把名字宽度压到"视频区宽 − 头像/关注/动作栏所占"的量级, 常规宽度下就始终同一行;
+    ///   把名字宽度压到"视频区宽 − 右侧组所占"的量级, 常规宽度下就始终同一行;
     ///   真的窄到放不下时 WrapPanel 仍会换行(那是正确行为, 不是 bug)。
-    /// ★ 2026-12-05: 头部那一行右侧多了自动连播胶囊(见 XAML 里 EndAutoPanel 的说明),
-    ///   它可见时也要从可用宽度里扣掉, 否则宽屏下名字会把整行顶到两行、胶囊单独掉到下一行。
-    ///   胶囊收起时(Visibility=Collapsed)不占布局, 所以只在可见时扣。
+    ///
+    /// ★★★ 2026-12-05 改成**实测**右侧组的实际宽度, 不再用硬编码常量。
+    ///   旧实现写的是 `reserved = 44 + 12 + 14 + 92 + 16 + 310` —— 那组数字是按
+    ///   **12px 基准字号**手算的。字号设置上线后(默认 110%), 关注按钮的文字、动作栏的
+    ///   「重播/点赞/投币/收藏/分享」标签全都变宽了, 常量立刻失准 ⇒ 留给 UP 名的宽度
+    ///   算多了 ⇒ 名字撑大 ⇒ 整行挤不下 ⇒ 右侧组掉到第二行。
+    ///   现在直接读 EndRightGroup.ActualWidth(它已经是布局后的真实宽度), 字号/字体/
+    ///   文案怎么变都跟得上。
+    /// ★ 布局还没跑过时 ActualWidth 是 0: 那时退回旧常量(至少比"预留 0"安全),
+    ///   等 QueueEndPageRelayout 的 120ms 合并回调跑完就会用上真实值。
     /// </summary>
     private void ApplyEndHeaderResponsive(double width)
     {
         if (EndUpNameText == null) return;
-        // 44 头像 + 12 间距 + 14 关注间距 + 关注按钮(~92) + 16 右边距 + 动作栏(~310)
-        double reserved = 44 + 12 + 14 + 92 + 16 + 310;
-        // 连播胶囊: 18 左间距 + 内容宽(封面 64 + 10 + 文字 170) + 两侧内边距 20 + 边框 2。
-        // 取一个偏保守的常量即可 —— 它是固定内容(标题会省略号收尾), 不随文案变宽。
-        if (EndAutoPanel is { Visibility: Visibility.Visible }) reserved += 18 + 64 + 10 + 170 + 20 + 2;
-        var available = width - reserved;
+
+        // 左侧固定占用: 44 头像 + 12 名字间距 + 14 关注间距 + 关注按钮 + 16 组右间距。
+        // ★ 关注按钮宽度也实测(它跟着字号变), 拿不到时退回 92。
+        var followWidth = EndBtnFollow is { ActualWidth: > 0 } f ? f.ActualWidth : 92;
+        var leftFixed = 44 + 12 + 14 + followWidth + 16;
+
+        // 右侧组(动作栏 + 连播胶囊)整体实测。★ 这是本次修复的关键:
+        //   两者已经是 WrapPanel 里的**同一个子项**, 所以按"组"预留才是对的。
+        double rightWidth;
+        if (EndRightGroup is { ActualWidth: > 0 } g)
+        {
+            rightWidth = g.ActualWidth;
+        }
+        else
+        {
+            // 首次布局前: 动作栏约 310 + 胶囊(可见时 18+64+10+170+20+2)
+            rightWidth = 310;
+            if (EndAutoPanel is { Visibility: Visibility.Visible })
+                rightWidth += 18 + 64 + 10 + 170 + 20 + 2;
+        }
+
+        var available = width - leftFixed - rightWidth;
         EndUpNameText.MaxWidth = Math.Clamp(available, 80, 320);
     }
 
