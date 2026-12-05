@@ -611,16 +611,10 @@
                     </ItemsControl>
 
                     <!-- ★ 底部状态区**一次只允许出现一条**(2026-11-07 用户报"下滑加载时出现三个提示"):
-                         "加载中…" / "加载更多" / "已经到底啦" 三者互斥 —— 加载中只留转圈,
+                         "加载中…" / "加载更多" / "已经到底啦" 三者互斥 —— 加载中只留加载卡片,
                          空闲时才在「加载更多」与「已经到底啦」之间二选一。以前按钮只绑 PopularHasMore,
-                         加载期间它还是 true, 于是转圈和按钮会叠在一起。 -->
+                         加载期间它还是 true, 于是加载提示和按钮会叠在一起。 -->
                     <StackPanel Margin="0,12,0,28" HorizontalAlignment="Center">
-                        <StackPanel Orientation="Horizontal"
-                                    Visibility="{Binding LoadingMore, Converter={StaticResource BoolToVis}}">
-                            <controls:LoadingRing Width="18" Height="18" />
-                            <TextBlock Text="加载中…" Margin="8,0,0,0"
-                                       VerticalAlignment="Center" Style="{StaticResource MetaTextStyle}" />
-                        </StackPanel>
                         <StackPanel Visibility="{Binding LoadingMore, Converter={StaticResource InvBoolToVis}}">
                             <Button x:Name="MoreBtn" Content="加载更多" Style="{StaticResource SubtleButtonStyle}"
                                     Visibility="{Binding PopularHasMore, Converter={StaticResource BoolToVis}}"
@@ -693,12 +687,6 @@
                            继续无脑翻页只会空转(列表不增长 → 立刻又判到底 → 再请求)。
                            这时把按钮换成一句说明 + 刷新入口, 用户知道该怎么办。 -->
                     <StackPanel Margin="0,12,0,28" HorizontalAlignment="Center">
-                        <StackPanel Orientation="Horizontal"
-                                    Visibility="{Binding LoadingMore, Converter={StaticResource BoolToVis}}">
-                            <controls:LoadingRing Width="18" Height="18" />
-                            <TextBlock Text="加载中…" Margin="8,0,0,0"
-                                       VerticalAlignment="Center" Style="{StaticResource MetaTextStyle}" />
-                        </StackPanel>
                         <Button Content="加载更多" Command="{Binding LoadMoreCommand}">
                             <Button.Style>
                                 <Style TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
@@ -714,8 +702,17 @@
                                 </Style>
                             </Button.Style>
                         </Button>
-                        <StackPanel Orientation="Horizontal"
-                                    Visibility="{Binding RecommendExhausted, Converter={StaticResource BoolToVis}}">
+                        <StackPanel Orientation="Horizontal">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="{Binding RecommendExhausted, Converter={StaticResource BoolToVis}}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding LoadingMore}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
                             <TextBlock Text="暂时没有更多新内容了" VerticalAlignment="Center"
                                        Style="{StaticResource MetaTextStyle}" />
                             <Button Content="刷新换一批" Style="{StaticResource SubtleButtonStyle}"
@@ -952,14 +949,6 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
 
-                    <StackPanel Margin="0,12,0,28" HorizontalAlignment="Center">
-                        <StackPanel Orientation="Horizontal"
-                                    Visibility="{Binding LoadingMore, Converter={StaticResource BoolToVis}}">
-                            <controls:LoadingRing Width="18" Height="18" />
-                            <TextBlock Text="加载中…" Margin="8,0,0,0"
-                                       VerticalAlignment="Center" Style="{StaticResource MetaTextStyle}" />
-                        </StackPanel>
-                    </StackPanel>
                 </StackPanel>
             </ScrollViewer>
 
@@ -1059,18 +1048,13 @@
                          ★ 页底那个「加载更多」按钮也已删除(用户要求"移除加载更多, 保留下滑刷新"):
                            往下滚到底仍会自动加载(BangumiScroll_OnScrollChanged → TriggerAutoLoad),
                            工具栏的「刷新」也还在; 想多看几部可以直接点标题旁的「显示更多」。
-                           底部只保留一个"加载中…"的转圈, 作为自动加载的反馈。 -->
-                    <StackPanel Margin="0,18,0,28" HorizontalAlignment="Center"
-                                Visibility="{Binding LoadingMore, Converter={StaticResource BoolToVis}}">
-                        <StackPanel Orientation="Horizontal">
-                            <controls:LoadingRing Width="18" Height="18" />
-                            <TextBlock Text="加载中…" Margin="8,0,0,0"
-                                       VerticalAlignment="Center" Style="{StaticResource MetaTextStyle}" />
-                        </StackPanel>
-                    </StackPanel>
+                           底部只保留一个加载卡片, 作为自动加载的反馈。 -->
                 </StackPanel>
             </ScrollViewer>
         </Grid>
+
+        <!-- 下滑加载: 静态视频卡骨架窗口固定在内容区底部，不随列表滚动。 -->
+        <controls:BottomLoadingCard Grid.Row="2" IsActive="{Binding LoadingMore}" />
 
 
         <!-- ===== 搜索遮罩 =====

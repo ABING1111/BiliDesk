@@ -2944,7 +2944,7 @@
                     <ScrollViewer x:Name="InfoScroll" VerticalScrollBarVisibility="Auto"
                                   Style="{StaticResource OverlayScrollViewerStyle}"
                                   ScrollChanged="OnInfoScrollChanged">
-                        <StackPanel Margin="20,18,20,24">
+                        <StackPanel x:Name="InfoContent" Margin="20,18,20,24">
                             <!-- 标题 + 数据 -->
                             <!-- ★ 2026-11-09 用户要求"评论区标题自由复制": 原来用 TextBlock,
                                  整段标题只能看、不能选。改成**只读 TextBox** —— 视觉上仍是

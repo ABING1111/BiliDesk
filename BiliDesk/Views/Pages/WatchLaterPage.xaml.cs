@@ -15,6 +15,19 @@ public partial class WatchLaterPage : UserControl
 {
     private WatchLaterViewModel? Vm => DataContext as WatchLaterViewModel;
 
+    /// <summary>本地分页数据已提交, 正在等卡片墙分帧铺完(不是网络加载)。</summary>
+    public static readonly DependencyProperty IsLocalPageBusyProperty = DependencyProperty.Register(
+        nameof(IsLocalPageBusy), typeof(bool), typeof(WatchLaterPage),
+        new PropertyMetadata(false));
+
+    public bool IsLocalPageBusy
+    {
+        get => (bool)GetValue(IsLocalPageBusyProperty);
+        private set => SetValue(IsLocalPageBusyProperty, value);
+    }
+
+    private int _localFillTracking;
+
     /// <summary>
     /// 卡片墙分帧填充器(2026-11-29): 首屏 / 每页 60 条都按每帧小批生成容器,
     /// 不再一次性同步生成整页卡片。只建一次、永驻(与首页/分区页同一套)。
@@ -43,6 +56,8 @@ public partial class WatchLaterPage : UserControl
                 // 分帧填充器要在首次 LoadAsync(往 Items 里灌数据)之前挂上
                 EnsureFill(Vm);
                 await Vm.LoadAsync();
+                // 首屏的本地分页也由这里跟踪, 等 DeferredFill 真正空闲后收起提示。
+                _ = TrackLocalFillAsync();
             }
         };
     }
@@ -105,6 +120,29 @@ public partial class WatchLaterPage : UserControl
         // ★ 只累加、不在"加载完"时回退 —— 回退就等于没有上限。
         _autoFillGuard.OnFilled();
         vm.ShowNextPage();
+        // ShowNextPage 是纯本地同步分页: 只等 DeferredFill 把新卡片铺完, 不伪造网络等待。
+        _ = TrackLocalFillAsync();
+    }
+
+    /// <summary>
+    /// 本地分页提交后, 底部卡片跟随 DeferredFill 的真实忙碌状态。
+    /// 每一轮都让出到 Background 优先级, 不插入延迟, 也不改变自动补页的闸门/防抖。
+    /// </summary>
+    private async Task TrackLocalFillAsync()
+    {
+        if (_fill is not { IsActive: true }) return;
+        var tracking = ++_localFillTracking;
+        IsLocalPageBusy = true;
+        try
+        {
+            while (_fill is { IsActive: true })
+                await Dispatcher.Yield(DispatcherPriority.Background);
+        }
+        finally
+        {
+            // 若等待期间又提交了一轮本地分页, 由最新一轮负责收起。
+            if (tracking == _localFillTracking) IsLocalPageBusy = false;
+        }
     }
 
     /// <summary>屏蔽条件落地后, 等布局量完再补内容</summary>

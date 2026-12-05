@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -68,6 +68,7 @@ public partial class PlayerWindow : FluentWindow
                 _isLive, _isLocalPlayback);
 
             _closing = true;
+            CancelInfoScrollRestore();
             // 关闭后「播放页」按钮必须立刻收起(PlayerService 的 Closed 会再来一次兜底)。
             NotifyPlaybackStateChanged();
 

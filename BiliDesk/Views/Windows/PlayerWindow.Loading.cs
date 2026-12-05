@@ -362,6 +362,8 @@ public partial class PlayerWindow : FluentWindow
             //   "相关视频"下面是空的比不显示更糟(看着像功能坏了)。
             //   真的想给用户一个交代, 那该走 Toast, 而这属于后台补充信息, 不该打扰。
             if (showPanel) RelatedPanel.Visibility = Visibility.Collapsed;
+            // 保持位置的换片拿不到新推荐时，收起占位并按新内容夹取一次。
+            if (IsRestoringInfoScrollForCurrentVideo) QueueInfoScrollRestore(allowMoreRelated: false);
             // 只写 errors.txt 不弹窗: 相关视频是后台补充信息, 失败不该打断看片。
             // 包一层 Exception 是因为 App.ReportError 只收 Exception(它的唯一用途就是落盘),
             // 这里不去动那个公共签名 —— 加一个 string 重载会让人以为"失败可以不记录"。
@@ -383,6 +385,7 @@ public partial class PlayerWindow : FluentWindow
             // 先挂第一批(与旧行为一致: 打开播放器先看到 8 条, 不一下铺满 40 条)
             _relatedShown = Math.Min(RelatedPageSize, items.Count);
             AppendRelatedRange(0, _relatedShown);
+            if (IsRestoringInfoScrollForCurrentVideo) QueueInfoScrollRestore();
 
             // 相关接口(archive/related)与热门同构, 字段表里没有 is_followed:
             // 卡片先出来, 再异步补「已关注」标签(与搜索页同一套做法)。
@@ -448,6 +451,7 @@ public partial class PlayerWindow : FluentWindow
         if (!Svc.Settings.ShowRelatedVideos)
         {
             ClearRelatedPanel();
+            if (IsRestoringInfoScrollForCurrentVideo) FinishInfoScrollRestore(restoreOffset: false);
             // 播完页同样要跟着收起推荐区(用户明确说过不想看推荐)。
             if (_endPageVisible) RefreshEndRelated();
             return;
@@ -482,6 +486,13 @@ public partial class PlayerWindow : FluentWindow
         //   也会触发本事件, 那种情况下弹层不该被关掉。
         if (ReferenceEquals(e.OriginalSource, sv) && Math.Abs(e.VerticalChange) > 0.5)
             ClosePagesPopup();
+        // 历史换片保持位置期间，占位高度与新列表的 extent 变化都是程序性的。
+        // 这时不能顺手补页/加载评论，否则会在恢复前继续改变新列表高度。
+        if (IsRestoringInfoScrollForCurrentVideo)
+        {
+            UpdateCommentBackToTop(sv);
+            return;
+        }
         // 回到顶部要先于"往上滚就返回"判定: 往上滚回阈值以内时它也要熄灭
         UpdateCommentBackToTop(sv);
         // issue #89: 向下滚时把右下角工具列淡出, 别让它一直压着评论最右侧几列字
@@ -644,6 +655,7 @@ public partial class PlayerWindow : FluentWindow
         if (_relatedItems.Count >= _relatedShown) return;
         if (_relatedItems.Count >= _relatedAll.Count) return;
         _relatedItems.Add(_relatedAll[_relatedItems.Count]);
+        if (IsRestoringInfoScrollForCurrentVideo) QueueInfoScrollRestore();
         if (_relatedItems.Count < _relatedShown) ScheduleRelatedReveal();
     }
 
@@ -891,6 +903,11 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private void ResetForNewMedia()
     {
+        // 历史换片已在调用前写好新 bvid 并 BeginInfoScrollRestore，快照要保留；
+        // 其它换片入口(推荐卡/连播/合集/直播/本地)则必须作废旧快照并撤掉占位。
+        if (_infoScrollRestore is { } restore && restore.Bvid != _currentBvid)
+            CancelInfoScrollRestore();
+
         // ★ 自动连播: 换片就收掉倒计时。本条换片可能是连播自己发起的(已经停表, 幂等),
         //   更可能是用户手动换的 —— 后者若还留着倒计时, 它会在新片播到一半时突然换走。
         //   注意: 会话状态(队列/起点)**这里不清**, 由 EnsureAutoPlaySession 显式决定。
@@ -1788,6 +1805,7 @@ public partial class PlayerWindow : FluentWindow
             {
                 // 现在 err 会带真实原因(接口码/异常), 不用再写死一句猜测的话
                 ShowFail(detailErr ?? "获取视频信息失败, 可能视频已删除或不可用");
+                if (IsRestoringInfoScrollForCurrentVideo) QueueInfoScrollRestore(allowMoreRelated: false);
                 return;
             }
             // ★ cid 优先级: 调用方指定的分P > pages[0]。
@@ -1818,6 +1836,7 @@ public partial class PlayerWindow : FluentWindow
             if (_currentCid <= 0)
             {
                 ShowFail("无法获取视频 cid, 播放中止");
+                if (IsRestoringInfoScrollForCurrentVideo) QueueInfoScrollRestore(allowMoreRelated: false);
                 return;
             }
 
@@ -2012,7 +2031,11 @@ public partial class PlayerWindow : FluentWindow
         }
         catch (Exception ex)
         {
-            if (!_closing && gen == _loadGen) ShowFail("加载失败: " + ex.Message);
+            if (!_closing && gen == _loadGen)
+            {
+                ShowFail("加载失败: " + ex.Message);
+                if (IsRestoringInfoScrollForCurrentVideo) QueueInfoScrollRestore(allowMoreRelated: false);
+            }
         }
         finally
         {

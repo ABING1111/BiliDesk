@@ -198,16 +198,31 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
-                        <!-- 加载更多 -->
-                        <StackPanel Margin="0,4,0,28" HorizontalAlignment="Center"
-                                    Visibility="{Binding HasMore, Converter={StaticResource BoolToVis}}">
-                            <Button Content="加载更多" Style="{StaticResource SubtleButtonStyle}"
-                                    Command="{Binding LoadMoreCommand}" />
-                        </StackPanel>
+                        <!-- 加载更多按钮: 请求进行中隐藏; 底部骨架窗口在滚动区外显示。 -->
+                        <Button Content="加载更多"
+                                Margin="0,4,0,28" HorizontalAlignment="Center"
+                                Command="{Binding LoadMoreCommand}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasMore}" Value="False">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding LoadingMore}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
                     </StackPanel>
                 </ScrollViewer>
             </Grid>
         </Grid>
+
+        <!-- 静态视频卡骨架窗口吸附页面底部，不占滚动流、不随结果移动。 -->
+        <controls:BottomLoadingCard IsActive="{Binding LoadingMore}" />
 
         <!-- ===== 搜索卡 =====
              2026-09-26 用户要求: "搜索页的搜索改成主页那种样式, 但固定在正上方中间位置,

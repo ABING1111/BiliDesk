@@ -110,6 +110,10 @@
             </ScrollViewer>
         </Grid>
 
+        <!-- 只反馈本地分页/DeferredFill 的真实忙碌状态；静态骨架窗口吸附内容区底部。 -->
+        <controls:BottomLoadingCard Grid.Row="1"
+                                    IsActive="{Binding IsLocalPageBusy, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+
         <!-- ============ 右下角浮动工具列(2026-11-14) ============
              ★ 按钮用 FloatingIconButtonStyle: 三种状态的底色都**不透明** —— 默认的
                IconButtonStyle 是 4% 黑, 浮在卡片封面上等于没有底, 图标会糊进图片里。

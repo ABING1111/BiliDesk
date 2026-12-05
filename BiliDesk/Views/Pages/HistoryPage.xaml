@@ -151,23 +151,11 @@
 
                         <!-- 底部状态(与首页同一套写法: 放在滚动流里, 不再浮在列表下沿) -->
                         <StackPanel Margin="0,12,0,0" HorizontalAlignment="Center">
-                            <!-- ★ 2026-11-28: 绑 ShowLoadingMoreRow 而不是 LoadingMore ——
+                            <!-- 普通分页与零命中深翻共用一个加载卡片, 两种状态已互斥;
+                                  深翻期间切换文案, 避免两个加载提示轮流闪烁。
+                                  旧实现备注: 绑 ShowLoadingMoreRow 而不是 LoadingMore ——
                                  深翻搜索时每个分页都会短暂点亮 LoadingMore, 与下面那行
                                  "正在更早的记录中查找…" 叠成**两个圆环轮流闪**。 -->
-                            <StackPanel Orientation="Horizontal"
-                                        Visibility="{Binding ShowLoadingMoreRow, Converter={StaticResource BoolToVis}}">
-                                <controls:LoadingRing Width="18" Height="18" />
-                                <TextBlock Text="加载中…" Margin="8,0,0,0"
-                                           VerticalAlignment="Center" Style="{StaticResource MetaTextStyle}" />
-                            </StackPanel>
-                            <!-- 零命中时的自动深翻: 在加载状态下说清楚在找什么(与上一行互斥, 永远只出现一个圆环) -->
-                            <StackPanel Orientation="Horizontal"
-                                        Visibility="{Binding SearchingDeeper, Converter={StaticResource BoolToVis}}">
-                                <controls:LoadingRing Width="14" Height="14" />
-                                <TextBlock Text="正在更早的记录中查找…" Margin="8,0,0,0" FontSize="{DynamicResource Fs120}"
-                                           VerticalAlignment="Center"
-                                           Foreground="{DynamicResource TextTertiaryBrush}" />
-                            </StackPanel>
                             <TextBlock Text="已经到底啦" Style="{StaticResource MetaTextStyle}"
                                        Visibility="{Binding ShowEndOfList, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>
@@ -240,6 +228,24 @@
                 </Grid>
             </Grid>
         </ScrollViewer>
+
+        <!-- 普通分页与零命中深翻共用的静态骨架窗口，固定吸附页面底部。 -->
+        <controls:BottomLoadingCard>
+            <controls:BottomLoadingCard.Style>
+                <Style TargetType="controls:BottomLoadingCard">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding ShowLoadingMoreRow}" Value="True">
+                            <Setter Property="IsActive" Value="True" />
+                            <Setter Property="Text" Value="加载中…" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding SearchingDeeper}" Value="True">
+                            <Setter Property="IsActive" Value="True" />
+                            <Setter Property="Text" Value="正在更早的记录中查找…" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </controls:BottomLoadingCard.Style>
+        </controls:BottomLoadingCard>
 
         <!-- 首次加载(页面级浮层, 不跟着滚) -->
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Panel.ZIndex="10"

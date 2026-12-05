@@ -64,6 +64,9 @@
     <SolidColorBrush x:Key="DurationBadgeBackgroundBrush" Color="#CC000000" />
     <SolidColorBrush x:Key="ToastBackgroundBrush" Color="#F02C2C2C" />
     <SolidColorBrush x:Key="ToastBorderBrush" Color="#33FFFFFF" />
+    <!-- 底部加载小窗口: 深色主题用半透明深底 + 浅色文字。 -->
+    <SolidColorBrush x:Key="LoadingCardBackgroundBrush" Color="#E61D1D22" />
+    <SolidColorBrush x:Key="LoadingCardBorderBrush" Color="#33FFFFFF" />
     <SolidColorBrush x:Key="InfoBarBackgroundBrush" Color="#D92E2E2E" />
     <SolidColorBrush x:Key="PlaceholderBrush" Color="#14FFFFFF" />
 

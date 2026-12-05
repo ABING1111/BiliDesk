@@ -150,6 +150,9 @@ public partial class PlayerWindow : FluentWindow
                     _isLocalPlayback = false;
                     _isLive = false;
                     _liveRoomId = 0;
+                    // 必须在 ResetForNewMedia 清空旧相关视频之前占住滚动范围，
+                    // 否则深层偏移会被 extent 塌缩瞬间夹回(切换后快速下滑再回来)。
+                    BeginInfoScrollRestore();
                     ResetForNewMedia();
                     await LoadVideoAsync(entry.Cid);
                     break;
