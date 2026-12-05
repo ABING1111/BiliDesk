@@ -684,6 +684,11 @@ public class FluentWindow : Window, IWindowStateTransitionAware
     [DllImport("user32.dll")]
     private static extern bool GetWindowRect(IntPtr hwnd, out NativeRect rect);
 
+    /// <summary>工作区与显示器矩形是否完全一致(任务栏自动隐藏 / 无任务栏时成立)。</summary>
+    private static bool IsFullMonitor(NativeRect work, NativeRect monitor)
+        => work.Left == monitor.Left && work.Top == monitor.Top
+        && work.Right == monitor.Right && work.Bottom == monitor.Bottom;
+
     /// <summary>
     /// 最大化时**盖住任务栏**(把最大化尺寸从"工作区"放大到"整块显示器")。
     ///
@@ -802,10 +807,41 @@ public class FluentWindow : Window, IWindowStateTransitionAware
 
             var target = coverTaskbar ? info.Monitor : info.Work;
             var mmi = Marshal.PtrToStructure<MinMaxInfo>(lParam);
-            mmi.MaxPosition.X = target.Left - info.Monitor.Left;
-            mmi.MaxPosition.Y = target.Top - info.Monitor.Top;
-            mmi.MaxSize.X = target.Right - target.Left;
-            mmi.MaxSize.Y = target.Bottom - target.Top;
+
+            // ★★★ issue #65(2026-12-06): 自动隐藏任务栏时, 普通最大化会把客户区严丝合缝盖满
+            //   整块显示器; Windows 据此判定"全屏"(SHQueryUserNotificationState = QUNS_BUSY),
+            //   会**压制**自动隐藏任务栏的贴边弹出 —— 表现就是"最大化后鼠标推到底边, 任务栏不出来"。
+            //   对策: 让最大化矩形在垂直方向留 1px(并下移一个"缩放边框"量, 抵消系统给最大化窗口
+            //   每边补的那圈不可见边框), 使外框底边停在显示器底边上方 1px, 打破全屏判定。
+            //   ★ 只对 WindowChrome 无边框窗口(主窗口/播放器)生效; 播放器真全屏(coverTaskbar=true)
+            //     仍要盖住任务栏, 不走这条。
+            //   ★ ptMaxSize 就是最终外框尺寸(2026-12-06 探针 maxgaprobe 实测, 系统不会再补边框),
+            //     所以宽高各减 1 即可; 位置贴 (0,0), 外框就是 (0,0)-(显示器宽-1, 显示器高-1)。
+            //   ★ 依据 DTV issue #184 的真机数据: 1919x1079 时 SHQueryUserNotificationState 恢复正常。
+            var chrome = System.Windows.Shell.WindowChrome.GetWindowChrome(this);
+            var autoHideTaskbar =
+                !coverTaskbar && chrome != null && IsFullMonitor(info.Work, info.Monitor);
+            // 探针/自测钩子: 开发机任务栏默认不自动隐藏, 用它强制走这条分支核对几何。
+            var forceGap = !coverTaskbar && chrome != null
+                && Environment.GetEnvironmentVariable("BILIDESK_FORCE_TASKBAR_AUTOHIDE") == "1";
+
+            if (autoHideTaskbar || forceGap)
+            {
+                var track = MaximizeTaskbarGap.Compute(
+                    info.Monitor.Right - info.Monitor.Left,
+                    info.Monitor.Bottom - info.Monitor.Top);
+                mmi.MaxPosition.X = 0;
+                mmi.MaxPosition.Y = 0;
+                mmi.MaxSize.X = track.SizeX;
+                mmi.MaxSize.Y = track.SizeY;
+            }
+            else
+            {
+                mmi.MaxPosition.X = target.Left - info.Monitor.Left;
+                mmi.MaxPosition.Y = target.Top - info.Monitor.Top;
+                mmi.MaxSize.X = target.Right - target.Left;
+                mmi.MaxSize.Y = target.Bottom - target.Top;
+            }
 
             // ★★ 必须自己把 ptMinTrackSize 填上 —— 否则**全工程所有窗口的 MinWidth/MinHeight 都形同虚设**。
             //
