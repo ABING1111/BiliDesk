@@ -247,10 +247,30 @@ public class CommentText : RichTextBox
         var item = Comment;
         var text = item?.Content ?? "";
 
-        // 前缀(用户名那一截)先入流: 它与正文同行混排、一起折行
+        // 前缀(用户名那一截)先入流: 它与正文同行混排、一起折行。
+        // ★ 2026-12-05 修"楼中楼区域 UP 主标识不显示": UP 主的 UP 标插在"昵称"与"尾部(：/空格)"
+        //   之间, 而不是把 "[UP]" 当普通文字混进前缀 —— 那样它和昵称同色同字号, 用户看到的
+        //   只是"昵称的一部分", 认不出是身份标(楼中楼方框/详情截图反馈)。
+        //   前缀由 CommentItem.ReplyPrefix 生成(= 昵称 + 尾部), 所以按昵称长度切一刀即可;
+        //   拿不到昵称 / 前缀不是以它开头时**整段原样输出**, 绝不吞字。
         var prefix = Prefix ?? "";
         if (prefix.Length > 0)
-            RichTextBuilder.AppendText(p, prefix, PrefixForeground, FontWeights.SemiBold);
+        {
+            var prefixName = item?.UserName ?? "";
+            if (item?.IsUp == true && prefixName.Length > 0
+                && prefix.Length > prefixName.Length
+                && prefix.StartsWith(prefixName, StringComparison.Ordinal))
+            {
+                RichTextBuilder.AppendText(p, prefixName, PrefixForeground, FontWeights.SemiBold);
+                p.Inlines.Add(BuildUpBadge());
+                RichTextBuilder.AppendText(p, prefix.Substring(prefixName.Length),
+                    PrefixForeground, FontWeights.SemiBold);
+            }
+            else
+            {
+                RichTextBuilder.AppendText(p, prefix, PrefixForeground, FontWeights.SemiBold);
+            }
+        }
 
         if (text.Length == 0) return;
 
@@ -354,6 +374,60 @@ public class CommentText : RichTextBox
             i++;
         }
         FlushText();
+    }
+
+    /// <summary>
+    /// 楼中楼前缀里的 UP 标(内联小方块)。
+    ///
+    /// ★ 2026-12-05 修"楼中楼区域 UP 主标识不显示": 前缀以前把 "[UP]" 当普通文字拼进正文流,
+    ///   方框/详情里它与昵称同色同字号 —— 看到的是"昵称的一部分", 而不是身份标。
+    ///   这里改成与评论列表页 UpBadgeStyle **同款**的实心粉色圆角块(#FB7299 + 白字),
+    ///   插在昵称与冒号/空格之间, 并把正文流里的 "[UP]" 去掉(见 CommentItem.ReplyPrefix)。
+    /// ★ 颜色写死、不跟主题强调色走: 身份标跟着主题变绿/变黄会认不出是"UP 主"
+    ///   (与 PlayerWindow.xaml 的 LevelBadgeStyle/UpBadgeStyle 同一理由)。
+    /// ★ 只能用 InlineUIContainer 承载(Border 进不了 FlowDocument 的纯文字流);
+    ///   表情也是这么内联的, 所以与既有排版路径一致, 不额外引入渲染分支。
+    /// </summary>
+    private InlineUIContainer BuildUpBadge()
+    {
+        var label = new TextBlock
+        {
+            Text = "UP",
+            Foreground = Brushes.White,
+            FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        // 与列表页 UP 标同为 9 号字, 走字号令牌 —— 用户调大字号时跟着放大
+        UiTextScale.BindFontSize(label, 9);
+
+        var badge = new Border
+        {
+            Background = UpBadgeBrush,
+            CornerRadius = new CornerRadius(3),
+            // 与列表页 UpBadgeStyle 的 Padding/Margin 基本一致; 只把左边距挪到 inline 上,
+            // 让它与昵称之间留一点空隙, 冒号紧跟在后面
+            Padding = new Thickness(4, 0, 4, 1),
+            // 右边留 2px: 紧跟着的冒号/空格贴着圆角会显得挤, 与 B 站网页版 "昵称 [UP]：" 的观感一致
+            Margin = new Thickness(4, 0, 2, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            SnapsToDevicePixels = true,
+            Child = label,
+        };
+
+        return new InlineUIContainer(badge) { BaselineAlignment = BaselineAlignment.Center };
+    }
+
+    /// <summary>
+    /// UP 标的底色(#FB7299, B 站官方粉)。冻结成静态共享笔刷:
+    /// 楼中楼里 UP 主本人的回复很少, 但每次重建都 new 一个 SolidColorBrush 没必要。
+    /// </summary>
+    private static readonly Brush UpBadgeBrush = CreateUpBadgeBrush();
+
+    private static Brush CreateUpBadgeBrush()
+    {
+        var brush = new SolidColorBrush(Color.FromRgb(0xFB, 0x72, 0x99));
+        brush.Freeze();
+        return brush;
     }
 
     /// <summary>把一个表情做成内联图片。图片异步加载, 加载完再赋值(期间按占位尺寸撑住行高)</summary>

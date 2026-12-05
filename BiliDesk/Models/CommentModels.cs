@@ -341,15 +341,20 @@ public class CommentItem : System.ComponentModel.INotifyPropertyChanged
     ///   · 正文以 "回复 @XXX：" 开头(接口对"回复楼中楼里的人"的正文**自带**这截前缀)
     ///     → 前缀只给"用户名 "一个空格, 免得出现"用户名 回复 @XX 回复 @XX"；
     ///   · 否则(直接回复楼主) → 前缀给"用户名：", 冒号由我们补。
-    /// UP 主的评论在用户名后面挂 [UP]。
+    ///
+    /// ★ 2026-12-05 修"楼中楼里 UP 标识不显示": 以前这里直接拼一个 " [UP]" 纯文字,
+    ///   楼中楼方框/详情里它和正文同色同字号, 看着只是昵称的一部分, 认不出是身份标。
+    ///   现在前缀**只给昵称 + 尾部**(冒号 / 空格), UP 标由
+    ///   <see cref="Views.Controls.CommentText"/> 在昵称与尾部之间内联画成小方块
+    ///   (与列表页的 UP 标同款粉色, #FB7299)。所以这里**不能**再拼 [UP],
+    ///   否则昵称后面会同时出现"文字 [UP]"和"方块 UP"两个标。
     /// </summary>
     public string ReplyPrefix
     {
         get
         {
-            var name = UserName;
-            if (IsUp) name += " [UP]";
-            return Content.StartsWith("回复 @", StringComparison.Ordinal) ? name + " " : name + "：";
+            // 尾部(冒号 / 空格)决定前缀的最后一段; CommentText 靠"昵称 + 尾部"把 UP 标插在中间
+            return Content.StartsWith("回复 @", StringComparison.Ordinal) ? UserName + " " : UserName + "：";
         }
     }
 

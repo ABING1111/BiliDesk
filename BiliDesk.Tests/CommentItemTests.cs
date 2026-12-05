@@ -107,4 +107,49 @@ public class CommentItemTests
         c.DeleteBusy = false;
         Assert.True(c.CanDeleteNow);
     }
+
+    // ------------------------------------------------------------ 楼中楼 UP 标(2026-12-05)
+
+    /// <summary>
+    /// 修"楼中楼区域 UP 主标识不显示": 前缀以前把 " [UP]" 当纯文字拼进去, 方框/详情里
+    /// 它与昵称同色同字号, 用户看到的就是"昵称的一部分"。现在前缀只给"昵称 + 尾部",
+    /// UP 标由 <c>CommentText</c> 在两者之间内联画成粉色小方块。
+    /// ★ 这条测试锁的是"前缀里不能出现 [UP]" —— 免得哪天又有人把文字标拼回来,
+    ///   接口上就变成"昵称后挂两个 UP"。
+    /// </summary>
+    [Fact]
+    public void UP主的楼中楼前缀不再拼文字UP()
+    {
+        var c = new CommentItem
+        {
+            Rpid = 10,
+            UserName = "阿里斯多芬的鸟",
+            IsUp = true,
+            Content = "壁纸都在简介简介，找不到的看看少勾选什么",
+        };
+
+        Assert.Equal("阿里斯多芬的鸟：", c.ReplyPrefix);
+    }
+
+    /// <summary>回复楼中楼里某个人: 尾部是一个空格, UP 标同样插在昵称之后、空格之前。</summary>
+    [Fact]
+    public void 回复某人时UP主的前缀是昵称加空格()
+    {
+        var c = new CommentItem
+        {
+            Rpid = 10,
+            UserName = "阿里斯多芬的鸟",
+            IsUp = true,
+            Content = "回复 @小明：这层楼是 UP 主回复别人的样子",
+        };
+
+        Assert.Equal("阿里斯多芬的鸟 ", c.ReplyPrefix);
+    }
+
+    [Fact]
+    public void 普通用户的楼中楼前缀不受UP标影响()
+    {
+        var c = new CommentItem { Rpid = 10, UserName = "普通路人", Content = "没有 UP 标" };
+        Assert.Equal("普通路人：", c.ReplyPrefix);
+    }
 }

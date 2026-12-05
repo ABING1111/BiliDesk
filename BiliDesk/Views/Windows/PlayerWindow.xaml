@@ -946,7 +946,8 @@
                        详情页会自动补齐到上百条, 绑同一个集合的话从详情返回后,
                        这条评论底下会突然挂着一整屏回复、不会自动收起来(2026-11-04 用户报)。
                        完整内容在详情页看, 方框保持"一眼能扫完"的高度。
-                     ★ 每条是"用户名 [UP]：正文"的一行混排(前缀由 CommentText 内联, 见 ReplyPrefix)。 -->
+                     ★ 每条是"用户名 [UP]：正文"的一行混排(前缀由 CommentText 内联, 见 ReplyPrefix);
+                       UP 主的 "[UP]" 是 CommentText 画的粉色小方块(内联 UP 标), 不是正文文字。 -->
                 <Border Margin="0,8,0,0" Padding="8,6" CornerRadius="6"
                         Background="{DynamicResource ControlFillDefaultBrush}"
                         BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1"
