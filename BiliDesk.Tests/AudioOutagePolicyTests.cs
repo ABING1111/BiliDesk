@@ -13,7 +13,48 @@ namespace BiliDesk.Tests;
 public class AudioOutagePolicyTests
 {
     private static AudioOutageAction Tick(AudioOutagePolicy p, long sec, int track, int vol,
-        bool eligible = true) => p.Tick(sec * 1_000, eligible, track, vol);
+        bool eligible = true, int? audioTrack = null)
+        => p.Tick(sec * 1_000, eligible, track, audioTrack ?? (track > 0 ? 0 : -1), vol);
+
+    [Fact]
+    public void 音轨被丢回负一且重选失败时直接重建_input()
+    {
+        // 2026-12-05 现场实测的指纹: trackCount 仍=2、Volume 仍可读到值(100),
+        // 但 AudioTrack 被丢回 -1, 且 HealAudioIfDead 反复 SetAudioTrack(0) 返回 False。
+        // 这种"aout 还在、只是没选中音轨"的掉线, 光看 Volume/轨道数发现不了, 必须靠 AudioTrack==-1 判;
+        // 而且既然重选已被证明失败, 就该直接重建 input(唯一实测能恢复的手段)。
+        var p = new AudioOutagePolicy();
+        Assert.Equal(AudioOutageAction.None, Tick(p, 0, 2, 100));   // audioTrack 派生为 0(健康)
+        Assert.Equal(AudioOutageAction.None, Tick(p, 1, 2, 100));
+
+        Assert.Equal(AudioOutageAction.None, Tick(p, 2, 2, 100, audioTrack: -1));
+        Assert.Equal(AudioOutageAction.None, Tick(p, 3, 2, 100, audioTrack: -1));
+        Assert.Equal(AudioOutageAction.None, Tick(p, 4, 2, 100, audioTrack: -1));
+        // 到阈值: 直接重建 input(不做无用的重选)。
+        Assert.Equal(AudioOutageAction.Rebuild, Tick(p, 5, 2, 100, audioTrack: -1));
+        Assert.Equal(0, p.SoftResets);
+        Assert.Equal(1, p.Rebuilds);
+
+        // 沉降后仍 -1: 第 2 次重建。
+        Assert.Equal(AudioOutageAction.None, Tick(p, 6, 2, 100, audioTrack: -1));
+        Assert.Equal(AudioOutageAction.None, Tick(p, 7, 2, 100, audioTrack: -1));
+        Assert.Equal(AudioOutageAction.None, Tick(p, 8, 2, 100, audioTrack: -1));
+        Assert.Equal(AudioOutageAction.None, Tick(p, 9, 2, 100, audioTrack: -1));
+        Assert.Equal(AudioOutageAction.None, Tick(p, 10, 2, 100, audioTrack: -1));
+        Assert.Equal(AudioOutageAction.None, Tick(p, 11, 2, 100, audioTrack: -1));
+        Assert.Equal(AudioOutageAction.Rebuild, Tick(p, 12, 2, 100, audioTrack: -1));
+        Assert.Equal(2, p.Rebuilds);
+
+        // 预算用完仍 -1: 收手。
+        Assert.Equal(AudioOutageAction.None, Tick(p, 13, 2, 100, audioTrack: -1));
+        Assert.Equal(AudioOutageAction.None, Tick(p, 14, 2, 100, audioTrack: -1));
+        Assert.Equal(AudioOutageAction.None, Tick(p, 15, 2, 100, audioTrack: -1));
+        Assert.Equal(AudioOutageAction.None, Tick(p, 16, 2, 100, audioTrack: -1));
+        Assert.Equal(AudioOutageAction.None, Tick(p, 17, 2, 100, audioTrack: -1));
+        Assert.Equal(AudioOutageAction.None, Tick(p, 18, 2, 100, audioTrack: -1));
+        Assert.Equal(AudioOutageAction.GiveUp, Tick(p, 19, 2, 100, audioTrack: -1));
+        Assert.True(p.GaveUp);
+    }
 
     [Fact]
     public void 纯静音视频从不动作()

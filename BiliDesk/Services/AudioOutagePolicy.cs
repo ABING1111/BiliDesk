@@ -30,8 +30,11 @@ public enum AudioOutageAction
 ///   (代码里早有这条注释, 见 PlayerWindow.UpdateAudioHealthDetector)。一旦统计拿不到,
 ///   那套看门狗只会记一次"统计不可用"然后**永不动作** —— 恰好在本故障最需要它的时候失明。
 ///
-/// ★ 本类改用两个**不依赖 MediaStats、且经本仓库验证可靠**的原生读数:
+/// ★ 本类改用三个**不依赖 MediaStats、且经本仓库验证可靠**的原生读数:
 ///   · <c>MediaPlayer.AudioTrackCount</c>  —— 已选的音轨数; 掉到 0 = 音频 ES 没了。
+///   · <c>MediaPlayer.AudioTrack</c>       —— 当前选中音轨; 掉回 <c>-1</c> = 音轨被丢回"没选"。
+///     2026-12-05 现场实测: 此时 `Volume` 仍能读到值、`AudioTrackCount` 仍为 2, 但
+///     `HealAudioIfDead` 反复 `SetAudioTrack(0)` 返回 **False** —— 只有重建 input 才救得回来。
 ///   · <c>MediaPlayer.Volume</c>           —— **没有 aout 时纯原生 getter 返回 -1**
 ///     (见 PlayerWindow.Controls.cs 里 _volumeCache 的长注释)。这是"音频输出还在不在"的指纹。
 ///   ★ 特意**不用** <c>MediaPlayer.Mute</c>: 本机 LibVLCSharp 3.8 上它读数不可靠
@@ -65,6 +68,7 @@ public sealed class AudioOutagePolicy
     public const int MaxRebuilds = 2;
 
     private bool _sawAout;      // 本片是否确认出现过 aout(Volume>=0)
+    private bool _sawTrack;     // 本片是否确认出现过"有音轨且已选中"(AudioTrackCount>0 && AudioTrack>=0)
     private long _outageSince = -1;
     private long _settleUntil = -1;
     private long _healthySince = -1;
@@ -89,6 +93,7 @@ public sealed class AudioOutagePolicy
     public void Reset()
     {
         _sawAout = false;
+        _sawTrack = false;
         _outageSince = -1;
         _settleUntil = -1;
         _healthySince = -1;
@@ -121,11 +126,13 @@ public sealed class AudioOutagePolicy
     /// false 时此拍不计时, 但"是否出现过 aout"依然照记。
     /// </param>
     /// <param name="trackCount">MediaPlayer.AudioTrackCount</param>
+    /// <param name="audioTrack">MediaPlayer.AudioTrack(当前选中的音轨下标; -1 = 没选/被丢回无轨道)</param>
     /// <param name="nativeVolume">MediaPlayer.Volume(无 aout 时为 -1)</param>
-    public AudioOutageAction Tick(long nowMs, bool eligible, int trackCount, int nativeVolume)
+    public AudioOutageAction Tick(long nowMs, bool eligible, int trackCount, int audioTrack, int nativeVolume)
     {
-        // 采样到 aout 就永久记住"本片有过音频"(与是否合格拍无关)。
+        // 采样到 aout(Volume>=0) 或 "有音轨且已选中" 都说明本片确实有音频链(与是否为合格拍无关)。
         if (nativeVolume >= 0) _sawAout = true;
+        if (trackCount > 0 && audioTrack >= 0) _sawTrack = true;
 
         if (_gaveUp) return AudioOutageAction.None;
 
@@ -147,15 +154,21 @@ public sealed class AudioOutagePolicy
             _settleUntil = -1;
         }
 
-        // 本片从没确认过 aout: 可能是纯视频 / 还没起播 —— 不判(纯静音视频天然免疫)。
-        if (!_sawAout)
+        // 从没见过任何音频链证据: 纯视频 / 还没起播 —— 不判(纯静音视频天然免疫)。
+        if (!_sawAout && !_sawTrack)
         {
             _outageSince = -1;
             return AudioOutageAction.None;
         }
 
-        // 掉线判据: 没有 aout(Volume<0) 或 音轨数归零。
-        var outage = nativeVolume < 0 || trackCount == 0;
+        // 掉线判据(各自用"曾出现过"做闸, 避免起播阶段 aout/音轨尚未就绪被误判):
+        //   · 曾有 aout、现在 Volume<0                → aout 没了;
+        //   · 曾有音轨、现在 AudioTrackCount==0        → 音频 ES 没了;
+        //   · 曾有选中音轨、现在 AudioTrack 被丢回 -1  → ★ issue #150 现场指纹(重选还失败)。
+        var volumeLost = _sawAout && nativeVolume < 0;
+        var tracksLost = _sawTrack && trackCount == 0;
+        var trackDeselected = _sawTrack && trackCount > 0 && audioTrack == -1;
+        var outage = volumeLost || tracksLost || trackDeselected;
         if (!outage)
         {
             // 健康: 连续够久就复位预算(允许后续新故障再救)。
@@ -179,9 +192,12 @@ public sealed class AudioOutagePolicy
         }
         if (nowMs - _outageSince < OutageAfterMs) return AudioOutageAction.None;
 
-        // 到阈值: 按预算决定动作(先廉价, 再重建, 最后收手)。
-        // ★ trackCount==0 时没有音轨可选, 重选音轨是空操作 ⇒ 直接进 Rebuild。
-        if (trackCount > 0 && !_softResetThisEpisode && _softResets < MaxSoftResets)
+        // 到阈值: 按预算决定动作。
+        // ★ trackDeselected: HealAudioIfDead 在本拍之前已反复 SetAudioTrack(0) 且返回 False,
+        //   再"廉价重选"没有意义 —— 直接重建 input(唯一被实测能恢复的手段)。
+        // ★ 其余(trackCount==0 / aout 没了): 先试一次廉价重选, 不灵再升级重建。
+        var maySoftReset = trackCount > 0 && !trackDeselected;
+        if (maySoftReset && !_softResetThisEpisode && _softResets < MaxSoftResets)
         {
             _softResetThisEpisode = true;
             _softResets++;

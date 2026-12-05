@@ -1305,12 +1305,14 @@ public partial class PlayerWindow : FluentWindow
         // 统一采一次原生读数(AudioTrackCount / Volume 都是纯原生, 包在 try 里防拆解)。
         // ★ Volume 在**没有 aout 时返回 -1** —— 这是"音频输出还在不在"的指纹(见 Controls.cs)。
         var trackCount = 0;
+        var audioTrack = -1;
         var nativeVolume = -1;
         var playing = false;
         var rate = 1.0f;
         try
         {
             trackCount = _mp.AudioTrackCount;
+            audioTrack = _mp.AudioTrack;   // -1 = 音轨被丢回"没选"(issue #150 现场: 重选还失败)
             nativeVolume = _mp.Volume;
             playing = _mp.IsPlaying;
             rate = _mp.Rate;
@@ -1318,7 +1320,7 @@ public partial class PlayerWindow : FluentWindow
         catch { /* 原生对象可能正在拆解 */ }
 
         var hasAudio = false;
-        try { hasAudio = trackCount > 0 && _mp.AudioTrack != -1; }
+        try { hasAudio = trackCount > 0 && audioTrack != -1; }
         catch { /* 原生对象可能正在拆解 */ }
 
         // 允许判定的条件: 正在播 + 不在任何"过渡/别的自愈"里 + 正常速率。
@@ -1372,9 +1374,9 @@ public partial class PlayerWindow : FluentWindow
         // ★ 即使上面拿不到统计(最常见于 input-slave), 这一层也能靠 AudioTrackCount/Volume 发现
         //   "曾经有过音频、后来 aout 没了", 从而自动恢复, 而不是永久无声。也正因为如此,
         //   它必须放在"stats == null 直接 return"之外 —— 那正是需要它的时刻。
-        var outage = _audioOutagePolicy.Tick(now, baseEligible, trackCount, nativeVolume);
+        var outage = _audioOutagePolicy.Tick(now, baseEligible, trackCount, audioTrack, nativeVolume);
         if (outage != AudioOutageAction.None)
-            ExecuteAudioOutageAction(outage, trackCount, nativeVolume);
+            ExecuteAudioOutageAction(outage, trackCount, audioTrack, nativeVolume);
     }
 
     /// <summary>执行 MediaStats 音频看门狗给出的动作(日志/诊断与历史行为一致)。</summary>
@@ -1419,14 +1421,15 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>执行"aout/音轨掉线"兜底给出的动作(2026-12-05, issue #150)。</summary>
-    private void ExecuteAudioOutageAction(AudioOutageAction action, int trackCount, int nativeVolume)
+    private void ExecuteAudioOutageAction(AudioOutageAction action, int trackCount, int audioTrack,
+        int nativeVolume)
     {
         switch (action)
         {
             case AudioOutageAction.SoftReset:
                 WriteLibVLCDebug(
                     $"[AudioOutage] 音频掉线(第{_audioOutagePolicy.SoftResets}次): 重选音轨 " +
-                    $"tracks={trackCount} volume={nativeVolume} pos={CurrentPlaybackMs()}ms " +
+                    $"tracks={trackCount} track={audioTrack} volume={nativeVolume} pos={CurrentPlaybackMs()}ms " +
                     $"listen={_isListenMode} {AudioOutputProfile.Describe(VlcCore.CurrentAudioResampler())}\n");
                 DiagnosticsState.Note($"音频掉线自愈: 重选音轨(第 {_audioOutagePolicy.SoftResets} 次)");
                 PerformAudioSoftReset();
@@ -1436,7 +1439,7 @@ public partial class PlayerWindow : FluentWindow
                 var pos = CurrentPlaybackMs();
                 WriteLibVLCDebug(
                     $"[AudioOutage] 音频掉线未恢复(第{_audioOutagePolicy.Rebuilds}次): 重建 input " +
-                    $"tracks={trackCount} volume={nativeVolume} pos={pos} " +
+                    $"tracks={trackCount} track={audioTrack} volume={nativeVolume} pos={pos} " +
                     $"url={HostOf(CurrentMediaUrl)} {AudioOutputProfile.Describe(VlcCore.CurrentAudioResampler())}\n");
                 DiagnosticsState.Note($"音频掉线自愈: 重建 input(第 {_audioOutagePolicy.Rebuilds} 次)");
                 _ = RecoverFromAudioAsync(pos);
@@ -1447,7 +1450,7 @@ public partial class PlayerWindow : FluentWindow
                 _audioOutageGiveUpToasted = true;
                 WriteLibVLCDebug(
                     $"[AudioOutage] 自动恢复放弃(已重建 {_audioOutagePolicy.Rebuilds} 次) " +
-                    $"tracks={trackCount} volume={nativeVolume}\n");
+                    $"tracks={trackCount} track={audioTrack} volume={nativeVolume}\n");
                 DiagnosticsState.Note("音频掉线自愈放弃");
                 Svc.Toast.Show("音频仍未恢复，请拖动进度条或重新打开视频");
                 break;
