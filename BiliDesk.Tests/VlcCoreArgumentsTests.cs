@@ -16,9 +16,20 @@ namespace BiliDesk.Tests;
 ///      而且这个对象同时是 VLC 的时钟漂移补偿器; 蓝牙(独立时钟 + 端点延迟大且抖)
 ///      会因此每块重算滤波器, 表现是"断断续续/一卡一卡"。
 /// 任一条被改掉, 都会让另一类用户"无声地"退回故障状态, 所以两条都钉住。
+/// 新安装默认 Compat(any): 未显式传模块时也必须保持兼容模式, 不得暗回 speex。
 /// </summary>
 public class VlcCoreArgumentsTests
 {
+    [Fact]
+    public void 未显式指定重采样模块时默认兼容模式()
+    {
+        var args = VlcCore.BuildCoreArguments(1000, VideoOutputMode.Auto);
+
+        Assert.Contains("--audio-resampler=any", args);
+        Assert.Single(args, a => a.StartsWith("--audio-resampler=", System.StringComparison.Ordinal));
+        Assert.DoesNotContain("--audio-resampler=speex", args);
+    }
+
     [Fact]
     public void 非蓝牙端点强制走speex重采样()
     {

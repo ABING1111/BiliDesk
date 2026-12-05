@@ -135,7 +135,7 @@ public static class VlcCore
     /// <summary>
     /// 构造共享 LibVLC 的基础参数(纯函数, 便于单测)。
     /// 只放会改变播放行为的选项; 诊断日志开关由 <paramref name="nativeDebugLog"/> 控制。
-    /// <paramref name="audioResampler"/> 为 null 时按 speex(单测默认), 生产路径由
+    /// <paramref name="audioResampler"/> 为 null 时按 any(兼容模式), 生产路径由
     /// <see cref="CurrentAudioResampler"/> 传具体模块。
     /// </summary>
     public static List<string> BuildCoreArguments(int networkCachingMs, VideoOutputMode videoOutput,
@@ -173,7 +173,7 @@ public static class VlcCore
             //     `update_filter()`(重算约 520 个 sinc 值 + 重标定分数相位)。
             //     蓝牙是独立时钟、端点延迟大且抖，漂移补偿几乎一直开着；直连音响不会。
             //     ⇒ 症状就是"只有蓝牙一卡一卡"。
-            //   ⇒ 结论: speex 只给**真正需要变比**的端点用；蓝牙端点回到 any（1.8.2 行为）。
+            //   ⇒ 结论: 默认回到 any(兼容模式); Auto 仅给直连端点 speex, 蓝牙端点保持 any。
             //     判断只能按端点类型：蓝牙 48k 端点对 44.1k 源同样会走 speex + 漂移补偿，
             //     按"源采样率 == 端点采样率"判会漏掉这一类。
             //   ★ 该选项对 mmdevice/WASAPI 以及 afile/amem 所有 aout 都生效, 也覆盖
@@ -184,7 +184,7 @@ public static class VlcCore
             //     (BiliDesk.csproj 的 TrimLibVLCPlugins)没有删它; 万一将来被删,
             //     libvlc 找不到指定模块会回落 "any"(实测传一个不存在的模块名仍能播,
             //     只是退回 ugly), 不会导致没声音。
-            "--audio-resampler=" + (audioResampler ?? AudioResamplerSpeex),
+            "--audio-resampler=" + (audioResampler ?? AudioResamplerAny),
 
         };
 
@@ -259,7 +259,8 @@ public static class VlcCore
             var mode = SettingsStore.Instance.VideoOutputMode;
             var vout = VoutModuleFor(mode);
             var debug = Environment.GetEnvironmentVariable("BILIDESK_VLC_DEBUG") == "1";
-            // ★ 2026-11-22: 重采样模块不再写死 speex —— 蓝牙端点必须回到 any(见 BuildCoreArguments)。
+            // 2026-11-22: 重采样模块不再写死 speex —— 蓝牙端点必须回到 any(见 BuildCoreArguments)。
+            //   新安装默认 Compat(any); 显式 Auto/Speex 与环境变量覆盖仍按原规则解析。
             //   它是**进程级**选项: 端点/设置变化由 PrepareForNewPlayer 在开新播放器前重建实例,
             //   不在本方法里重建(这里可能正被预热线程调用)。
             var resampler = CurrentAudioResampler();

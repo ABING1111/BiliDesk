@@ -123,9 +123,6 @@ public sealed class AudioHealthPolicy
     /// <summary>本片已经做过几次完整重建(诊断用)</summary>
     public int Rebuilds => _rebuilds;
 
-    /// <summary>是否已经放弃自动恢复</summary>
-    public bool GaveUp => _gaveUp;
-
     /// <summary>是否已确认"这份播放拿不到音频统计"(拿不到就不做任何恢复, 只记日志)</summary>
     public bool StatsUnavailable => _statsUnavailable;
 

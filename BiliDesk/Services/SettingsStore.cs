@@ -401,11 +401,11 @@ public class SettingsStore
     public AudioTier PreferredAudioTier { get; set; } = AudioTier.Auto;
 
     /// <summary>
-    /// 音频重采样档位(2026-11-22 新增, 修 1.8.3 的"蓝牙耳机一卡一卡")。
-    /// 默认 Auto: 非蓝牙端点 speex(音质), 蓝牙端点 any(兼容)。
+    /// 音频重采样档位(2026-11-22 新增)。默认 Compat: 完全交给 libvlc 默认策略，
+    /// 优先保证播放兼容性与稳定性; 已有配置中的合法选择保持不变。
     /// 与 <see cref="Models.AppSettings.AudioResamplerMode"/> 是读写契约。
     /// </summary>
-    public AudioResamplerMode AudioResamplerMode { get; set; } = AudioResamplerMode.Auto;
+    public AudioResamplerMode AudioResamplerMode { get; set; } = AudioResamplerMode.Compat;
 
     /// <summary>
     /// 下次打开视频时自动跳到此前的观看进度(默认开)。
@@ -1110,7 +1110,7 @@ public class SettingsStore
         // 音质档位: 手改配置可能塞进 30251 之外的数字 ⇒ 一律落回「自动」。
         PreferredAudioTier = AudioPreference.Normalize(s.PreferredAudioTier);
 
-        // 音频重采样(2026-11-22): 同理, 非法值落回「自动」(蓝牙看端点、其它用 speex)。
+        // 音频重采样(2026-11-22): 合法选择保持不变, 非法值落回「兼容模式」(新安装默认)。
         AudioResamplerMode = AudioResamplerPreference.Normalize(s.AudioResamplerMode);
 
         // 播放器窗口大小记忆(2026-11-03 新增): 老配置没有这三个字段 ⇒

@@ -1,5 +1,8 @@
 using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using BiliDesk.Models;
+using BiliDesk.Services;
 using Xunit;
 
 namespace BiliDesk.Tests;
@@ -31,17 +34,42 @@ public class AudioResamplerPreferenceTests
     }
 
     [Fact]
-    public void 非法值落回自动()
+    public void 非法值落回兼容模式()
     {
-        Assert.Equal(AudioResamplerMode.Auto, AudioResamplerPreference.Normalize((AudioResamplerMode)99));
+        Assert.Equal(AudioResamplerMode.Compat, AudioResamplerPreference.Normalize((AudioResamplerMode)99));
         Assert.Equal(AudioResamplerMode.Speex, AudioResamplerPreference.Normalize(AudioResamplerMode.Speex));
         Assert.Equal(AudioResamplerMode.Compat, AudioResamplerPreference.Normalize(AudioResamplerMode.Compat));
+        Assert.Equal(AudioResamplerMode.Auto, AudioResamplerPreference.Normalize(AudioResamplerMode.Auto));
     }
 
     [Fact]
-    public void 默认是自动且排在最前()
+    public void 新安装默认是兼容模式且排在最前()
     {
-        Assert.Equal(AudioResamplerMode.Auto, AudioResamplerPreference.All[0]);
-        Assert.Equal(AudioResamplerMode.Auto, new AppSettings().AudioResamplerMode);
+        Assert.Equal(AudioResamplerMode.Compat, AudioResamplerPreference.All[0]);
+        Assert.Equal(AudioResamplerMode.Compat, new AppSettings().AudioResamplerMode);
+        Assert.Equal(AudioResamplerMode.Compat, new SettingsStore().AudioResamplerMode);
+    }
+
+    [Fact]
+    public void 空配置反序列化后默认兼容模式()
+    {
+        var settings = JsonSerializer.Deserialize<AppSettings>("{}");
+
+        Assert.NotNull(settings);
+        Assert.Equal(AudioResamplerMode.Compat, settings.AudioResamplerMode);
+    }
+
+    [Theory]
+    [InlineData("\"Compat\"", AudioResamplerMode.Compat)]
+    [InlineData("\"Auto\"", AudioResamplerMode.Auto)]
+    [InlineData("\"Speex\"", AudioResamplerMode.Speex)]
+    public void 已保存的合法选择不会被默认值改写(string json, AudioResamplerMode expected)
+    {
+        var options = new JsonSerializerOptions { Converters = { new JsonStringEnumConverter() } };
+        var settings = JsonSerializer.Deserialize<AppSettings>(
+            "{\"AudioResamplerMode\":" + json + "}", options);
+
+        Assert.NotNull(settings);
+        Assert.Equal(expected, settings.AudioResamplerMode);
     }
 }

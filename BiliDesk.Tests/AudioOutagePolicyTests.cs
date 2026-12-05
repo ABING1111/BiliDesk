@@ -53,7 +53,9 @@ public class AudioOutagePolicyTests
         Assert.Equal(AudioOutageAction.None, Tick(p, 17, 2, 100, audioTrack: -1));
         Assert.Equal(AudioOutageAction.None, Tick(p, 18, 2, 100, audioTrack: -1));
         Assert.Equal(AudioOutageAction.GiveUp, Tick(p, 19, 2, 100, audioTrack: -1));
-        Assert.True(p.GaveUp);
+        Assert.Equal(0, p.SoftResets);
+        Assert.Equal(2, p.Rebuilds);
+        Assert.Equal(AudioOutageAction.None, Tick(p, 20, 2, 100, audioTrack: -1));
     }
 
     [Fact]
@@ -67,7 +69,6 @@ public class AudioOutagePolicyTests
         Assert.False(p.SawAout);
         Assert.Equal(0, p.SoftResets);
         Assert.Equal(0, p.Rebuilds);
-        Assert.False(p.GaveUp);
     }
 
     [Fact]
@@ -101,7 +102,6 @@ public class AudioOutagePolicyTests
 
         Assert.Equal(1, p.SoftResets);
         Assert.Equal(0, p.Rebuilds);
-        Assert.False(p.GaveUp);
     }
 
     [Fact]
@@ -199,7 +199,8 @@ public class AudioOutagePolicyTests
         Assert.Equal(AudioOutageAction.None, Tick(p, 24, 2, -1));
         Assert.Equal(AudioOutageAction.None, Tick(p, 25, 2, -1));
         Assert.Equal(AudioOutageAction.GiveUp, Tick(p, 26, 2, -1));
-        Assert.True(p.GaveUp);
+        Assert.Equal(1, p.SoftResets);
+        Assert.Equal(2, p.Rebuilds);
 
         // 放弃之后不再反复要动作。
         Assert.Equal(AudioOutageAction.None, Tick(p, 40, 2, -1));
@@ -258,7 +259,6 @@ public class AudioOutagePolicyTests
         Assert.False(p.SawAout);
         Assert.Equal(0, p.SoftResets);
         Assert.Equal(0, p.Rebuilds);
-        Assert.False(p.GaveUp);
 
         // 复位后没确认过 aout: 不动作。
         for (var sec = 0; sec < 10; sec++)

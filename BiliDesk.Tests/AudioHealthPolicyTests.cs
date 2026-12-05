@@ -33,7 +33,6 @@ public class AudioHealthPolicyTests
 
         Assert.Equal(0, p.SoftResets);
         Assert.Equal(0, p.Rebuilds);
-        Assert.False(p.GaveUp);
         Assert.False(p.StatsUnavailable);
     }
 
@@ -94,7 +93,8 @@ public class AudioHealthPolicyTests
         // 预算用完仍丢: 收手。
         Assert.Equal(AudioHealthAction.None, Step(p, 13, lost: 60));
         Assert.Equal(AudioHealthAction.GiveUp, Step(p, 14, lost: 80));
-        Assert.True(p.GaveUp);
+        Assert.Equal(1, p.SoftResets);
+        Assert.Equal(2, p.Rebuilds);
 
         // 放弃之后不再反复要动作。
         Assert.Equal(AudioHealthAction.None, Step(p, 20, lost: 200));
@@ -176,7 +176,6 @@ public class AudioHealthPolicyTests
         p.Reset();
         Assert.Equal(0, p.SoftResets);
         Assert.Equal(0, p.Rebuilds);
-        Assert.False(p.GaveUp);
 
         Step(p, 10);
         Step(p, 11);

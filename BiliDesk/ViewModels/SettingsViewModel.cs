@@ -1470,17 +1470,19 @@ public class SettingsViewModel : ObservableObject
         AudioResamplerPreference.All.Select(AudioResamplerPreference.LabelOf).ToArray();
 
     /// <summary>
-    /// 当前重采样档位(默认「自动」)。
-    /// ★ 自动 = 按默认输出端点决定: 直连音响用 speex(修电流音), 蓝牙耳机用 any(防卡顿)。
+    /// 当前重采样档位(默认「兼容模式」)。
+    /// ★ 兼容模式完全交给 libvlc; Auto 按默认输出端点决定, Speex 强制高质量重采样。
     /// </summary>
     public string AudioResamplerSelected
     {
         get => AudioResamplerPreference.LabelOf(Svc.Settings.AudioResamplerMode);
         set
         {
-            var mode = AudioResamplerPreference.Normalize(
-                AudioResamplerPreference.All.FirstOrDefault(m =>
-                    AudioResamplerPreference.LabelOf(m) == value));
+            var selected = AudioResamplerPreference.All
+                .Where(m => AudioResamplerPreference.LabelOf(m) == value)
+                .Select(m => (AudioResamplerMode?)m)
+                .FirstOrDefault() ?? AudioResamplerMode.Compat;
+            var mode = AudioResamplerPreference.Normalize(selected);
             if (mode == Svc.Settings.AudioResamplerMode) return;
             Svc.Settings.AudioResamplerMode = mode;
             Svc.Settings.Save();

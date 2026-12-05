@@ -83,9 +83,6 @@ public sealed class AudioOutagePolicy
     /// <summary>本片已经做过几次完整重建(诊断用)</summary>
     public int Rebuilds => _rebuilds;
 
-    /// <summary>是否已经放弃自动恢复</summary>
-    public bool GaveUp => _gaveUp;
-
     /// <summary>本片是否确认出现过 aout(诊断用)</summary>
     public bool SawAout => _sawAout;
 
