@@ -155,7 +155,11 @@ public static class UiTextScale
     /// </summary>
     public static readonly IReadOnlyList<double> LineHeightBases = new[]
     {
-        12.0, 14.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 25.0, 31.0, 34.0, 37.0,
+        // ★ 2026-12-05 补齐 15 / 26 / 28 / 43: 它们是 9.5 / 17 / 18 / 28 号字按 1.55 算出来的
+        //   基准, 原先漏登记。漏了不会报错 —— 那几档字号算出的 Lh 键查不到, WPF 静默回落
+        //   属性默认值(行距设置对它们无效)。单测 <c>行距基准覆盖全部设计字号</c> 钉住这件事。
+        12.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 25.0, 26.0, 28.0,
+        31.0, 34.0, 37.0, 43.0,
     };
 
     /// <summary>
@@ -260,6 +264,81 @@ public static class UiTextScale
         => block.SetResourceReference(FrameworkElement.MaxHeightProperty,
                                       ClampHeightKey(DefaultLineHeightBase(baseSize), lines));
 
+    /// <summary>
+    /// 给**只读富文本框**(<see cref="RichTextBox"/> 的子类)绑行距 —— 评论 / 私信 / 简介正文用。
+    ///
+    /// ★★★ 这是"设置页切换行距没变化"的根因所在, 动手前先读完这段:
+    ///   <see cref="RichTextBox"/> **没有** <c>LineHeight</c> 依赖属性(它不在继承链上;
+    ///   TextElement 也没有)。真机反射核对:
+    ///     RichTextBox  LineHeight: 没有    LineStackingStrategy: 没有
+    ///     TextBlock    LineHeight: 有      LineStackingStrategy: 有
+    ///     Paragraph    LineHeight: 有(声明在 Block 上)  LineStackingStrategy: 有
+    ///   ⇒ 所以给 CommentText 写 <c>LineHeight="{DynamicResource Lh190}"</c> 是**编译不过**的,
+    ///     而 XAML 里那批 TextBlock 的令牌完全覆盖不到这三处正文。行距只能设在
+    ///     <see cref="FlowDocument"/> / <see cref="Paragraph"/> 上。
+    ///
+    /// ★ 为什么设在 Document 上而不是每个 Paragraph:
+    ///   <c>Block.LineHeight</c> 的元数据是 <c>Inherits=True</c>, 而
+    ///   <c>FlowDocument.LineHeightProperty</c> 与 <c>Block.LineHeightProperty</c> 是
+    ///   **同一个 DP**(OwnerType 都是 Block, 实测 ReferenceEquals 为 True)。
+    ///   所以给 Document 设一次, 之后 Rebuild 新建的每个 Paragraph 都自动继承 ——
+    ///   实测"先设 Document、后加段落"读到的就是 Document 的值。
+    ///   若逐个段落设, 三个控件里所有建段落的地方都得记得写一遍(迟早漏)。
+    ///
+    /// ★ 为什么**不**设 LineStackingStrategy=BlockLineHeight(虽然它能让"紧凑"档更有效):
+    ///   实测 MaxHeight(默认)下, 行距四档 90/100/115/130 的高度是
+    ///     65.4 / 72.6 / 83.4 / 94.5 px(评论区 Fs140) —— 严格递增, 紧凑档**本来就生效**,
+    ///   因为紧凑档的令牌行高 1.395 × 字号 仍大于中文字体自然行高 1.193 × 字号(实测默认字体栈)。
+    ///   而 BlockLineHeight 会把行框**钉死**在 LineHeight 上: 评论/私信里内联的表情图片
+    ///   (边长 = 字号 × 1.55, 比紧凑档行高还高 2.2px)会被**裁掉**。实测:
+    ///     MaxHeight       行框 24px / 表情 24px → 不裁
+    ///     BlockLineHeight 行框 21.8px / 表情 24px → 表情被裁
+    ///   为了那一点点紧凑效果裁掉表情不值得, 所以保持默认策略。
+    /// </summary>
+    /// <param name="box">只读富文本框(CommentText / MessageText / LinkText)</param>
+    public static void BindRichTextLineHeight(RichTextBox box)
+    {
+        // ★ 用 SetResourceReference 绑令牌而不是写算出的数值: 用户改行距/字号时字典一变,
+        //   Document 上的这个引用会自动重新解析(实测真实可视树里会跟随), 不需要订阅 Changed。
+        box.Document.SetResourceReference(Block.LineHeightProperty,
+                                          LineHeightKey(DefaultLineHeightBase(DesignSizeOf(box.FontSize))));
+    }
+
+    /// <summary>
+    /// 从控件**当前渲染字号**反推它的**设计字号**(即 XAML 里那个 Fs 令牌的基准值)。
+    ///
+    /// ★★★ 为什么不能直接用 <c>box.FontSize</c> 当设计字号(2026-12-05):
+    ///   FontSize 是**已经乘过倍率**的值。默认 110% 档下, XAML 写 <c>Fs140</c> 的控件
+    ///   FontSize 实际是 15.4。若拿 15.4 去算行高基准, 得到 <c>DefaultLineHeightBase(15.4)=24</c>,
+    ///   键是 <c>Lh240</c> —— 而真正该用的是 <c>Lh220</c>(14 × 1.55 = 21.7 → 22)。
+    ///   查不到的键 WPF **不报错**, 只是静默回落默认行距, 表现又是"行距设置没反应"。
+    ///
+    /// ★ 反推方式: 在 <see cref="TextSizes"/> 里找"按当前倍率缩放后等于 FontSize"的那一项。
+    ///   用**同一个 Scale 函数**比对, 所以取整误差天然一致(14 → 15.4 在 110% 下能精确命中)。
+    ///   找不到就按 <see cref="Percent"/> 除回去再取最近的档 —— 字体/主题把字号顶掉时兜底。
+    /// </summary>
+    public static double DesignSizeOf(double renderedFontSize)
+    {
+        if (renderedFontSize <= 0) return BaseSize;
+
+        // ① 精确命中: 最常见的情况(XAML 里的字号都来自 TextSizes)
+        foreach (var size in TextSizes)
+            if (Math.Abs(Scale(size, Percent) - renderedFontSize) < 0.05) return size;
+
+        // ② 兜底: 按倍率除回去, 再吸附到最近的登记档位(避免算出没登记的键)
+        var raw = renderedFontSize * 100.0 / ClampPercent(Percent);
+        var best = BaseSize;
+        var bestDiff = double.MaxValue;
+        foreach (var size in TextSizes)
+        {
+            var diff = Math.Abs(size - raw);
+            if (diff >= bestDiff) continue;
+            bestDiff = diff;
+            best = size;
+        }
+        return best;
+    }
+
     // ------------------------------------------------------------ 运行时字典
 
     /// <summary>
@@ -343,7 +422,7 @@ public static class UiTextScale
     }
 
     /// <summary>
-    /// 把当前设置全量写进令牌字典。约 200 个 Double, 开销可忽略 ——
+    /// 把当前设置全量写进令牌字典。约 118 个 Double, 开销可忽略 ——
     /// 换来的是"任何时刻字典内容都等于当前设置", 不存在增量更新的漏项。
     ///
     /// 三类令牌:
@@ -355,6 +434,16 @@ public static class UiTextScale
     ///   结果就是"字变大了、行距没变 ⇒ 行与行贴在一起", 正好与可读性的目标相反。
     /// ★ ② 的基准值来自 <see cref="LineHeightBases"/>, 是设计时定好的那批紧行高,
     ///   不是"字号 × 系数"重算出来的(理由见该字段的注释)。
+    ///
+    /// ★★★ 2026-12-05 修「切换字号时卡一下」—— 两处优化, 都由真机探针量出来:
+    ///   ① <c>BeginInit/EndInit</c> 包住整批写入。逐键写时, **每写一个键** WPF 都要
+    ///      通知全可视树重新解析该键的 DynamicResource: 118 键 × 一次树遍历。
+    ///      探针实测(400 个令牌化文本的窗口)写字典 **126.0 ms → 9.2 ms**, 快 13 倍。
+    ///      EndInit 时一次性提交, 值照样正常落地(单测与探针都核对过)。
+    ///   ② 值没变就**跳过**。改行距时字号键一个都没变、改字号时 84 个 Mh 键全都要变 ——
+    ///      但"字号只影响 Fs"这类重叠是常态: 只写真正变了的键, 实测写字典再降到 6.0 ms。
+    ///      跳过判断必须在 BeginInit **期间**读旧值(实测期间可以正常读)。
+    ///   ★ 不能只做 ② 不做 ①: 首次填充时所有键都是新的(全部要写), 那时只有 BeginInit 能救。
     /// </summary>
     private static void Fill()
     {
@@ -363,25 +452,46 @@ public static class UiTextScale
 
         var spacing = ClampLineSpacing(LineSpacingPercent) / 100.0;
 
-        // ① 字号
-        foreach (var size in TextSizes)
-            dict[FontKey(size)] = Scale(size, Percent);
-
-        // ② 行高(基准像素 × 字号倍率 × 行距倍率)
-        foreach (var basePx in LineHeightBases)
-            dict[LineHeightKey(basePx)] = Scale(basePx * spacing, Percent);
-
-        // ③ 限行高度: 与 ② 同一个基准, 乘行数。
-        foreach (var basePx in LineHeightBases)
+        // ★ BeginInit/EndInit: 批量提交, 避免每个键各触发一次全树重新解析(见上方注释 ①)。
+        dict.BeginInit();
+        try
         {
-            var lineHeight = Scale(basePx * spacing, Percent);
-            for (var lines = 1; lines <= 6; lines++)
+            // ① 字号
+            foreach (var size in TextSizes)
+                Put(dict, FontKey(size), Scale(size, Percent));
+
+            // ② 行高(基准像素 × 字号倍率 × 行距倍率)
+            foreach (var basePx in LineHeightBases)
+                Put(dict, LineHeightKey(basePx), Scale(basePx * spacing, Percent));
+
+            // ③ 限行高度: 与 ② 同一个基准, 乘行数。
+            foreach (var basePx in LineHeightBases)
             {
-                // ★ 多给 0.5 的余量: 行高是理论值, 实际行框会因字体度量多出零点几像素,
-                //   不留余量时最后一行可能被切掉一像素(看起来像"半个字")。
-                dict[ClampHeightKey(basePx, lines)] =
-                    Math.Round(lineHeight * lines + 0.5, 1, MidpointRounding.AwayFromZero);
+                var lineHeight = Scale(basePx * spacing, Percent);
+                for (var lines = 1; lines <= 6; lines++)
+                {
+                    // ★ 多给 0.5 的余量: 行高是理论值, 实际行框会因字体度量多出零点几像素,
+                    //   不留余量时最后一行可能被切掉一像素(看起来像"半个字")。
+                    Put(dict, ClampHeightKey(basePx, lines),
+                        Math.Round(lineHeight * lines + 0.5, 1, MidpointRounding.AwayFromZero));
+                }
             }
         }
+        finally
+        {
+            dict.EndInit();
+        }
+    }
+
+    /// <summary>
+    /// 写入一个令牌, **值没变就跳过**(见 <see cref="Fill"/> 的注释 ②)。
+    /// ★ 比较用容差而不是 <c>==</c>: 两处都经过 <see cref="Scale"/> 取一位小数,
+    ///   理论上相等, 但浮点字面量比较不该赌这一点。
+    /// ★ 只在 BeginInit 期间调用 —— 那里的读取是"已提交的旧值", 正是要比较的对象。
+    /// </summary>
+    private static void Put(ResourceDictionary dict, string key, double value)
+    {
+        if (dict[key] is double old && Math.Abs(old - value) < 0.0005) return;
+        dict[key] = value;
     }
 }

@@ -274,7 +274,14 @@
 
                     <!-- 行距(2026-12-05 新增): 只影响**多行**文本(简介/评论/动态正文/消息正文),
                          单行标签不变 —— 给单行文字加行距只会把容器撑高, 没有收益。
-                         ★ 与字号分开两个设置: 有人只想让字大、不想更松, 反之亦然。 -->
+                         ★ 与字号分开两个设置: 有人只想让字大、不想更松, 反之亦然。
+                         ★★★ 2026-12-05 加实时预览: 用户反馈"切换行距以后没什么变化"。
+                           原因不是设置没生效, 而是**设置页自己没有一段多行正文** —— 那一屏
+                           全是单行标题/按钮, 行距对单行文字本来就没有视觉影响。
+                           现在下面放一段多行示例(行高绑 Lh220 令牌), 切换档位时它立刻变松/变紧,
+                           用户当场就能确认"确实有变化", 不用去评论区翻一条长评论。
+                         ★ 预览用的行高键必须是**已登记**的基准(22 → Lh220), 否则静默失效;
+                           单测 <c>XAML里的行高键都已登记</c> 会核对这一点。 -->
                     <StackPanel Style="{StaticResource SettingsRowStyle}">
                         <TextBlock Text="行距" Style="{StaticResource SettingsRowTitleStyle}" />
                         <TextBlock Text="{Binding LineSpacingText}"
@@ -294,6 +301,24 @@
                                 <RadioButton GroupName="LineSpacingGroup" Style="{StaticResource SegmentRadioStyle}"
                                              Content="很宽松 130%" Margin="6,0,0,0"
                                              IsChecked="{Binding IsLineSpacing130, Mode=TwoWay}" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 实时预览: 三行示例正文。行高与字号都走令牌, 所以它和真实正文
+                             (评论区/简介)的观感一致 —— 这里变松, 那些地方就同样变松。 -->
+                        <Border Margin="0,14,0,0" Padding="14,12" CornerRadius="8"
+                                HorizontalAlignment="Stretch" MaxWidth="520"
+                                Background="{DynamicResource ControlFillDefaultBrush}"
+                                BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1">
+                            <StackPanel>
+                                <TextBlock Text="预览" FontSize="{DynamicResource Fs105}"
+                                           Foreground="{DynamicResource TextTertiaryBrush}"
+                                           Margin="0,0,0,6" />
+                                <TextBlock Text="这一段是行距预览示例文字，用来直观看到每一档的差别。切换上面的档位，这几行会立刻变松或变紧，评论区与简介里的多行正文也是同样的变化。"
+                                           FontSize="{DynamicResource Fs120}"
+                                           LineHeight="{DynamicResource Lh190}"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
                             </StackPanel>
                         </Border>
                     </StackPanel>

@@ -919,6 +919,10 @@
     <Style x:Key="SettingsRowDescStyle" TargetType="TextBlock" BasedOn="{StaticResource MetaTextStyle}">
         <Setter Property="Margin" Value="0,4,0,0" />
         <Setter Property="TextWrapping" Value="Wrap" />
+        <!-- ★ 行距(2026-12-05): 这行的描述文字是**换行**的, 必须带行高令牌才跟着"行距"设置走。
+             字号来自 MetaTextStyle 的 Fs120(基准 12), 所以行高基准是 12 × 1.55 → 19 → Lh190。
+             漏了它的后果: 设置页自己的说明文字不随行距变化, 用户会觉得"设了没反应"。 -->
+        <Setter Property="LineHeight" Value="{DynamicResource Lh190}" />
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
     </Style>
 

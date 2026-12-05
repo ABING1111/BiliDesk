@@ -58,6 +58,19 @@ public class CommentText : RichTextBox
     /// </summary>
     private bool _contentReleased;
 
+    /// <summary>上次绑行距时用的设计字号(0 = 还没绑过)。避免每次 FontSize 变化都白绑一次。</summary>
+    private double _lineHeightBoundFor;
+
+    /// <summary>
+    /// ★★★ 为什么行距要单独处理(2026-12-05 修"设置页切换行距没变化"):
+    ///   <see cref="RichTextBox"/> **没有** LineHeight 依赖属性 —— 它不在继承链上
+    ///   (真机反射核对: RichTextBox 没有, TextBlock / Paragraph / FlowDocument 有)。
+    ///   所以 XAML 里那批 <c>LineHeight="{DynamicResource LhN}"</c> 令牌**完全覆盖不到**
+    ///   评论区正文, 行距只能设在 Document 上(见 <see cref="UiTextScale.BindRichTextLineHeight"/>)。
+    /// ★ 而 Document 上的行距键由**设计字号**算出, 不能拿运行时的 FontSize(已乘倍率)去算 ——
+    ///   那样会算出没登记的键, 静默失效。反推逻辑见 <see cref="UiTextScale.DesignSizeOf"/>。
+    /// </summary>
+
     public static readonly DependencyProperty CommentProperty = DependencyProperty.Register(
         nameof(Comment), typeof(CommentItem), typeof(CommentText),
         new PropertyMetadata(null, OnCommentChanged));
@@ -168,6 +181,35 @@ public class CommentText : RichTextBox
         HookPagePadding();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
+        // ★ 行距(2026-12-05): RichTextBox 没有 LineHeight, 必须设在 Document 上。
+        //   XAML 里的 FontSize 令牌变化后字号会变, 行高基准也要跟着换键 —— 见 OnPropertyChanged。
+        SyncLineHeight();
+    }
+
+    /// <summary>
+    /// 字号变化时重绑行距键。
+    ///
+    /// ★ 为什么必须挂这个: 行高令牌按"基准像素"命名, 基准 = 设计字号 × 1.55。
+    ///   同一个控件在不同 XAML 里用不同字号(Fs125/Fs130/Fs140/Fs150 —— 评论正文、
+    ///   楼中楼、播放器评论区各不相同), 行距必须绑到**与自身字号对应**的那个键。
+    ///   只绑一次固定键的话, Fs150 的评论会用到 Fs140 的行高(略紧), 反之则略松。
+    /// ★ 用 OnPropertyChanged 而不是订阅 UiTextScale.Changed: FontSize 走 DynamicResource,
+    ///   字典一变 WPF 就改 FontSize 属性, 这里自然被调到(探针实测确实会触发);
+    ///   订阅全局事件则每个控件实例都要挂/摘, 还得管内存泄漏。
+    /// </summary>
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == TextElement.FontSizeProperty) SyncLineHeight();
+    }
+
+    /// <summary>把 Document 的行距绑到"当前设计字号"对应的行高令牌上(幂等)。</summary>
+    private void SyncLineHeight()
+    {
+        var design = UiTextScale.DesignSizeOf(FontSize);
+        if (Math.Abs(design - _lineHeightBoundFor) < 0.001) return;
+        _lineHeightBoundFor = design;
+        UiTextScale.BindRichTextLineHeight(this);
     }
 
     private void HookPagePadding()

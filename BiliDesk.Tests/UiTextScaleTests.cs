@@ -315,6 +315,97 @@ public class UiTextScaleTests
     }
 
     /// <summary>
+    /// ★★★ 契约: 三个**只读富文本框**必须在构造时给 Document 绑行距令牌。
+    ///
+    /// 这是"设置页切换行距没变化"的根因(2026-12-05): CommentText / MessageText / LinkText
+    /// 都继承 RichTextBox, 而 RichTextBox **没有** LineHeight 依赖属性 —— 它不在继承链上
+    /// (真机反射核对: RichTextBox 没有, TextBlock/Paragraph/FlowDocument 有)。
+    /// 所以 XAML 里那批 LineHeight 令牌完全覆盖不到评论区/私信/简介正文,
+    /// 也就是"用户真正在读的那些字"全都不受行距设置影响。
+    ///
+    /// 行距只能设在 FlowDocument / Paragraph 上, 且 Block.LineHeight 是 Inherits=True,
+    /// 所以给 Document 设一次就够了(后建的段落会自动继承)。
+    /// </summary>
+    [Fact]
+    public void 三个只读富文本框都绑了行距()
+    {
+        var controls = new[] { "CommentText.cs", "MessageText.cs", "LinkText.cs" };
+        var dir = Path.Combine(RepoRoot, "BiliDesk", "Views", "Controls");
+
+        var missing = new List<string>();
+        foreach (var file in controls)
+        {
+            var path = Path.Combine(dir, file);
+            Assert.True(File.Exists(path), $"找不到 {file}");
+            var src = File.ReadAllText(path);
+            // 必须真的调到绑定方法(构造函数或 SyncLineHeight 里)
+            if (!src.Contains("BindRichTextLineHeight")) missing.Add($"{file}: 没有调用 BindRichTextLineHeight");
+            // 字号变化要重绑(不同 XAML 用不同 Fs 令牌, 行高基准必须跟着换)
+            if (!src.Contains("SyncLineHeight")) missing.Add($"{file}: 没有 SyncLineHeight");
+            if (!src.Contains("OnPropertyChanged")) missing.Add($"{file}: 没有重写 OnPropertyChanged 以跟随字号变化");
+        }
+
+        Assert.True(missing.Count == 0,
+            "以下只读富文本框没有绑行距, 行距设置对它们无效:\n" + string.Join("\n", missing));
+    }
+
+    /// <summary>
+    /// ★ 契约: 行高基准必须覆盖**全部设计字号**算出来的值。
+    ///
+    /// 行高令牌按基准像素命名(Lh190 = 19px), 基准 = 设计字号 × 1.55 取整。
+    /// 若某个字号算出的基准没登记在 <see cref="UiTextScale.LineHeightBases"/> 里,
+    /// 那个键查不到 —— WPF **不报错**, 只是静默回落默认行距, 表现是"某几处行距没反应"。
+    /// 实测漏过 15 / 26 / 28 / 43(对应 9.5 / 17 / 18 / 28 号字)。
+    /// </summary>
+    [Fact]
+    public void 行距基准覆盖全部设计字号()
+    {
+        var registered = UiTextScale.LineHeightBases.Select(x => (int)x).ToHashSet();
+        var missing = new List<string>();
+        foreach (var size in UiTextScale.TextSizes)
+        {
+            var b = (int)UiTextScale.DefaultLineHeightBase(size);
+            if (!registered.Contains(b)) missing.Add($"{size} 号字 → 基准 {b}(键 Lh{b * 10})");
+        }
+        Assert.True(missing.Count == 0,
+            "以下行高基准没有登记, 那几档字号的行距会静默失效:\n" + string.Join("\n", missing));
+    }
+
+    /// <summary>
+    /// ★ 契约: <see cref="UiTextScale.DesignSizeOf"/> 必须能把"渲染字号"反推回设计字号。
+    ///
+    /// 行高键由**设计字号**算出。若拿运行时 FontSize(已乘倍率)去算, 会得到不存在的键
+    /// (Fs140 在 110% 下是 15.4 → 算出 Lh240, 而正确键是 Lh220), 于是静默失效。
+    /// </summary>
+    [Fact]
+    public void 渲染字号能反推回设计字号()
+    {
+        foreach (var size in UiTextScale.TextSizes)
+        {
+            var rendered = UiTextScale.Scale(size, UiTextScale.DefaultPercent);
+            Assert.Equal(size, UiTextScale.DesignSizeOf(rendered));
+        }
+        // ★ 不要断言 DesignSizeOf(14) == 14: 入参语义是"**已经乘过倍率**的字号",
+        //   而当前倍率是 110% —— 14 在这个倍率下不对应任何设计字号(14 / 1.1 = 12.7),
+        //   落到兜底的"最近档位"是 12.5, 这是**正确**行为而不是 bug。
+        //   要验"未绑令牌"的情形, 得把倍率也设成 100%:
+        var saved = UiTextScale.Percent;
+        try
+        {
+            UiTextScale.SetPercent(100);
+            foreach (var size in UiTextScale.TextSizes)
+                Assert.Equal(size, UiTextScale.DesignSizeOf(size));
+        }
+        finally
+        {
+            UiTextScale.SetPercent(saved);
+        }
+        // 异常输入兜底成正文基准字号, 不能抛
+        Assert.Equal(UiTextScale.BaseSize, UiTextScale.DesignSizeOf(0));
+        Assert.Equal(UiTextScale.BaseSize, UiTextScale.DesignSizeOf(-3));
+    }
+
+    /// <summary>
     /// ★ 契约: 播完页的「动作栏 + 连播胶囊」必须是同一个外层子项, 且组内保持单行。
     ///
     /// 组内一旦再次使用 WrapPanel, 窄窗就会出现「头像一行 / 点赞一行 / 卡片一行」的三行布局。

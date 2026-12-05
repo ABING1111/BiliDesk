@@ -99,6 +99,30 @@ public class LinkText : RichTextBox
                 if (Document.PagePadding != default)
                     Document.PagePadding = new Thickness(0);
             });
+
+        // ★ 行距(2026-12-05 修"设置页切换行距没变化"): RichTextBox 没有 LineHeight,
+        //   必须设在 Document 上, 再靠 Block.LineHeight 的 Inherits 传给每个段落。
+        //   详见 UiTextScale.BindRichTextLineHeight 的说明。
+        SyncLineHeight();
+    }
+
+    /// <summary>上次绑行距时用的设计字号(0 = 还没绑过)。</summary>
+    private double _lineHeightBoundFor;
+
+    /// <summary>字号变化时重绑行距键(理由见 CommentText.OnPropertyChanged)。</summary>
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == TextElement.FontSizeProperty) SyncLineHeight();
+    }
+
+    /// <summary>把 Document 的行距绑到"当前设计字号"对应的行高令牌上(幂等)。</summary>
+    private void SyncLineHeight()
+    {
+        var design = UiTextScale.DesignSizeOf(FontSize);
+        if (Math.Abs(design - _lineHeightBoundFor) < 0.001) return;
+        _lineHeightBoundFor = design;
+        UiTextScale.BindRichTextLineHeight(this);
     }
 
     private static void OnTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
