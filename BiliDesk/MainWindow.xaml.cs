@@ -565,12 +565,10 @@ public partial class MainWindow : FluentWindow
     /// <summary>把指定页面放进内嵌层(不碰返回栈, 栈的入/出由调用方管理)。</summary>
     private void DisplayEmbeddedPage(FrameworkElement page, string title, bool animate)
     {
-        // 切页过渡还在跑时先把状态落定: 内嵌页会把整个 PageLayer 藏起来,
-        // 若此时有页面停在"内容半透明"的中途, 回来时会看到它没完全显示。
+        // 先落定导航页/上一段内嵌页的 Claude 入场, 再准备新页。
+        // 内嵌页会藏起整个 PageLayer, 不能让原页面停在内容半透明的中途。
         if (NavTransition.InFlight) NavTransition.FinishNow();
-
-        // 先放掉当前内嵌页: 同一时刻只留一个
-        EmbeddedContent.Content = null;
+        NavTransition.PrepareIncoming(page);
 
         EmbeddedTitle.Text = title;
         EmbeddedContent.Content = page;
@@ -584,24 +582,21 @@ public partial class MainWindow : FluentWindow
 
         // 页面层整体藏起来(显示中的那一页保持原状, 收起内嵌页后立刻还原, 不必重新布局)
         PageLayer.Visibility = Visibility.Collapsed;
+        EmbeddedHost.BeginAnimation(OpacityProperty, null);
+        EmbeddedHost.Opacity = 1;
         EmbeddedHost.Visibility = Visibility.Visible;
+        page.UpdateLayout();
 
         if (animate)
         {
-            // 淡入 + 轻微上浮, 和切换导航页的入场观感保持一致
-            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-            EmbeddedHost.BeginAnimation(OpacityProperty,
-                new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200)) { EasingFunction = ease });
-            page.RenderTransform = new TranslateTransform(0, 12);
-            ((TranslateTransform)page.RenderTransform).BeginAnimation(
-                TranslateTransform.YProperty,
-                new DoubleAnimation(12, 0, TimeSpan.FromMilliseconds(240)) { EasingFunction = ease });
+            // 与导航页完全相同的 Claude 入场: 170ms 淡入 + 8px 上浮, 不再单独维护一套参数。
+            NavTransition.Enter(page);
         }
         else
         {
-            EmbeddedHost.BeginAnimation(OpacityProperty, null);
-            EmbeddedHost.Opacity = 1;
-            page.RenderTransform = null;
+            // 返回栈弹回时上一页仍保留原状, 不重播入场。
+            NavTransition.Cancel();
+            NavTransition.ResetVisual(page);
         }
 
         // 触发源可能在别的窗口上(例如在播放器里点了 UP 主头像)。
@@ -619,8 +614,9 @@ public partial class MainWindow : FluentWindow
     {
         // 收起内嵌层 = 整段内嵌浏览结束, 历史一并清掉(下个入口重新开始)
         _embeddedHistory.Clear();
+        // 收起时先取消内嵌页入场, 避免旧 Completed 回调在页面释放后继续改视觉状态。
+        if (NavTransition.InFlight) NavTransition.FinishNow();
         if (EmbeddedHost.Visibility != Visibility.Visible) return;
-        // 先清掉淡入动画: 不然下次显示时 Opacity 的动画值还挂着, 会跳过入场动画直接跳满
         EmbeddedHost.BeginAnimation(OpacityProperty, null);
         EmbeddedHost.Opacity = 0;
         EmbeddedHost.Visibility = Visibility.Collapsed;
@@ -682,7 +678,7 @@ public partial class MainWindow : FluentWindow
 
     // ------------------------------------------------------------ 切页过渡
 
-    /// <summary>切页过渡。逻辑与理由见 <see cref="PageTransition"/>。</summary>
+    /// <summary>切页过渡。导航页与内嵌页统一使用 Claude 风格, 见 <see cref="PageTransition"/>。</summary>
     private PageTransition? _navTransition;
 
     private PageTransition NavTransition => _navTransition ??= new PageTransition();
@@ -703,11 +699,10 @@ public partial class MainWindow : FluentWindow
     /// ★ 新页一定先在**旧页仍然完整可见**的时候完成布局，然后再播过渡；
     ///   所以无论页面多重建、第一次建页要多久，用户看到的都是旧页，不会出现白底。
     ///
-    /// ★★ 2026-11-07 第四次: 过渡改为 fade-through —— **先淡出旧页内容、再换页、再淡入新页内容**。
-    ///   上一版是交叉淡化(新页不透明待在下面、旧页淡出), 那 200ms 里两页内容按比例叠在
-    ///   同一个位置, 用户看到的就是"第一张页面和第二张页面叠在一起"。现在任何一帧都只有
-    ///   一页的内容可见; 页面底色(半透明)全程不动, 所以也不会露出窗口底色闪白。
-    ///   细节见 <see cref="PageTransition"/>。
+    /// ★ 2026-12-05: 默认改为 Claude 网页式入场 —— 旧页保持完整, 新页在旧页遮挡下布局;
+    ///   起播同一拍换页并显示新页底色, 内容在 170ms 内快速淡入 + 上浮 8px。
+    ///   整段只有一层内容参与动画, 不叠化新旧页面, 也不做缩放/位图缓存。
+    ///   内嵌页同样复用 <see cref="PageTransition.Enter"/>, 全应用只保留这一套切页动画。
     /// </summary>
     private void ShowPage(PageKey key, bool animate)
     {
@@ -752,7 +747,7 @@ public partial class MainWindow : FluentWindow
         }
 
         // 页面本身与它的内容都复位成不透明 —— 上一次过渡被打断时内容可能停在 0。
-        PageTransition.ResetVisual(page);
+        NavTransition.ResetVisual(page);
         page.Visibility = Visibility.Visible;
         page.IsHitTestVisible = true;
         Panel.SetZIndex(page, 1);
@@ -762,7 +757,7 @@ public partial class MainWindow : FluentWindow
         MemoryTrim.RequestTrim();
     }
 
-    /// <summary>带 Win11 Fluent 过渡地切到某一页。见 <see cref="ShowPage"/> 的说明。</summary>
+    /// <summary>带 Claude 风格入场地切到某一页。见 <see cref="ShowPage"/> 的说明。</summary>
     private void ShowAnimated(FrameworkElement target)
     {
         AttachPage(target);
@@ -783,22 +778,24 @@ public partial class MainWindow : FluentWindow
         // 目标页先完成布局: 此刻旧页仍然完整地盖在上面, 这里花多少时间用户都看不到白底。
         // (之前显示过的页面是 Collapsed 回来的, 布局状态还在, 这一句通常只要十几毫秒。)
         // ★ 必须在 Visible **之前**把它整页置为不可见: 页面底色是半透明的, 以不透明状态
-        //   上屏哪怕一帧, 也会和旧页底色叠成更深的一档(见 PageTransition.PrepareIncoming)。
-        PageTransition.PrepareIncoming(target);
+        //   上屏哪怕一帧, 也会和旧页底色叠成更深的一档(见 NavTransition.PrepareIncoming)。
+        //   起播时策略会在同一拍点亮新页底色, 内容此时仍为 0, 不会与旧页内容重叠。
+        NavTransition.PrepareIncoming(target);
         target.Visibility = Visibility.Visible;
         target.IsHitTestVisible = false;
         // 旧页还完整盖在上面, 这里补刷挂起的屏蔽视图 —— 花的时间藏在过渡里, 用户看不到
         FilterService.Instance.RefreshPendingVisible();
         target.UpdateLayout();
 
-        // 旧页保持可见, 内容淡出; 中点换页; 新页内容再淡入。
+        // 旧页保持完整且锁定点击; 策略起播时换页, 新页内容再快速淡入。
         outgoing.Visibility = Visibility.Visible;
         outgoing.IsHitTestVisible = false;
 
         NavTransition.Run(outgoing, target,
             swap: () =>
             {
-                // 中点: 两页内容都是 0, 此刻收起旧页、把新页提到上面, 看不到任何跳变。
+                // Claude 策略在起播同一拍调用: 旧页内容仍完整, 新页内容为 0;
+                // 收起旧页后新页只有底色, 随后内容淡入, 不存在两页内容同屏的帧。
                 outgoing.Visibility = Visibility.Collapsed;
                 Panel.SetZIndex(target, 2);
                 Panel.SetZIndex(outgoing, 0);
