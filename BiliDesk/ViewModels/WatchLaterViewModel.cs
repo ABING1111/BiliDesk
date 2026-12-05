@@ -138,6 +138,9 @@ public class WatchLaterViewModel : VideoListSelectionViewModel
     public ICommand RemoveSelectedCommand { get; }
     public ICommand ClearAllCommand { get; }
 
+    /// <summary>「播放全部」: 按服务端顺序连播整份稍后再看(2026-12-06)</summary>
+    public ICommand PlayAllCommand { get; }
+
     public WatchLaterViewModel()
     {
         CardMenuItems.Add(new CardMenuItem
@@ -152,6 +155,7 @@ public class WatchLaterViewModel : VideoListSelectionViewModel
         SelectAllCommand = new RelayCommand(() => { if (!Busy) SetSelectionBulk(VisibleItems(), !AllSelected); });
         RemoveSelectedCommand = new AsyncRelayCommand(RemoveSelectedAsync);
         ClearAllCommand = new AsyncRelayCommand(ClearAllAsync);
+        PlayAllCommand = new RelayCommand(PlayAll);
 
         // 分帧铺卡片时每加一条都要刷新选择态(计数与全选按钮文案), 由基类统一挂接
         HookSelectionSource();
@@ -339,5 +343,23 @@ public class WatchLaterViewModel : VideoListSelectionViewModel
     {
         if (item == null || string.IsNullOrEmpty(item.Bvid)) return;
         Svc.Player.PlayVideo(item.Bvid, item.Title);
+    }
+
+    /// <summary>
+    /// 「播放全部」(2026-12-06): 按服务端顺序把整份稍后再看交给播放器连播。
+    /// ★ 用完整清单 <see cref="_all"/>(不是已展示的 <see cref="Items"/>)—— 稍后再看服务端一次
+    ///   返回整份, 用户点"播放全部"要的是**全部**, 不该只播当前滚出来的那几页。
+    /// ★ 尊重全局屏蔽: 被屏蔽掉的条目不进播放队列。
+    /// </summary>
+    public void PlayAll()
+    {
+        if (Loading) return;
+        var queue = PlayAllQueue.Build(_all.Where(FilterService.Instance.IsVisible));
+        if (queue.Count == 0)
+        {
+            Svc.Toast.Show("没有可播放的视频");
+            return;
+        }
+        Svc.Player.PlayAll(queue);
     }
 }

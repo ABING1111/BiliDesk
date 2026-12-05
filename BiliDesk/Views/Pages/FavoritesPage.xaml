@@ -32,7 +32,7 @@
                 <StackPanel>
                     <StackPanel.Style>
                         <Style TargetType="StackPanel">
-                            <!-- 底部留白给右下角工具列让位: 普通态 6 颗 44px 按钮(播放页 + 刷回 + 新建 + 删除 + 编辑 + 返回)≈ 324,
+                            <!-- 底部留白给右下角工具列让位: 普通态 6 颗 44px 按钮(播放页 + 播放全部 + 刷回 + 编辑 + 更多 + 返回)≈ 324,
                                  编辑态 5 颗 + 计数胶囊 ≈ 312 —— 取 324 / 320, 滚到底时最后一行卡片要整行露出来。 -->
                             <Setter Property="Margin" Value="36,20,36,324" />
                             <Style.Triggers>
@@ -267,7 +267,7 @@
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Panel.ZIndex="10"
                     Visibility="{Binding ShowLoadingOverlay, Converter={StaticResource BoolToVis}}">
             <controls:LoadingRing Width="30" Height="30" HorizontalAlignment="Center" />
-            <TextBlock Text="正在同步云端收藏夹…" Style="{StaticResource MetaTextStyle}"
+            <TextBlock Text="{Binding LoadingOverlayText}" Style="{StaticResource MetaTextStyle}"
                        Margin="0,12,0,0" HorizontalAlignment="Center" />
         </StackPanel>
 
@@ -326,34 +326,20 @@
                 </StackPanel>
             </Border>
 
-            <!-- [ 普通模式 ] 回到顶部/刷新 / 编辑 / 返回「我的」 -->
+            <!-- [ 普通模式 ] 播放全部 / 回到顶部刷新 / 编辑 / 更多 / 返回「我的」 -->
             <StackPanel Visibility="{Binding IsEditMode, Converter={StaticResource InvBoolToVis}}">
+                <!-- 播放全部(2026-12-06): 拉取整个当前收藏夹并连续播放 -->
+                <Button Style="{StaticResource FloatingIconButtonStyle}" Margin="0,0,0,6"
+                        Command="{Binding PlayAllCommand}" ToolTip="播放全部"
+                        AutomationProperties.Name="播放全部">
+                    <Path Data="{StaticResource PlayAllIconGeometry}"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1.6" StrokeLineJoin="Round"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                          Width="18" Height="18" Stretch="Uniform" />
+                </Button>
                 <!-- 顶部 = 刷新 / 下滑 = 回到顶部(见 OnTopRefreshClick) -->
                 <controls:TopRefreshButton x:Name="BtnTopRefresh" Click="OnTopRefreshClick" />
-                <!-- 新建收藏夹(2026-11-19): 建完自动切到新夹, 见 FavoritesViewModel.CreateFolderAsync -->
-                <Button Style="{StaticResource FloatingIconButtonStyle}" Margin="0,6,0,0"
-                        Command="{Binding CreateFolderCommand}"
-                        IsEnabled="{Binding CanCreateFolder}"
-                        ToolTip="新建收藏夹" ToolTipService.ShowOnDisabled="True">
-                    <Path Data="{StaticResource PlusIconGeometry}"
-                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                          StrokeThickness="1.6" StrokeLineJoin="Round"
-                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                          Width="18" Height="18" Stretch="Uniform" />
-                </Button>
-                <!-- 删除当前收藏夹(2026-11-19): 默认收藏夹禁用, 提示见 DeleteFolderToolTip -->
-                <Button Style="{StaticResource FloatingIconButtonStyle}" Margin="0,6,0,0"
-                        Command="{Binding DeleteFolderCommand}"
-                        IsEnabled="{Binding CanDeleteFolder}"
-                        Foreground="{DynamicResource DangerTextBrush}"
-                        ToolTip="{Binding DeleteFolderToolTip}"
-                        ToolTipService.ShowOnDisabled="True">
-                    <Path Data="{StaticResource TrashIconGeometry}"
-                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                          StrokeThickness="1.6" StrokeLineJoin="Round"
-                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                          Width="18" Height="18" Stretch="Uniform" />
-                </Button>
                 <Button Style="{StaticResource FloatingIconButtonStyle}" Margin="0,6,0,0"
                         Command="{Binding ToggleEditCommand}" ToolTip="编辑：批量移出收藏">
                     <Path Data="{StaticResource PencilIconGeometry}"
@@ -361,6 +347,34 @@
                           StrokeThickness="1.6" StrokeLineJoin="Round"
                           StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                           Width="18" Height="18" Stretch="Uniform" />
+                </Button>
+                <!-- 更多(2026-12-06): 收藏夹管理(新建/删除)收进左键菜单, 工具列保持清爽。
+                     菜单 DataContext 在 OnMoreActionsClick 里显式指向 VM(ContextMenu 不继承可视树 DataContext)。 -->
+                <Button x:Name="BtnMoreActions" Style="{StaticResource FloatingIconButtonStyle}" Margin="0,6,0,0"
+                        Click="OnMoreActionsClick" ToolTip="更多" AutomationProperties.Name="更多">
+                    <TextBlock Text="&#xE712;" />
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="新建收藏夹"
+                                      Command="{Binding CreateFolderCommand}"
+                                      IsEnabled="{Binding CanCreateFolder}">
+                                <MenuItem.Icon>
+                                    <TextBlock Text="&#xE710;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                               FontSize="13" VerticalAlignment="Center" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="删除当前收藏夹"
+                                      Command="{Binding DeleteFolderCommand}"
+                                      IsEnabled="{Binding CanDeleteFolder}"
+                                      Foreground="{DynamicResource DangerTextBrush}"
+                                      ToolTip="{Binding DeleteFolderToolTip}">
+                                <MenuItem.Icon>
+                                    <TextBlock Text="&#xE74D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                               FontSize="13" VerticalAlignment="Center" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                        </ContextMenu>
+                    </Button.ContextMenu>
                 </Button>
                 <!-- 返回「我的」页: 历史/收藏/缓存的入口都在「我的」页, 统一给一条回去的路 -->
                 <Button Style="{StaticResource FloatingIconButtonStyle}" Margin="0,6,0,0"

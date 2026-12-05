@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using BiliDesk.Models;
 using BiliDesk.Views;
 
 namespace BiliDesk.Services;
@@ -62,6 +64,20 @@ public class PlayerService
     /// </summary>
     public void PlayVideo(string bvid, string? title = null, BiliDesk.Models.BangumiPlaylist? bangumi = null)
         => Play(title, win => win.PlayVideo(bvid, bangumi));
+
+    /// <summary>
+    /// 「播放全部」(2026-12-06): 按给定顺序连续播放整份清单。
+    ///
+    /// ★ 视频列表由页面构造(见 <see cref="Helpers.PlayAllQueue"/>), 这里只负责
+    ///   复用播放器窗口并把整份队列递进去。起播第一条, 之后由播放器内部的强制连播队列
+    ///   依次接上(不受「自动连播」开关影响, 见 PlayerWindow.Autoplay.cs)。
+    /// </summary>
+    public void PlayAll(IReadOnlyList<VideoItem> videos)
+    {
+        if (videos == null || videos.Count == 0) return;
+        var title = string.IsNullOrWhiteSpace(videos[0].Title) ? null : videos[0].Title;
+        Play(title, win => win.PlayAll(videos));
+    }
 
     /// <summary>
     /// 播放视频并**定位到某条评论**(消息页卡片里点「回复」时用, 2026-12-04)。

@@ -92,6 +92,26 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>相关视频链(起点视频打开时固定下来, 只建一次; 按 <c>_autoPlayVideoCursor</c> 消费)。</summary>
     private readonly List<AutoPlayEntry> _autoPlayVideoChain = new();
 
+    // ---------------------------------------------------------------- 「播放全部」(2026-12-06)
+
+    /// <summary>
+    /// 当前连播会话是否由页面的「播放全部」发起。
+    ///
+    /// ★ 与普通自动连播的区别: 队列是**外部指定**的(稍后再看 / 收藏夹的整份清单), 不是
+    ///   起点视频的相关视频; 且它是用户的显式指令 —— 即使「自动连播」开关关着也要继续播。
+    ///   所以这一位同时用于: ①允许在开关关闭时起倒计时; ②让 Peek/Commit 只认外部队列,
+    ///   不再回落到分P/合集/相关视频链(否则播完清单会自己接上推荐, 与用户意图不符)。
+    /// </summary>
+    private bool _autoPlayForcedQueue;
+
+    /// <summary>
+    /// 待装配的「播放全部」剩余项(不含正在起播的第一条)。
+    /// ★ 由 <see cref="PlayAll"/> 写入、<see cref="EnsureAutoPlaySession"/> 一次性消费。
+    ///   空列表也有意义(清单只有一条): 表示这是强制队列会话, 播完即停、不回落推荐。
+    /// </summary>
+    private List<AutoPlayEntry>? _pendingExternalQueue;
+
+
     // ---------------------------------------------------------------- 会话生命周期
 
     /// <summary>
@@ -101,6 +121,34 @@ public partial class PlayerWindow : FluentWindow
     private void EnsureAutoPlaySession()
     {
         if (_closing) return;
+
+        // ★★ 「播放全部」新提交的队列(2026-12-06): 优先于一切, **且不受「自动连播」开关影响**。
+        //   必须放在开关判断之前: 否则开关关着时, 第二条起每次 LoadVideoAsync 都会在下面
+        //   被 ResetAutoPlaySession 清掉队列, 清单播一条就断。
+        if (_pendingExternalQueue is { } pending)
+        {
+            ResetAutoPlaySession();
+            _autoPlaySessionActive = true;
+            _autoPlayOriginBvid = _currentBvid;
+            _autoPlayForcedQueue = true;
+            // 标记"外部指定", 阻止随后的相关视频链覆盖它(ApplyAutoPlayVideoChain 也有兜底)。
+            _autoPlayVideoChainBvid = _currentBvid;
+            _autoPlayVideoCursor = 0;
+            _autoPlayVideoChain.Clear();
+            _autoPlayVideoChain.AddRange(pending);
+            _pendingExternalQueue = null;
+            return;
+        }
+
+        // 已在「播放全部」会话中: 只接受"连播自己接上的下一条"; 用户手动换片则作废。
+        if (_autoPlayForcedQueue)
+        {
+            if (_autoPlaySessionActive &&
+                AutoPlayPolicy.ContinuesSession(_autoPlayOriginBvid, _autoPlayExpectedBvid, _currentBvid))
+                return;
+            ResetAutoPlaySession();
+            // 落到下面的普通会话逻辑(若用户手动换到别的视频且开关开着, 按普通连播重开)。
+        }
 
         if (!Svc.Settings.AutoPlayNext)
         {
@@ -129,6 +177,9 @@ public partial class PlayerWindow : FluentWindow
         _autoPlayPageChain.Clear();
         _autoPlaySeasonChain.Clear();
         _autoPlayVideoChain.Clear();
+        // 「播放全部」的外部队列会话级别状态: 一并作废(2026-12-06)。
+        _autoPlayForcedQueue = false;
+        _pendingExternalQueue = null;
     }
 
     /// <summary>
@@ -216,6 +267,8 @@ public partial class PlayerWindow : FluentWindow
     private void ApplyAutoPlayVideoChain(string bvid, IReadOnlyList<VideoItem> items)
     {
         if (!_autoPlaySessionActive) return;
+        // 「播放全部」的队列由外部指定, 相关视频不得覆盖它(2026-12-06)。
+        if (_autoPlayForcedQueue) return;
         if (!string.Equals(_autoPlayOriginBvid, bvid, StringComparison.Ordinal)) return;
         if (string.Equals(_autoPlayVideoChainBvid, bvid, StringComparison.Ordinal)) return;
 
@@ -237,6 +290,9 @@ public partial class PlayerWindow : FluentWindow
 
         if (!Svc.Settings.AutoPlayNext)
         {
+            // 「播放全部」不受这个开关影响: 用户在播放全部过程中关掉开关, 队列照常继续(2026-12-06)。
+            if (_autoPlayForcedQueue) return;
+
             // 关掉: 立刻收手 —— 不能让它在用户关掉开关之后还换片。
             CancelAutoPlayCountdown();
             if (_ended) ShowEndNormalState();
@@ -255,6 +311,52 @@ public partial class PlayerWindow : FluentWindow
             _ = LoadRelatedAsync(_currentBvid);
     }
 
+    // ---------------------------------------------------------------- 「播放全部」入口(2026-12-06)
+
+    /// <summary>
+    /// 按给定顺序播放整份清单(稍后再看 / 收藏夹的「播放全部」)。
+    ///
+    /// ★ 第一条作为起播视频, 其余装进 <see cref="_pendingExternalQueue"/>, 由
+    ///   <see cref="EnsureAutoPlaySession"/> 在本次加载开头装配成强制连播队列。
+    /// ★ 若第一条**正是当前正在播放**的那条, 不重载(会把进度冲掉), 只把后续队列接上。
+    /// ★ 不调 <c>Svc.Player.PlayVideo</c>: 那条路在窗口不可复用时会新建播放器窗口,
+    ///   而播放全部必须留在本窗口(与 SwitchToAutoPlayEntryAsync 同一个理由)。
+    /// </summary>
+    public void PlayAll(IReadOnlyList<VideoItem> videos)
+    {
+        if (_closing || videos == null || videos.Count == 0) return;
+        var first = videos[0];
+        if (first == null || string.IsNullOrEmpty(first.Bvid)) return;
+
+        var pending = new List<AutoPlayEntry>();
+        for (var i = 1; i < videos.Count; i++)
+        {
+            var v = videos[i];
+            if (v == null || string.IsNullOrEmpty(v.Bvid)) continue;
+            pending.Add(new AutoPlayEntry(v.Bvid, v.Title, v.Cover));
+        }
+        // ★ 空列表也照设: 它表示"这是强制队列会话"(哪怕只有一条), 播完要停、不回落推荐。
+        _pendingExternalQueue = pending;
+
+        if (string.Equals(first.Bvid, _currentBvid, StringComparison.Ordinal) && _mp.IsPlaying)
+        {
+            SetBangumiPlaylist(null);
+            EnsureAutoPlaySession();
+            return;
+        }
+
+        try { _mp.Stop(); } catch { }
+        _currentBvid = first.Bvid;
+        _isLocalPlayback = false;
+        _isLive = false;
+        _liveRoomId = 0;
+        DiagnosticsState.Set("播放中视频", first.Bvid);
+        DiagnosticsState.Note($"开始播放 {first.Bvid}");
+        SetBangumiPlaylist(null);
+        ResetForNewMedia();
+        _ = LoadVideoAsync();
+    }
+
     // ---------------------------------------------------------------- 取下一条
 
     /// <summary>
@@ -263,6 +365,18 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private bool PeekNextAutoPlay(out AutoPlayEntry? entry)
     {
+        // 「播放全部」: 只看外部队列, 播完即停, 不回落分P/合集/相关视频(2026-12-06)。
+        if (_autoPlayForcedQueue)
+        {
+            if (_autoPlayVideoCursor >= 0 && _autoPlayVideoCursor < _autoPlayVideoChain.Count)
+            {
+                entry = _autoPlayVideoChain[_autoPlayVideoCursor];
+                return true;
+            }
+            entry = null;
+            return false;
+        }
+
         if (_autoPlayPageChain.Count > 0)
         {
             entry = _autoPlayPageChain[0];
@@ -291,6 +405,18 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private void CommitAutoPlay(AutoPlayEntry entry)
     {
+        // 「播放全部」: 只推进外部队列游标(2026-12-06)。
+        if (_autoPlayForcedQueue)
+        {
+            if (_autoPlayVideoCursor >= 0 && _autoPlayVideoCursor < _autoPlayVideoChain.Count)
+            {
+                var head = _autoPlayVideoChain[_autoPlayVideoCursor];
+                if (AutoPlayPolicy.SameEntry(head.Bvid, head.Cid, entry.Bvid, entry.Cid))
+                    _autoPlayVideoCursor++;
+            }
+            return;
+        }
+
         if (CommitFromChain(_autoPlayPageChain, entry)) return;
         if (CommitFromChain(_autoPlaySeasonChain, entry)) return;
         if (_autoPlayVideoCursor >= 0 && _autoPlayVideoCursor < _autoPlayVideoChain.Count)
@@ -321,7 +447,9 @@ public partial class PlayerWindow : FluentWindow
     {
         if (_closing) return;
 
-        if (!Svc.Settings.AutoPlayNext || _isLive || _isLocalPlayback || !_autoPlaySessionActive)
+        // 「播放全部」是用户的显式指令: 即使「自动连播」开关关着也要继续(2026-12-06)。
+        if ((!_autoPlayForcedQueue && !Svc.Settings.AutoPlayNext)
+            || _isLive || _isLocalPlayback || !_autoPlaySessionActive)
         {
             ShowEndNormalState();
             return;

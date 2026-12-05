@@ -40,6 +40,12 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
     /// <summary>每页条数(B 站网页版收藏夹也是 20; 与 pn/ps 的分页边界一致)</summary>
     private const int PageSize = 20;
 
+    /// <summary>「播放全部」准备队列时每次拉取的条数。30 与清空收藏夹那套一致(pn/ps 边界随 ps 走)。</summary>
+    private const int PlayAllChunkSize = 30;
+
+    /// <summary>「播放全部」分页拉取的硬上限(防止接口异常时无限翻页; 30×400=12000 条)。</summary>
+    private const int PlayAllMaxPages = 400;
+
     private bool _loading;
     private string _error = "";
     private long _currentFolderId;
@@ -55,6 +61,14 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
     private bool _isEditMode;
     private bool _busy;
     private string _busyText = "";
+
+    // ------------------------------------------------------------ 「播放全部」(2026-12-06)
+
+    /// <summary>正在为「播放全部」拉取整个收藏夹(阶段覆盖在加载浮层上, 见 ShowLoadingOverlay)。</summary>
+    private bool _preparingPlayAll;
+
+    /// <summary>「播放全部」准备进度文案(如"正在准备播放列表 3/18…")。</summary>
+    private string _playAllProgress = "";
 
     // ------------------------------------------------------------ 搜索(2026-11-20)
 
@@ -156,7 +170,13 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
     ///   否则换夹的那一小会儿卡片区是空的(页码栏已经画出来了, 列表却是白板),
     ///   看起来像"这个夹是空的"。翻到第 N 页时**不算**(那时旧页还在, 页码栏有自己的小转圈)。
     /// </summary>
-    public bool ShowLoadingOverlay => Loading || (IsPaging && Items.Count == 0);
+    public bool ShowLoadingOverlay => Loading || _preparingPlayAll || (IsPaging && Items.Count == 0);
+
+    /// <summary>加载浮层的文案: 准备「播放全部」时显示进度, 其余时候是同步收藏夹。</summary>
+    public string LoadingOverlayText
+        => _preparingPlayAll && _playAllProgress.Length > 0
+            ? _playAllProgress
+            : "正在同步云端收藏夹…";
 
     /// <summary>顶栏的条数(当前收藏夹的总条数, 不是"已加载条数")</summary>
     public string CountText => _totalCount > 0 ? $"({_totalCount})" : "";
@@ -329,6 +349,9 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
     public ICommand PrevPageCommand { get; }
     public ICommand NextPageCommand { get; }
 
+    /// <summary>「播放全部」: 拉取整个当前收藏夹并连续播放(2026-12-06)</summary>
+    public ICommand PlayAllCommand { get; }
+
     /// <summary>
     /// 附加到视频卡片右键菜单里的"移出收藏"项。
     ///
@@ -392,6 +415,7 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
 
         RemoveSelectedCommand = new AsyncRelayCommand(RemoveSelectedAsync);
         ClearFolderCommand = new AsyncRelayCommand(ClearFolderAsync);
+        PlayAllCommand = new AsyncRelayCommand(PlayAllAsync);
 
         // 页码栏(与 UP 主主页同一套命令形状)
         PrevPageCommand = new AsyncRelayCommand(() => GoToPageAsync(CurrentPage - 1));
@@ -710,6 +734,87 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
         OnPropertyChanged(nameof(HasSearch));
         OnPropertyChanged(nameof(NoMatchText));
         OnPropertyChanged(nameof(ShowNoMatch));
+    }
+
+    // ------------------------------------------------------------ 「播放全部」(2026-12-06)
+
+    /// <summary>
+    /// 播放整个当前收藏夹: 先把夹内全部条目逐页拉齐, 再交给播放器按顺序连播。
+    ///
+    /// ★ 收藏夹是**页码分页**的, 内存里只有当前页 20 条 —— 所以"播放全部"必须自己把
+    ///   各页拉一遍。用 <c>hasMore</c> + 返回条数 + 总页数 + 硬上限多重收口, 防接口异常时死循环。
+    /// ★ 准备期间用加载浮层显示进度(见 <see cref="ShowLoadingOverlay"/> / <see cref="LoadingOverlayText"/>),
+    ///   不让用户以为"点了没反应"; 加载浮层会盖住页面, 也顺带挡住准备途中的误操作。
+    /// ★ 用请求代次 <c>_loadGen</c> + 收藏夹 id 双重校验: 准备途中切夹/刷新/搜索则整轮放弃。
+    /// ★ 尊重全局屏蔽; 收藏夹搜索词不影响"播放全部"(按用户确认: 播整个当前收藏夹)。
+    /// </summary>
+    private async Task PlayAllAsync()
+    {
+        if (Busy || IsPaging || Loading) return;
+        if (_currentFolderId <= 0)
+        {
+            Svc.Toast.Show("请先打开一个收藏夹");
+            return;
+        }
+
+        var gen = _loadGen;
+        var folderId = _currentFolderId;
+        _preparingPlayAll = true;
+        OnPropertyChanged(nameof(ShowLoadingOverlay));
+        OnPropertyChanged(nameof(LoadingOverlayText));
+        Busy = true;
+        try
+        {
+            // ★ 用**收藏夹自身的总数**估算页数仅供进度显示, 不能拿它当停止条件 ——
+            //   MediaCount 若暂时偏小会截断队列。真正的停止条件是接口的 has_more / 空页,
+            //   外加 PlayAllMaxPages 硬上限防接口异常。
+            var folderTotal = System.Math.Max(_currentFolder?.MediaCount ?? 0, 0);
+            if (folderTotal <= 0) folderTotal = _totalCount;
+            var approxPages = System.Math.Max(1,
+                PagerMath.TotalPages(folderTotal, PlayAllChunkSize));
+
+            var all = new List<VideoItem>();
+            var pn = 1;
+            while (true)
+            {
+                _playAllProgress = $"正在准备播放列表 {pn}/{System.Math.Max(approxPages, pn)}…";
+                OnPropertyChanged(nameof(LoadingOverlayText));
+
+                var (ok, err, items, hasMore, _) =
+                    await Svc.Api.GetFavResourcesAsync(folderId, pn, PlayAllChunkSize);
+
+                // 准备途中切了夹 / 刷新了页面: 这一轮作废。
+                if (gen != _loadGen || folderId != _currentFolderId) return;
+
+                if (!ok || items == null)
+                {
+                    Svc.Toast.Show("准备播放列表失败: " + (err ?? "未知错误"));
+                    return;
+                }
+
+                all.AddRange(items);
+                if (!hasMore || items.Count == 0 || pn >= PlayAllMaxPages) break;
+                pn++;
+            }
+
+            var queue = PlayAllQueue.Build(all.Where(FilterService.Instance.IsVisible));
+            if (queue.Count == 0)
+            {
+                Svc.Toast.Show("没有可播放的视频");
+                return;
+            }
+            Svc.Player.PlayAll(queue);
+        }
+        finally
+        {
+            // ★ 无论本轮是否因切夹/刷新而作废, 都要收掉我们设的这两个状态:
+            //   否则 Busy 会一直立着(收藏页所有批量操作/F5 全被卡住), 加载浮层也收不掉。
+            Busy = false;
+            _preparingPlayAll = false;
+            _playAllProgress = "";
+            OnPropertyChanged(nameof(ShowLoadingOverlay));
+            OnPropertyChanged(nameof(LoadingOverlayText));
+        }
     }
 
     // ------------------------------------------------------------ 分页

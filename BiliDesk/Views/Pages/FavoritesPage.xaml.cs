@@ -64,6 +64,8 @@ public partial class FavoritesPage : UserControl
                 // ★ 2026-11-28: 被侧键 / Esc 退回上一级时页面只是 Collapsed, 浮层不会自己关
                 //   (它是独立窗口, 不跟随宿主可见性) —— 不收掉会在别的页面上悬着一块收藏夹浮层。
                 FolderMorePopup.IsOpen = false;
+                // 「更多」的 ContextMenu 同理: 独立弹出层, 页面隐藏时要主动收起。
+                if (BtnMoreActions?.ContextMenu != null) BtnMoreActions.ContextMenu.IsOpen = false;
             }
         };
         // 纳入全局屏蔽(命中关键词的内容会被隐藏), 见 FilterService
@@ -295,6 +297,22 @@ public partial class FavoritesPage : UserControl
         }
 
         if (Vm?.ReloadCommand.CanExecute(null) == true) Vm.ReloadCommand.Execute(null);
+    }
+
+    /// <summary>
+    /// 「更多」按钮(2026-12-06): 左键弹出收藏夹管理菜单(新建 / 删除当前收藏夹)。
+    ///
+    /// ★ ContextMenu 不在可视树里, **不继承** DataContext —— 打开前必须显式把 DataContext
+    ///   指向 VM, 否则菜单项的 Command 绑定一个都解析不到(点了没反应)。
+    /// ★ 菜单放在按钮**左侧**弹出: 工具列贴着窗口右缘, 往右弹会跑出屏幕。
+    /// </summary>
+    private void OnMoreActionsClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { ContextMenu: { } menu } btn) return;
+        menu.DataContext = Vm;
+        menu.PlacementTarget = btn;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Left;
+        menu.IsOpen = true;
     }
 
     /// <summary>

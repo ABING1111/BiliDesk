@@ -120,6 +120,8 @@ public partial class PlayerWindow : FluentWindow
     {
         if (_closing || string.IsNullOrEmpty(bvid)) return;
         if (bvid == _currentBvid && _mp.IsPlaying) return;
+        // 普通换片: 丢弃可能残留的「播放全部」待装配队列(2026-12-06)。
+        _pendingExternalQueue = null;
         try { _mp.Stop(); } catch { }
         _currentBvid = bvid;
         _isLocalPlayback = false;
@@ -1462,6 +1464,8 @@ public partial class PlayerWindow : FluentWindow
         //   三个链则要活整场会话(分P 链每次加载都会按当前 P 重建)。
         nameof(_autoPlayPending), nameof(_autoPlayPageChain), nameof(_autoPlaySeasonChain),
         nameof(_autoPlayVideoChain),
+        // 「播放全部」(2026-12-06): 外部指定队列的会话标记与待装配队列, 同样要活整场会话。
+        nameof(_autoPlayForcedQueue), nameof(_pendingExternalQueue),
         // 番剧选集表(2026-11-19): 同一季连播几集都用它, 换片绝不能清 ——
         //   清了第二集就变成"普通视频", 选集面板与连播链一起消失。
         nameof(_bangumi),
