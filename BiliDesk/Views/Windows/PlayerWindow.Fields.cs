@@ -741,6 +741,13 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private string _coverUrl = "";
 
+    /// <summary>
+    /// 当前 UP 头像已解码的位图(<see cref="LoadUpAvatarAsync"/> 回填)。
+    /// 用途: 播完页那枚 44px 圆框要贴同一张头像 —— 不复用就得为它再下载/解码一次。
+    /// ★ 引用类型, 自检本来不审; 换片时由新的加载覆盖, 不需要单独清。
+    /// </summary>
+    private System.Windows.Media.Imaging.BitmapSource? _upAvatarBitmap;
+
     // --- 视频区手势: 单击播放暂停 / 双击全屏 / 长按快进 ---
     private DispatcherTimer? _longPressTimer;     // 检测长按 >= 500ms
     private DispatcherTimer? _singleClickTimer;   // 单击延迟执行(给双击留判定窗口)

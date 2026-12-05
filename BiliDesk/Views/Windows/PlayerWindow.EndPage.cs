@@ -1,0 +1,375 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using BiliDesk.Helpers;
+using BiliDesk.Models;
+
+namespace BiliDesk.Views;
+
+/// <summary>
+/// 播放器 · **播完页**(2026-12-05 重做)。
+///
+/// 分片职责: 「视频播完之后屏幕上是什么、能做什么」的全部 UI 状态。
+///   · 背景: 当前视频封面的模糊版(纯装饰, 不参与命中);
+///   · 顶部: UP 头像/名字/关注 + 重播/点赞/投币/收藏/分享;
+///   · 主体: 「相关推荐」网格(数据复用右栏那份 <c>_relatedAll</c>, 不另发请求);
+///   · 右下角: 自动连播倒计时胶囊(状态与动作仍在 PlayerWindow.Autoplay.cs)。
+///
+/// ★ 为什么单独开一个分片: 它横跨 Playback(播完/重播/seek 收起)/ Loading(换片重置)/
+///   Autoplay(倒计时)三处, 塞进任何一个都会让那个分片的职责变浑。判定部分是纯函数,
+///   放在 <see cref="EndPagePolicy"/> 里可以单测。
+///
+/// ★★★ 与「直接给 EndOverlay.Visibility 赋值」的关系(最容易写错的一点):
+///   现在**只有一个入口**能改它 —— <see cref="ShowEndPage"/> / <see cref="HideEndPage"/>。
+///   以前散在 Playback/Loading 里六处裸赋值, 每加一个状态(控制栏、光标、背景图)
+///   就要把六处都改一遍, 必然漏。新增调用点请走这两个方法。
+/// </summary>
+public partial class PlayerWindow : FluentWindow
+{
+    /// <summary>播完页是否正显示在屏幕上(所有"该不该让手势/滚轮穿透"的判断都用它)。</summary>
+    private bool _endPageVisible;
+
+    /// <summary>
+    /// 尺寸变化后合并重算推荐列数的节流计时器。
+    /// ★ 不进字段自检清单: DispatcherTimer 由 <c>StopAllTimers</c> 反射自动停。
+    /// </summary>
+    private DispatcherTimer? _endPageRelayoutTimer;
+
+    // ---------------------------------------------------------------- 显示 / 收起
+
+    /// <summary>
+    /// 显示播完页。
+    ///
+    /// ★ 由 <see cref="HandleEndReached"/> 的"真播完"分支与 <see cref="RestoreEndedOverlay"/>
+    ///   (重建失败兜底)调用。
+    /// ★ 顺手收起控制栏: 播完之后 `_mp.IsPlaying` 为 false, 控制栏的自动隐藏判据
+    ///   (<see cref="ShouldHideControls"/>) 恒不成立 —— 不收的话它会一直压在结束页上。
+    /// ★ 光标必须恢复成箭头: <see cref="HideControls"/> 会把视频区光标设成 None,
+    ///   在"整页都是可点内容"的结束页上不显示指针等于没法操作。
+    /// </summary>
+    /// <param name="refresh">true = 同时刷新内容(首次显示); false = 只保证可见
+    /// (例如"取消连播"退回普通态, 内容没变, 不必重排整张网格)。</param>
+    private void ShowEndPage(bool refresh = true)
+    {
+        if (_closing || EndOverlay == null) return;
+
+        _endPageVisible = true;
+        EndOverlay.Visibility = Visibility.Visible;
+
+        // 控制栏: 立刻收掉, 并停掉那条"鼠标动了就再显示"的倒计时。
+        _controlsHideTimer?.Stop();
+        if (!_controlsHidden) HideControls();
+        if (VideoAreaRoot != null) VideoAreaRoot.Cursor = Cursors.Arrow;
+
+        // 两种形态: 本地文件没有 UP/推荐/互动, 只留「已播完 + 重播」。
+        var simple = _isLocalPlayback;
+        if (EndFullPanel != null)
+            EndFullPanel.Visibility = simple ? Visibility.Collapsed : Visibility.Visible;
+        if (EndSimplePanel != null)
+            EndSimplePanel.Visibility = simple ? Visibility.Visible : Visibility.Collapsed;
+        if (simple && EndAutoPanel != null)
+            EndAutoPanel.Visibility = Visibility.Collapsed;
+
+        if (refresh) RefreshEndPage();
+    }
+
+    /// <summary>
+    /// 收起播完页(重播 / 拖进度条续播 / 换片)。
+    /// ★ 只收 UI, 不动 `_ended` —— 那个标记的语义是"这条片子播完了", 由调用方各自维护。
+    /// </summary>
+    /// <param name="restoreControls">
+    /// true(默认) = 把控制栏还回来。重播/续播之后用户回到播放态, 不恢复的话
+    /// 要等下一次鼠标移动才看得到控件。
+    /// false = 换片路径: 那边紧接着会进加载遮罩并重新起播, 由 Playing 里的
+    /// 倒计时逻辑接管, 这里不必抢先把控制栏亮一下(会闪)。
+    /// </param>
+    private void HideEndPage(bool restoreControls = true)
+    {
+        var wasVisible = _endPageVisible;
+        if (EndOverlay == null) { _endPageVisible = false; return; }
+
+        _endPageVisible = false;
+        EndOverlay.Visibility = Visibility.Collapsed;
+        if (EndAutoPanel != null) EndAutoPanel.Visibility = Visibility.Collapsed;
+        // ★ 背景图与倒计时小封面都是位图, 收起就放开引用。
+        //   ★ 必须**同时**清掉附加属性: 下次显示时设回同一个 URL, 若附加属性值没变
+        //     依赖属性回调不会触发 ⇒ 图永远不回来(设 Source=null 而 url 没变是这个坑的入口)。
+        if (EndBackdropImage != null)
+        {
+            Cover.SetImageSource(EndBackdropImage, null);
+            EndBackdropImage.Source = null;
+        }
+        if (EndAutoCover != null) Cover.SetSource(EndAutoCover, null);
+        _endPageRelayoutTimer?.Stop();
+
+        // ★ 把控制栏还回来: ShowEndPage 为了不压住页面内容把它收掉了(HideControls),
+        //   重播/续播之后必须恢复, 否则用户回到播放态却看不到任何控件。
+        //   ★ 只在"确实是从播完页退回"时才恢复: 这个方法也会在普通 seek 路径上被调用
+        //     (MarkSeekIssued), 每次都 ShowControls 会让键盘跳转时控制栏莫名弹出来。
+        //   ★ 换片路径传 false: 那边紧接着进加载遮罩并重新起播, 由 Playing 接管, 抢先亮一下会闪。
+        if (restoreControls && wasVisible && !_closing) ShowControls();
+    }
+
+    // ---------------------------------------------------------------- 内容刷新
+
+    /// <summary>
+    /// 一次性刷新整页: 背景图 / UP 信息 / 关注态 / 动作点亮态 / 推荐网格。
+    /// ★ 数据全部来自本窗口已有的字段(`_coverUrl` / `_ownerName` / `_ownerFace` / `_isFollowed`),
+    ///   不额外打接口 —— 这些在 <see cref="UpdateUiFromDetail"/> 里已经取过了。
+    /// </summary>
+    private void RefreshEndPage()
+    {
+        if (_closing || !_endPageVisible) return;
+
+        // 背景: 封面模糊铺底。用 ImageSource(512 宽)而不是 Cover.Source —— 反正要糊掉。
+        if (EndBackdropImage != null)
+            Cover.SetImageSource(EndBackdropImage, string.IsNullOrWhiteSpace(_coverUrl) ? null : _coverUrl);
+
+        RefreshEndUpInfo();
+        SyncEndPageActions();
+        RefreshEndRelated();
+        ApplyEndHeaderResponsive(VideoAreaRoot?.ActualWidth ?? 0);
+    }
+
+    /// <summary>
+    /// UP 头像 / 名字 / 关注按钮。
+    /// ★ 拿不到 mid 时(番剧 PGC / 数据残缺)整行收起: 一个没有主人的头像 + 点不动的关注
+    ///   比不显示更糟。
+    /// ★ 头像复用 <see cref="LoadUpAvatarAsync"/> 已经解码好的那一份(80 宽), 不重复下载;
+    ///   这里只负责把位图贴到结束页那个 44px 圆框里。
+    /// </summary>
+    private void RefreshEndUpInfo()
+    {
+        var hasOwner = _ownerMid > 0 || !string.IsNullOrWhiteSpace(_ownerName);
+        if (EndUpAvatarBox != null)
+            EndUpAvatarBox.Visibility = hasOwner ? Visibility.Visible : Visibility.Collapsed;
+        if (EndUpNameText != null)
+        {
+            EndUpNameText.Text = string.IsNullOrWhiteSpace(_ownerName) ? "UP 主" : _ownerName;
+            EndUpNameText.Visibility = hasOwner ? Visibility.Visible : Visibility.Collapsed;
+        }
+        if (EndBtnFollow != null)
+        {
+            // 关注需要 mid(接口按 mid 走); 番剧这类拿不到 mid 的直接收起, 不留一颗点不动的键。
+            EndBtnFollow.Visibility = _ownerMid > 0 ? Visibility.Visible : Visibility.Collapsed;
+            EndBtnFollow.IsEnabled = _ownerMid > 0 && Svc.Session.HasLogin;
+        }
+
+        UpdateEndFollowButton();
+        ApplyEndUpAvatar(_upAvatarBitmap);
+    }
+
+    /// <summary>
+    /// 关注按钮的视觉。与信息栏那颗 <see cref="UpdateFollowButton"/> 同源(同一个 `_isFollowed`),
+    /// 但底色/前景**写死白系** —— 播完页压在深色模糊封面上, 那颗样式的"已关注"态取主题
+    /// 次要色(浅色主题下是深灰), 在这里等于看不见。
+    /// </summary>
+    private void UpdateEndFollowButton()
+    {
+        if (EndBtnFollow == null || EndFollowLabel == null) return;
+        EndFollowLabel.Text = _isFollowed ? "已关注" : "+ 关注";
+        EndBtnFollow.Tag = _isFollowed ? "followed" : "follow";
+        EndBtnFollow.Foreground = _isFollowed
+            ? new SolidColorBrush(Color.FromArgb(0xD9, 0xFF, 0xFF, 0xFF))
+            : (Brush)FindResource("TextOnAccentBrush");
+        EndBtnFollow.Background = _isFollowed
+            ? new SolidColorBrush(Color.FromArgb(0x2E, 0xFF, 0xFF, 0xFF))
+            : (Brush)FindResource("AccentBrush");
+    }
+
+    /// <summary>
+    /// 把已解码的 UP 头像贴到结束页的圆框里(空 = 显示兜底人形图标)。
+    /// ★ 位图由 <see cref="LoadUpAvatarAsync"/> 缓存并传入(见 `_upAvatarBitmap`),
+    ///   这里只做"贴/不贴", 不发起下载 —— 否则同一张头像会被解两次。
+    /// </summary>
+    private void ApplyEndUpAvatar(BitmapSource? bmp)
+    {
+        if (EndUpAvatarImage == null) return;
+        if (bmp == null)
+        {
+            EndUpAvatarImage.Source = null;
+            if (EndUpAvatarFallback != null) EndUpAvatarFallback.Visibility = Visibility.Visible;
+            return;
+        }
+        EndUpAvatarImage.Source = bmp;
+        if (EndUpAvatarFallback != null) EndUpAvatarFallback.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// 把右栏操作栏的"点亮态 / 计数"同步到结束页的动作按钮。
+    ///
+    /// ★ 由 <see cref="UpdateActionCounts"/> 末尾调用 —— 那一处是全站唯一的"点赞/投币/收藏
+    ///   状态出口", 从这里再往结束页抄一份, 就不会出现"右栏点亮了、结束页还是灰的"。
+    /// ★ 色相沿用操作栏那套固定值(红/金/蓝): 播完页与右栏是同一组动作, 颜色必须一致。
+    /// ★ 结束页按钮本身不显示计数 —— 参考图只有图标 + 文字, 数字留给右栏。
+    /// </summary>
+    private void SyncEndPageActions()
+    {
+        if (EndBtnLike == null) return;
+
+        ApplyEndActionVisual(EndBtnLike, _isLiked, ActionLikeColor);
+        ApplyEndActionVisual(EndBtnCoin, _isCoined, ActionCoinColor);
+        ApplyEndActionVisual(EndBtnFavorite, _isFavorited, ActionSaveColor);
+        // 分享没有"点亮"态(一次性动作), 恒为中性白。
+        ApplyEndActionVisual(EndBtnShare, false, null);
+        ApplyEndActionVisual(EndBtnReplay, false, null);
+
+        // 登录态/片源类型决定可用性: 本地文件与直播没有互动, 未登录点了只会报错。
+        var canInteract = Svc.Session.HasLogin && !_isLocalPlayback && !_isLive && _aid > 0;
+        if (EndBtnLike != null) EndBtnLike.IsEnabled = canInteract;
+        if (EndBtnCoin != null) EndBtnCoin.IsEnabled = canInteract && !_isCoined;
+        if (EndBtnFavorite != null) EndBtnFavorite.IsEnabled = canInteract;
+        // 分享任何时候都能点(复制链接不需要登录)。
+        if (EndBtnShare != null) EndBtnShare.IsEnabled = !_isLocalPlayback;
+    }
+
+    /// <summary>
+    /// 单个动作按钮的着色。与 <see cref="ApplyActionVisual"/> 同一套规则, 但基准色不同:
+    /// 操作栏未点亮是主题次要色(浅底上读得清), 这里未点亮必须是**半透明白**(深底上才读得清)。
+    /// </summary>
+    private void ApplyEndActionVisual(Button? btn, bool on, Color? accent)
+    {
+        if (btn == null) return;
+        if (on && accent.HasValue)
+        {
+            var own = new SolidColorBrush(accent.Value);
+            if (own.CanFreeze) own.Freeze();
+            btn.Foreground = own;
+        }
+        else
+        {
+            btn.Foreground = new SolidColorBrush(Color.FromArgb(0xD9, 0xFF, 0xFF, 0xFF));
+        }
+        btn.Tag = on ? "on" : "off";
+    }
+
+    // ---------------------------------------------------------------- 推荐网格
+
+    /// <summary>
+    /// 按视频区当前宽度重算列数并挂上推荐。
+    ///
+    /// ★ 数据源就是右栏那份 <see cref="_relatedAll"/> —— 不重新请求。两个开关(显示相关视频 /
+    ///   自动连播)任意一个开着, 那份列表就一定是已经取过的(见 LoadRelatedAsync 的说明)。
+    /// ★ 关掉「显示相关视频」时整块收起: 用户在设置里明确说过"不想看推荐", 播完页
+    ///   不该绕过这个意愿(虽然为了连播队列我们仍然取过数据)。
+    /// ★ 条数上限 8(4 列 × 2 行), 由 <see cref="EndPagePolicy"/> 决定。
+    /// </summary>
+    private void RefreshEndRelated()
+    {
+        if (EndRelatedPanel == null || EndRelatedList == null) return;
+        if (_isLocalPlayback || _isLive || !Svc.Settings.ShowRelatedVideos)
+        {
+            EndRelatedPanel.Visibility = Visibility.Collapsed;
+            EndRelatedList.ItemsSource = null;
+            return;
+        }
+
+        var all = _relatedAll;
+        var width = VideoAreaRoot?.ActualWidth ?? 0;
+        var columns = EndPagePolicy.ColumnsFor(width);
+        var count = EndPagePolicy.ItemCount(columns, all.Count);
+
+        // 列数写到 ItemsControl.Tag: 模板里的 UniformGrid 直接绑它(见 XAML 注释 ——
+        // 结束页在浮层窗口里, 绑 Window 会失效)。
+        // ★ Tag 是 object 类型, XAML 里写的 "4" 会被解析成**字符串**; 直接比 int 永远不等,
+        //   每次都重新赋值(等于每帧刷新一次面板)。统一转成 string 比较。
+        var cols = columns.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (!Equals(EndRelatedList.Tag, cols)) EndRelatedList.Tag = cols;
+        if (count == 0)
+        {
+            // 还没回来 / 加载失败: 整块收起, 不留空标题(看着像功能坏了)。
+            EndRelatedPanel.Visibility = Visibility.Collapsed;
+            EndRelatedList.ItemsSource = null;
+            return;
+        }
+
+        EndRelatedPanel.Visibility = Visibility.Visible;
+        // ★ 只在"条数或首条"真的变了时换 ItemsSource: 尺寸每变一次就重挂会重建全部卡片
+        //   (容器、模板、封面异步加载全重跑), 拖窗口时肉眼可见地闪。
+        //   ★ 列数变化(4→2)时条数也会跟着变(8→4), 所以这里不必单独判列数 ——
+        //     列数写在 Tag 上, UniformGrid 自己会重排。
+        var shown = EndRelatedList.ItemsSource as IReadOnlyList<VideoItem>;
+        if (shown == null || shown.Count != count || !ReferenceEquals(shown[0], all[0]))
+            EndRelatedList.ItemsSource = all.Take(count).ToList();
+    }
+
+    /// <summary>
+    /// 播完页头部的窄窗自适应: UP 名最大宽度按视频区宽度收窄。
+    ///
+    /// ★ 为什么需要(探针实测): 头部是 WrapPanel, UP 名不设上限时一个长名字(20+ 字)
+    ///   会把右侧动作栏永远顶到第二行, 宽屏上看着像"按钮掉下来了"。
+    ///   把名字宽度压到"视频区宽 − 头像/关注/动作栏所占"的量级, 常规宽度下就始终同一行;
+    ///   真的窄到放不下时 WrapPanel 仍会换行(那是正确行为, 不是 bug)。
+    /// </summary>
+    private void ApplyEndHeaderResponsive(double width)
+    {
+        if (EndUpNameText == null) return;
+        // 44 头像 + 12 间距 + 14 关注间距 + 关注按钮(~92) + 16 右边距 + 动作栏(~310)
+        const double reserved = 44 + 12 + 14 + 92 + 16 + 310;
+        var available = width - reserved;
+        EndUpNameText.MaxWidth = Math.Clamp(available, 80, 320);
+    }
+
+    /// <summary>视频区尺寸变化(播完页可见时): 合并 120ms 后重算列数。</summary>
+    private void QueueEndPageRelayout()
+    {
+        if (_closing || !_endPageVisible) return;
+        _endPageRelayoutTimer ??= new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(120),
+        };
+        _endPageRelayoutTimer.Tick -= OnEndPageRelayoutTick;
+        _endPageRelayoutTimer.Tick += OnEndPageRelayoutTick;
+        _endPageRelayoutTimer.Stop();
+        _endPageRelayoutTimer.Start();
+    }
+
+    private void OnEndPageRelayoutTick(object? sender, EventArgs e)
+    {
+        _endPageRelayoutTimer?.Stop();
+        if (_closing || !_endPageVisible) return;
+        RefreshEndRelated();
+        ApplyEndHeaderResponsive(VideoAreaRoot?.ActualWidth ?? 0);
+    }
+
+    // ---------------------------------------------------------------- 点击
+
+    /// <summary>点结束页上的头像/名字 → 与信息栏那条路完全相同(UP 主主页盖在主窗口内容区)。</summary>
+    private void OnEndUpAvatarClick(object sender, MouseButtonEventArgs e) => OnUpPageClick(sender, e);
+
+    /// <summary>点结束页上的关注 → 与信息栏那颗按钮共用同一个动作。</summary>
+    private void OnEndFollowClick(object sender, RoutedEventArgs e) => OnFollowClick(sender, e);
+
+    /// <summary>
+    /// 点结束页上的点赞。
+    /// ★ 直接复用 <see cref="OnLikeClick"/>: 它有完整的"长按三连吞点击 / 未登录提示 /
+    ///   取消后锁 hover"逻辑, 抄一份必然漂移。区别只在于成功后由 UpdateActionCounts
+    ///   把状态同步回本页(见 <see cref="SyncEndPageActions"/>)。
+    /// </summary>
+    private void OnEndLikeClick(object sender, RoutedEventArgs e) => OnLikeClick(sender, e);
+
+    /// <summary>点结束页上的投币: 同一个投币弹窗链路。</summary>
+    private void OnEndCoinClick(object sender, RoutedEventArgs e) => OnCoinClick(sender, e);
+
+    /// <summary>点结束页上的收藏: 同一个收藏夹勾选窗。</summary>
+    private void OnEndFavoriteClick(object sender, RoutedEventArgs e) => OnFavoriteClick(sender, e);
+
+    /// <summary>
+    /// 点结束页上的一张推荐卡: 换到那条视频。
+    /// ★ 走 <see cref="PlayRelated"/> 而不是直接 PlayVideo —— 那里已经有"点自己没意义"
+    ///   的挡板(接口滤过一次, 但同一片快速点两次仍可能撞上)。
+    /// ★ bvid 从按钮的 Tag 拿: 结束页在浮层窗口里, 命令/相对源绑定都不可靠(见 XAML 注释)。
+    /// </summary>
+    private void OnEndRelatedClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string bvid }) return;
+        PlayRelated(bvid);
+    }
+}

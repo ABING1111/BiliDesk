@@ -380,7 +380,9 @@ public partial class PlayerWindow : FluentWindow
             //     不在一条路上。
             try { SetDanmakuClockRunning(_mp.IsPlaying); } catch { /* 原生对象可能已失效 */ }
             UpdatePlayButton();
-            ShowControls();   // 暂停时控制栏常显(没有"遮挡内容"的问题, 且用户多半要操作)
+            // ★ 播完页可见时不唤出控制栏: EndReached 之后也会走 Paused, 控制栏一旦弹出来
+            //   就会一直压在结束页底部(ShouldHideControls 在"没在播放"时恒为 false)。
+            if (!_endPageVisible) ShowControls();   // 暂停时控制栏常显(没有"遮挡内容"的问题, 且用户多半要操作)
         }));
         // 旧 input 的错误同样可能在换片后才派发到 UI, 不能让它给新片弹失败遮罩。
         _mp.EncounteredError += (_, _) => Dispatcher.BeginInvoke(new Action<int>(epoch =>

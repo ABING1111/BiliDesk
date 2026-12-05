@@ -1239,6 +1239,63 @@
             </Setter>
         </Style>
 
+        <!-- ============ 播完页动作按钮(2026-12-05) ============
+             参考图是"竖排 图标 + 文字"的一排动作: 重播 / 点赞 / 投币 / 收藏 / 分享。
+             ★ 底色与文字全部写死白系: 这一整页压在**模糊封面**上, 跟着主题走会在
+               浅色主题下变成深字压亮画面(项目里反复踩的坑, 同控制栏玻璃面板)。
+             ★ 前景色由代码统一设置(见 PlayerWindow.EndPage.cs 的 SyncEndPageActions),
+               点亮态沿用操作栏那套固定色相(红/金/蓝), 与右栏完全一致。 -->
+        <Style x:Key="EndActionBtn" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="#D9FFFFFF" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="Tint" CornerRadius="10"
+                                    Background="{TemplateBinding Foreground}" Opacity="0" />
+                            <Border Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Tint" Property="Opacity" Value="0.12" />
+                            </Trigger>
+                            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="on">
+                                <Setter TargetName="Tint" Property="Opacity" Value="0.14" />
+                            </DataTrigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 动作按钮下方的小字(11px)。★ 必须显式绑 Foreground: 全局隐式 TextBlock 样式
+             带 Foreground setter, 优先级高于继承, 不绑的话点亮时只有图标变色。 -->
+        <Style x:Key="EndActionLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Margin" Value="0,4,0,0" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="Foreground"
+                    Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+        </Style>
+
+        <!-- 播完页推荐卡标题(压在封面底部)。同上: 显式白色, 不吃主题色。 -->
+        <Style x:Key="EndCardTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Foreground" Value="#F2FFFFFF" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+            <Setter Property="VerticalAlignment" Value="Bottom" />
+        </Style>
 
 </views:FluentWindow.Resources>
     <!-- 根底色: 常规状态跟主题走; 全屏时 ApplyFullscreenLayout 会把它切成纯黑
@@ -1582,74 +1639,350 @@
                                 </StackPanel>
                             </Border>
 
-                            <!-- 播完遮罩。
+                            <!-- ============ 播完页(2026-12-05 重做) ============
                                  为什么需要它: 播到结尾时 LibVLC 会拆掉视频输出, 那个 HWND 就变成
                                  一块没有内容的空白面(浅色主题下看着就是"整块全白")。以前这里直接
                                  Stop(), 于是短视频播完必然留一片白。现在不 Stop, 而是盖一层遮罩 ——
-                                 既挡住那块白, 又顺手给了个"重播"入口。
+                                 既挡住那块白, 又把"看完之后想做什么"一次给全。
 
-                                 ★ 2026-11-19 起这块遮罩有**两态**:
-                                   · 普通态(EndNormalPanel): 「已播完」+「重播」—— 自动连播关着 / 没有下一条时;
-                                   · 倒计时态(EndAutoPanel): 「即将播放下一条」+ 标题 + 秒数 +「立即播放」「取消连播」
-                                     —— 见 PlayerWindow.Autoplay.cs。
-                                 两态互斥, 由代码切 Visibility, 不用 Popup/新窗口(全屏下也要盖在视频上)。 -->
-                            <Border x:Name="EndOverlay" Background="#CC000000" Visibility="Collapsed">
-                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420">
-                                    <!-- ===== 普通态 ===== -->
-                                    <StackPanel x:Name="EndNormalPanel" HorizontalAlignment="Center">
+                                 结构(参考 B 站网页版播完页):
+                                   · 背景: 当前视频封面铺满 + 高斯模糊 + 深色渐变压暗;
+                                   · 顶部: UP 头像/名字/关注 + 右侧动作(重播/点赞/投币/收藏/分享);
+                                   · 主体: 「相关推荐」网格(最多 4×2, 数据与右栏同一份 _relatedAll);
+                                   · 右上角: 自动连播倒计时胶囊(不随内容滚动)。
+
+                                 ★ 全部颜色写死白系 + 深底: 这一页压在模糊封面上, 跟着主题走
+                                   会在浅色主题下变成深字压亮画面(与控制栏玻璃面板同一条理由)。
+                                 ★ 两种形态由代码切(见 PlayerWindow.EndPage.cs):
+                                     · 完整态(EndFullPanel): 在线视频;
+                                     · 简易态(EndSimplePanel): 本地文件 —— 没有 UP / 推荐 / 互动,
+                                       只留「已播完 + 重播」, 免得出现空头像和整排灰按钮。
+                                 ★ 用 ScrollViewer 而不是固定高度: 全屏 4K 与 320 宽小窗都要能看全,
+                                   内容放不下时竖滚, 而不是把卡片裁掉。 -->
+                            <Border x:Name="EndOverlay" Background="#E6000000" Visibility="Collapsed">
+                                <Grid>
+                                    <!-- ===== 背景: 模糊封面 + 压暗 =====
+                                         ★ IsHitTestVisible=False: 纯装饰, 不能截走内容区的点击。
+                                         ★ 用 Cover.ImageSource(512 宽解码)而不是 Cover.Source:
+                                           这里要的是"大面积色块", 模糊之后细节全无, 没必要按显示宽度解码。
+                                         ★ BlurEffect 会把这棵子树烧成位图, 所以它**只包**图片这一层,
+                                           不包文字(文字会被糊成发虚的 ClearType)。 -->
+                                    <Grid IsHitTestVisible="False">
+                                        <Image x:Name="EndBackdropImage" Stretch="UniformToFill"
+                                               RenderOptions.BitmapScalingMode="LowQuality">
+                                            <Image.Effect>
+                                                <!-- RenderingBias=Performance: 背景是一整屏静态图, 不需要
+                                                     高质量高斯采样 —— 播完那一刻 UI 线程正忙(收遮罩/换面板),
+                                                     用 Performance 档能省下几十毫秒的首帧时间。 -->
+                                                <BlurEffect Radius="36" KernelType="Gaussian"
+                                                            RenderingBias="Performance" />
+                                            </Image.Effect>
+                                        </Image>
+                                        <!-- 压暗: 上淡下浓, 保证顶部 UP 名与底部卡片标题都读得清。
+                                             ★ 单独一层, 不并进图片的 Effect —— 效果层只该糊图。 -->
+                                        <Border>
+                                            <Border.Background>
+                                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                    <GradientStop Color="#B3000000" Offset="0" />
+                                                    <GradientStop Color="#D9000000" Offset="0.45" />
+                                                    <GradientStop Color="#F2000000" Offset="1" />
+                                                </LinearGradientBrush>
+                                            </Border.Background>
+                                        </Border>
+                                    </Grid>
+
+                                    <!-- ===== 完整态 =====
+                                         ★ 内容块**垂直居中**: 播完页通常只有 1~2 行卡片, 靠上排会在底部
+                                           留下大半屏空白, 整页重心偏上。做法是 ScrollViewer 里套一层
+                                           Grid, 把 MinHeight 绑到 ViewportHeight —— 内容比视口矮时
+                                           Grid 撑满视口、内部 StackPanel 垂直居中; 内容比视口高时
+                                           MinHeight 不再生效, 照常竖滚(而不是把卡片裁掉)。
+                                         ★ 左右留白统一走 ScrollViewer.Padding: 卡片墙与标题、UP 信息
+                                           共用同一条内边距, 窄窗/宽窗下都不会出现"标题贴边、卡片却缩进"。 -->
+                                    <ScrollViewer x:Name="EndFullPanel" VerticalScrollBarVisibility="Auto"
+                                                  HorizontalScrollBarVisibility="Disabled"
+                                                  Background="Transparent" Padding="48,32,48,32">
+                                        <Grid MinHeight="{Binding ViewportHeight,
+                                                                 RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+                                            <StackPanel MaxWidth="1180" HorizontalAlignment="Center"
+                                                        VerticalAlignment="Center">
+                                            <!-- ===== 头部: UP 信息 + 动作栏 =====
+                                                 ★ 用 **WrapPanel 而不是 Grid / DockPanel**: 动作栏宽度是固定的
+                                                   (五颗按钮约 310 DIP), 窄窗(500 宽)里两列 Grid 会把它和 UP 名
+                                                   压到一起(探针实测重叠), DockPanel 则会把关注按钮直接挤出可视区。
+                                                   WrapPanel 的行为正是想要的: 放得下就同一行, 放不下动作栏整体换到
+                                                   第二行 —— 任何宽度都不会重叠、也不会裁掉按钮。
+                                                 ★ 名字用省略号收尾, 且 MaxWidth 由代码按视频区宽度算
+                                                   (见 ApplyEndHeaderResponsive); 不设上限时长名字会把动作栏永远顶到下一行。 -->
+                                            <WrapPanel Orientation="Horizontal">
+                                                <!-- 左: 头像 + 名字 + 关注 -->
+                                                <StackPanel x:Name="EndUpPanel" Orientation="Horizontal"
+                                                            VerticalAlignment="Center" Margin="0,0,16,0">
+                                                    <Border x:Name="EndUpAvatarBox" Width="44" Height="44"
+                                                            CornerRadius="22" Background="#26FFFFFF"
+                                                            Cursor="Hand" ToolTip="进入 UP 主主页"
+                                                            MouseLeftButtonUp="OnEndUpAvatarClick">
+                                                        <Grid>
+                                                            <TextBlock x:Name="EndUpAvatarFallback" Text="&#xE77B;"
+                                                                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                                       FontSize="22" Foreground="#B3FFFFFF"
+                                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                            <Image x:Name="EndUpAvatarImage" Stretch="UniformToFill">
+                                                                <Image.Clip>
+                                                                    <RectangleGeometry Rect="0,0,44,44" RadiusX="22" RadiusY="22" />
+                                                                </Image.Clip>
+                                                            </Image>
+                                                        </Grid>
+                                                    </Border>
+                                                    <TextBlock x:Name="EndUpNameText" Text="" Margin="12,0,0,0"
+                                                               FontSize="16" FontWeight="SemiBold"
+                                                               Foreground="#F2FFFFFF" VerticalAlignment="Center"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               Cursor="Hand" ToolTip="进入 UP 主主页"
+                                                               MouseLeftButtonUp="OnEndUpAvatarClick" />
+                                                    <!-- 关注按钮: 复用信息栏那颗样式(Tag 驱动 + 关注/已关注)。
+                                                         ★ 底色/前景由代码按状态写死白系(见 UpdateEndFollowButton):
+                                                           那颗样式的"已关注"态取主题次要色, 在深色结束页上会发灰到看不清。 -->
+                                                    <Button x:Name="EndBtnFollow" Margin="14,0,0,0"
+                                                            Style="{StaticResource PlayerFollowButtonStyle}"
+                                                            Padding="14,6" VerticalAlignment="Center"
+                                                            Tag="follow" ToolTip="关注/取消关注"
+                                                            Click="OnEndFollowClick">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Path Width="12" Height="12" Stretch="Uniform"
+                                                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                                  Data="M 12,21 L 10.55,19.65 C 5.4,15.04 2,12.05 2,8.5 C 2,5.42 4.42,3 7.5,3 C 9.24,3 10.91,3.81 12,5.08 C 13.09,3.81 14.76,3 16.5,3 C 19.58,3 22,5.42 22,8.5 C 22,12.05 18.6,15.04 13.45,19.65 Z" />
+                                                            <TextBlock x:Name="EndFollowLabel" Text="+ 关注"
+                                                                       FontSize="12" Margin="5,0,0,0" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                </StackPanel>
+
+                                                <!-- 右: 重播 │ 点赞 投币 收藏 分享
+                                                     ★ 图标几何直接引用窗口资源(LikeIconGeometry / CoinIconGeometry /
+                                                       FavoriteIconGeometry), 与信息栏操作栏同一份, 不另画一套。
+                                                     ★ 点赞/投币/收藏是**填充式**图形(带挖空), 只能靠 Fill 上色;
+                                                       重播/分享是描边矢量, 与顶栏箭头同一观感。 -->
+                                                <StackPanel x:Name="EndActionBar" Orientation="Horizontal"
+                                                            VerticalAlignment="Center">
+                                                    <Button x:Name="EndBtnReplay" Style="{StaticResource EndActionBtn}"
+                                                            Click="OnReplayClick" ToolTip="重新播放">
+                                                        <StackPanel>
+                                                            <Grid Width="22" Height="22" HorizontalAlignment="Center">
+                                                                <!-- 圆弧 + 箭头: 与参考图那颗"重播"同形 -->
+                                                                <Path Width="20" Height="20" Stretch="Uniform"
+                                                                      Fill="Transparent"
+                                                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                                      StrokeThickness="1.9" StrokeLineJoin="Round"
+                                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                                      Data="M 19,12 A 7,7 0 1 1 16.9,7.1 M 16.9,3.2 L 16.9,7.4 L 12.7,7.4" />
+                                                            </Grid>
+                                                            <TextBlock Text="重播" Style="{StaticResource EndActionLabel}" />
+                                                        </StackPanel>
+                                                    </Button>
+
+                                                    <!-- 一条竖分隔线: 重播是"这一条再看一遍", 后面四个是"表达/收下",
+                                                         分组与信息栏操作栏的约定一致。 -->
+                                                    <Border Width="1" Height="34" Margin="8,0"
+                                                            Background="#33FFFFFF" VerticalAlignment="Center" />
+
+                                                    <Button x:Name="EndBtnLike" Style="{StaticResource EndActionBtn}"
+                                                            Click="OnEndLikeClick" ToolTip="点赞">
+                                                        <StackPanel>
+                                                            <Path Data="{StaticResource LikeIconGeometry}"
+                                                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                                  Width="21" Height="21" Stretch="Uniform"
+                                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                            <TextBlock Text="点赞" Style="{StaticResource EndActionLabel}" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                    <Button x:Name="EndBtnCoin" Style="{StaticResource EndActionBtn}"
+                                                            Click="OnEndCoinClick" ToolTip="投币">
+                                                        <StackPanel>
+                                                            <Path Data="{StaticResource CoinIconGeometry}"
+                                                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                                  Width="21" Height="21" Stretch="Uniform"
+                                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                            <TextBlock Text="投币" Style="{StaticResource EndActionLabel}" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                    <Button x:Name="EndBtnFavorite" Style="{StaticResource EndActionBtn}"
+                                                            Click="OnEndFavoriteClick" ToolTip="收藏">
+                                                        <StackPanel>
+                                                            <Path Data="{StaticResource FavoriteIconGeometry}"
+                                                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                                  Width="21" Height="21" Stretch="Uniform"
+                                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                            <TextBlock Text="收藏" Style="{StaticResource EndActionLabel}" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                    <Button x:Name="EndBtnShare" Style="{StaticResource EndActionBtn}"
+                                                            Click="OnCopyLinkClick" ToolTip="复制视频链接">
+                                                        <StackPanel>
+                                                            <Path Width="19" Height="19" Stretch="Uniform" Fill="Transparent"
+                                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                                  StrokeThickness="1.7" StrokeLineJoin="Round"
+                                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                  Data="M12,15 V3.5 M8.2,7.3 L12,3.5 L15.8,7.3 M4.5,12.5 V18.5 A2,2 0 0 0 6.5,20.5 H17.5 A2,2 0 0 0 19.5,18.5 V12.5" />
+                                                            <TextBlock Text="分享" Style="{StaticResource EndActionLabel}" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                </StackPanel>
+                                            </WrapPanel>
+
+                                            <!-- ===== 相关推荐 =====
+                                                 ★ 标题与网格同属一块: 没有推荐时**整块**收起(见 RefreshEndRelated),
+                                                   不留一个空标题(那看着像功能坏了)。 -->
+                                            <StackPanel x:Name="EndRelatedPanel" Margin="0,30,0,0"
+                                                        Visibility="Collapsed">
+                                                <TextBlock Text="相关推荐" FontSize="16" FontWeight="SemiBold"
+                                                           Foreground="#F2FFFFFF" Margin="0,0,0,14" />
+                                                <!-- ★ UniformGrid 按列数均分宽度; 行数不写死 ——
+                                                     条数由 EndPagePolicy 算(列数×2, 最多 8), 面板自己折行。
+                                                     ★ 列数绑 **ItemsControl.Tag**(见 RefreshEndRelated 里写值),
+                                                       不绑 Window: 播放器的浮层内容被 LibVLCSharp 搬进
+                                                       独立顶层窗口, `AncestorType=Window` 会解析成那个
+                                                       浮层窗口(它没有 EndRelatedColumns), 绑定会静默失效。
+                                                       ItemsControl 是面板的**直接祖先**, 跨窗口依然成立。
+                                                     ★ x:Name 不能写在 ItemsPanelTemplate 里: 模板元素不会
+                                                       生成代码字段, 拿不到引用。 -->
+                                                <ItemsControl x:Name="EndRelatedList" Tag="4">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <UniformGrid Columns="{Binding Tag,
+                                                                                   RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemContainerStyle>
+                                                        <Style TargetType="ContentPresenter">
+                                                            <Setter Property="Margin" Value="0,0,14,14" />
+                                                        </Style>
+                                                    </ItemsControl.ItemContainerStyle>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <!-- 整卡可点: 与右栏相关视频同一条链路(PlayRelated), 换片留在本窗口(连播语义一致)。
+                                                                 ★ 用 Click + Tag 传 bvid, **不能**用 `Command={Binding PlayRelatedCommand,
+                                                                   RelativeSource AncestorType=Window}`: 结束页住在 LibVLCSharp 的浮层窗口里,
+                                                                   AncestorType=Window 会找到那个浮层窗口(不是 PlayerWindow), 命令绑成 null ⇒
+                                                                   点卡片毫无反应(右栏那条能工作, 是因为它在主窗口的可视树里)。 -->
+                                                            <Button Click="OnEndRelatedClick" Tag="{Binding Bvid}"
+                                                                    HorizontalContentAlignment="Stretch"
+                                                                    Cursor="Hand" Focusable="False"
+                                                                    Background="Transparent" BorderThickness="0"
+                                                                    Padding="0">
+                                                                <Button.Template>
+                                                                    <ControlTemplate TargetType="Button">
+                                                                        <Border x:Name="Bd" CornerRadius="10"
+                                                                                Background="Transparent" Padding="0">
+                                                                            <ContentPresenter />
+                                                                        </Border>
+                                                                        <ControlTemplate.Triggers>
+                                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                                <Setter TargetName="Bd" Property="Opacity" Value="0.86" />
+                                                                            </Trigger>
+                                                                        </ControlTemplate.Triggers>
+                                                                    </ControlTemplate>
+                                                                </Button.Template>
+                                                                <Grid>
+                                                                    <!-- 封面: 高度按 16:9 随宽度算(见 AspectRatioDecorator),
+                                                                         圆角必须写在**自己**身上(Border 的圆角不裁子元素)。 -->
+                                                                    <helpers:AspectRatioDecorator Ratio="1.7778">
+                                                                        <Border CornerRadius="10" ClipToBounds="True"
+                                                                                Background="#26FFFFFF"
+                                                                                behaviors:Cover.Source="{Binding Cover}" />
+                                                                    </helpers:AspectRatioDecorator>
+                                                                    <!-- 底部渐变 + 标题压在封面上(参考图那种版式)。 -->
+                                                                    <Border VerticalAlignment="Bottom" Height="64"
+                                                                            CornerRadius="0,0,10,10" IsHitTestVisible="False">
+                                                                        <Border.Background>
+                                                                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                                                <GradientStop Color="#00000000" Offset="0" />
+                                                                                <GradientStop Color="#CC000000" Offset="1" />
+                                                                            </LinearGradientBrush>
+                                                                        </Border.Background>
+                                                                    </Border>
+                                                                    <TextBlock Text="{Binding Title}" Margin="10,0,10,9"
+                                                                               Style="{StaticResource EndCardTitle}"
+                                                                               MaxHeight="34" />
+                                                                    <!-- 右上时长(纯白 + 底部渐变兜住可读性, 与全站角标一致)。 -->
+                                                                    <TextBlock Text="{Binding Duration}" FontSize="11"
+                                                                               Foreground="#F2FFFFFF"
+                                                                               HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                                               Margin="0,8,10,0"
+                                                                               Visibility="{Binding Duration, Converter={StaticResource StrToVis}}" />
+                                                                </Grid>
+                                                            </Button>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                            </StackPanel>
+                                        </Grid>
+                                    </ScrollViewer>
+
+                                    <!-- ===== 简易态(本地文件) =====
+                                         ★ 单独一块而不是复用完整态再藏元素: 本地文件没有 UP/推荐/互动,
+                                           藏完只剩一片空白 + 一颗重播键, 不如直接给一句"已播完"。 -->
+                                    <StackPanel x:Name="EndSimplePanel" HorizontalAlignment="Center"
+                                                VerticalAlignment="Center" Visibility="Collapsed">
                                         <TextBlock Text="&#xE72C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                   FontSize="30" Foreground="#AAA" HorizontalAlignment="Center" />
-                                        <TextBlock x:Name="EndText" Text="已播完" Margin="0,12,0,0"
-                                                   Foreground="#DDD" FontSize="13" HorizontalAlignment="Center" />
+                                                   FontSize="34" Foreground="#99FFFFFF" HorizontalAlignment="Center" />
+                                        <TextBlock Text="已播完" Margin="0,12,0,0"
+                                                   Foreground="#DDFFFFFF" FontSize="14"
+                                                   HorizontalAlignment="Center" />
                                         <Button Content="重播" Style="{StaticResource AccentButtonStyle}"
-                                                HorizontalAlignment="Center" Margin="0,16,0,0" Padding="24,7"
+                                                HorizontalAlignment="Center" Margin="0,18,0,0" Padding="28,8"
                                                 Click="OnReplayClick" />
                                     </StackPanel>
 
-                                    <!-- ===== 自动连播倒计时态 =====
-                                         ★ 按钮文字必须写成**显式 TextBlock** 并绑回 Button.Foreground:
-                                           全局隐式 TextBlock 样式带 Foreground setter(优先级高于继承),
-                                           直接写 Content="取消连播" 的话, SubtleButtonStyle 的浅色前景会被
-                                           换成主文字色 —— 浅色主题下压在 #CC000000 上等于看不见
-                                           (与 BtnSeason 那个坑同源)。 -->
-                                    <StackPanel x:Name="EndAutoPanel" HorizontalAlignment="Center"
-                                                Visibility="Collapsed">
-                                        <!-- 下一条的封面(2026-11-19): 圆角视频卡, 一眼看清即将播的是什么。
-                                             ★ 空封面时整张卡由代码收掉(见 ApplyAutoPlayCover) ——
-                                               留一个灰底圆角块比不显示更像"加载坏了"。
-                                             ★ 尺寸写死 16:9(240×135): 这块浮层不参与信息栏那套
-                                               软件缩放, 固定尺寸比"按父宽度自适应"好控。 -->
-                                        <Border x:Name="EndAutoCover" Width="240" Height="135"
-                                                CornerRadius="10" ClipToBounds="True"
-                                                HorizontalAlignment="Center"
-                                                Background="{DynamicResource PlaceholderBrush}" />
-                                        <TextBlock Text="即将播放下一条" Margin="0,12,0,0"
-                                                   Foreground="#999" FontSize="12" HorizontalAlignment="Center" />
-                                        <TextBlock x:Name="EndAutoTitleText" Text="" Margin="0,6,0,0"
-                                                   Foreground="#EEE" FontSize="14" FontWeight="SemiBold"
-                                                   TextWrapping="Wrap" TextAlignment="Center"
-                                                   MaxHeight="44" TextTrimming="CharacterEllipsis"
-                                                   HorizontalAlignment="Center" />
-                                        <TextBlock x:Name="EndAutoCountdownText" Text="" Margin="0,10,0,0"
-                                                   Foreground="#AAA" FontSize="12" HorizontalAlignment="Center" />
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
-                                                    Margin="0,16,0,0">
-                                            <Button Style="{StaticResource AccentButtonStyle}"
-                                                    Padding="20,7" Click="OnAutoPlayPlayNowClick">
-                                                <TextBlock Text="立即播放" FontSize="13"
-                                                           Foreground="{Binding Foreground,
-                                                                        RelativeSource={RelativeSource AncestorType=Button}}" />
-                                            </Button>
-                                            <Button Style="{StaticResource SubtleButtonStyle}"
-                                                    Foreground="#CCC" Padding="20,7" Margin="10,0,0,0"
-                                                    Click="OnAutoPlayCancelClick">
-                                                <TextBlock Text="取消连播" FontSize="13"
-                                                           Foreground="{Binding Foreground,
-                                                                        RelativeSource={RelativeSource AncestorType=Button}}" />
-                                            </Button>
+                                    <!-- ===== 自动连播倒计时胶囊(右下角) =====
+                                         ★ 为什么不放大卡片: 完整态已经有整页内容, 再浮一块 240×135 的封面卡
+                                           会盖住推荐网格; 胶囊只占右下角一条, 与参考图的"不打扰"一致。
+                                         ★ 为什么是**右下**而不是右上: 右上已经被 UP 动作栏占了
+                                           (重播/点赞/投币/收藏/分享), 胶囊放那儿会压住那排按钮。
+                                         ★ 按钮文字写成显式 TextBlock 并绑回 Button.Foreground:
+                                           全局隐式 TextBlock 样式带 Foreground setter, 直接写 Content
+                                           会把浅色前景吃掉(项目里反复踩的坑)。 -->
+                                    <Border x:Name="EndAutoPanel" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                            Margin="0,0,24,20" Padding="12,10" CornerRadius="14"
+                                            Background="#E616171C" BorderBrush="#26FFFFFF" BorderThickness="1"
+                                            Visibility="Collapsed">
+                                        <StackPanel>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Border x:Name="EndAutoCover" Width="76" Height="43"
+                                                        CornerRadius="6" ClipToBounds="True"
+                                                        Background="#26FFFFFF"
+                                                        VerticalAlignment="Center" />
+                                                <StackPanel Margin="10,0,0,0" VerticalAlignment="Center" MaxWidth="260">
+                                                    <TextBlock Text="即将播放下一条" FontSize="11" Foreground="#99FFFFFF" />
+                                                    <TextBlock x:Name="EndAutoTitleText" Text="" Margin="0,3,0,0"
+                                                               FontSize="13" FontWeight="SemiBold" Foreground="#F2FFFFFF"
+                                                               TextTrimming="CharacterEllipsis" MaxWidth="260" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0"
+                                                        VerticalAlignment="Center">
+                                                <TextBlock x:Name="EndAutoCountdownText" Text="" FontSize="12"
+                                                           Foreground="#B3FFFFFF" VerticalAlignment="Center" />
+                                                <Button Style="{StaticResource AccentButtonStyle}"
+                                                        Padding="14,5" Margin="12,0,0,0"
+                                                        Click="OnAutoPlayPlayNowClick">
+                                                    <TextBlock Text="立即播放" FontSize="12"
+                                                               Foreground="{Binding Foreground,
+                                                                            RelativeSource={RelativeSource AncestorType=Button}}" />
+                                                </Button>
+                                                <Button Style="{StaticResource SubtleButtonStyle}"
+                                                        Foreground="#CCC" Padding="12,5" Margin="8,0,0,0"
+                                                        Click="OnAutoPlayCancelClick">
+                                                    <TextBlock Text="取消连播" FontSize="12"
+                                                               Foreground="{Binding Foreground,
+                                                                            RelativeSource={RelativeSource AncestorType=Button}}" />
+                                                </Button>
+                                            </StackPanel>
                                         </StackPanel>
-                                    </StackPanel>
-                                </StackPanel>
+                                    </Border>
+                                </Grid>
                             </Border>
 
                             <!-- 音量提示(滚轮 / ↑↓ / 静音键调音量时短暂浮出)。

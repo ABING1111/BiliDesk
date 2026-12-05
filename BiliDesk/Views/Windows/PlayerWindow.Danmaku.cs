@@ -351,6 +351,11 @@ public partial class PlayerWindow : FluentWindow
         //   这是整套防护的地基(见 _videoGestureActive 的说明): 不起步, 随后漏进来的
         //   那个孤立 Up 才会因为"没有配对 Down"而被丢掉。
         if (AnyPlayerPopupOpen) { _videoGestureActive = false; return; }
+        // ★★ 播完页可见时, 这一下属于页面内容(推荐卡 / 动作按钮 / 滚动条), 不是视频区手势。
+        //   必须在这里就返回: 不起步 ⇒ Up 时被当成"没有配对 Down"丢掉, 不会顺带触发
+        //   "单击 = 重播"(用户点一张推荐卡却原地重播, 是这个页面最容易踩的坑)。
+        //   ★ 不能 e.Handled = true: 按钮的 Click 要靠这次 Down/Up 配对, 吞掉就点不动了。
+        if (_endPageVisible) { _videoGestureActive = false; return; }
         // 正常手势起步 ⇒ 撤掉"激活点击补偿"(见 PlayerWindow.VideoArea.cs 的 OnOverlayActivated)
         StopActivationClickCompensation();
         // 记下"这一下是我起的" —— Up 里靠它识别弹层余波
@@ -407,6 +412,11 @@ public partial class PlayerWindow : FluentWindow
         //   Up 当成弹层余波吞掉(Handled=true) ⇒ 进度条收不到松手 ⇒ _isSeeking 永远为真
         //   (进度条不再回写、控制栏不再自动隐藏)。所以这里必须先让路。
         if (_isSeeking) return;
+        // ★★ 播完页可见时, 这次 Up 属于页面内容(按钮的 Click 靠 Down/Up 配对触发)。
+        //   必须**不设 Handled** 直接放行: 下面那句"没有配对 Down 的 Up 一律吞掉"会把
+        //   Handled 置 true, 而这是隧道阶段 —— 冒泡的 MouseLeftButtonUp 被抑制后,
+        //   推荐卡/重播/点赞全部点不动(整页变成死的)。Down 那边已经不起步, 这里不必再管。
+        if (_endPageVisible) return;
         // 与 Down 对称: 控制栏上的点击不触发单击暂停
         if (ControlBar != null && ControlBar.IsMouseOver) return;
         // ★ 与 Down 对称: 跳过提示条上的「撤回」点击也不触发单击暂停
@@ -491,6 +501,10 @@ public partial class PlayerWindow : FluentWindow
         if (ControlBar != null && ControlBar.IsMouseOver) return;
         if (SkipNoticeBorder != null && SkipNoticeBorder.IsMouseOver) return;
         if (IsPointerOnMiniChrome) return;
+        // 播完页可见: 右键不该切"铺满窗口"(页面内容占满整个视频区, 那个开关在此时无意义)。
+        // ★ 必须显式清 _rightGestureActive 并**不设 Handled**: 与 Down 侧其它早退分支一致,
+        //   这次按下不算视频区手势, 后续那个 Up 会因为"没有配对 Down"被丢掉(不会误切铺满)。
+        if (_endPageVisible) { _rightGestureActive = false; return; }
         // 弹层开着 ⇒ 这一下属于浮层, 不起步(地基, 见方法说明)
         if (AnyPlayerPopupOpen) { _rightGestureActive = false; return; }
         _rightGestureActive = true;
@@ -516,6 +530,8 @@ public partial class PlayerWindow : FluentWindow
         if (!_rightGestureActive) { e.Handled = true; return; }
         _rightGestureActive = false;
         if (_closing) return;
+        // 播完页可见: 右键不切"铺满窗口"(与 Down 对称; 见 OnVideoAreaMouseRightDown)。
+        if (_endPageVisible) return;
         // 走**同一个开关**(与顶栏按钮共享 _isFillWindow, 不复制逻辑)
         ToggleFillWindow();
         e.Handled = true;
@@ -566,6 +582,13 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private void OnVideoAreaMouseMove(object sender, MouseEventArgs e)
     {
+        // ★ 播完页可见时控制栏保持收起: 鼠标在推荐卡/按钮上移动很频繁, 让它反复弹出来
+        //   会一直盖住页面底部(ShouldHideControls 在"没在播放"时恒为 false, 弹出来就再也收不回去了)。
+        if (_endPageVisible)
+        {
+            UpdateVideoAreaResizeCursor();
+            return;
+        }
         if (_controlsHidden) ShowControls();
         if (ShouldHideControls()) StartControlsHideCountdown();
         else _controlsHideTimer?.Stop();

@@ -314,7 +314,7 @@ public partial class PlayerWindow : FluentWindow
     // ---------------------------------------------------------------- 倒计时
 
     /// <summary>
-    /// 播完之后: 有下一条就起 5 秒倒计时, 否则保持原来的「已播完 + 重播」。
+    /// 播完之后: 有下一条就起 5 秒倒计时, 否则保持「已播完」。
     /// 由 <see cref="OnEndReached"/> 的"真播完"分支末尾调用。
     /// </summary>
     private void TryStartAutoPlayCountdown()
@@ -342,7 +342,8 @@ public partial class PlayerWindow : FluentWindow
         _autoPlayPending = entry;
         _autoPlayCountdown = AutoPlayPolicy.CountdownSeconds;
 
-        if (EndNormalPanel != null) EndNormalPanel.Visibility = Visibility.Collapsed;
+        // 播完页始终可见; 倒计时只是右上角那颗胶囊(见 PlayerWindow.EndPage.cs 的版面说明)。
+        ShowEndPage(refresh: false);
         if (EndAutoPanel != null) EndAutoPanel.Visibility = Visibility.Visible;
         ApplyAutoPlayCover(entry.Cover);
         if (EndAutoTitleText != null)
@@ -364,7 +365,7 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
-    /// 给倒计时那张圆角视频卡贴封面。
+    /// 给倒计时胶囊贴封面。
     /// ★ 空封面**整张卡收掉**: 留一个灰底圆角块比不显示更像"加载坏了"。
     /// ★ 走 <see cref="Cover"/> 附加属性(而不是自己 LoadAsync + ImageBrush):
     ///   解码宽度按元素实时宽度算、缓存与离屏回收都由它统一管 ——
@@ -378,7 +379,7 @@ public partial class PlayerWindow : FluentWindow
         Cover.SetSource(EndAutoCover, has ? cover : null);
     }
 
-    /// <summary>收掉倒计时(停表 + 清 pending), 不动 UI 的两块面板 —— 那块由调用方决定。</summary>
+    /// <summary>收掉倒计时(停表 + 清 pending), 不动胶囊的可见性 —— 那块由调用方决定。</summary>
     private void CancelAutoPlayCountdown()
     {
         _autoPlayCountdownTimer?.Stop();
@@ -386,11 +387,17 @@ public partial class PlayerWindow : FluentWindow
         _autoPlayCountdown = 0;
     }
 
-    /// <summary>恢复「已播完 + 重播」的普通态。</summary>
+    /// <summary>
+    /// 回到「没有倒计时」的普通态: 播完页保持可见, 只把右上角胶囊收掉。
+    ///
+    /// ★ 语义与 2026-11-19 那版不同(那时是切两块互斥面板): 现在整页是**一块**内容,
+    ///   倒计时只是叠在上面的一条胶囊 —— 取消连播不该把推荐/UP 信息一起收走。
+    /// ★ 本地文件也走这里: ShowEndPage 会把完整态换成简易态。
+    /// </summary>
     private void ShowEndNormalState()
     {
         if (EndAutoPanel != null) EndAutoPanel.Visibility = Visibility.Collapsed;
-        if (EndNormalPanel != null) EndNormalPanel.Visibility = Visibility.Visible;
+        ShowEndPage(refresh: false);
     }
 
     private void OnAutoPlayCountdownTick(object? sender, EventArgs e)
