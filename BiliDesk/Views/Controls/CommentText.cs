@@ -439,8 +439,12 @@ public class CommentText : RichTextBox
             FontWeight = FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        // 与列表页 UP 标同为 9 号字, 走字号令牌 —— 用户调大字号时跟着放大
-        UiTextScale.BindFontSize(label, 9);
+        // 与列表页 UP 标同为 9 号字, 走字号令牌 —— 用户调大字号时跟着放大。
+        // 行高也必须显式绑定: TextBlock 会从所在的 FlowDocument 继承正文行高(约 20px),
+        // 小字号文字的墨迹却只占顶部约 10px, 粉色方块因此被撑高、文字贴顶。
+        // BlockLineHeight 让文字在自己的紧凑行盒里垂直居中, 不再跟随正文行距。
+        UiTextScale.BindFontSizeAndLineHeight(label, 9);
+        label.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
 
         var badge = new Border
         {
