@@ -116,6 +116,23 @@ public class SettingsStore
     public int UiScalePercent { get; set; } = 100;
 
     /// <summary>
+    /// 界面**文字**缩放百分比(默认 110)。只放大字号与行距, 控件/间距/图片不动。
+    /// 范围/默认值见 <see cref="Helpers.UiTextScale"/> —— 只写在那里一处。
+    ///
+    /// ★ 与上面的 <see cref="UiScalePercent"/> 是**两件事**, 别合并:
+    ///   那个是整窗按比例放大(LayoutTransform, 字与控件一起变), 这个只动文字。
+    ///   用户抱怨"字小"时真正要的是这个 —— 整窗放大会把一屏的条目数一起减掉。
+    /// ★ 与 Models/AppSettings.UiTextScalePercent 是**读写契约**, 两处必须一致。
+    /// </summary>
+    public int UiTextScalePercent { get; set; } = Helpers.UiTextScale.DefaultPercent;
+
+    /// <summary>
+    /// 多行文本的行距倍率(默认 100)。与字号缩放共用同一本令牌字典, 但独立可调。
+    /// ★ 与 Models/AppSettings.UiLineSpacingPercent 是**读写契约**, 两处必须一致。
+    /// </summary>
+    public int UiLineSpacingPercent { get; set; } = Helpers.UiTextScale.DefaultLineSpacing;
+
+    /// <summary>
     /// 鼠标滚轮速度百分比(默认 250 = 系统默认每格距离的 2.5 倍, 100 = 与原生相同)。
     /// 范围/默认值见 <see cref="Helpers.WheelScroll"/> —— 只写在那里一处。
     ///
@@ -897,6 +914,12 @@ public class SettingsStore
         // ★ 同理(第五处): 界面字体也是静态的(UiFont.Current), 窗口构造时直接读它 ——
         //   漏了这一步的表现是"设置里存着自定义字体, 重启后界面又变回默认字体"。
         Helpers.UiFont.SetFromSettings(UiFontFamily);
+        // ★ 同理(第六处): 字号/行距落在 UiTextScale 的令牌字典上。**必须在这里先建好字典**,
+        //   晚于第一个窗口创建的话, 首帧会用 WPF 的属性默认字号(12)渲染, 然后才跳变一次。
+        //   顺序无所谓(字典挂进 Application.Resources 之后 DynamicResource 立刻能解析),
+        //   但放在 Load 末尾与上面五处保持同一种"配置驱动静态值"的写法。
+        Helpers.UiTextScale.SetPercent(UiTextScalePercent);
+        Helpers.UiTextScale.SetLineSpacing(UiLineSpacingPercent);
     }
 
     /// <summary>
@@ -938,6 +961,12 @@ public class SettingsStore
         // ★ 缩放也要夹取: 老配置没这个字段(默认 100), 手改过的可能有 0/负数/超大值。
         //   0 会让整个界面缩成不可见的点, 必须挡住。
         UiScalePercent = Helpers.UiScale.ClampPercent(s.UiScalePercent <= 0 ? 100 : s.UiScalePercent);
+
+        // ★ 字号/行距同理: 0 或负数(字段缺失/手改坏)回落默认档, 其余夹回范围。
+        //   ★ 注意这里用的是 NormalizeStored 而不是 ClampPercent —— 后者会把 0 夹到下限 85,
+        //     于是"从没设置过"的用户会拿到 85% 的**比默认更小**的字号, 正是最坏的结果。
+        UiTextScalePercent = Helpers.UiTextScale.NormalizeStored(s.UiTextScalePercent);
+        UiLineSpacingPercent = Helpers.UiTextScale.NormalizeStoredLineSpacing(s.UiLineSpacingPercent);
 
         // ★ 滚轮速度同理: 老配置没这个字段(反序列化保持 0)要回落到默认, 手改的越界值夹回范围。
         WheelSpeedPercent = Helpers.WheelScroll.ClampPercent(s.WheelSpeedPercent);
@@ -1296,6 +1325,8 @@ public class SettingsStore
         AcrylicOpacityDark = AcrylicOpacityDark,
         CardColumns = CardColumns,
         UiScalePercent = UiScalePercent,
+        UiTextScalePercent = UiTextScalePercent,
+        UiLineSpacingPercent = UiLineSpacingPercent,
         WheelSpeedPercent = WheelSpeedPercent,
         FollowCardWall = FollowCardWall,
         DownloadDir = DownloadDir,
@@ -1893,6 +1924,44 @@ public class SettingsStore
     }
 
     /// <summary>
+    /// 设置界面**文字**缩放百分比并落盘。
+    ///
+    /// ★ **不需要** LayoutChanged 广播(与软件缩放不同): 生效值落在 UiTextScale 的令牌字典里,
+    ///   而 XAML 用的是 DynamicResource —— 字典一改值, 所有引用它的元素自动重新解析。
+    ///   这比"逐窗口重排"既快又完整(未创建的窗口也天然是新字号)。
+    /// ★ 但**需要** UiTextScale.Changed: 限行高度(<c>TextClamp</c>)和设置页说明文字
+    ///   不是纯 DynamicResource 能覆盖的, 它们要重算。
+    /// </summary>
+    public void SetUiTextScalePercent(int percent)
+    {
+        var v = Helpers.UiTextScale.ClampPercent(percent);
+        if (UiTextScalePercent == v) return;
+        UiTextScalePercent = v;
+        Helpers.UiTextScale.SetPercent(v);
+        Save();
+        TextScaleChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// 设置多行文本的行距倍率并落盘。与 <see cref="SetUiTextScalePercent"/> 同一套路。
+    /// </summary>
+    public void SetUiLineSpacingPercent(int percent)
+    {
+        var v = Helpers.UiTextScale.ClampLineSpacing(percent);
+        if (UiLineSpacingPercent == v) return;
+        UiLineSpacingPercent = v;
+        Helpers.UiTextScale.SetLineSpacing(v);
+        Save();
+        TextScaleChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// 字号 / 行距变化。窗口订阅它来重算"按行数限高"的那几处(见 <see cref="Helpers.UiTextScale.ClampHeightKey"/>)。
+    /// ★ 与 <see cref="LayoutChanged"/> 分开: 那个是整窗重排(昂贵), 这个只影响文字高度。
+    /// </summary>
+    public event Action? TextScaleChanged;
+
+    /// <summary>
     /// 设置界面字体并落盘, 广播给所有已打开的窗口(见 Helpers.UiFont.Changed)。
     /// 传空串 = 恢复默认。存储值先过清洗: 已卸载的字体/丢失的导入文件回落默认。
     /// ★ 与列数/缩放同理: 生效值落在静态的 UiFont.Current 上, 各窗口各自持有 FontFamily,
@@ -1920,7 +1989,6 @@ public class SettingsStore
     ///   (可能几十 GB, 也可能他就是想留在原处)。
     /// </summary>
     public event Action? DownloadDirChanged;
-
     /// <summary>
     /// 设置自定义下载位置(空串 = 恢复默认的系统下载文件夹)并落盘, 广播给界面。
     ///

@@ -116,7 +116,7 @@
             -->
             <Border Grid.Row="0" Background="#CC000000" MouseLeftButtonDown="OnTitleBarMouseDown">
                 <TextBlock x:Name="TitleText" Text="图片预览"
-                           Margin="14,10" Foreground="#F0F0F0" FontSize="13"
+                           Margin="14,10" Foreground="#F0F0F0" FontSize="{DynamicResource Fs130}"
                            TextTrimming="CharacterEllipsis" />
             </Border>
 
@@ -132,7 +132,7 @@
                        HorizontalAlignment="Center" VerticalAlignment="Center"
                        RenderOptions.BitmapScalingMode="HighQuality" />
                 <TextBlock x:Name="HintText" Text="正在加载图片…"
-                           Foreground="#909090" FontSize="13"
+                           Foreground="#909090" FontSize="{DynamicResource Fs130}"
                            HorizontalAlignment="Center" VerticalAlignment="Center" />
 
                 <!-- 左右切换: 只在**多图**时出现(单图由 UpdateNavState 收成 Collapsed)。
@@ -182,19 +182,19 @@
                     <!-- 文案由 UpdateNavState 按"单图/多图"切换(多图时多一句 ← → 提示) -->
                     <TextBlock x:Name="HintBarText"
                                Text="滚轮缩放 · 拖动平移 · 双击 1:1/适配 · 右键/Esc 关闭"
-                               Foreground="#9A9A9A" FontSize="11"
+                               Foreground="#9A9A9A" FontSize="{DynamicResource Fs110}"
                                VerticalAlignment="Center" />
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
                         <!-- 页码: 单图时为空(整块不占位) -->
                         <TextBlock x:Name="IndexText" Text=""
-                                   Foreground="#C8C8C8" FontSize="11"
+                                   Foreground="#C8C8C8" FontSize="{DynamicResource Fs110}"
                                    VerticalAlignment="Center" Margin="0,0,14,0" />
                         <TextBlock x:Name="ZoomText" Text="100%"
-                                   Foreground="#C8C8C8" FontSize="11"
+                                   Foreground="#C8C8C8" FontSize="{DynamicResource Fs110}"
                                    VerticalAlignment="Center" Margin="0,0,14,0" />
                         <Button x:Name="SaveButton" Style="{StaticResource AccentButtonStyle}"
-                                Content="保存到本地" Padding="16,6" FontSize="12"
+                                Content="保存到本地" Padding="16,6" FontSize="{DynamicResource Fs120}"
                                 Click="OnSaveClick" />
                     </StackPanel>
                 </Grid>

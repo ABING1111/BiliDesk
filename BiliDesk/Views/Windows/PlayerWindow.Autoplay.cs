@@ -342,9 +342,9 @@ public partial class PlayerWindow : FluentWindow
         _autoPlayPending = entry;
         _autoPlayCountdown = AutoPlayPolicy.CountdownSeconds;
 
-        // 播完页始终可见; 倒计时只是右上角那颗胶囊(见 PlayerWindow.EndPage.cs 的版面说明)。
+        // 播完页始终可见; 倒计时只是头部那一行右侧的胶囊(见 PlayerWindow.EndPage.cs 的版面说明)。
         ShowEndPage(refresh: false);
-        if (EndAutoPanel != null) EndAutoPanel.Visibility = Visibility.Visible;
+        SetEndAutoPanelVisible(true);
         ApplyAutoPlayCover(entry.Cover);
         if (EndAutoTitleText != null)
             EndAutoTitleText.Text = string.IsNullOrWhiteSpace(entry.Title) ? entry.Bvid : entry.Title;
@@ -356,6 +356,23 @@ public partial class PlayerWindow : FluentWindow
         _autoPlayCountdownTimer.Start();
 
         WriteLibVLCDebug($"[AutoPlay] 倒计时开始 → {entry.Bvid} {entry.Title}\n");
+    }
+
+    /// <summary>
+    /// 显示/收起头部那一行右侧的连播胶囊。
+    ///
+    /// ★ 为什么要收口成一个方法(2026-12-05 胶囊从右下角移进动作行): 胶囊现在是 WrapPanel 的
+    ///   一个子项, **可见性会改变整行的可用宽度** —— UP 名的 MaxWidth 由
+    ///   <see cref="ApplyEndHeaderResponsive"/> 按"视频区宽 − 已占用"算, 不重算就会出现
+    ///   "胶囊出现了, 名字却还按没有胶囊时的宽度排" ⇒ 整行被顶到两行。
+    ///   Collapsed 不占布局, 所以只有"变成可见"那一次需要重算。
+    /// </summary>
+    private void SetEndAutoPanelVisible(bool visible)
+    {
+        if (EndAutoPanel == null) return;
+        var was = EndAutoPanel.Visibility == Visibility.Visible;
+        EndAutoPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        if (visible && !was) ApplyEndHeaderResponsive(VideoAreaRoot?.ActualWidth ?? 0);
     }
 
     private void UpdateAutoPlayCountdownText()
@@ -396,7 +413,7 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private void ShowEndNormalState()
     {
-        if (EndAutoPanel != null) EndAutoPanel.Visibility = Visibility.Collapsed;
+        SetEndAutoPanelVisible(false);
         ShowEndPage(refresh: false);
     }
 

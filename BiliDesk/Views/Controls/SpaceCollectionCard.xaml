@@ -33,14 +33,14 @@
                             CornerRadius="0,0,8,8"
                             Background="{StaticResource CoverBottomScrimBrush}" />
 
-                    <TextBlock Text="{Binding CountText}" FontSize="12" Foreground="#F2FFFFFF"
+                    <TextBlock Text="{Binding CountText}" FontSize="{DynamicResource Fs120}" Foreground="#F2FFFFFF"
                                HorizontalAlignment="Left" VerticalAlignment="Bottom"
                                Margin="10,0,0,9" />
 
                     <Border HorizontalAlignment="Right" VerticalAlignment="Bottom"
                             CornerRadius="4" Padding="6,2" Margin="0,0,9,8"
                             Background="#66000000">
-                        <TextBlock Text="{Binding KindText}" FontSize="11" Foreground="#F2FFFFFF" />
+                        <TextBlock Text="{Binding KindText}" FontSize="{DynamicResource Fs110}" Foreground="#F2FFFFFF" />
                     </Border>
                 </Grid>
             </Border>

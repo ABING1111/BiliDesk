@@ -57,12 +57,12 @@
                            Foreground="{DynamicResource AccentTextBrush}" />
                 <TextBlock Text="离线缓存" Style="{StaticResource PageTitleStyle}" Margin="10,0,0,0" />
                 <TextBlock Text="{Binding Summary}" VerticalAlignment="Bottom" Margin="6,0,0,6"
-                           Foreground="{DynamicResource TextTertiaryBrush}" FontSize="14" />
+                           Foreground="{DynamicResource TextTertiaryBrush}" FontSize="{DynamicResource Fs140}" />
             </StackPanel>
         </Grid>
 
         <!-- 目录路径提示: 明确"离线缓存"就是下载目录里的这些文件, 不做第二份私有缓存 -->
-        <TextBlock Grid.Row="1" Margin="36,8,36,0" FontSize="12" TextWrapping="Wrap"
+        <TextBlock Grid.Row="1" Margin="36,8,36,0" FontSize="{DynamicResource Fs120}" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}"
                    Foreground="{DynamicResource TextTertiaryBrush}"
                    Text="{Binding CacheDirectory, StringFormat=缓存位置: {0}}" />
 
@@ -80,8 +80,8 @@
             <!-- 空状态 / 错误 -->
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460"
                         Visibility="{Binding Error, Converter={StaticResource StrToVis}}">
-                <TextBlock Text="{Binding Error}" TextWrapping="Wrap" TextAlignment="Center"
-                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" />
+                <TextBlock Text="{Binding Error}" TextWrapping="Wrap" LineHeight="{DynamicResource Lh200}" TextAlignment="Center"
+                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource Fs130}" />
                 <Button Content="重试" Style="{StaticResource AccentButtonStyle}"
                         HorizontalAlignment="Center" Margin="0,16,0,0" Padding="24,7"
                         Command="{Binding RefreshCommand}" />
@@ -103,9 +103,9 @@
                     <StackPanel Visibility="{Binding HasActiveDownloads, Converter={StaticResource BoolToVis}}"
                                 Margin="0,0,0,6">
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                            <TextBlock Text="正在下载" FontSize="14" FontWeight="SemiBold"
+                            <TextBlock Text="正在下载" FontSize="{DynamicResource Fs140}" FontWeight="SemiBold"
                                        VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding ActiveSummary}" FontSize="12" Margin="8,0,0,0"
+                            <TextBlock Text="{Binding ActiveSummary}" FontSize="{DynamicResource Fs120}" Margin="8,0,0,0"
                                        VerticalAlignment="Center"
                                        Foreground="{DynamicResource TextTertiaryBrush}" />
                         </StackPanel>
@@ -138,7 +138,7 @@
                                             </Border>
 
                                             <StackPanel Grid.Column="1" Margin="12,0,12,0" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Title}" FontSize="13.5"
+                                                <TextBlock Text="{Binding Title}" FontSize="{DynamicResource Fs135}"
                                                            FontWeight="SemiBold"
                                                            TextTrimming="CharacterEllipsis"
                                                            ToolTip="{Binding Title}" />
@@ -157,15 +157,15 @@
                                                 </Grid>
 
                                                 <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                                                    <TextBlock Text="{Binding StatusText}" FontSize="11.5"
+                                                    <TextBlock Text="{Binding StatusText}" FontSize="{DynamicResource Fs115}"
                                                                Foreground="{DynamicResource AccentTextBrush}" />
-                                                    <TextBlock Text=" · " FontSize="11.5"
+                                                    <TextBlock Text=" · " FontSize="{DynamicResource Fs115}"
                                                                Foreground="{DynamicResource TextTertiaryBrush}" />
-                                                    <TextBlock Text="{Binding PercentText}" FontSize="11.5"
+                                                    <TextBlock Text="{Binding PercentText}" FontSize="{DynamicResource Fs115}"
                                                                Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                    <TextBlock Text=" · " FontSize="11.5"
+                                                    <TextBlock Text=" · " FontSize="{DynamicResource Fs115}"
                                                                Foreground="{DynamicResource TextTertiaryBrush}" />
-                                                    <TextBlock Text="{Binding BytesText}" FontSize="11.5"
+                                                    <TextBlock Text="{Binding BytesText}" FontSize="{DynamicResource Fs115}"
                                                                Foreground="{DynamicResource TextTertiaryBrush}" />
                                                 </StackPanel>
                                             </StackPanel>
@@ -198,7 +198,7 @@
                     </StackPanel>
 
                     <!-- 已下载小标题: 只有同时存在"正在下载"和已完成文件时才显示, 起分隔作用 -->
-                    <TextBlock Text="已下载" FontSize="14" FontWeight="SemiBold" Margin="0,4,0,10"
+                    <TextBlock Text="已下载" FontSize="{DynamicResource Fs140}" FontWeight="SemiBold" Margin="0,4,0,10"
                                Visibility="{Binding ShowCompletedHeader, Converter={StaticResource BoolToVis}}" />
 
                     <!-- 空状态: 没有任何缓存文件、也没有正在下载的任务时才显示 -->
@@ -207,11 +207,11 @@
                         <TextBlock Text="&#xE896;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                    FontSize="44" Foreground="{DynamicResource TextTertiaryBrush}"
                                    HorizontalAlignment="Center" />
-                        <TextBlock Text="还没有离线缓存" Margin="0,14,0,0" FontSize="13"
+                        <TextBlock Text="还没有离线缓存" Margin="0,14,0,0" FontSize="{DynamicResource Fs130}"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    HorizontalAlignment="Center" />
                         <TextBlock Text="在任意视频卡片上点右键 → 「下载视频到本地」, 下完就能在这里离线播放"
-                                   Margin="0,8,0,0" FontSize="12" MaxWidth="420" TextWrapping="Wrap"
+                                   Margin="0,8,0,0" FontSize="{DynamicResource Fs120}" MaxWidth="420" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}"
                                    TextAlignment="Center"
                                    Foreground="{DynamicResource TextTertiaryBrush}" />
                     </StackPanel>
@@ -254,7 +254,7 @@
                                         </Border>
 
                                         <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold"
+                                            <TextBlock Text="{Binding Title}" FontSize="{DynamicResource Fs140}" FontWeight="SemiBold"
                                                        TextTrimming="CharacterEllipsis"
                                                        ToolTip="{Binding Name}" />
                                             <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
@@ -269,7 +269,7 @@
                                                 <Border Margin="8,0,0,0" Padding="6,1" CornerRadius="4"
                                                         Background="{DynamicResource AccentSoftFillBrush}"
                                                         Visibility="{Binding QualityText, Converter={StaticResource StrToVis}}">
-                                                    <TextBlock Text="{Binding QualityText}" FontSize="10.5"
+                                                    <TextBlock Text="{Binding QualityText}" FontSize="{DynamicResource Fs105}"
                                                                Foreground="{DynamicResource AccentTextBrush}" />
                                                 </Border>
                                             </StackPanel>

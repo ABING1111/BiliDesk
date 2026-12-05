@@ -43,7 +43,7 @@
         </Style>
 
         <Style x:Key="PosterTitleStyle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
@@ -56,7 +56,7 @@
         </Style>
 
         <Style x:Key="PosterSubStyle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="{DynamicResource Fs110}" />
             <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         </Style>
@@ -103,7 +103,7 @@
                                     ConverterParameter=#FB7299}"
                         Visibility="{Binding Badge, Converter={StaticResource StrToVis}}"
                         Style="{StaticResource PosterBadgeFade}">
-                    <TextBlock Text="{Binding Badge}" FontSize="10" Foreground="White" />
+                    <TextBlock Text="{Binding Badge}" FontSize="{DynamicResource Fs100}" Foreground="White" />
                 </Border>
 
                 <!-- 左下: 分类(番剧 / 国创 / 电影 / 电视剧 / 纪录片 / 综艺) -->
@@ -111,7 +111,7 @@
                         Margin="6,0,0,6" CornerRadius="4" Padding="5,2"
                         Background="#99000000"
                         Style="{StaticResource PosterBadgeFade}">
-                    <TextBlock Text="{Binding SeasonTypeText}" FontSize="10" Foreground="#F2FFFFFF" />
+                    <TextBlock Text="{Binding SeasonTypeText}" FontSize="{DynamicResource Fs100}" Foreground="#F2FFFFFF" />
                 </Border>
 
                 <!-- 右下: 影视显示评分, 番剧显示更新/观看进度(见 BangumiItem.CardBadgeText) -->
@@ -120,7 +120,7 @@
                         Background="#66000000"
                         Visibility="{Binding CardBadgeText, Converter={StaticResource StrToVis}}"
                         Style="{StaticResource PosterBadgeFade}">
-                    <TextBlock Text="{Binding CardBadgeText}" FontSize="10" Foreground="#F2FFFFFF"
+                    <TextBlock Text="{Binding CardBadgeText}" FontSize="{DynamicResource Fs100}" Foreground="#F2FFFFFF"
                                MaxWidth="110" TextTrimming="CharacterEllipsis" />
                 </Border>
             </Grid>

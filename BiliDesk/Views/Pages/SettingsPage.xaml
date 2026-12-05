@@ -207,7 +207,7 @@
 
                 <!-- 标题行: "找到 N 项设置"; 零命中时改由下面那块提示(不重复说两遍"没找到") -->
                 <TextBlock Grid.Row="0" Text="{Binding SearchSummaryText}"
-                           Margin="14,2,14,8" FontSize="12" FontWeight="SemiBold"
+                           Margin="14,2,14,8" FontSize="{DynamicResource Fs120}" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextSecondaryBrush}"
                            Visibility="{Binding HasSearchHits, Converter={StaticResource BoolToVis}}" />
 
@@ -226,10 +226,10 @@
                                                           RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         CommandParameter="{Binding}">
                                     <StackPanel>
-                                        <TextBlock Text="{Binding Title}" FontSize="13"
+                                        <TextBlock Text="{Binding Title}" FontSize="{DynamicResource Fs130}"
                                                    TextTrimming="CharacterEllipsis"
                                                    Foreground="{DynamicResource TextPrimaryBrush}" />
-                                        <TextBlock Text="{Binding LocationText}" FontSize="11"
+                                        <TextBlock Text="{Binding LocationText}" FontSize="{DynamicResource Fs110}"
                                                    Margin="0,2,0,0"
                                                    Foreground="{DynamicResource TextTertiaryBrush}" />
                                     </StackPanel>
@@ -242,15 +242,15 @@
                 <!-- 零命中提示 -->
                 <StackPanel Grid.Row="1" Margin="14,6,14,14"
                             Visibility="{Binding ShowSearchEmpty, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="没有找到匹配的设置项" FontSize="13" FontWeight="SemiBold"
+                    <TextBlock Text="没有找到匹配的设置项" FontSize="{DynamicResource Fs130}" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimaryBrush}" />
-                    <TextBlock Text="换个关键词试试, 比如「弹幕」「缓存」「快捷键」" FontSize="12"
-                               Margin="0,6,0,0" TextWrapping="Wrap"
+                    <TextBlock Text="换个关键词试试, 比如「弹幕」「缓存」「快捷键」" FontSize="{DynamicResource Fs120}"
+                               Margin="0,6,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}"
                                Foreground="{DynamicResource TextTertiaryBrush}" />
                 </StackPanel>
 
                 <!-- 底部提示: 只在有命中时出现 -->
-                <TextBlock Grid.Row="2" Text="回车跳到第一项" FontSize="11" Margin="14,6,14,2"
+                <TextBlock Grid.Row="2" Text="回车跳到第一项" FontSize="{DynamicResource Fs110}" Margin="14,6,14,2"
                            Foreground="{DynamicResource TextTertiaryBrush}"
                            Visibility="{Binding HasSearchHits, Converter={StaticResource BoolToVis}}" />
             </Grid>

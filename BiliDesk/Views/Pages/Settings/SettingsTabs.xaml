@@ -37,7 +37,7 @@
             <Border Width="3.5" Height="15" CornerRadius="2"
                     Background="{DynamicResource AccentBrush}"
                     VerticalAlignment="Center" />
-            <TextBlock Text="{Binding}" FontSize="14" FontWeight="Bold"
+            <TextBlock Text="{Binding}" FontSize="{DynamicResource Fs140}" FontWeight="Bold"
                        Margin="8,0,0,0" VerticalAlignment="Center"
                        Foreground="{DynamicResource TextPrimaryBrush}" />
         </StackPanel>
@@ -49,7 +49,7 @@
     <Style x:Key="ShortcutBoxStyle" TargetType="{x:Type controls:ShortcutBox}">
         <Setter Property="MinWidth" Value="118" />
         <Setter Property="Padding" Value="12,6" />
-        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs125}" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
@@ -239,6 +239,69 @@
                     </StackPanel>
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
+                    <!-- 字号(2026-12-05 新增): 只放大文字, 控件/间距/图片不动。
+                         ★ 与下面「交互」里的「软件缩放」是**两件事**, 说明文案必须写清区别
+                           (软件缩放 = 整窗按比例放大, 一屏条目数会变少; 这个只动字)。
+                         ★ 为什么用分段按钮而不是滑杆: 五档够用, 且"大 / 更大 / 超大"比
+                           "112%" 好理解得多; 点一下立刻生效(改字典里的几个 Double, 不重排整棵树),
+                           所以**不需要**软件缩放那套"拖动只预览、松手才提交"。
+                         ★ 档位与倍率的对应只在 Helpers.UiTextScale.Presets 定义一次,
+                           这里每个 RadioButton 的 IsChecked 绑一个 bool 属性(见 VM)。
+                         ★ 图标字体不参与缩放 —— 那批字形按方块尺寸设计, 放大会顶出容器。 -->
+                    <StackPanel Style="{StaticResource SettingsRowStyle}">
+                        <TextBlock Text="字体大小" Style="{StaticResource SettingsRowTitleStyle}" />
+                        <TextBlock Text="{Binding TextScaleText}"
+                                   Style="{StaticResource SettingsRowDescStyle}" />
+                        <Border HorizontalAlignment="Left" Background="{DynamicResource InputBackgroundBrush}"
+                                CornerRadius="9" Padding="3" Margin="0,12,0,0">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton GroupName="TextScaleGroup" Style="{StaticResource SegmentRadioStyle}"
+                                             Content="紧凑 90%"
+                                             IsChecked="{Binding IsTextScale90, Mode=TwoWay}" />
+                                <RadioButton GroupName="TextScaleGroup" Style="{StaticResource SegmentRadioStyle}"
+                                             Content="标准 100%" Margin="6,0,0,0"
+                                             IsChecked="{Binding IsTextScale100, Mode=TwoWay}" />
+                                <RadioButton GroupName="TextScaleGroup" Style="{StaticResource SegmentRadioStyle}"
+                                             Content="大 110%" Margin="6,0,0,0"
+                                             IsChecked="{Binding IsTextScale110, Mode=TwoWay}" />
+                                <RadioButton GroupName="TextScaleGroup" Style="{StaticResource SegmentRadioStyle}"
+                                             Content="更大 120%" Margin="6,0,0,0"
+                                             IsChecked="{Binding IsTextScale120, Mode=TwoWay}" />
+                                <RadioButton GroupName="TextScaleGroup" Style="{StaticResource SegmentRadioStyle}"
+                                             Content="超大 130%" Margin="6,0,0,0"
+                                             IsChecked="{Binding IsTextScale130, Mode=TwoWay}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                    <Border Style="{StaticResource SettingsRowDivider}" />
+
+                    <!-- 行距(2026-12-05 新增): 只影响**多行**文本(简介/评论/动态正文/消息正文),
+                         单行标签不变 —— 给单行文字加行距只会把容器撑高, 没有收益。
+                         ★ 与字号分开两个设置: 有人只想让字大、不想更松, 反之亦然。 -->
+                    <StackPanel Style="{StaticResource SettingsRowStyle}">
+                        <TextBlock Text="行距" Style="{StaticResource SettingsRowTitleStyle}" />
+                        <TextBlock Text="{Binding LineSpacingText}"
+                                   Style="{StaticResource SettingsRowDescStyle}" />
+                        <Border HorizontalAlignment="Left" Background="{DynamicResource InputBackgroundBrush}"
+                                CornerRadius="9" Padding="3" Margin="0,12,0,0">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton GroupName="LineSpacingGroup" Style="{StaticResource SegmentRadioStyle}"
+                                             Content="紧凑 90%"
+                                             IsChecked="{Binding IsLineSpacing90, Mode=TwoWay}" />
+                                <RadioButton GroupName="LineSpacingGroup" Style="{StaticResource SegmentRadioStyle}"
+                                             Content="标准 100%" Margin="6,0,0,0"
+                                             IsChecked="{Binding IsLineSpacing100, Mode=TwoWay}" />
+                                <RadioButton GroupName="LineSpacingGroup" Style="{StaticResource SegmentRadioStyle}"
+                                             Content="宽松 115%" Margin="6,0,0,0"
+                                             IsChecked="{Binding IsLineSpacing115, Mode=TwoWay}" />
+                                <RadioButton GroupName="LineSpacingGroup" Style="{StaticResource SegmentRadioStyle}"
+                                             Content="很宽松 130%" Margin="6,0,0,0"
+                                             IsChecked="{Binding IsLineSpacing130, Mode=TwoWay}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                    <Border Style="{StaticResource SettingsRowDivider}" />
+
                     <!-- 窗口背景材质(2026-10-06 合并为四选一):
                          原来"亚克力背景"是个开关、云母/云母Alt 是它下面的子选项 —— 语义是错的
                          (云母根本不是亚克力), 而且"关掉开关就选不了云母"很别扭。
@@ -254,7 +317,7 @@
                             <Border Background="{DynamicResource AccentSoftFillStrongBrush}"
                                     CornerRadius="6" Padding="6,1" Margin="8,0,0,0"
                                     VerticalAlignment="Center">
-                                <TextBlock Text="实验性" FontSize="10.5"
+                                <TextBlock Text="实验性" FontSize="{DynamicResource Fs105}"
                                            Foreground="{DynamicResource AccentTextStrongBrush}" />
                             </Border>
                         </StackPanel>
@@ -1147,7 +1210,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="不透明度" FontSize="12.5" Width="66"
+                            <TextBlock Grid.Column="0" Text="不透明度" FontSize="{DynamicResource Fs125}" Width="66"
                                        VerticalAlignment="Center"
                                        Foreground="{DynamicResource TextSecondaryBrush}" />
                             <Slider Grid.Column="1" Style="{StaticResource SettingsSliderStyle}"
@@ -1155,7 +1218,7 @@
                                     Minimum="20" Maximum="100" TickFrequency="5"
                                     IsSnapToTickEnabled="True"
                                     Value="{Binding DanmakuOpacityPercent, Mode=TwoWay}" />
-                            <TextBlock Grid.Column="2" Text="{Binding DanmakuOpacityText}" FontSize="12.5"
+                            <TextBlock Grid.Column="2" Text="{Binding DanmakuOpacityText}" FontSize="{DynamicResource Fs125}"
                                        MinWidth="42" TextAlignment="Right" VerticalAlignment="Center"
                                        Foreground="{DynamicResource TextTertiaryBrush}" />
                         </Grid>
@@ -1167,7 +1230,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="弹幕字号" FontSize="12.5" Width="66"
+                            <TextBlock Grid.Column="0" Text="弹幕字号" FontSize="{DynamicResource Fs125}" Width="66"
                                        VerticalAlignment="Center"
                                        Foreground="{DynamicResource TextSecondaryBrush}" />
                             <Slider Grid.Column="1" Style="{StaticResource SettingsSliderStyle}"
@@ -1175,7 +1238,7 @@
                                     Minimum="50" Maximum="300" TickFrequency="25"
                                     IsSnapToTickEnabled="True"
                                     Value="{Binding DanmakuFontScalePercent, Mode=TwoWay}" />
-                            <TextBlock Grid.Column="2" Text="{Binding DanmakuFontScaleText}" FontSize="12.5"
+                            <TextBlock Grid.Column="2" Text="{Binding DanmakuFontScaleText}" FontSize="{DynamicResource Fs125}"
                                        MinWidth="66" TextAlignment="Right" VerticalAlignment="Center"
                                        Foreground="{DynamicResource TextTertiaryBrush}" />
                         </Grid>
@@ -1183,10 +1246,10 @@
                         <!-- 速度: 用五个档位而不是滑杆, 与 B 站客户端的观感一致(见 DanmakuMotion 的说明) -->
                         <StackPanel Margin="0,12,0,0">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="弹幕速度" FontSize="12.5"
+                                <TextBlock Text="弹幕速度" FontSize="{DynamicResource Fs125}"
                                            VerticalAlignment="Center"
                                            Foreground="{DynamicResource TextSecondaryBrush}" />
-                                <TextBlock Text="{Binding DanmakuSpeedText}" FontSize="12.5"
+                                <TextBlock Text="{Binding DanmakuSpeedText}" FontSize="{DynamicResource Fs125}"
                                            Margin="12,0,0,0" VerticalAlignment="Center"
                                            Foreground="{DynamicResource AccentTextBrush}" />
                             </StackPanel>
@@ -1244,9 +1307,9 @@
                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding UserName}" FontSize="15" FontWeight="SemiBold"
+                            <TextBlock Text="{Binding UserName}" FontSize="{DynamicResource Fs150}" FontWeight="SemiBold"
                                        TextTrimming="CharacterEllipsis" />
-                            <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}">
+                            <TextBlock FontSize="{DynamicResource Fs120}" Foreground="{DynamicResource TextSecondaryBrush}">
                                 <Run Text="Lv." /><Run Text="{Binding UserLevel, Mode=OneWay}" />
                                 <Run Text=" · " /><Run Text="{Binding UserCoins, Mode=OneWay}" /><Run Text=" 硬币" />
                             </TextBlock>
@@ -1292,7 +1355,7 @@
                                  用户要的就是"到底存在哪"这一个信息) -->
                             <TextBlock Text="{Binding CacheLocation}"
                                        Style="{StaticResource SettingsRowDescStyle}"
-                                       TextWrapping="Wrap" />
+                                       TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" />
                             <TextBlock Text="{Binding CacheLocationHint}"
                                        Style="{StaticResource SettingsRowDescStyle}"
                                        Foreground="{DynamicResource TextTertiaryBrush}" />
@@ -1380,7 +1443,7 @@
                             </Border.Background>
                         </Border>
                         <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="BiliDesk" FontSize="14" FontWeight="SemiBold" />
+                            <TextBlock Text="BiliDesk" FontSize="{DynamicResource Fs140}" FontWeight="SemiBold" />
                             <TextBlock Text="{Binding RuntimeInfo}" Style="{StaticResource MetaTextStyle}" />
                         </StackPanel>
                     </StackPanel>
@@ -1437,7 +1500,7 @@
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                             <TextBlock Text="使用更新镜像源" Style="{StaticResource SettingsRowTitleStyle}" />
                             <TextBlock Text="开启后检查更新与下载通过镜像访问 GitHub，关闭则直连"
-                                       Style="{StaticResource SettingsRowDescStyle}" TextWrapping="Wrap" />
+                                       Style="{StaticResource SettingsRowDescStyle}" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" />
                         </StackPanel>
                         <CheckBox Grid.Column="1" Style="{StaticResource SettingsToggleStyle}"
                                   VerticalAlignment="Center"
@@ -1452,7 +1515,7 @@
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                             <TextBlock Text="镜像源" Style="{StaticResource SettingsRowTitleStyle}" />
                             <TextBlock Text="{Binding UpdateMirrorHint}" Style="{StaticResource SettingsRowDescStyle}"
-                                       TextWrapping="Wrap" />
+                                       TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" />
                         </StackPanel>
                         <ComboBox Grid.Column="1" Width="260" VerticalAlignment="Center"
                                   Style="{StaticResource SettingsComboStyle}"
@@ -1471,7 +1534,7 @@
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                             <TextBlock Text="自定义镜像地址" Style="{StaticResource SettingsRowTitleStyle}" />
                             <TextBlock Text="支持前缀（https://gh-proxy.com/）或含 {url} 的模板"
-                                       Style="{StaticResource SettingsRowDescStyle}" TextWrapping="Wrap" />
+                                       Style="{StaticResource SettingsRowDescStyle}" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" />
                         </StackPanel>
                         <TextBox Grid.Column="1" Width="260" VerticalAlignment="Center"
                                  Style="{StaticResource FluentTextBoxStyle}"
@@ -1484,7 +1547,7 @@
                             <TextBlock Text="当前使用中的程序版本"
                                        Style="{StaticResource SettingsRowDescStyle}" />
                         </StackPanel>
-                        <TextBlock Text="{Binding VersionNumber}" FontSize="13"
+                        <TextBlock Text="{Binding VersionNumber}" FontSize="{DynamicResource Fs130}"
                                    FontWeight="SemiBold" VerticalAlignment="Center"
                                    HorizontalAlignment="Right"
                                    Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -1518,7 +1581,7 @@
                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="GitHub 仓库" FontWeight="SemiBold" FontSize="14" />
+                                <TextBlock Text="GitHub 仓库" FontWeight="SemiBold" FontSize="{DynamicResource Fs140}" />
                                 <TextBlock Text="{Binding GitHubRepoUrl}"
                                            Style="{StaticResource MetaTextStyle}" Margin="0,2,0,0" />
                                 <TextBlock Text="源码、版本发布与更新说明都在这里"
@@ -1554,7 +1617,7 @@
                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="问题反馈" FontWeight="SemiBold" FontSize="14" />
+                                <TextBlock Text="问题反馈" FontWeight="SemiBold" FontSize="{DynamicResource Fs140}" />
                                 <TextBlock Text="{Binding FeedbackUrl}"
                                            Style="{StaticResource MetaTextStyle}" Margin="0,2,0,0" />
                                 <TextBlock Text="遇到 Bug 或有功能建议, 欢迎在这里提一条"
@@ -1588,7 +1651,7 @@
                             <TextBlock Text="导出诊断报告" Style="{StaticResource SettingsRowTitleStyle}" />
                             <TextBlock Text="{Binding ExportReportHint}"
                                        Style="{StaticResource SettingsRowDescStyle}"
-                                       TextWrapping="Wrap" />
+                                       TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Content="打开目录" Style="{StaticResource SubtleButtonStyle}"
@@ -1610,7 +1673,7 @@
                             <TextBlock Text="界面卡住检测" Style="{StaticResource SettingsRowTitleStyle}" />
                             <TextBlock Text="{Binding FreezeStatsText}"
                                        Style="{StaticResource SettingsRowDescStyle}"
-                                       TextWrapping="Wrap" />
+                                       TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" />
                         </StackPanel>
                     </Grid>
 
@@ -1626,7 +1689,7 @@
                             <TextBlock Text="崩溃转储" Style="{StaticResource SettingsRowTitleStyle}" />
                             <TextBlock Text="{Binding CrashDumpHint}"
                                        Style="{StaticResource SettingsRowDescStyle}"
-                                       TextWrapping="Wrap" />
+                                       TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" />
                         </StackPanel>
                         <CheckBox Grid.Column="1" Style="{StaticResource SettingsToggleStyle}"
                                   VerticalAlignment="Center"
@@ -1709,7 +1772,7 @@
                                                                    Style="{StaticResource SettingsRowTitleStyle}" />
                                                         <TextBlock Text="{Binding Description}"
                                                                    Style="{StaticResource SettingsRowDescStyle}"
-                                                                   TextWrapping="Wrap" />
+                                                                   TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" />
                                                     </StackPanel>
 
                                                     <StackPanel Grid.Column="1" Orientation="Horizontal"

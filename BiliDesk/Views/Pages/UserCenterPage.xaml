@@ -191,7 +191,7 @@
         </Grid>
 
         <!-- ===== 概要行(已加载 N / 总数) ===== -->
-        <TextBlock Grid.Row="1" Text="{Binding SummaryText}" FontSize="13"
+        <TextBlock Grid.Row="1" Text="{Binding SummaryText}" FontSize="{DynamicResource Fs130}"
                    Margin="36,6,36,10" Foreground="{DynamicResource TextTertiaryBrush}" />
 
         <!-- ===== 内容区 ===== -->
@@ -221,7 +221,7 @@
                 <!-- 错误(重试) -->
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
                             Visibility="{Binding ShowDynamicsError, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="{Binding DynamicsError}" FontSize="13" TextWrapping="Wrap"
+                    <TextBlock Text="{Binding DynamicsError}" FontSize="{DynamicResource Fs130}" TextWrapping="Wrap" LineHeight="{DynamicResource Lh200}"
                                MaxWidth="420" HorizontalAlignment="Center"
                                Foreground="{DynamicResource TextSecondaryBrush}" />
                     <Button Content="重试" Style="{StaticResource AccentButtonStyle}"
@@ -231,7 +231,7 @@
 
                 <!-- 空态(★ 用**本 Tab 自己的**标记, 不用总的 TabEmpty ——
                        否则另外两个 Tab 的空态提示也会跟着亮, 看着像"挂了三句") -->
-                <TextBlock x:Name="DynamicsEmptyText" Text="还没有动态" FontSize="13" HorizontalAlignment="Center"
+                <TextBlock x:Name="DynamicsEmptyText" Text="还没有动态" FontSize="{DynamicResource Fs130}" HorizontalAlignment="Center"
                            VerticalAlignment="Center"
                            Foreground="{DynamicResource TextTertiaryBrush}"
                            Visibility="{Binding DynamicsEmpty, Converter={StaticResource BoolToVis}}" />
@@ -267,7 +267,7 @@
 
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
                                     Visibility="{Binding ShowFollowingsError, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="{Binding FollowingsError}" FontSize="13" TextWrapping="Wrap"
+                            <TextBlock Text="{Binding FollowingsError}" FontSize="{DynamicResource Fs130}" TextWrapping="Wrap" LineHeight="{DynamicResource Lh200}"
                                        MaxWidth="420" HorizontalAlignment="Center"
                                        Foreground="{DynamicResource TextSecondaryBrush}" />
                             <Button Content="重试" Style="{StaticResource AccentButtonStyle}"
@@ -275,7 +275,7 @@
                                     Command="{Binding RetryCommand}" />
                         </StackPanel>
 
-                        <TextBlock x:Name="FollowingsEmptyText" Text="还没有关注任何人" FontSize="13" HorizontalAlignment="Center"
+                        <TextBlock x:Name="FollowingsEmptyText" Text="还没有关注任何人" FontSize="{DynamicResource Fs130}" HorizontalAlignment="Center"
                                    VerticalAlignment="Center"
                                    Foreground="{DynamicResource TextTertiaryBrush}"
                                    Visibility="{Binding FollowingsEmpty, Converter={StaticResource BoolToVis}}" />
@@ -300,14 +300,14 @@
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
                                     Visibility="{Binding FollowingsSearching, Converter={StaticResource BoolToVis}}">
                             <controls:LoadingRing Width="18" Height="18" HorizontalAlignment="Center" />
-                            <TextBlock Text="搜索中…" FontSize="12" Margin="0,8,0,0"
+                            <TextBlock Text="搜索中…" FontSize="{DynamicResource Fs120}" Margin="0,8,0,0"
                                        Foreground="{DynamicResource TextTertiaryBrush}"
                                        HorizontalAlignment="Center" />
                         </StackPanel>
 
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
                                     Visibility="{Binding HasFollowingsSearchError, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="{Binding FollowingsSearchError}" FontSize="13" TextWrapping="Wrap"
+                            <TextBlock Text="{Binding FollowingsSearchError}" FontSize="{DynamicResource Fs130}" TextWrapping="Wrap" LineHeight="{DynamicResource Lh200}"
                                        MaxWidth="420" HorizontalAlignment="Center"
                                        Foreground="{DynamicResource TextSecondaryBrush}" />
                             <Button Content="重试" Style="{StaticResource AccentButtonStyle}"
@@ -315,7 +315,7 @@
                                     Command="{Binding RetryCommand}" />
                         </StackPanel>
 
-                        <TextBlock Text="没有匹配的已关注 UP" FontSize="13" HorizontalAlignment="Center"
+                        <TextBlock Text="没有匹配的已关注 UP" FontSize="{DynamicResource Fs130}" HorizontalAlignment="Center"
                                    VerticalAlignment="Center"
                                    Foreground="{DynamicResource TextTertiaryBrush}"
                                    Visibility="{Binding ShowFollowingsSearchEmpty, Converter={StaticResource BoolToVis}}" />
@@ -345,7 +345,7 @@
 
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
                             Visibility="{Binding ShowFollowersError, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="{Binding FollowersError}" FontSize="13" TextWrapping="Wrap"
+                    <TextBlock Text="{Binding FollowersError}" FontSize="{DynamicResource Fs130}" TextWrapping="Wrap" LineHeight="{DynamicResource Lh200}"
                                MaxWidth="420" HorizontalAlignment="Center"
                                Foreground="{DynamicResource TextSecondaryBrush}" />
                     <Button Content="重试" Style="{StaticResource AccentButtonStyle}"
@@ -353,7 +353,7 @@
                             Command="{Binding RetryCommand}" />
                 </StackPanel>
 
-                <TextBlock x:Name="FollowersEmptyText" Text="还没有粉丝" FontSize="13" HorizontalAlignment="Center"
+                <TextBlock x:Name="FollowersEmptyText" Text="还没有粉丝" FontSize="{DynamicResource Fs130}" HorizontalAlignment="Center"
                            VerticalAlignment="Center"
                            Foreground="{DynamicResource TextTertiaryBrush}"
                            Visibility="{Binding FollowersEmpty, Converter={StaticResource BoolToVis}}" />

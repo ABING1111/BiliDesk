@@ -66,7 +66,7 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0" Text="{Binding Name}" MaxWidth="420"
-                               FontSize="14" FontWeight="SemiBold"
+                               FontSize="{DynamicResource Fs140}" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimaryBrush}"
                                TextTrimming="CharacterEllipsis"
                                ToolTip="{Binding Name}" />
@@ -86,7 +86,7 @@
                 </Grid>
 
                 <!-- 签名: 一行截断; 空签名整行藏掉, 免得名字和下面之间多出一条空白 -->
-                <TextBlock Text="{Binding Sign}" FontSize="12" Margin="0,3,0,0"
+                <TextBlock Text="{Binding Sign}" FontSize="{DynamicResource Fs120}" Margin="0,3,0,0"
                            Foreground="{DynamicResource TextSecondaryBrush}"
                            TextTrimming="CharacterEllipsis"
                            ToolTip="{Binding Sign}"

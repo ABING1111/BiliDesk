@@ -36,7 +36,7 @@
         <Style x:Key="SpaceTabStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontSize" Value="{DynamicResource Fs140}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
@@ -156,14 +156,14 @@
                             Background="#FF9C0A" CornerRadius="9" Padding="7,1" Margin="0,0,2,2"
                             Visibility="{Binding HasLevel, Converter={StaticResource BoolToVis}}">
                         <TextBlock Text="{Binding LevelText}"
-                                   FontSize="10" FontWeight="Bold" Foreground="White" />
+                                   FontSize="{DynamicResource Fs100}" FontWeight="Bold" Foreground="White" />
                     </Border>
                 </Grid>
 
                 <!-- 名称 / 大会员 / UID / 签名 -->
                 <StackPanel Grid.Column="1" Margin="18,2,24,0" VerticalAlignment="Top">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="{Binding Name}" FontSize="22" FontWeight="SemiBold"
+                        <TextBlock Text="{Binding Name}" FontSize="{DynamicResource Fs220}" FontWeight="SemiBold"
                                    VerticalAlignment="Center" />
                         <!-- 大会员角标: 文字/底色都来自接口(如「年度大会员」+#FB7299);
                              接口没给就不显示, 不用本地猜。 -->
@@ -171,7 +171,7 @@
                                 VerticalAlignment="Center"
                                 Background="{Binding VipColor, Converter={StaticResource HexToBrush}, ConverterParameter=#FB7299}"
                                 Visibility="{Binding HasVip, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="{Binding VipLabel}" FontSize="10.5"
+                            <TextBlock Text="{Binding VipLabel}" FontSize="{DynamicResource Fs105}"
                                        FontWeight="SemiBold" Foreground="White" />
                         </Border>
                     </StackPanel>
@@ -193,14 +193,14 @@
                              ★ 颜色用普通主文字色(2026-11-28 用户要求"去除主题色"):
                                与播放器简介那处保持一致。 -->
                         <Button Command="{Binding ToggleSignCommand}"
-                                Style="{StaticResource LinkButtonStyle}" FontSize="12" Padding="0,2"
+                                Style="{StaticResource LinkButtonStyle}" FontSize="{DynamicResource Fs120}" Padding="0,2"
                                 HorizontalAlignment="Left" Margin="0,2,0,0"
                                 ToolTip="{Binding SignDetailTip}"
                                 Visibility="{Binding CanExpandSign, Converter={StaticResource BoolToVis}}">
                             <StackPanel Orientation="Horizontal">
                                 <Path Style="{StaticResource FoldChevronStyle}"
                                       Tag="{Binding IsSignExpanded}" Margin="0,0,4,0" />
-                                <TextBlock Text="{Binding SignDetailText}" FontSize="12"
+                                <TextBlock Text="{Binding SignDetailText}" FontSize="{DynamicResource Fs120}"
                                            VerticalAlignment="Center"
                                            Foreground="{DynamicResource TextPrimaryBrush}" />
                             </StackPanel>
@@ -219,7 +219,7 @@
                             Padding="0,4" Click="OnOpenFollowingsClick"
                             ToolTip="查看 TA 关注的 UP 主">
                         <StackPanel MinWidth="64">
-                            <TextBlock Text="{Binding FollowingText}" FontSize="18" FontWeight="SemiBold"
+                            <TextBlock Text="{Binding FollowingText}" FontSize="{DynamicResource Fs180}" FontWeight="SemiBold"
                                        HorizontalAlignment="Center" />
                             <TextBlock Text="关注数" Style="{StaticResource MetaTextStyle}"
                                        HorizontalAlignment="Center" Margin="0,2,0,0" />
@@ -231,7 +231,7 @@
                             Padding="0,4" Click="OnOpenFollowersClick"
                             ToolTip="查看 TA 的粉丝">
                         <StackPanel MinWidth="64">
-                            <TextBlock Text="{Binding FollowerText}" FontSize="18" FontWeight="SemiBold"
+                            <TextBlock Text="{Binding FollowerText}" FontSize="{DynamicResource Fs180}" FontWeight="SemiBold"
                                        HorizontalAlignment="Center" />
                             <TextBlock Text="粉丝数" Style="{StaticResource MetaTextStyle}"
                                        HorizontalAlignment="Center" Margin="0,2,0,0" />
@@ -244,7 +244,7 @@
                          横向 StackPanel 默认把它拉到整行高, 内容从顶部排起, 结果整块比
                          关注数/粉丝数高 4px。居中后自然高度在行内居中, 三项落在同一基线。 -->
                     <StackPanel MinWidth="64" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding LikeText}" FontSize="18" FontWeight="SemiBold"
+                        <TextBlock Text="{Binding LikeText}" FontSize="{DynamicResource Fs180}" FontWeight="SemiBold"
                                    HorizontalAlignment="Center" />
                         <TextBlock Text="获赞数" Style="{StaticResource MetaTextStyle}"
                                    HorizontalAlignment="Center" Margin="0,2,0,0" />
@@ -259,7 +259,7 @@
                         Margin="14,0,0,0" VerticalAlignment="Center" ToolTip="关注 / 取消关注该 UP 主"
                         Style="{StaticResource FollowToggleButtonStyle}"
                         Visibility="{Binding ShowFollowButton, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="{Binding FollowLabel}" FontSize="12" />
+                    <TextBlock Text="{Binding FollowLabel}" FontSize="{DynamicResource Fs120}" />
                 </Button>
             </Grid>
         </Border>
@@ -365,7 +365,7 @@
                            FontSize="30" Foreground="{DynamicResource AccentTextBrush}"
                            HorizontalAlignment="Center" />
                 <TextBlock Text="{Binding Error}" Margin="0,10,0,0" HorizontalAlignment="Center"
-                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" />
+                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource Fs130}" />
                 <Button Content="重试" Style="{StaticResource AccentButtonStyle}"
                         HorizontalAlignment="Center" Margin="0,16,0,0" Padding="24,7"
                         Command="{Binding RefreshCommand}" />
@@ -383,13 +383,13 @@
                          ★ 三枚 chip 的选中态由 code-behind 按 VM.SortOrder 写 Tag="on"/"off"
                            (与播放页评论排序、关注页排版切换同一套约定)。 -->
                     <TextBlock Text="{Binding PageSummary}"
-                               FontSize="15" FontWeight="SemiBold"
+                               FontSize="{DynamicResource Fs150}" FontWeight="SemiBold"
                                TextTrimming="CharacterEllipsis"
                                Margin="8,0,0,2" VerticalAlignment="Center" />
 
                     <!-- 降级排序提示: 只在风控降级时出现(详见 SpaceVideoSort 的说明) -->
                     <TextBlock x:Name="SortFallbackNoticeText"
-                               Text="{Binding SortFallbackNotice}" FontSize="11.5"
+                               Text="{Binding SortFallbackNotice}" FontSize="{DynamicResource Fs115}"
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                Margin="8,2,0,6"
                                Visibility="{Binding ShowSortFallbackNotice, Converter={StaticResource BoolToVis}}" />
@@ -432,7 +432,7 @@
                  ★ 图文的搜索是**本地筛选**(动态接口不支持关键词): 只筛已加载的图文,
                    筛空时页面会继续往后加载(见 VM 的 ShowImageSearchEmpty / 「继续查找」)。 -->
             <TextBlock Grid.Row="0" Margin="36,16,36,8"
-                       Text="{Binding ImageSummary}" FontSize="15" FontWeight="SemiBold"
+                       Text="{Binding ImageSummary}" FontSize="{DynamicResource Fs150}" FontWeight="SemiBold"
                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
 
             <Grid Grid.Row="1">
@@ -456,7 +456,7 @@
 
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
                             Visibility="{Binding ShowImagesErrorOverlay, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="{Binding ImagesError}" FontSize="13" TextWrapping="Wrap"
+                    <TextBlock Text="{Binding ImagesError}" FontSize="{DynamicResource Fs130}" TextWrapping="Wrap" LineHeight="{DynamicResource Lh200}"
                                MaxWidth="420" HorizontalAlignment="Center"
                                Foreground="{DynamicResource TextSecondaryBrush}" />
                     <Button Content="重试" Style="{StaticResource AccentButtonStyle}"
@@ -473,10 +473,10 @@
                     <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                FontSize="26" HorizontalAlignment="Center"
                                Foreground="{DynamicResource TextTertiaryBrush}" />
-                    <TextBlock Text="已加载的图文/专栏里没有匹配的动态" FontSize="13" Margin="0,10,0,0"
+                    <TextBlock Text="已加载的图文/专栏里没有匹配的动态" FontSize="{DynamicResource Fs130}" Margin="0,10,0,0"
                                HorizontalAlignment="Center"
                                Foreground="{DynamicResource TextSecondaryBrush}" />
-                    <TextBlock Text="继续往后加载更早的动态可能会找到" FontSize="11.5"
+                    <TextBlock Text="继续往后加载更早的动态可能会找到" FontSize="{DynamicResource Fs115}"
                                Margin="0,6,0,0" HorizontalAlignment="Center"
                                Foreground="{DynamicResource TextTertiaryBrush}"
                                Visibility="{Binding ImagesHasMore, Converter={StaticResource BoolToVis}}" />
@@ -502,7 +502,7 @@
             <ScrollViewer x:Name="CollectionScroll" VerticalScrollBarVisibility="Auto"
                           ScrollChanged="OnCollectionsScrollChanged">
                 <StackPanel Margin="36,16,36,24">
-                    <TextBlock Text="{Binding CollectionsSummary}" FontSize="15" FontWeight="SemiBold"
+                    <TextBlock Text="{Binding CollectionsSummary}" FontSize="{DynamicResource Fs150}" FontWeight="SemiBold"
                                Margin="8,0,0,2" />
 
                     <ItemsControl ItemsSource="{Binding Collections}">
@@ -529,7 +529,7 @@
 
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
                         Visibility="{Binding ShowCollectionsErrorOverlay, Converter={StaticResource BoolToVis}}">
-                <TextBlock Text="{Binding CollectionsError}" FontSize="13" TextWrapping="Wrap"
+                <TextBlock Text="{Binding CollectionsError}" FontSize="{DynamicResource Fs130}" TextWrapping="Wrap" LineHeight="{DynamicResource Lh200}"
                            MaxWidth="420" HorizontalAlignment="Center"
                            Foreground="{DynamicResource TextSecondaryBrush}" />
                 <Button Content="重试" Style="{StaticResource AccentButtonStyle}"

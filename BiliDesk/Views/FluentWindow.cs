@@ -29,6 +29,19 @@ public class FluentWindow : Window, IWindowStateTransitionAware
         //   图标字体不受影响 —— 它们是元素上的局部值, 优先级高于这里的继承值
         //   (Styles.xaml 隐式 TextBlock 样式那段长注释说的就是这件事)。
         FontFamily = UiFont.Current;
+        // ★ 字号/行距令牌字典必须**在第一个窗口渲染之前**挂好(2026-12-05)。
+        //   正常启动时 SettingsStore.Load 已经建过了(那里按配置落定倍率), 这里是兜底:
+        //   探针/测试宿主只 new App() 拿资源、**不跑**完整启动流程, 没有 Load。
+        //   少了它, 那些宿主里所有 {DynamicResource Fs12} 会静默回落属性默认值(12),
+        //   看起来"字号设置不起作用"。方法本身幂等, 重复调无副作用。
+        UiTextScale.EnsureInitialized();
+        // ★ 窗口的基准字号也要跟着缩放(2026-12-05)。全项目有 322 个 TextBlock
+        //   **没写 FontSize**(靠继承), 它们吃的是窗口这一层的值 —— 只改令牌不管这里,
+        //   那批文字会原地不动, 表现是"设置页标题变大了、列表文字没变"。
+        //   与上面 FontFamily 同一套路: 所有窗口继承本类, 一处设置全覆盖。
+        //   ★ 用 DynamicResource 而不是 UiTextScale 的静态值: 用户改档时字典一变,
+        //     窗口这一层自动重新解析, 不需要再写一遍"通知所有窗口"。
+        SetResourceReference(FontSizeProperty, UiTextScale.BaseKey);
         SourceInitialized += OnSourceInitialized;
         // ★ 任务栏自动隐藏/换显示器等让"工作区"变化时, 最大化窗口会被系统重新摆放,
         //   但 WindowState 不变(不会触发 StateChanged) —— 尺寸一变就按新几何补一次内缩。

@@ -11,23 +11,23 @@
     <ItemsControl ItemsSource="{x:Static helpers:DisclaimerText.Lines}">
         <ItemsControl.ItemTemplate>
             <DataTemplate>
-                <TextBlock Text="{Binding Text}" TextWrapping="Wrap">
+                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}">
                     <TextBlock.Style>
                         <!-- 显式设 Style 会跳过 App 级那个隐式 TextBlock 样式, 字体改由窗口继承 -->
                         <Style TargetType="TextBlock">
-                            <Setter Property="FontSize" Value="13" />
+                            <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
                             <Setter Property="LineHeight" Value="21" />
                             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
                             <Setter Property="Margin" Value="0,0,0,9" />
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding Level}" Value="0">
-                                    <Setter Property="FontSize" Value="20" />
+                                    <Setter Property="FontSize" Value="{DynamicResource Fs200}" />
                                     <Setter Property="FontWeight" Value="SemiBold" />
                                     <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                     <Setter Property="Margin" Value="0,0,0,14" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding Level}" Value="1">
-                                    <Setter Property="FontSize" Value="14" />
+                                    <Setter Property="FontSize" Value="{DynamicResource Fs140}" />
                                     <Setter Property="FontWeight" Value="SemiBold" />
                                     <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                     <Setter Property="Margin" Value="0,16,0,7" />

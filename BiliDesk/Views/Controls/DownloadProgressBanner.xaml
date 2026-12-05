@@ -71,7 +71,7 @@
                            FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                            FontSize="13" Margin="0,0,8,0" VerticalAlignment="Center"
                            Foreground="{DynamicResource AccentTextBrush}" />
-                <TextBlock Grid.Column="1" x:Name="Text" FontSize="13"
+                <TextBlock Grid.Column="1" x:Name="Text" FontSize="{DynamicResource Fs130}"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                            Foreground="{DynamicResource TextPrimaryBrush}" />
             </Grid>
@@ -82,7 +82,7 @@
                 HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,7,0"
                 ToolTip="终止下载" AutomationProperties.Name="终止下载"
                 Click="OnCancelClick">
-            <TextBlock Text="终止" FontSize="11.5"
+            <TextBlock Text="终止" FontSize="{DynamicResource Fs115}"
                        Foreground="{DynamicResource DangerTextBrush}" />
         </Button>
     </Grid>

@@ -23,7 +23,7 @@
             <!-- 左 19 / 右 22: 左边让给框内的图标, 右边让给"显示/隐藏密码"按钮。
                  共用样式把这个 Padding 既当外边距又当内边距用(见文末注释), 所以正文起点 = 19*2+3 = 41 -->
             <Setter Property="Padding" Value="19,8,22,8" />
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
@@ -54,7 +54,7 @@
                BasedOn="{StaticResource BareIconButtonStyle}">
             <Setter Property="Width" Value="30" />
             <Setter Property="Height" Value="30" />
-            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontSize" Value="{DynamicResource Fs150}" />
             <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
         </Style>
     </views:FluentWindow.Resources>
@@ -76,11 +76,11 @@
                             <GradientStop Color="#FC9DB6" Offset="1" />
                         </LinearGradientBrush>
                     </Border.Background>
-                    <TextBlock Text="B" Foreground="White" FontWeight="Bold" FontSize="20"
+                    <TextBlock Text="B" Foreground="White" FontWeight="Bold" FontSize="{DynamicResource Fs200}"
                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
                 <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-                    <TextBlock Text="登录哔哩哔哩" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock Text="登录哔哩哔哩" FontSize="{DynamicResource Fs180}" FontWeight="SemiBold" />
                     <TextBlock x:Name="SubtitleText" Text="打开哔哩哔哩手机客户端扫码登录"
                                Style="{StaticResource MetaTextStyle}" Margin="0,3,0,0" />
                 </StackPanel>
@@ -129,8 +129,8 @@
                                    Foreground="{DynamicResource TextTertiaryBrush}"
                                    HorizontalAlignment="Center" />
                         <TextBlock x:Name="QrOverlayText" Text="二维码已过期" Margin="0,10,0,0"
-                                   FontSize="13.5" Foreground="{DynamicResource TextPrimaryBrush}"
-                                   HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                                   FontSize="{DynamicResource Fs135}" Foreground="{DynamicResource TextPrimaryBrush}"
+                                   HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" LineHeight="{DynamicResource Lh210}" />
                         <Button x:Name="QrOverlayButton" Content="点击刷新" Visibility="Collapsed"
                                 Style="{StaticResource AccentButtonStyle}" Padding="20,6" Margin="0,14,0,0"
                                 HorizontalAlignment="Center" Click="OnQrRefresh" />
@@ -139,7 +139,7 @@
 
                 <TextBlock x:Name="QrStatusText" Grid.Row="1" Margin="0,14,0,0"
                            Style="{StaticResource MetaTextStyle}" TextAlignment="Center"
-                           TextWrapping="Wrap" HorizontalAlignment="Center" />
+                           TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" HorizontalAlignment="Center" />
             </Grid>
 
             <StackPanel x:Name="PwdPanel" VerticalAlignment="Center" Visibility="Collapsed">
@@ -155,7 +155,7 @@
                                HorizontalAlignment="Left" VerticalAlignment="Center" Margin="13,0,0,0" />
                     <!-- 提示文字(空框时显示)。左边距比正文起点(41)右 3px, 免得压住光标 -->
                     <TextBlock x:Name="AccountHint" Text="手机号 / 邮箱 / 用户名"
-                               FontSize="13" IsHitTestVisible="False"
+                               FontSize="{DynamicResource Fs130}" IsHitTestVisible="False"
                                Foreground="{DynamicResource TextTertiaryBrush}"
                                HorizontalAlignment="Left" VerticalAlignment="Center" Margin="44,0,10,0" />
                 </Grid>
@@ -173,7 +173,7 @@
                                Foreground="{DynamicResource TextTertiaryBrush}"
                                HorizontalAlignment="Left" VerticalAlignment="Center" Margin="13,0,0,0" />
                     <TextBlock x:Name="PwdHint" Text="密码"
-                               FontSize="13" IsHitTestVisible="False"
+                               FontSize="{DynamicResource Fs130}" IsHitTestVisible="False"
                                Foreground="{DynamicResource TextTertiaryBrush}"
                                HorizontalAlignment="Left" VerticalAlignment="Center" Margin="44,0,10,0" />
                     <!-- 显示 / 隐藏密码(E7B3 眼睛 / ED1A 划线眼)。样式自带图标字体补丁 -->
@@ -183,14 +183,14 @@
                 </Grid>
 
                 <TextBlock x:Name="PwdErrorText" Visibility="Collapsed" Margin="2,10,0,0"
-                           FontSize="12" TextWrapping="Wrap"
+                           FontSize="{DynamicResource Fs120}" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}"
                            Foreground="{DynamicResource DangerTextBrush}" />
 
                 <Button x:Name="PwdLoginButton" Content="登录" Margin="0,16,0,0"
                         Style="{StaticResource AccentButtonStyle}" Padding="0,9"
                         HorizontalAlignment="Stretch" Click="OnPasswordLogin" />
 
-                <TextBlock Margin="2,12,0,0" Style="{StaticResource MetaTextStyle}" TextWrapping="Wrap"
+                <TextBlock Margin="2,12,0,0" Style="{StaticResource MetaTextStyle}" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}"
                            Text="哔哩哔哩要求密码登录时完成人机验证; 点「登录」后会打开官方页面并替你填好账号密码。" />
             </StackPanel>
 
@@ -205,7 +205,7 @@
                         BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1">
                     <Grid>
                         <TextBlock x:Name="WebHintText" Text="正在打开官方登录页…"
-                                   TextWrapping="Wrap" FontSize="12" Margin="0,0,170,0"
+                                   TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" FontSize="{DynamicResource Fs120}" Margin="0,0,170,0"
                                    VerticalAlignment="Center"
                                    Foreground="{DynamicResource TextSecondaryBrush}" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
@@ -229,6 +229,6 @@
         <!-- 底部说明 -->
         <TextBlock Grid.Row="2" Text="登录状态仅保存在本机, 用于访问哔哩哔哩, 请勿外借账号"
                    Style="{StaticResource MetaTextStyle}" HorizontalAlignment="Center"
-                   Margin="20,14,20,18" TextWrapping="Wrap" TextAlignment="Center" />
+                   Margin="20,14,20,18" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" TextAlignment="Center" />
     </Grid>
 </views:FluentWindow>

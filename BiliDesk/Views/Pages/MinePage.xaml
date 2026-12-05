@@ -153,7 +153,7 @@
                            HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
             <TextBlock Text="登录后查看你的收藏、历史与硬币经验"
-                       FontSize="14" Margin="0,18,0,0" HorizontalAlignment="Center"
+                       FontSize="{DynamicResource Fs140}" Margin="0,18,0,0" HorizontalAlignment="Center"
                        Foreground="{DynamicResource TextSecondaryBrush}" />
             <Button Content="去登录" Style="{StaticResource AccentButtonStyle}"
                     Padding="28,8" Margin="0,18,0,0" HorizontalAlignment="Center"
@@ -224,7 +224,7 @@
                                         <StackPanel Orientation="Horizontal">
                                             <!-- MaxWidth + 省略号: 昵称过长时会把右边的统计入口挤出可视区
                                                  (资料头是 StackPanel 里的 Grid, 超宽不会换行, 只会裁掉右边) -->
-                                            <TextBlock Text="{Binding Name}" FontSize="22" FontWeight="SemiBold"
+                                            <TextBlock Text="{Binding Name}" FontSize="{DynamicResource Fs220}" FontWeight="SemiBold"
                                                        VerticalAlignment="Center" MaxWidth="240"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"
                                                        Foreground="{DynamicResource TextPrimaryBrush}" />
@@ -233,7 +233,7 @@
                                                     VerticalAlignment="Center"
                                                     Background="{DynamicResource AccentSoftFillBrush}"
                                                     Visibility="{Binding LevelText, Converter={StaticResource StrToVis}}">
-                                                <TextBlock Text="{Binding LevelText}" FontSize="11" FontWeight="SemiBold"
+                                                <TextBlock Text="{Binding LevelText}" FontSize="{DynamicResource Fs110}" FontWeight="SemiBold"
                                                            Foreground="{DynamicResource AccentTextBrush}" />
                                             </Border>
                                         </StackPanel>
@@ -252,16 +252,16 @@
                                             </Grid.RowDefinitions>
 
                                             <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,6,0,0">
-                                                <TextBlock Text="硬币" FontSize="12"
+                                                <TextBlock Text="硬币" FontSize="{DynamicResource Fs120}"
                                                            Foreground="{DynamicResource TextTertiaryBrush}" />
-                                                <TextBlock Text="{Binding CoinsText}" FontSize="12" Margin="4,0,0,0"
+                                                <TextBlock Text="{Binding CoinsText}" FontSize="{DynamicResource Fs120}" Margin="4,0,0,0"
                                                            Foreground="{DynamicResource TextSecondaryBrush}" />
                                                 <!-- 经验: 没拿到(ExpText 为空)时整段隐藏 -->
                                                 <StackPanel Orientation="Horizontal" Margin="20,0,0,0"
                                                             Visibility="{Binding ExpText, Converter={StaticResource StrToVis}}">
-                                                    <TextBlock Text="经验" FontSize="12"
+                                                    <TextBlock Text="经验" FontSize="{DynamicResource Fs120}"
                                                                Foreground="{DynamicResource TextTertiaryBrush}" />
-                                                    <TextBlock Text="{Binding ExpText}" FontSize="12" Margin="4,0,0,0"
+                                                    <TextBlock Text="{Binding ExpText}" FontSize="{DynamicResource Fs120}" Margin="4,0,0,0"
                                                                Foreground="{DynamicResource TextSecondaryBrush}" />
                                                 </StackPanel>
                                             </StackPanel>
@@ -283,7 +283,7 @@
                                                              Maximum="1" Value="{Binding ExpProgress, Mode=OneWay}"
                                                              VerticalAlignment="Center" />
                                                 <TextBlock Grid.Column="1" Margin="8,0,0,0"
-                                                           Text="{Binding ExpPercentText}" FontSize="11"
+                                                           Text="{Binding ExpPercentText}" FontSize="{DynamicResource Fs110}"
                                                            VerticalAlignment="Center"
                                                            Foreground="{DynamicResource TextTertiaryBrush}" />
                                             </Grid>
@@ -311,10 +311,10 @@
                                         MinWidth="72" Padding="0,6" Command="{Binding OpenDynamicsCommand}"
                                         ToolTip="查看我的动态">
                                     <StackPanel HorizontalAlignment="Center">
-                                        <TextBlock Text="{Binding DynamicText}" FontSize="20" FontWeight="SemiBold"
+                                        <TextBlock Text="{Binding DynamicText}" FontSize="{DynamicResource Fs200}" FontWeight="SemiBold"
                                                    HorizontalAlignment="Center"
                                                    Foreground="{DynamicResource TextPrimaryBrush}" />
-                                        <TextBlock Text="动态" FontSize="11" Margin="0,4,0,0" HorizontalAlignment="Center"
+                                        <TextBlock Text="动态" FontSize="{DynamicResource Fs110}" Margin="0,4,0,0" HorizontalAlignment="Center"
                                                    Foreground="{DynamicResource TextTertiaryBrush}" />
                                     </StackPanel>
                                 </Button>
@@ -322,10 +322,10 @@
                                         MinWidth="72" Padding="0,6" Command="{Binding OpenFollowingsCommand}"
                                         ToolTip="查看我关注的 UP 主">
                                     <StackPanel HorizontalAlignment="Center">
-                                        <TextBlock Text="{Binding FollowingText}" FontSize="20" FontWeight="SemiBold"
+                                        <TextBlock Text="{Binding FollowingText}" FontSize="{DynamicResource Fs200}" FontWeight="SemiBold"
                                                    HorizontalAlignment="Center"
                                                    Foreground="{DynamicResource TextPrimaryBrush}" />
-                                        <TextBlock Text="关注" FontSize="11" Margin="0,4,0,0" HorizontalAlignment="Center"
+                                        <TextBlock Text="关注" FontSize="{DynamicResource Fs110}" Margin="0,4,0,0" HorizontalAlignment="Center"
                                                    Foreground="{DynamicResource TextTertiaryBrush}" />
                                     </StackPanel>
                                 </Button>
@@ -333,10 +333,10 @@
                                         MinWidth="72" Padding="0,6" Command="{Binding OpenFollowersCommand}"
                                         ToolTip="查看我的粉丝">
                                     <StackPanel HorizontalAlignment="Center">
-                                        <TextBlock Text="{Binding FollowerText}" FontSize="20" FontWeight="SemiBold"
+                                        <TextBlock Text="{Binding FollowerText}" FontSize="{DynamicResource Fs200}" FontWeight="SemiBold"
                                                    HorizontalAlignment="Center"
                                                    Foreground="{DynamicResource TextPrimaryBrush}" />
-                                        <TextBlock Text="粉丝" FontSize="11" Margin="0,4,0,0" HorizontalAlignment="Center"
+                                        <TextBlock Text="粉丝" FontSize="{DynamicResource Fs110}" Margin="0,4,0,0" HorizontalAlignment="Center"
                                                    Foreground="{DynamicResource TextTertiaryBrush}" />
                                     </StackPanel>
                                 </Button>
@@ -390,7 +390,7 @@
                                     <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
                                 </Style>
                                 <Style x:Key="QuickEntryText" TargetType="TextBlock">
-                                    <Setter Property="FontSize" Value="13" />
+                                    <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
                                     <Setter Property="Margin" Value="8,0,0,0" />
                                     <Setter Property="VerticalAlignment" Value="Center" />
                                     <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
@@ -436,10 +436,10 @@
                        卡片下边缘已经是一条明确的分区线, 再叠一条线两行会显得密。 -->
                 <Grid Margin="0,28,0,0">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="我的收藏" FontSize="15" FontWeight="SemiBold"
+                        <TextBlock Text="我的收藏" FontSize="{DynamicResource Fs150}" FontWeight="SemiBold"
                                    VerticalAlignment="Center"
                                    Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <TextBlock Text="{Binding FavCountText}" FontSize="15" FontWeight="SemiBold"
+                        <TextBlock Text="{Binding FavCountText}" FontSize="{DynamicResource Fs150}" FontWeight="SemiBold"
                                    Margin="8,0,0,0" VerticalAlignment="Center"
                                    Foreground="{DynamicResource TextTertiaryBrush}"
                                    Visibility="{Binding FavCountText, Converter={StaticResource StrToVis}}" />
@@ -471,7 +471,7 @@
                     <controls:LoadingRing Width="26" Height="26" HorizontalAlignment="Center" />
                 </StackPanel>
 
-                <TextBlock Text="{Binding FolderError}" FontSize="13" Margin="0,18,0,0"
+                <TextBlock Text="{Binding FolderError}" FontSize="{DynamicResource Fs130}" Margin="0,18,0,0"
                            HorizontalAlignment="Center"
                            Foreground="{DynamicResource TextTertiaryBrush}"
                            Visibility="{Binding FolderError, Converter={StaticResource StrToVis}}" />
@@ -523,10 +523,10 @@
                                                    FontSize="12" Foreground="White" />
                                     </Button>
                                 </Grid>
-                                <TextBlock Text="{Binding Title}" FontSize="13" Margin="2,8,0,0"
+                                <TextBlock Text="{Binding Title}" FontSize="{DynamicResource Fs130}" Margin="2,8,0,0"
                                            TextTrimming="CharacterEllipsis"
                                            Foreground="{DynamicResource TextPrimaryBrush}" />
-                                <TextBlock FontSize="11" Margin="2,3,0,0"
+                                <TextBlock FontSize="{DynamicResource Fs110}" Margin="2,3,0,0"
                                            Foreground="{DynamicResource TextTertiaryBrush}">
                                     <Run Text="共" /><Run Text="{Binding MediaCount, Mode=OneWay}" /><Run Text="条视频 · " /><Run Text="{Binding PrivacyText, Mode=OneWay}" />
                                 </TextBlock>

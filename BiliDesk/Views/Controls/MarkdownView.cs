@@ -83,13 +83,16 @@ public sealed class MarkdownView : StackPanel
     /// <summary>分组标题(`### 新增` / `### 修复`)。第一块不留上边距, 免得卡片顶部空一块。</summary>
     private static TextBlock BuildHeading(MdBlock block, bool isFirst)
     {
+        var size = block.Level <= 2 ? 15.5 : 14;
         var text = new TextBlock
         {
             TextWrapping = TextWrapping.Wrap,
-            FontSize = block.Level <= 2 ? 15.5 : 14,
             FontWeight = FontWeights.SemiBold,
             Margin = new Thickness(0, isFirst ? 0 : (block.Level <= 2 ? 20 : 16), 0, 6)
         };
+        // ★ 字号/行高走令牌(2026-12-05): 代码 new 出来的 TextBlock 写的是**局部值**,
+        //   优先级高于继承与 Style, 不显式绑令牌就永远停在设计字号上(用户改字号时不动)。
+        UiTextScale.BindFontSizeAndLineHeight(text, size);
         text.SetResourceReference(TextElement.ForegroundProperty, "TextPrimaryBrush");
         FillInlines(text.Inlines, block.Text, text);
         return text;
@@ -101,10 +104,9 @@ public sealed class MarkdownView : StackPanel
         var text = new TextBlock
         {
             TextWrapping = TextWrapping.Wrap,
-            FontSize = BodyFontSize,
-            LineHeight = BodyLineHeight,
             Margin = new Thickness(0, 0, 0, 8)
         };
+        UiTextScale.BindFontSizeAndLineHeight(text, BodyFontSize);
         text.SetResourceReference(TextElement.ForegroundProperty, "TextSecondaryBrush");
         FillInlines(text.Inlines, block.Text, text);
 
@@ -119,10 +121,10 @@ public sealed class MarkdownView : StackPanel
             {
                 Text = block.Meta + ".",
                 FontFamily = MonoFont,
-                FontSize = 12,
                 Margin = new Thickness(0, 3, 8, 0),
                 VerticalAlignment = VerticalAlignment.Top
             };
+            UiTextScale.BindFontSize(number, 12);
             number.SetResourceReference(TextElement.ForegroundProperty, "AccentTextBrush");
             row.Children.Add(number);
             Grid.SetColumn(text, 1);
@@ -155,10 +157,9 @@ public sealed class MarkdownView : StackPanel
         var text = new TextBlock
         {
             TextWrapping = TextWrapping.Wrap,
-            FontSize = BodyFontSize,
-            LineHeight = BodyLineHeight,
             Margin = new Thickness(0, 0, 0, 8)
         };
+        UiTextScale.BindFontSizeAndLineHeight(text, BodyFontSize);
         text.SetResourceReference(TextElement.ForegroundProperty, "TextSecondaryBrush");
         FillInlines(text.Inlines, block.Text, text);
         return text;
@@ -183,10 +184,9 @@ public sealed class MarkdownView : StackPanel
 
         var text = new TextBlock
         {
-            TextWrapping = TextWrapping.Wrap,
-            FontSize = BodyFontSize,
-            LineHeight = BodyLineHeight
+            TextWrapping = TextWrapping.Wrap
         };
+        UiTextScale.BindFontSizeAndLineHeight(text, BodyFontSize);
         text.SetResourceReference(TextElement.ForegroundProperty, "TextTertiaryBrush");
         FillInlines(text.Inlines, block.Text, text);
         Grid.SetColumn(text, 1);
@@ -200,10 +200,9 @@ public sealed class MarkdownView : StackPanel
         {
             Text = block.Text,
             TextWrapping = TextWrapping.Wrap,
-            FontFamily = MonoFont,
-            FontSize = 12,
-            LineHeight = 18
+            FontFamily = MonoFont
         };
+        UiTextScale.BindFontSizeAndLineHeight(text, 12);
         text.SetResourceReference(TextElement.ForegroundProperty, "TextSecondaryBrush");
 
         var card = new Border
@@ -249,9 +248,9 @@ public sealed class MarkdownView : StackPanel
                 {
                     var code = new Run(span.Text)
                     {
-                        FontFamily = MonoFont,
-                        FontSize = 12
+                        FontFamily = MonoFont
                     };
+                    UiTextScale.BindFontSize(code, 12);
                     code.SetResourceReference(TextElement.ForegroundProperty, "TextPrimaryBrush");
                     code.SetResourceReference(TextElement.BackgroundProperty, "ControlFillDefaultBrush");
                     target.Add(code);
@@ -268,9 +267,9 @@ public sealed class MarkdownView : StackPanel
                     var key = new Run(span.Text)
                     {
                         FontFamily = MonoFont,
-                        FontSize = 12,
                         FontWeight = FontWeights.SemiBold
                     };
+                    UiTextScale.BindFontSize(key, 12);
                     key.SetResourceReference(TextElement.ForegroundProperty, "TextPrimaryBrush");
                     key.SetResourceReference(TextElement.BackgroundProperty, "AccentSoftFillBrush");
                     target.Add(key);

@@ -77,7 +77,7 @@
                                 <TextBlock Text="历史记录" Style="{StaticResource PageTitleStyle}" />
                                 <TextBlock Text="{Binding HeaderCountText}"
                                            VerticalAlignment="Bottom" Margin="6,0,0,6"
-                                           Foreground="{DynamicResource TextTertiaryBrush}" FontSize="14" />
+                                           Foreground="{DynamicResource TextTertiaryBrush}" FontSize="{DynamicResource Fs140}" />
                             </StackPanel>
 
                             <!-- [ 编辑模式 ] 标题 + 已选计数 + 进度 -->
@@ -86,10 +86,10 @@
                                 <TextBlock Text="选择要删除的记录" Style="{StaticResource PageTitleStyle}" />
                                 <TextBlock Text="{Binding SelectedText}"
                                            VerticalAlignment="Bottom" Margin="10,0,0,6"
-                                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" />
+                                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource Fs130}" />
                                 <!-- 正在逐条删时把进度显示出来: 一次要发 N 个请求, 没有进度会像卡住了 -->
                                 <TextBlock Text="{Binding BusyText}" VerticalAlignment="Bottom" Margin="10,0,0,6"
-                                           FontSize="12" Foreground="{DynamicResource DangerTextBrush}"
+                                           FontSize="{DynamicResource Fs120}" Foreground="{DynamicResource DangerTextBrush}"
                                            Visibility="{Binding BusyText, Converter={StaticResource StrToVis}}" />
                             </StackPanel>
                         </Grid>
@@ -141,10 +141,10 @@
                                不该出现「重试」按钮。 -->
                         <StackPanel HorizontalAlignment="Center" Margin="0,48,0,24"
                                     Visibility="{Binding ShowNoMatch, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="没有找到匹配的记录" FontSize="13"
+                            <TextBlock Text="没有找到匹配的记录" FontSize="{DynamicResource Fs130}"
                                        HorizontalAlignment="Center"
                                        Foreground="{DynamicResource TextSecondaryBrush}" />
-                            <TextBlock Text="{Binding NoMatchHint}" FontSize="12" Margin="0,8,0,0"
+                            <TextBlock Text="{Binding NoMatchHint}" FontSize="{DynamicResource Fs120}" Margin="0,8,0,0"
                                        HorizontalAlignment="Center"
                                        Foreground="{DynamicResource TextTertiaryBrush}" />
                         </StackPanel>
@@ -164,7 +164,7 @@
                             <StackPanel Orientation="Horizontal"
                                         Visibility="{Binding SearchingDeeper, Converter={StaticResource BoolToVis}}">
                                 <controls:LoadingRing Width="14" Height="14" />
-                                <TextBlock Text="正在更早的记录中查找…" Margin="8,0,0,0" FontSize="12"
+                                <TextBlock Text="正在更早的记录中查找…" Margin="8,0,0,0" FontSize="{DynamicResource Fs120}"
                                            VerticalAlignment="Center"
                                            Foreground="{DynamicResource TextTertiaryBrush}" />
                             </StackPanel>
@@ -253,7 +253,7 @@
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Panel.ZIndex="10"
                     Visibility="{Binding Error, Converter={StaticResource StrToVis}}">
             <TextBlock Text="{Binding Error}" Foreground="{DynamicResource TextSecondaryBrush}"
-                       FontSize="13" HorizontalAlignment="Center" TextWrapping="Wrap"
+                       FontSize="{DynamicResource Fs130}" HorizontalAlignment="Center" TextWrapping="Wrap" LineHeight="{DynamicResource Lh200}"
                        TextAlignment="Center" />
             <Button Content="重试" Style="{StaticResource AccentButtonStyle}"
                     HorizontalAlignment="Center" Margin="0,16,0,0" Padding="24,7"
@@ -285,9 +285,9 @@
                     CornerRadius="10" Padding="10,5"
                     Visibility="{Binding IsEditMode, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
-                    <TextBlock Text="{Binding SelectedText}" FontSize="12" HorizontalAlignment="Right"
+                    <TextBlock Text="{Binding SelectedText}" FontSize="{DynamicResource Fs120}" HorizontalAlignment="Right"
                                Foreground="{DynamicResource TextSecondaryBrush}" />
-                    <TextBlock Text="{Binding BusyText}" FontSize="11" HorizontalAlignment="Right"
+                    <TextBlock Text="{Binding BusyText}" FontSize="{DynamicResource Fs110}" HorizontalAlignment="Right"
                                Margin="0,2,0,0" Foreground="{DynamicResource DangerTextBrush}"
                                TextTrimming="CharacterEllipsis" MaxWidth="180"
                                Visibility="{Binding BusyText, Converter={StaticResource StrToVis}}" />

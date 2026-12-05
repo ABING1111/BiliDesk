@@ -71,7 +71,7 @@
 
         <!-- 头部: 标题 + 视频名(副标题截断, 别让长标题把窗口撑变形) -->
         <StackPanel Grid.Row="0" Margin="22,20,22,10">
-            <TextBlock Text="收藏到收藏夹" FontSize="17" FontWeight="SemiBold"
+            <TextBlock Text="收藏到收藏夹" FontSize="{DynamicResource Fs170}" FontWeight="SemiBold"
                        Foreground="{DynamicResource TextPrimaryBrush}" />
             <TextBlock x:Name="SubtitleText" Style="{StaticResource MetaTextStyle}"
                        Margin="0,5,0,0" TextTrimming="CharacterEllipsis" />
@@ -84,15 +84,15 @@
                 <!-- 一个夹都没有时的提示(新建按钮在底部左侧, 见下) -->
                 <TextBlock x:Name="EmptyHint" Text="还没有收藏夹，点下方的「新建收藏夹」创建一个"
                            Visibility="Collapsed"
-                           Margin="12,18,12,0" TextWrapping="Wrap" TextAlignment="Center"
-                           FontSize="12.5" Foreground="{DynamicResource TextTertiaryBrush}" />
+                           Margin="12,18,12,0" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" TextAlignment="Center"
+                           FontSize="{DynamicResource Fs125}" Foreground="{DynamicResource TextTertiaryBrush}" />
                 <ItemsControl x:Name="FolderList">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <CheckBox Style="{StaticResource FavFolderRowStyle}"
                                       IsChecked="{Binding IsChecked, Mode=TwoWay}">
                                 <StackPanel>
-                                    <TextBlock Text="{Binding Folder.Title}" FontSize="13.5"
+                                    <TextBlock Text="{Binding Folder.Title}" FontSize="{DynamicResource Fs135}"
                                                TextTrimming="CharacterEllipsis"
                                                Foreground="{DynamicResource TextPrimaryBrush}" />
                                     <TextBlock Text="{Binding MetaText}">

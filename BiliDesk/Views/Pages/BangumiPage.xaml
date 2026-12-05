@@ -115,21 +115,21 @@
                     </Border>
 
                     <StackPanel Grid.Column="1" Margin="24,0,0,0" VerticalAlignment="Top">
-                        <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="Bold"
-                                   TextWrapping="Wrap" MaxHeight="64"
+                        <TextBlock Text="{Binding Title}" FontSize="{DynamicResource Fs240}" FontWeight="Bold"
+                                   TextWrapping="Wrap" LineHeight="{DynamicResource Lh370}" MaxHeight="{DynamicResource Mh37x2}"
                                    Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <TextBlock Text="{Binding Subtitle}" FontSize="13" Margin="0,8,0,0"
-                                   TextWrapping="Wrap" MaxHeight="36"
+                        <TextBlock Text="{Binding Subtitle}" FontSize="{DynamicResource Fs130}" Margin="0,8,0,0"
+                                   TextWrapping="Wrap" LineHeight="{DynamicResource Lh200}" MaxHeight="{DynamicResource Mh20x2}"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    Visibility="{Binding Subtitle, Converter={StaticResource StrToVis}}" />
-                        <TextBlock Text="{Binding MetaLine}" FontSize="12" Margin="0,6,0,0"
-                                   TextWrapping="Wrap"
+                        <TextBlock Text="{Binding MetaLine}" FontSize="{DynamicResource Fs120}" Margin="0,6,0,0"
+                                   TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}"
                                    Foreground="{DynamicResource AccentTextBrush}"
                                    Visibility="{Binding MetaLine, Converter={StaticResource StrToVis}}" />
 
                         <!-- 简介: 2026-11-14 换 LinkTextBlock, 简介里的链接也能点(点开走内置浏览器) -->
-                        <controls:LinkTextBlock SourceText="{Binding Evaluate}" FontSize="12"
-                                   Margin="0,14,0,0" TextWrapping="Wrap" MaxHeight="84"
+                        <controls:LinkTextBlock SourceText="{Binding Evaluate}" FontSize="{DynamicResource Fs120}"
+                                   Margin="0,14,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" MaxHeight="{DynamicResource Mh19x4}"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    Visibility="{Binding Evaluate, Converter={StaticResource StrToVis}}" />
                     </StackPanel>

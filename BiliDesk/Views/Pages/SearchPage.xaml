@@ -97,7 +97,7 @@
                            FontSize="44" Foreground="{DynamicResource TextTertiaryBrush}"
                            HorizontalAlignment="Center" />
                 <TextBlock Text="{Binding IdleHint}" Margin="0,14,0,0"
-                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" />
+                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource Fs130}" />
             </StackPanel>
 
             <!-- 搜索中 -->
@@ -258,7 +258,7 @@
                                  Foreground="{DynamicResource TextPrimaryBrush}"
                                  CaretBrush="{DynamicResource TextPrimaryBrush}"
                                  SelectionBrush="{DynamicResource AccentBrush}"
-                                 FontSize="14" Padding="10,0,72,0"
+                                 FontSize="{DynamicResource Fs140}" Padding="10,0,72,0"
                                  VerticalContentAlignment="Center"
                                  FocusVisualStyle="{x:Null}"
                                  Text="{Binding Keyword, UpdateSourceTrigger=PropertyChanged}"
@@ -278,7 +278,7 @@
                              「搜索」按钮已按"主页那种样式"去掉: 输入框回车、点这枚放大镜都能搜)。 -->
                         <Button x:Name="BtnSearchGo" Content="&#xE721;"
                                 Style="{StaticResource BareIconButtonStyle}"
-                                Width="30" Height="30" FontSize="15"
+                                Width="30" Height="30" FontSize="{DynamicResource Fs150}"
                                 HorizontalAlignment="Right" Margin="0,0,4,0"
                                 Foreground="{DynamicResource TextSecondaryBrush}"
                                 ToolTip="搜索" Click="OnSearchGoClick" />
@@ -305,7 +305,7 @@
                                  历史为空时只藏这一段。 -->
                             <StackPanel Visibility="{Binding HasHistory, Converter={StaticResource BoolToVis}}">
                             <Grid Margin="0,14,0,0">
-                                <TextBlock Text="搜索历史" FontSize="13" FontWeight="SemiBold"
+                                <TextBlock Text="搜索历史" FontSize="{DynamicResource Fs130}" FontWeight="SemiBold"
                                            VerticalAlignment="Center"
                                            Foreground="{DynamicResource TextPrimaryBrush}" />
                                 <!-- 文字色写进显式 TextBlock 的局部值: 全局隐式 TextBlock 样式带
@@ -316,7 +316,7 @@
                                         HorizontalAlignment="Right" VerticalAlignment="Center"
                                         Padding="8,3" Command="{Binding ClearHistoryCommand}"
                                         ToolTip="清空搜索历史">
-                                    <TextBlock Text="清空" FontSize="11"
+                                    <TextBlock Text="清空" FontSize="{DynamicResource Fs110}"
                                                Foreground="{DynamicResource TextTertiaryBrush}" />
                                 </Button>
                             </Grid>

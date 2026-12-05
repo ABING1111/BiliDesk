@@ -54,7 +54,7 @@
                 </Border.Style>
                 <StackPanel Orientation="Horizontal">
                     <Image Width="24" Height="24" Source="{Binding Icon}" />
-                    <TextBlock Text="{Binding Name}" FontSize="13" Margin="8,0,0,0"
+                    <TextBlock Text="{Binding Name}" FontSize="{DynamicResource Fs130}" Margin="8,0,0,0"
                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Foreground="{DynamicResource TextPrimaryBrush}" />
                 </StackPanel>
@@ -212,7 +212,7 @@
                             <!-- 文字外面套一层 Grid 是为了能在窄档里动画 Height(见根元素那组 VisualState):
                                  TextBlock 自己在 FontSize 11 下没有确定高度, 动画 Height 会先撑变形。 -->
                             <Grid x:Name="NavLabelHome" Height="15" Margin="0,4,0,0">
-                                <TextBlock Text="首页" FontSize="11"
+                                <TextBlock Text="首页" FontSize="{DynamicResource Fs110}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Grid>
                         </StackPanel>
@@ -229,7 +229,7 @@
                                   StrokeThickness="1.6" Width="18" Height="18"
                                   Stretch="Uniform" HorizontalAlignment="Center" />
                             <Grid x:Name="NavLabelFollow" Height="15" Margin="0,4,0,0">
-                                <TextBlock Text="动态" FontSize="11"
+                                <TextBlock Text="动态" FontSize="{DynamicResource Fs110}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Grid>
                         </StackPanel>
@@ -246,7 +246,7 @@
                             <TextBlock Text="&#xE77B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                        FontSize="18" HorizontalAlignment="Center" />
                             <Grid x:Name="NavLabelMine" Height="15" Margin="0,4,0,0">
-                                <TextBlock Text="我的" FontSize="11"
+                                <TextBlock Text="我的" FontSize="{DynamicResource Fs110}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Grid>
                         </StackPanel>
@@ -261,7 +261,7 @@
                             <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                        FontSize="18" HorizontalAlignment="Center" />
                             <Grid x:Name="NavLabelSettings" Height="15" Margin="0,4,0,0">
-                                <TextBlock Text="设置" FontSize="11"
+                                <TextBlock Text="设置" FontSize="{DynamicResource Fs110}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Grid>
                         </StackPanel>
@@ -336,14 +336,14 @@
                     <DockPanel LastChildFill="True">
                         <Button x:Name="EmbeddedBackButton" DockPanel.Dock="Left"
                                 Style="{StaticResource SubtleButtonStyle}" Click="OnEmbeddedBackClick"
-                                Padding="10,6" FontSize="13" VerticalAlignment="Center" ToolTip="返回上一页">
+                                Padding="10,6" FontSize="{DynamicResource Fs130}" VerticalAlignment="Center" ToolTip="返回上一页">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE72B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                            FontSize="13" VerticalAlignment="Center" />
-                                <TextBlock Text="返回" Margin="6,0,0,0" FontSize="13" VerticalAlignment="Center" />
+                                <TextBlock Text="返回" Margin="6,0,0,0" FontSize="{DynamicResource Fs130}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <TextBlock x:Name="EmbeddedTitle" Margin="14,0,0,0" FontSize="13"
+                        <TextBlock x:Name="EmbeddedTitle" Margin="14,0,0,0" FontSize="{DynamicResource Fs130}"
                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                    Foreground="{DynamicResource TextSecondaryBrush}" />
                     </DockPanel>
@@ -359,7 +359,7 @@
                     Background="{DynamicResource ToastBackgroundBrush}"
                     BorderBrush="{DynamicResource ToastBorderBrush}" BorderThickness="1"
                     Opacity="0" Visibility="Collapsed" IsHitTestVisible="False">
-                <TextBlock x:Name="ToastText" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" />
+                <TextBlock x:Name="ToastText" FontSize="{DynamicResource Fs130}" Foreground="{DynamicResource TextPrimaryBrush}" />
             </Border>
 
             <!--
@@ -415,7 +415,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <TextBlock Grid.Row="0" Text="分区" FontSize="15" FontWeight="SemiBold"
+                <TextBlock Grid.Row="0" Text="分区" FontSize="{DynamicResource Fs150}" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextPrimaryBrush}" />
                 <Grid Grid.Row="1" Margin="0,14,0,0">
                     <Grid.ColumnDefinitions>
@@ -459,7 +459,7 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <Grid Grid.Row="0" Margin="18,12,12,4">
-                        <TextBlock Text="动态详情" FontSize="15" FontWeight="SemiBold"
+                        <TextBlock Text="动态详情" FontSize="{DynamicResource Fs150}" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimaryBrush}"
                                    VerticalAlignment="Center" />
                         <!-- 关闭按钮的 ✕ 用矢量图标(2026-11-28 用户报"X 不在按钮正中间"):

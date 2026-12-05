@@ -33,7 +33,7 @@
                            Foreground="{DynamicResource AccentTextBrush}" />
                 <TextBlock Text="稍后再看" Style="{StaticResource PageTitleStyle}" Margin="10,0,0,0" />
                 <TextBlock Text="{Binding CountText}" VerticalAlignment="Bottom" Margin="6,0,0,6"
-                           Foreground="{DynamicResource TextTertiaryBrush}" FontSize="14" />
+                           Foreground="{DynamicResource TextTertiaryBrush}" FontSize="{DynamicResource Fs140}" />
             </StackPanel>
 
             <!-- [ 编辑模式 ] -->
@@ -41,9 +41,9 @@
                         Visibility="{Binding IsEditMode, Converter={StaticResource BoolToVis}}">
                 <TextBlock Text="编辑稍后再看" Style="{StaticResource PageTitleStyle}" />
                 <TextBlock Text="{Binding SelectedText}" VerticalAlignment="Bottom" Margin="10,0,0,6"
-                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" />
+                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource Fs130}" />
                 <TextBlock Text="{Binding BusyText}" VerticalAlignment="Bottom" Margin="10,0,0,6"
-                           FontSize="12" Foreground="{DynamicResource DangerTextBrush}"
+                           FontSize="{DynamicResource Fs120}" Foreground="{DynamicResource DangerTextBrush}"
                            Visibility="{Binding BusyText, Converter={StaticResource StrToVis}}" />
             </StackPanel>
         </Grid>
@@ -65,7 +65,7 @@
                            FontSize="40" Foreground="{DynamicResource TextTertiaryBrush}"
                            HorizontalAlignment="Center" />
                 <TextBlock Text="{Binding Error}" Foreground="{DynamicResource TextSecondaryBrush}"
-                           FontSize="13" HorizontalAlignment="Center" TextWrapping="Wrap"
+                           FontSize="{DynamicResource Fs130}" HorizontalAlignment="Center" TextWrapping="Wrap" LineHeight="{DynamicResource Lh200}"
                            TextAlignment="Center" Margin="0,14,0,0" />
                 <Button Content="刷新（F5）" Style="{StaticResource AccentButtonStyle}"
                         HorizontalAlignment="Center" Margin="0,16,0,0" Padding="24,7"
@@ -133,9 +133,9 @@
                     CornerRadius="10" Padding="10,5"
                     Visibility="{Binding IsEditMode, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
-                    <TextBlock Text="{Binding SelectedText}" FontSize="12" HorizontalAlignment="Right"
+                    <TextBlock Text="{Binding SelectedText}" FontSize="{DynamicResource Fs120}" HorizontalAlignment="Right"
                                Foreground="{DynamicResource TextSecondaryBrush}" />
-                    <TextBlock Text="{Binding BusyText}" FontSize="11" HorizontalAlignment="Right"
+                    <TextBlock Text="{Binding BusyText}" FontSize="{DynamicResource Fs110}" HorizontalAlignment="Right"
                                Margin="0,2,0,0" Foreground="{DynamicResource DangerTextBrush}"
                                TextTrimming="CharacterEllipsis" MaxWidth="180"
                                Visibility="{Binding BusyText, Converter={StaticResource StrToVis}}" />

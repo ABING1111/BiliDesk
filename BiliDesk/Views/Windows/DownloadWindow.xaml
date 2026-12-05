@@ -86,10 +86,10 @@
             </Border>
 
             <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
-                <TextBlock x:Name="TitleText" Text="下载视频" FontSize="16" FontWeight="SemiBold"
-                           TextWrapping="Wrap" MaxHeight="48" TextTrimming="CharacterEllipsis"
+                <TextBlock x:Name="TitleText" Text="下载视频" FontSize="{DynamicResource Fs160}" FontWeight="SemiBold"
+                           TextWrapping="Wrap" LineHeight="{DynamicResource Lh250}" MaxHeight="{DynamicResource Mh25x2}" TextTrimming="CharacterEllipsis"
                            Foreground="{DynamicResource TextPrimaryBrush}" />
-                <TextBlock x:Name="MetaText" FontSize="12" Margin="0,6,0,0"
+                <TextBlock x:Name="MetaText" FontSize="{DynamicResource Fs120}" Margin="0,6,0,0"
                            TextTrimming="CharacterEllipsis"
                            Foreground="{DynamicResource TextTertiaryBrush}" />
             </StackPanel>
@@ -106,14 +106,14 @@
                 <StackPanel x:Name="LoadingPanel" Orientation="Horizontal" Margin="0,18,0,0"
                             HorizontalAlignment="Center">
                     <controls:LoadingRing Width="18" Height="18" VerticalAlignment="Center" />
-                    <TextBlock Text="正在读取可用清晰度…" FontSize="13" Margin="10,0,0,0"
+                    <TextBlock Text="正在读取可用清晰度…" FontSize="{DynamicResource Fs130}" Margin="10,0,0,0"
                                VerticalAlignment="Center"
                                Foreground="{DynamicResource TextSecondaryBrush}" />
                 </StackPanel>
 
                 <!-- 失败态 -->
                 <StackPanel x:Name="ErrorPanel" Margin="0,16,0,0" Visibility="Collapsed">
-                    <TextBlock x:Name="ErrorText" FontSize="13" TextWrapping="Wrap"
+                    <TextBlock x:Name="ErrorText" FontSize="{DynamicResource Fs130}" TextWrapping="Wrap" LineHeight="{DynamicResource Lh200}"
                                Foreground="{DynamicResource TextSecondaryBrush}" />
                     <Button Content="重试" Style="{StaticResource SubtleButtonStyle}"
                             Padding="18,6" Margin="0,12,0,0" HorizontalAlignment="Left"
@@ -123,16 +123,16 @@
                 <!-- 内容态 -->
                 <StackPanel x:Name="ContentPanel" Visibility="Collapsed">
 
-                    <TextBlock Text="清晰度" FontSize="12.5" Margin="0,18,0,8"
+                    <TextBlock Text="清晰度" FontSize="{DynamicResource Fs125}" Margin="0,18,0,8"
                                Foreground="{DynamicResource TextSecondaryBrush}" />
 
                     <!-- 清晰度列表: 由代码后置按接口真实返回的档位生成 -->
                     <StackPanel x:Name="QualityPanel" />
 
                     <!-- 音轨 + 单流提示 -->
-                    <TextBlock x:Name="AudioText" FontSize="12" Margin="0,2,0,0"
+                    <TextBlock x:Name="AudioText" FontSize="{DynamicResource Fs120}" Margin="0,2,0,0"
                                Foreground="{DynamicResource TextTertiaryBrush}" />
-                    <TextBlock x:Name="FallbackHint" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"
+                    <TextBlock x:Name="FallbackHint" FontSize="{DynamicResource Fs120}" Margin="0,4,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}"
                                Visibility="Collapsed"
                                Foreground="{DynamicResource TextTertiaryBrush}" />
 
@@ -140,7 +140,7 @@
                     <Border Margin="0,16,0,0" Padding="14,11" CornerRadius="8"
                             Background="{DynamicResource ControlFillDefaultBrush}">
                         <StackPanel>
-                            <TextBlock Text="保存到" FontSize="12"
+                            <TextBlock Text="保存到" FontSize="{DynamicResource Fs120}"
                                        Foreground="{DynamicResource TextSecondaryBrush}" />
                             <Grid Margin="0,4,0,0">
                                 <Grid.ColumnDefinitions>
@@ -148,7 +148,7 @@
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock x:Name="PathText" Grid.Column="0" FontSize="12.5"
+                                <TextBlock x:Name="PathText" Grid.Column="0" FontSize="{DynamicResource Fs125}"
                                            TextTrimming="CharacterEllipsis"
                                            VerticalAlignment="Center"
                                            Foreground="{DynamicResource TextPrimaryBrush}" />
@@ -157,7 +157,7 @@
                                 <Button Grid.Column="2" Content="打开" Style="{StaticResource SubtleButtonStyle}"
                                         Padding="12,4" Margin="6,0,0,0" Click="OnOpenFolderClick" />
                             </Grid>
-                            <TextBlock x:Name="FileNameText" FontSize="11.5" Margin="0,6,0,0"
+                            <TextBlock x:Name="FileNameText" FontSize="{DynamicResource Fs115}" Margin="0,6,0,0"
                                        TextTrimming="CharacterEllipsis"
                                        Foreground="{DynamicResource TextTertiaryBrush}" />
                         </StackPanel>

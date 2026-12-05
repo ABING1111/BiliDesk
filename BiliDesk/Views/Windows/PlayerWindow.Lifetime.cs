@@ -230,6 +230,7 @@ public partial class PlayerWindow : FluentWindow
         Svc.Session.Changed -= InvalidateFavFolderCache;
         Svc.Settings.DanmakuSettingsChanged -= OnDanmakuSettingsChanged;
         Helpers.UiFont.Changed -= OnUiFontChanged;
+        Svc.Settings.TextScaleChanged -= OnTextScaleChanged;
         // 弹层开关的 IsOpen 订阅挂在进程级静态描述符上, 必须摘掉, 否则窗口无法 GC
         // (见 PlayerWindow.Controls.cs 的 _popupToggleHooks 说明)
         UnhookPopupToggles();

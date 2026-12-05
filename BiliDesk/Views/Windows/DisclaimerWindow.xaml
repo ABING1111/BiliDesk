@@ -21,9 +21,9 @@
         </Grid.RowDefinitions>
 
         <TextBlock Grid.Row="0" Text="使用前请阅读并同意以下声明"
-                   FontSize="16" FontWeight="SemiBold"
+                   FontSize="{DynamicResource Fs160}" FontWeight="SemiBold"
                    Foreground="{DynamicResource TextPrimaryBrush}" />
-        <TextBlock Grid.Row="1" Margin="0,8,0,0" TextWrapping="Wrap" FontSize="12"
+        <TextBlock Grid.Row="1" Margin="0,8,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" FontSize="{DynamicResource Fs120}"
                    Foreground="{DynamicResource TextTertiaryBrush}"
                    Text="BiliDesk 是非官方、非商业的第三方客户端, 与哔哩哔哩官方无任何关联。点「不同意」将立即退出程序。" />
 
@@ -36,7 +36,7 @@
         </Border>
 
         <Grid Grid.Row="3" Margin="0,18,0,0">
-            <TextBlock x:Name="FooterHint" VerticalAlignment="Center" FontSize="12"
+            <TextBlock x:Name="FooterHint" VerticalAlignment="Center" FontSize="{DynamicResource Fs120}"
                        Foreground="{DynamicResource TextTertiaryBrush}"
                        Text="同意后不再重复提示, 随时可在「设置 → 关于」里重新查看。" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

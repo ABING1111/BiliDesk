@@ -107,6 +107,12 @@ public static class SettingsSearchCatalog
                 "强调色 配色 颜色 hex 调色盘 粉色 跟随系统"),
             new(TabGeneral, TabTitles[TabGeneral], "外观", "界面字体",
                 "字体 字形 导入字体 ttf otf 微软雅黑"),
+            // 字号/行距(2026-12-05): 与「界面字体」相邻, 但用户常把它们混为一谈,
+            // 同义词里刻意写上"字太小 / 看不清 / 行间距"这类口语说法。
+            new(TabGeneral, TabTitles[TabGeneral], "外观", "字体大小",
+                "字号 字体大小 放大文字 字太小 看不清 可读性 文字缩放 字号缩放"),
+            new(TabGeneral, TabTitles[TabGeneral], "外观", "行距",
+                "行高 行间距 行距 间距 太挤 挤 宽松 line-height"),
             new(TabGeneral, TabTitles[TabGeneral], "外观", "窗口背景材质",
                 "材质 亚克力 云母 mica 模糊 透明 磨砂 背景"),
             new(TabGeneral, TabTitles[TabGeneral], "外观", "亚克力透明度 · 浅色",

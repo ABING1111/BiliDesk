@@ -24,7 +24,7 @@
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="12,0" />
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
@@ -65,10 +65,10 @@
     -->
     <Grid Background="{DynamicResource AppBackgroundBrush}">
         <StackPanel Margin="24,20,24,20">
-            <TextBlock Text="新建收藏夹" FontSize="16" FontWeight="SemiBold"
+            <TextBlock Text="新建收藏夹" FontSize="{DynamicResource Fs160}" FontWeight="SemiBold"
                        Foreground="{DynamicResource TextPrimaryBrush}" />
             <TextBlock Text="收藏夹会保存到你的 B 站账号，换设备也能看到。"
-                       FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
+                       FontSize="{DynamicResource Fs120}" Margin="0,6,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}"
                        Foreground="{DynamicResource TextTertiaryBrush}" />
 
             <TextBox x:Name="NameBox" Style="{StaticResource FavFolderNameBoxStyle}"
@@ -76,10 +76,10 @@
                      TextChanged="OnNameChanged" />
 
             <Grid Margin="0,6,0,0">
-                <TextBlock x:Name="HintText" FontSize="11" TextTrimming="CharacterEllipsis"
+                <TextBlock x:Name="HintText" FontSize="{DynamicResource Fs110}" TextTrimming="CharacterEllipsis"
                            Foreground="{DynamicResource TextTertiaryBrush}"
                            Text="给收藏夹起个名字" />
-                <TextBlock x:Name="CountText" FontSize="11" HorizontalAlignment="Right"
+                <TextBlock x:Name="CountText" FontSize="{DynamicResource Fs110}" HorizontalAlignment="Right"
                            Foreground="{DynamicResource TextTertiaryBrush}" Text="0/20" />
             </Grid>
 

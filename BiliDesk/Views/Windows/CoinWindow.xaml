@@ -44,12 +44,12 @@
 
             <!-- 标题: 数字随选中的卡片变化 -->
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                <TextBlock Text="给 UP 主投上" FontSize="15" VerticalAlignment="Center"
+                <TextBlock Text="给 UP 主投上" FontSize="{DynamicResource Fs150}" VerticalAlignment="Center"
                            Foreground="{DynamicResource TextPrimaryBrush}" />
-                <TextBlock x:Name="CountText" Text="1" FontSize="22" FontWeight="SemiBold"
+                <TextBlock x:Name="CountText" Text="1" FontSize="{DynamicResource Fs220}" FontWeight="SemiBold"
                            Margin="7,0,7,0" VerticalAlignment="Center"
                            Foreground="{DynamicResource AccentTextBrush}" />
-                <TextBlock Text="枚硬币" FontSize="15" VerticalAlignment="Center"
+                <TextBlock Text="枚硬币" FontSize="{DynamicResource Fs150}" VerticalAlignment="Center"
                            Foreground="{DynamicResource TextPrimaryBrush}" />
             </StackPanel>
 
@@ -64,13 +64,13 @@
                 <RadioButton x:Name="CardOne" Grid.Column="0" GroupName="CoinCount"
                              Style="{StaticResource CoinCardStyle}" IsChecked="True"
                              Checked="OnCardChecked">
-                    <TextBlock Text="1 硬币" FontSize="14.5" TextAlignment="Center"
+                    <TextBlock Text="1 硬币" FontSize="{DynamicResource Fs145}" TextAlignment="Center"
                                Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
                 </RadioButton>
 
                 <RadioButton x:Name="CardTwo" Grid.Column="2" GroupName="CoinCount"
                              Style="{StaticResource CoinCardStyle}" Checked="OnCardChecked">
-                    <TextBlock Text="2 硬币" FontSize="14.5" TextAlignment="Center"
+                    <TextBlock Text="2 硬币" FontSize="{DynamicResource Fs145}" TextAlignment="Center"
                                Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
                 </RadioButton>
             </Grid>
@@ -86,7 +86,7 @@
                         Padding="22,7" Margin="10,0,0,0" Click="OnConfirmClick" />
             </StackPanel>
 
-            <TextBlock Text="投币不可撤销，请确认数量" FontSize="11" Margin="0,12,0,0"
+            <TextBlock Text="投币不可撤销，请确认数量" FontSize="{DynamicResource Fs110}" Margin="0,12,0,0"
                        HorizontalAlignment="Center" Foreground="{DynamicResource TextTertiaryBrush}" />
         </StackPanel>
     </Grid>

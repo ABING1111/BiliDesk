@@ -55,8 +55,8 @@
 
             <!-- ★ 错误提示只在**没有表情可显示**时出现: 否则一次网络抖动就会在表情墙上压一行字,
                  而表情明明还在(与私信面板同一套判断, 见 UpdateState)。 -->
-            <TextBlock x:Name="ErrorText" FontSize="12" HorizontalAlignment="Center"
-                       VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"
+            <TextBlock x:Name="ErrorText" FontSize="{DynamicResource Fs120}" HorizontalAlignment="Center"
+                       VerticalAlignment="Center" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" TextAlignment="Center"
                        Foreground="{DynamicResource TextTertiaryBrush}" Visibility="Collapsed" />
 
             <ScrollViewer x:Name="EmoteScroll" VerticalScrollBarVisibility="Auto"
@@ -65,7 +65,7 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <StackPanel Margin="0,0,0,10">
-                                <TextBlock Text="{Binding Text}" FontSize="11.5" Margin="2,0,0,4"
+                                <TextBlock Text="{Binding Text}" FontSize="{DynamicResource Fs115}" Margin="2,0,0,4"
                                            Foreground="{DynamicResource TextTertiaryBrush}" />
                                 <ItemsControl ItemsSource="{Binding Emotes}">
                                     <ItemsControl.ItemsPanel>

@@ -113,13 +113,13 @@
                                 ToolTipService.IsEnabled="{Binding HasNew}"
                                 ToolTip="{Binding NewCount, StringFormat='{}{0} 条新动态'}"
                                 Visibility="{Binding HasNew, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="{Binding NewCount}" FontSize="10"
+                            <TextBlock Text="{Binding NewCount}" FontSize="{DynamicResource Fs100}"
                                        Foreground="{DynamicResource TextOnAccentBrush}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                     </Grid>
                     <TextBlock Grid.Column="2" Text="{Binding Name}"
-                               FontSize="13" Margin="10,0,8,0"
+                               FontSize="{DynamicResource Fs130}" Margin="10,0,8,0"
                                VerticalAlignment="Center"
                                TextTrimming="CharacterEllipsis">
                         <TextBlock.Style>
@@ -134,7 +134,7 @@
                         </TextBlock.Style>
                     </TextBlock>
                     <TextBlock Grid.Column="3" Text="{Binding ActivityLabel}"
-                               FontSize="11" VerticalAlignment="Center"
+                               FontSize="{DynamicResource Fs110}" VerticalAlignment="Center"
                                HorizontalAlignment="Right"
                                MaxWidth="72" Margin="0,0,10,0"
                                TextTrimming="CharacterEllipsis"
@@ -244,7 +244,7 @@
                 <TextBlock Text="动态" Style="{StaticResource PageTitleStyle}" />
                 <TextBlock Text="{Binding Count, StringFormat=' · 关注 {0} 位 UP'}"
                            VerticalAlignment="Bottom" Margin="6,0,0,6"
-                           Foreground="{DynamicResource TextTertiaryBrush}" FontSize="14" />
+                           Foreground="{DynamicResource TextTertiaryBrush}" FontSize="{DynamicResource Fs140}" />
             </StackPanel>
         </Grid>
 
@@ -257,7 +257,7 @@
                            FontSize="44" Foreground="{DynamicResource TextTertiaryBrush}"
                            HorizontalAlignment="Center" />
                 <TextBlock Text="登录后可查看你关注的 UP 主的动态"
-                           Margin="0,14,0,14" FontSize="13"
+                           Margin="0,14,0,14" FontSize="{DynamicResource Fs130}"
                            Foreground="{DynamicResource TextSecondaryBrush}"
                            HorizontalAlignment="Center" />
                 <Button Content="登录哔哩哔哩" Style="{StaticResource AccentButtonStyle}"
@@ -341,7 +341,7 @@
                                       Width="18" Height="18" Stretch="Uniform"
                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
-                            <TextBlock Text="全部动态" FontSize="14" FontWeight="SemiBold"
+                            <TextBlock Text="全部动态" FontSize="{DynamicResource Fs140}" FontWeight="SemiBold"
                                        Margin="10,0,0,0" VerticalAlignment="Center">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
@@ -375,20 +375,20 @@
                                  Visibility="{Binding HasUserSearch, Converter={StaticResource BoolToVis}}" />
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
                                     Visibility="{Binding ShowUserSearchEmpty, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="没有匹配的已关注 UP" FontSize="12"
+                            <TextBlock Text="没有匹配的已关注 UP" FontSize="{DynamicResource Fs120}"
                                        Foreground="{DynamicResource TextTertiaryBrush}"
                                        HorizontalAlignment="Center" />
                         </StackPanel>
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
                                     Visibility="{Binding UserSearching, Converter={StaticResource BoolToVis}}">
                             <controls:LoadingRing Width="18" Height="18" HorizontalAlignment="Center" />
-                            <TextBlock Text="搜索中…" FontSize="11" Margin="0,8,0,0"
+                            <TextBlock Text="搜索中…" FontSize="{DynamicResource Fs110}" Margin="0,8,0,0"
                                        Foreground="{DynamicResource TextTertiaryBrush}"
                                        HorizontalAlignment="Center" />
                         </StackPanel>
-                        <TextBlock Text="{Binding UserSearchError}" FontSize="12"
+                        <TextBlock Text="{Binding UserSearchError}" FontSize="{DynamicResource Fs120}"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   TextWrapping="Wrap" MaxWidth="200"
+                                   TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" MaxWidth="200"
                                    Foreground="{DynamicResource TextTertiaryBrush}"
                                    Visibility="{Binding HasUserSearchError, Converter={StaticResource BoolToVis}}" />
                     </Grid>
@@ -399,12 +399,12 @@
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
                                     Visibility="{Binding LoadingMoreUsers, Converter={StaticResource BoolToVis}}">
                             <controls:LoadingRing Width="14" Height="14" />
-                            <TextBlock Text="正在加载关注列表…" FontSize="11" Margin="6,0,0,0"
+                            <TextBlock Text="正在加载关注列表…" FontSize="{DynamicResource Fs110}" Margin="6,0,0,0"
                                        VerticalAlignment="Center" Foreground="{DynamicResource TextTertiaryBrush}" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
                                     Visibility="{Binding HasUsersLoadError, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="{Binding UsersLoadError}" FontSize="11"
+                            <TextBlock Text="{Binding UsersLoadError}" FontSize="{DynamicResource Fs110}"
                                        VerticalAlignment="Center"
                                        Foreground="{DynamicResource TextTertiaryBrush}"
                                        TextTrimming="CharacterEllipsis" MaxWidth="150" />
@@ -438,7 +438,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <!-- 标题可被展开的搜索框挤窄: 超长 UP 名要省略, 否则文字溢出到右邻的按钮上 -->
-                        <TextBlock Grid.Column="0" Text="{Binding SelectionTitle}" FontSize="15"
+                        <TextBlock Grid.Column="0" Text="{Binding SelectionTitle}" FontSize="{DynamicResource Fs150}"
                                    FontWeight="SemiBold" VerticalAlignment="Center"
                                    TextTrimming="CharacterEllipsis" />
                         <!-- 页内搜索(2026-11-25, issue #127): 在**本页已加载的动态**里按关键词筛选
@@ -497,7 +497,7 @@
                                     <TextBlock Text="&#xE7E8;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                FontSize="13" VerticalAlignment="Center"
                                                Foreground="{DynamicResource AccentTextBrush}" />
-                                    <TextBlock Text="{Binding LiveBoardTitle}" FontSize="13" FontWeight="SemiBold"
+                                    <TextBlock Text="{Binding LiveBoardTitle}" FontSize="{DynamicResource Fs130}" FontWeight="SemiBold"
                                                Margin="8,0,0,0" VerticalAlignment="Center"
                                                Foreground="{DynamicResource TextPrimaryBrush}" />
                                     <controls:LoadingRing Width="14" Height="14" Margin="8,0,0,0"
@@ -556,10 +556,10 @@
                                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                     </Border>
                                                     <StackPanel Grid.Column="1" Margin="10,0,8,0" VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding Author}" FontSize="13" FontWeight="SemiBold"
+                                                        <TextBlock Text="{Binding Author}" FontSize="{DynamicResource Fs130}" FontWeight="SemiBold"
                                                                    Foreground="{DynamicResource TextPrimaryBrush}"
                                                                    TextTrimming="CharacterEllipsis" />
-                                                        <TextBlock Text="{Binding Title}" FontSize="11.5" Margin="0,1,0,0"
+                                                        <TextBlock Text="{Binding Title}" FontSize="{DynamicResource Fs115}" Margin="0,1,0,0"
                                                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                                                    TextTrimming="CharacterEllipsis" />
                                                     </StackPanel>
@@ -567,7 +567,7 @@
                                                     <Border Grid.Column="2" CornerRadius="4" Padding="5,2"
                                                             VerticalAlignment="Center"
                                                             Background="{DynamicResource DangerBrush}">
-                                                        <TextBlock Text="直播中" FontSize="9.5" FontWeight="SemiBold"
+                                                        <TextBlock Text="直播中" FontSize="{DynamicResource Fs95}" FontWeight="SemiBold"
                                                                    Foreground="White" />
                                                     </Border>
                                                 </Grid>
@@ -578,7 +578,7 @@
                             </ScrollViewer>
                             <!-- 空态: 加载完成且没人在播(加载中不显示, 由标题行的 ring 表达) -->
                             <TextBlock Text="关注的主播暂时都没有在直播"
-                                       FontSize="12" Margin="0,8,0,2"
+                                       FontSize="{DynamicResource Fs120}" Margin="0,8,0,2"
                                        Foreground="{DynamicResource TextTertiaryBrush}"
                                        Visibility="{Binding ShowLiveEmptyText, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>
@@ -661,10 +661,10 @@
                                 <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                            FontSize="26" HorizontalAlignment="Center"
                                            Foreground="{DynamicResource TextTertiaryBrush}" />
-                                <TextBlock Text="已加载的动态里没有匹配的视频" FontSize="13" Margin="0,10,0,0"
+                                <TextBlock Text="已加载的动态里没有匹配的视频" FontSize="{DynamicResource Fs130}" Margin="0,10,0,0"
                                            HorizontalAlignment="Center"
                                            Foreground="{DynamicResource TextSecondaryBrush}" />
-                                <TextBlock Text="换个词试试；继续下滑会自动加载更早的动态" FontSize="11.5"
+                                <TextBlock Text="换个词试试；继续下滑会自动加载更早的动态" FontSize="{DynamicResource Fs115}"
                                            Margin="0,6,0,0" HorizontalAlignment="Center"
                                            Foreground="{DynamicResource TextTertiaryBrush}" />
                             </StackPanel>

@@ -43,7 +43,7 @@
                      Foreground="{DynamicResource TextPrimaryBrush}"
                      CaretBrush="{DynamicResource TextPrimaryBrush}"
                      SelectionBrush="{DynamicResource AccentBrush}"
-                     FontSize="12.5" Padding="34,0,28,0"
+                     FontSize="{DynamicResource Fs125}" Padding="34,0,28,0"
                      VerticalContentAlignment="Center"
                      FocusVisualStyle="{x:Null}"
                      TextChanged="OnTextChanged"
@@ -53,7 +53,7 @@
                      Text="{Binding Text, RelativeSource={RelativeSource AncestorType=UserControl}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
             <TextBlock x:Name="Placeholder" Text="搜索"
-                       FontSize="12.5" VerticalAlignment="Center"
+                       FontSize="{DynamicResource Fs125}" VerticalAlignment="Center"
                        Margin="34,0,28,0" IsHitTestVisible="False"
                        Foreground="{DynamicResource TextTertiaryBrush}" />
 

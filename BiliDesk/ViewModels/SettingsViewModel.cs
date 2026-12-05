@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows.Input;
@@ -888,6 +889,217 @@ public class SettingsViewModel : ObservableObject
     public double UiScaleMin => Helpers.UiScale.MinPercent;
     /// <summary>缩放滑杆上限</summary>
     public double UiScaleMax => Helpers.UiScale.MaxPercent;
+
+    // ---------------- 字号 / 行距(2026-12-05) ----------------
+    //
+    // ★ 与上面的「软件缩放」是**两件事**, 说明文案必须把它们区分开(用户已经混过一次):
+    //   软件缩放 = 整窗按比例放大(字、控件、间距、图片一起变, 一屏条目数变少);
+    //   字号缩放 = **只放大文字**(控件不动, 一屏条目数几乎不变)。
+    // ★★ 为什么这里**不需要**"拖动只预览、松手才提交"那套(与软件缩放相反):
+    //   软件缩放要重排整棵树, 拖动中提交会让滑杆在鼠标底下跑开;
+    //   而字号只是改字典里的几个 Double, WPF 增量重排、滑杆自身尺寸不受影响。
+    //   所以这里用分段按钮**点一下就生效**, 手感与"调字号"的预期一致(立刻看到字变大)。
+    // ★ 用分段按钮而不是滑杆: 五档够用, 且"标准/大/更大"比"112%"更好理解。
+    //   档位定义只在 Helpers.UiTextScale.Presets 一处。
+
+    /// <summary>字号缩放百分比(已生效值, 85~140, 默认 110)。</summary>
+    public int UiTextScalePercent
+    {
+        get => Svc.Settings.UiTextScalePercent;
+        set
+        {
+            if (value == Svc.Settings.UiTextScalePercent) return;
+            Svc.Settings.SetUiTextScalePercent(value);
+            RaiseTextScaleChanged();
+        }
+    }
+
+    /// <summary>字号档位的可选项(设置页分段按钮的数据源)。</summary>
+    public IReadOnlyList<TextScalePresetOption> TextScaleOptions { get; } = BuildTextScaleOptions();
+
+    private static IReadOnlyList<TextScalePresetOption> BuildTextScaleOptions()
+    {
+        var list = new List<TextScalePresetOption>();
+        foreach (var (percent, label) in Helpers.UiTextScale.Presets)
+            list.Add(new TextScalePresetOption(percent, label));
+        return list;
+    }
+
+    /// <summary>
+    /// 字号那一行的说明文字: 当前档 + 具体百分比 + 与"软件缩放"的区别。
+    /// ★ 说明必须点明"只放大文字、控件不变" —— 否则用户会以为它与软件缩放重复。
+    /// </summary>
+    public string TextScaleText
+    {
+        get
+        {
+            var pct = Svc.Settings.UiTextScalePercent;
+            var label = LabelFor(pct);
+            var head = label.Length > 0 ? $"{label}（{pct}%）" : $"{pct}%";
+            return pct == Helpers.UiTextScale.DefaultPercent
+                ? $"字号 {head}（默认）；只放大文字，按钮与间距不变"
+                : $"字号 {head}；只放大文字，按钮与间距不变";
+        }
+    }
+
+    private static string LabelFor(int percent)
+    {
+        foreach (var (p, label) in Helpers.UiTextScale.Presets)
+            if (p == percent) return label;
+        return "";
+    }
+
+    /// <summary>当前档位的说明行(供 XAML 里的分段按钮绑定选中态用)。</summary>
+    public bool IsTextScaleDefault => Svc.Settings.UiTextScalePercent == Helpers.UiTextScale.DefaultPercent;
+
+    /// <summary>把字号恢复默认档(设置页「恢复默认」按钮)。</summary>
+    public void ResetTextScale() => UiTextScalePercent = Helpers.UiTextScale.DefaultPercent;
+
+    /// <summary>行距倍率百分比(已生效值, 85~150, 默认 100)。</summary>
+    public int UiLineSpacingPercent
+    {
+        get => Svc.Settings.UiLineSpacingPercent;
+        set
+        {
+            if (value == Svc.Settings.UiLineSpacingPercent) return;
+            Svc.Settings.SetUiLineSpacingPercent(value);
+            RaiseTextScaleChanged();
+        }
+    }
+
+    /// <summary>行距档位的可选项(设置页分段按钮的数据源)。</summary>
+    public IReadOnlyList<TextScalePresetOption> LineSpacingOptions { get; } = BuildLineSpacingOptions();
+
+    private static IReadOnlyList<TextScalePresetOption> BuildLineSpacingOptions()
+    {
+        var list = new List<TextScalePresetOption>();
+        foreach (var (percent, label) in Helpers.UiTextScale.LineSpacingPresets)
+            list.Add(new TextScalePresetOption(percent, label));
+        return list;
+    }
+
+    /// <summary>行距那一行的说明文字。</summary>
+    public string LineSpacingText
+    {
+        get
+        {
+            var pct = Svc.Settings.UiLineSpacingPercent;
+            var label = LabelForLineSpacing(pct);
+            var head = label.Length > 0 ? $"{label}（{pct}%）" : $"{pct}%";
+            return pct == Helpers.UiTextScale.DefaultLineSpacing
+                ? $"行距 {head}（默认）；只影响多行段落，单行标签不变"
+                : $"行距 {head}；只影响多行段落，单行标签不变";
+        }
+    }
+
+    private static string LabelForLineSpacing(int percent)
+    {
+        foreach (var (p, label) in Helpers.UiTextScale.LineSpacingPresets)
+            if (p == percent) return label;
+        return "";
+    }
+
+    /// <summary>把行距恢复默认档。</summary>
+    public void ResetLineSpacing() => UiLineSpacingPercent = Helpers.UiTextScale.DefaultLineSpacing;
+
+    /// <summary>字号/行距任一变化后, 把相关属性一起通知一遍(思路同 RaiseAccentChanged)。</summary>
+    private void RaiseTextScaleChanged()
+    {
+        OnPropertyChanged(nameof(UiTextScalePercent));
+        OnPropertyChanged(nameof(TextScaleText));
+        OnPropertyChanged(nameof(IsTextScaleDefault));
+        OnPropertyChanged(nameof(IsTextScale90));
+        OnPropertyChanged(nameof(IsTextScale100));
+        OnPropertyChanged(nameof(IsTextScale110));
+        OnPropertyChanged(nameof(IsTextScale120));
+        OnPropertyChanged(nameof(IsTextScale130));
+        OnPropertyChanged(nameof(UiLineSpacingPercent));
+        OnPropertyChanged(nameof(LineSpacingText));
+        OnPropertyChanged(nameof(IsLineSpacingDefault));
+        OnPropertyChanged(nameof(IsLineSpacing90));
+        OnPropertyChanged(nameof(IsLineSpacing100));
+        OnPropertyChanged(nameof(IsLineSpacing115));
+        OnPropertyChanged(nameof(IsLineSpacing130));
+    }
+
+    /// <summary>行距是否处于默认档。</summary>
+    public bool IsLineSpacingDefault
+        => Svc.Settings.UiLineSpacingPercent == Helpers.UiTextScale.DefaultLineSpacing;
+
+    // 分段单选(RadioButton)的选中态。
+    // ★ 沿用「主题色来源」「窗口背景材质」那套写法: 每个档位一个 bool 属性,
+    //   而不是 ItemsControl + 转换器 —— 那套在这两处已经用了两次, 再引入第三种写法
+    //   会让设置页出现三种"看起来一样、行为略有差异"的分段控件。
+    // ★ setter 里的 `if (!value) return` 不是多余的: 同组里被取消选中的旧项也会收到
+    //   false, 不挡掉就会"先落一次别的档, 界面闪一下再变回目标档"(见 IsAccentDefault)。
+
+    /// <summary>字号档: 紧凑 90%</summary>
+    public bool IsTextScale90
+    {
+        get => Svc.Settings.UiTextScalePercent == 90;
+        set { if (value) UiTextScalePercent = 90; }
+    }
+
+    /// <summary>字号档: 标准 100%</summary>
+    public bool IsTextScale100
+    {
+        get => Svc.Settings.UiTextScalePercent == 100;
+        set { if (value) UiTextScalePercent = 100; }
+    }
+
+    /// <summary>字号档: 大 110%(默认)</summary>
+    public bool IsTextScale110
+    {
+        get => Svc.Settings.UiTextScalePercent == 110;
+        set { if (value) UiTextScalePercent = 110; }
+    }
+
+    /// <summary>字号档: 更大 120%</summary>
+    public bool IsTextScale120
+    {
+        get => Svc.Settings.UiTextScalePercent == 120;
+        set { if (value) UiTextScalePercent = 120; }
+    }
+
+    /// <summary>字号档: 超大 130%</summary>
+    public bool IsTextScale130
+    {
+        get => Svc.Settings.UiTextScalePercent == 130;
+        set { if (value) UiTextScalePercent = 130; }
+    }
+
+    /// <summary>行距档: 紧凑 90%</summary>
+    public bool IsLineSpacing90
+    {
+        get => Svc.Settings.UiLineSpacingPercent == 90;
+        set { if (value) UiLineSpacingPercent = 90; }
+    }
+
+    /// <summary>行距档: 标准 100%(默认)</summary>
+    public bool IsLineSpacing100
+    {
+        get => Svc.Settings.UiLineSpacingPercent == 100;
+        set { if (value) UiLineSpacingPercent = 100; }
+    }
+
+    /// <summary>行距档: 宽松 115%</summary>
+    public bool IsLineSpacing115
+    {
+        get => Svc.Settings.UiLineSpacingPercent == 115;
+        set { if (value) UiLineSpacingPercent = 115; }
+    }
+
+    /// <summary>行距档: 很宽松 130%</summary>
+    public bool IsLineSpacing130
+    {
+        get => Svc.Settings.UiLineSpacingPercent == 130;
+        set { if (value) UiLineSpacingPercent = 130; }
+    }
+
+    /// <summary>字号档位上限/下限(分段按钮用不到, 留给将来的滑杆与单测)。</summary>
+    public double TextScaleMin => Helpers.UiTextScale.MinPercent;
+    /// <inheritdoc cref="TextScaleMin"/>
+    public double TextScaleMax => Helpers.UiTextScale.MaxPercent;
 
     // ---------------- 滚轮速度(2026-11-07) ----------------
     //
@@ -2503,6 +2715,32 @@ public sealed class SponsorCategoryOption : ObservableObject
             _onChanged();
         }
     }
+}
+
+/// <summary>
+/// 字号 / 行距分段按钮的一项(2026-12-05)。
+///
+/// 只承载"百分比 + 文案"两个值, 选中态由 XAML 用 <c>IsChecked</c> 绑定比较得出
+/// (见 SettingsTabs.xaml 里那两个 ItemsControl 的 ItemTemplate)。
+/// ★ 不做成 ObservableObject: 它是**不可变的常量集合**, 选中态是每次读设置算出来的,
+///   自己存一份会与 SettingsStore 漂移。
+/// </summary>
+public sealed class TextScalePresetOption
+{
+    public TextScalePresetOption(int percent, string label)
+    {
+        Percent = percent;
+        Label = label;
+    }
+
+    /// <summary>百分比(直接存进设置)</summary>
+    public int Percent { get; }
+
+    /// <summary>界面显示的中文档位名(紧凑/标准/大…)</summary>
+    public string Label { get; }
+
+    /// <summary>按钮上的完整文字: "大 110%" —— 只写档位名看不出实际大小, 两者都给。</summary>
+    public string Display => Label + " " + Percent + "%";
 }
 
 /// <summary>

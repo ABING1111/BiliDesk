@@ -8,7 +8,7 @@
         <Style x:Key="SortChipStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{DynamicResource Fs120}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
@@ -31,7 +31,7 @@
         <Style x:Key="CommentActionButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{DynamicResource Fs120}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
@@ -81,32 +81,32 @@
                                                FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                FontSize="9" Margin="0,0,2,0" VerticalAlignment="Center"
                                                Foreground="{DynamicResource TextOnAccentBrush}" />
-                                    <TextBlock Text="置顶" FontSize="9"
+                                    <TextBlock Text="置顶" FontSize="{DynamicResource Fs90}"
                                                Foreground="{DynamicResource TextOnAccentBrush}" />
                                 </StackPanel>
                             </Border>
-                            <TextBlock Text="{Binding UserName}" FontSize="13" FontWeight="SemiBold"
+                            <TextBlock Text="{Binding UserName}" FontSize="{DynamicResource Fs130}" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextSecondaryBrush}" />
                             <Border CornerRadius="4" Padding="4,1" Margin="6,0,0,0"
                                     Background="{DynamicResource AccentSoftFillBrush}"
                                     Visibility="{Binding HasLevel, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Text="{Binding LevelText}" FontSize="9"
+                                <TextBlock Text="{Binding LevelText}" FontSize="{DynamicResource Fs90}"
                                            Foreground="{DynamicResource AccentTextBrush}" />
                             </Border>
                             <Border CornerRadius="4" Padding="4,1" Margin="6,0,0,0"
                                     Background="{DynamicResource AccentBrush}"
                                     Visibility="{Binding IsUp, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Text="UP" FontSize="9" Foreground="White" />
+                                <TextBlock Text="UP" FontSize="{DynamicResource Fs90}" Foreground="White" />
                             </Border>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                            <TextBlock Text="{Binding RcTime}" FontSize="11"
+                            <TextBlock Text="{Binding RcTime}" FontSize="{DynamicResource Fs110}"
                                        Foreground="{DynamicResource TextTertiaryBrush}" />
-                            <TextBlock Text="{Binding Location}" FontSize="11" Margin="8,0,0,0"
+                            <TextBlock Text="{Binding Location}" FontSize="{DynamicResource Fs110}" Margin="8,0,0,0"
                                        Foreground="{DynamicResource TextTertiaryBrush}"
                                        Visibility="{Binding HasLocation, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>
-                        <controls:CommentText Comment="{Binding}" FontSize="14" Margin="0,5,0,0"
+                        <controls:CommentText Comment="{Binding}" FontSize="{DynamicResource Fs140}" Margin="0,5,0,0"
                                               Foreground="{DynamicResource TextPrimaryBrush}"
                                               MentionForeground="{DynamicResource AccentTextBrush}" />
                         <ItemsControl Margin="0,6,0,0" ItemsSource="{Binding Pictures}"
@@ -133,7 +133,7 @@
                                且它按底色亮度自动取黑/白(见 Styles.xaml 的说明)。 -->
                         <Border Style="{StaticResource UpLikedBadgeStyle}"
                                 Visibility="{Binding IsUpLiked, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="{Binding UpLikedText}" FontSize="10"
+                            <TextBlock Text="{Binding UpLikedText}" FontSize="{DynamicResource Fs100}"
                                        Foreground="{DynamicResource TextOnAccentBrush}" />
                         </Border>
                         <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
@@ -153,7 +153,7 @@
                                             </Style>
                                         </Path.Style>
                                     </Path>
-                                    <TextBlock Text="{Binding LikeText}" FontSize="11" Margin="4,0,0,0"
+                                    <TextBlock Text="{Binding LikeText}" FontSize="{DynamicResource Fs110}" Margin="4,0,0,0"
                                                VerticalAlignment="Center">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
@@ -220,14 +220,14 @@
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <controls:CommentText Comment="{Binding}" Prefix="{Binding ReplyPrefix}"
-                                                                  FontSize="12.5" Margin="0,2,0,2"
+                                                                  FontSize="{DynamicResource Fs125}" Margin="0,2,0,2"
                                                                   Foreground="{DynamicResource TextPrimaryBrush}"
                                                                   PrefixForeground="{DynamicResource TextSecondaryBrush}"
                                                                   MentionForeground="{DynamicResource AccentTextBrush}" />
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
-                                <TextBlock Text="{Binding ReplyBoxText}" FontSize="11" Margin="0,3,0,0"
+                                <TextBlock Text="{Binding ReplyBoxText}" FontSize="{DynamicResource Fs110}" Margin="0,3,0,0"
                                            Foreground="{DynamicResource AccentTextBrush}"
                                            Visibility="{Binding ReplyBoxText, Converter={StaticResource StrToVis}}" />
                             </StackPanel>
@@ -265,32 +265,32 @@
                                                FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                FontSize="9" Margin="0,0,2,0" VerticalAlignment="Center"
                                                Foreground="{DynamicResource TextOnAccentBrush}" />
-                                    <TextBlock Text="置顶" FontSize="9"
+                                    <TextBlock Text="置顶" FontSize="{DynamicResource Fs90}"
                                                Foreground="{DynamicResource TextOnAccentBrush}" />
                                 </StackPanel>
                             </Border>
-                            <TextBlock Text="{Binding UserName}" FontSize="13" FontWeight="SemiBold"
+                            <TextBlock Text="{Binding UserName}" FontSize="{DynamicResource Fs130}" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextSecondaryBrush}" />
                             <Border CornerRadius="4" Padding="4,1" Margin="6,0,0,0"
                                     Background="{DynamicResource AccentSoftFillBrush}"
                                     Visibility="{Binding HasLevel, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Text="{Binding LevelText}" FontSize="9"
+                                <TextBlock Text="{Binding LevelText}" FontSize="{DynamicResource Fs90}"
                                            Foreground="{DynamicResource AccentTextBrush}" />
                             </Border>
                             <Border CornerRadius="4" Padding="4,1" Margin="6,0,0,0"
                                     Background="{DynamicResource AccentBrush}"
                                     Visibility="{Binding IsUp, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Text="UP" FontSize="9" Foreground="White" />
+                                <TextBlock Text="UP" FontSize="{DynamicResource Fs90}" Foreground="White" />
                             </Border>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                            <TextBlock Text="{Binding RcTime}" FontSize="11"
+                            <TextBlock Text="{Binding RcTime}" FontSize="{DynamicResource Fs110}"
                                        Foreground="{DynamicResource TextTertiaryBrush}" />
-                            <TextBlock Text="{Binding Location}" FontSize="11" Margin="8,0,0,0"
+                            <TextBlock Text="{Binding Location}" FontSize="{DynamicResource Fs110}" Margin="8,0,0,0"
                                        Foreground="{DynamicResource TextTertiaryBrush}"
                                        Visibility="{Binding HasLocation, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>
-                        <controls:CommentText Comment="{Binding}" FontSize="14" Margin="0,5,0,0"
+                        <controls:CommentText Comment="{Binding}" FontSize="{DynamicResource Fs140}" Margin="0,5,0,0"
                                               Foreground="{DynamicResource TextPrimaryBrush}"
                                               MentionForeground="{DynamicResource AccentTextBrush}" />
                         <ItemsControl Margin="0,6,0,0" ItemsSource="{Binding Pictures}"
@@ -317,7 +317,7 @@
                                且它按底色亮度自动取黑/白(见 Styles.xaml 的说明)。 -->
                         <Border Style="{StaticResource UpLikedBadgeStyle}"
                                 Visibility="{Binding IsUpLiked, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="{Binding UpLikedText}" FontSize="10"
+                            <TextBlock Text="{Binding UpLikedText}" FontSize="{DynamicResource Fs100}"
                                        Foreground="{DynamicResource TextOnAccentBrush}" />
                         </Border>
                         <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
@@ -337,7 +337,7 @@
                                             </Style>
                                         </Path.Style>
                                     </Path>
-                                    <TextBlock Text="{Binding LikeText}" FontSize="11" Margin="4,0,0,0"
+                                    <TextBlock Text="{Binding LikeText}" FontSize="{DynamicResource Fs110}" Margin="4,0,0,0"
                                                VerticalAlignment="Center">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
@@ -411,7 +411,7 @@
                     </Border>
                     <StackPanel Grid.Column="1" Margin="8,0,0,0">
                         <controls:CommentText Comment="{Binding}" Prefix="{Binding ReplyPrefix}"
-                                              FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}"
+                                              FontSize="{DynamicResource Fs130}" Foreground="{DynamicResource TextPrimaryBrush}"
                                               PrefixForeground="{DynamicResource TextSecondaryBrush}"
                                               MentionForeground="{DynamicResource AccentTextBrush}" />
                         <ItemsControl Margin="0,4,0,0" ItemsSource="{Binding Pictures}"
@@ -438,7 +438,7 @@
                                且它按底色亮度自动取黑/白(见 Styles.xaml 的说明)。 -->
                         <Border Style="{StaticResource UpLikedBadgeStyle}"
                                 Visibility="{Binding IsUpLiked, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="{Binding UpLikedText}" FontSize="10"
+                            <TextBlock Text="{Binding UpLikedText}" FontSize="{DynamicResource Fs100}"
                                        Foreground="{DynamicResource TextOnAccentBrush}" />
                         </Border>
                         <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
@@ -458,7 +458,7 @@
                                             </Style>
                                         </Path.Style>
                                     </Path>
-                                    <TextBlock Text="{Binding LikeText}" FontSize="11" Margin="3,0,0,0"
+                                    <TextBlock Text="{Binding LikeText}" FontSize="{DynamicResource Fs110}" Margin="3,0,0,0"
                                                VerticalAlignment="Center"
                                                Foreground="{DynamicResource TextTertiaryBrush}" />
                                 </StackPanel>
@@ -477,7 +477,7 @@
                                 <TextBlock Text="&#xE74D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                            FontSize="11" />
                             </Button>
-                            <TextBlock Text="{Binding RcTime}" FontSize="10" Margin="8,0,0,0"
+                            <TextBlock Text="{Binding RcTime}" FontSize="{DynamicResource Fs100}" Margin="8,0,0,0"
                                        VerticalAlignment="Center"
                                        Foreground="{DynamicResource TextTertiaryBrush}" />
                         </StackPanel>
@@ -490,7 +490,7 @@
     <StackPanel>
         <!-- 评论详情态: 返回列表(放在最上面, 与视频评论区的"返回评论列表"同一语义) -->
         <Button x:Name="BackButton" Content="← 返回评论列表" Style="{StaticResource LinkButtonStyle}"
-                HorizontalAlignment="Left" Margin="0,8,0,0" FontSize="13"
+                HorizontalAlignment="Left" Margin="0,8,0,0" FontSize="{DynamicResource Fs130}"
                 Click="OnBackToCommentsClick"
                 Visibility="{Binding IsDetailMode, Converter={StaticResource BoolToVis}}" />
 
@@ -498,9 +498,9 @@
         <Grid Margin="0,14,0,0"
               Visibility="{Binding IsListMode, Converter={StaticResource BoolToVis}}">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="评论" FontSize="15" FontWeight="SemiBold"
+                <TextBlock Text="评论" FontSize="{DynamicResource Fs150}" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextPrimaryBrush}" />
-                <TextBlock Text="{Binding CommentCountText, Mode=OneWay}" FontSize="12" Margin="8,0,0,0"
+                <TextBlock Text="{Binding CommentCountText, Mode=OneWay}" FontSize="{DynamicResource Fs120}" Margin="8,0,0,0"
                            VerticalAlignment="Center"
                            Foreground="{DynamicResource TextTertiaryBrush}" />
             </StackPanel>
@@ -519,7 +519,7 @@
             <controls:LoadingRing Width="20" Height="20" Margin="0,16,0,0"
                                   HorizontalAlignment="Center"
                                   Visibility="{Binding LoadingComments, Converter={StaticResource BoolToVis}}" />
-            <TextBlock Text="{Binding Error}" FontSize="12" Margin="0,10,0,0" TextWrapping="Wrap"
+            <TextBlock Text="{Binding Error}" FontSize="{DynamicResource Fs120}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}"
                        HorizontalAlignment="Center"
                        Foreground="{DynamicResource DangerBrush}"
                        Visibility="{Binding Error, Converter={StaticResource StrToVis}}" />
@@ -528,7 +528,7 @@
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,0"
                         Visibility="{Binding LoadingMore, Converter={StaticResource BoolToVis}}">
                 <controls:LoadingRing Width="16" Height="16" />
-                <TextBlock Text="加载中…" Margin="8,0,0,0" FontSize="12"
+                <TextBlock Text="加载中…" Margin="8,0,0,0" FontSize="{DynamicResource Fs120}"
                            Foreground="{DynamicResource TextTertiaryBrush}" VerticalAlignment="Center" />
             </StackPanel>
             <Button Content="加载更多评论" Style="{StaticResource SubtleButtonStyle}"
@@ -542,7 +542,7 @@
             <ContentControl Margin="0,4,0,0" Content="{Binding DetailRoot}"
                             ContentTemplate="{StaticResource CommentDetailRootTemplate}" />
             <Grid Margin="0,10,0,0">
-                <TextBlock Text="{Binding DetailHeaderText}" FontSize="13" FontWeight="SemiBold"
+                <TextBlock Text="{Binding DetailHeaderText}" FontSize="{DynamicResource Fs130}" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextSecondaryBrush}" />
                 <controls:LoadingRing Width="16" Height="16" HorizontalAlignment="Right"
                                       Visibility="{Binding LoadingReplies, Converter={StaticResource BoolToVis}}" />

@@ -34,7 +34,7 @@
 
                 <!-- 顶部条: 标题 + 关闭 -->
                 <Grid Grid.Row="0" Margin="18,10,10,2">
-                    <TextBlock Text="评论卡片" FontSize="13" FontWeight="SemiBold"
+                    <TextBlock Text="评论卡片" FontSize="{DynamicResource Fs130}" FontWeight="SemiBold"
                                VerticalAlignment="Center"
                                Foreground="{DynamicResource TextSecondaryBrush}" />
                     <Button x:Name="BtnClose" HorizontalAlignment="Right"

@@ -35,15 +35,15 @@
                 </Border>
 
                 <StackPanel Grid.Column="1" Margin="22,0,0,0" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="SemiBold"
-                               TextWrapping="Wrap" MaxHeight="60"
+                    <TextBlock Text="{Binding Title}" FontSize="{DynamicResource Fs220}" FontWeight="SemiBold"
+                               TextWrapping="Wrap" LineHeight="{DynamicResource Lh340}" MaxHeight="{DynamicResource Mh34x2}"
                                Foreground="{DynamicResource TextPrimaryBrush}" />
-                    <TextBlock Text="{Binding MetaLine}" FontSize="13" Margin="0,8,0,0"
+                    <TextBlock Text="{Binding MetaLine}" FontSize="{DynamicResource Fs130}" Margin="0,8,0,0"
                                Foreground="{DynamicResource AccentTextBrush}" />
                     <TextBlock Text="{Binding Summary}" Style="{StaticResource MetaTextStyle}"
                                Margin="0,6,0,0" />
-                    <TextBlock Text="{Binding Intro}" FontSize="12" Margin="0,10,0,0"
-                               TextWrapping="Wrap" MaxHeight="60" TextTrimming="CharacterEllipsis"
+                    <TextBlock Text="{Binding Intro}" FontSize="{DynamicResource Fs120}" Margin="0,10,0,0"
+                               TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" MaxHeight="{DynamicResource Mh19x3}" TextTrimming="CharacterEllipsis"
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                Visibility="{Binding HasIntro, Converter={StaticResource BoolToVis}}" />
                 </StackPanel>
@@ -83,7 +83,7 @@
             <!-- 错误 / 空态(列表为空时才盖住整块) -->
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
                         Visibility="{Binding ShowErrorOverlay, Converter={StaticResource BoolToVis}}">
-                <TextBlock Text="{Binding Error}" FontSize="13" TextWrapping="Wrap"
+                <TextBlock Text="{Binding Error}" FontSize="{DynamicResource Fs130}" TextWrapping="Wrap" LineHeight="{DynamicResource Lh200}"
                            MaxWidth="420" HorizontalAlignment="Center"
                            Foreground="{DynamicResource TextSecondaryBrush}" />
                 <Button Content="重试" Style="{StaticResource AccentButtonStyle}"

@@ -66,7 +66,7 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0" Text="{Binding Name}" MaxWidth="420"
-                               FontSize="15" FontWeight="SemiBold"
+                               FontSize="{DynamicResource Fs150}" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimaryBrush}"
                                TextTrimming="CharacterEllipsis"
                                ToolTip="{Binding Name}" />
@@ -86,14 +86,14 @@
                 </Grid>
 
                 <!-- 签名: 一行截断; 空签名整行藏掉, 免得名字和统计之间多出一条空白 -->
-                <TextBlock Text="{Binding Sign}" FontSize="12" Margin="0,3,0,0"
+                <TextBlock Text="{Binding Sign}" FontSize="{DynamicResource Fs120}" Margin="0,3,0,0"
                            Foreground="{DynamicResource TextSecondaryBrush}"
                            TextTrimming="CharacterEllipsis"
                            ToolTip="{Binding Sign}"
                            Visibility="{Binding HasSign, Converter={StaticResource BoolToVis}}" />
 
                 <!-- 粉丝 / 投稿 / 等级。空项已在 MetaText 里省掉, 不会留下悬空的分隔点 -->
-                <TextBlock Text="{Binding MetaText}" FontSize="11" Margin="0,5,0,0"
+                <TextBlock Text="{Binding MetaText}" FontSize="{DynamicResource Fs110}" Margin="0,5,0,0"
                            Foreground="{DynamicResource TextTertiaryBrush}"
                            Visibility="{Binding MetaText, Converter={StaticResource StrToVis}}" />
             </StackPanel>

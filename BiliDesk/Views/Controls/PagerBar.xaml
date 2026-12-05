@@ -35,7 +35,7 @@
                     <Grid>
                         <!-- 省略号 -->
                         <TextBlock Text="…" Style="{StaticResource MetaTextStyle}"
-                                   FontSize="14" Margin="8,0" VerticalAlignment="Center"
+                                   FontSize="{DynamicResource Fs140}" Margin="8,0" VerticalAlignment="Center"
                                    Visibility="{Binding IsEllipsis, Converter={StaticResource BoolToVis}}" />
                         <!-- 数字页 -->
                         <Button Content="{Binding Display}"

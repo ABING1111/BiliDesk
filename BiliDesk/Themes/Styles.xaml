@@ -47,21 +47,21 @@
 
     <!-- 页面大标题 -->
     <Style x:Key="PageTitleStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="28" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs280}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     </Style>
 
     <!-- 分区标题 -->
     <Style x:Key="SectionTitleStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="20" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs200}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     </Style>
 
     <!-- 次要说明文字 -->
     <Style x:Key="MetaTextStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs120}" />
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
     </Style>
 
@@ -243,7 +243,7 @@
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Padding" Value="16,8" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Template">
@@ -282,7 +282,7 @@
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Padding" Value="12,6" />
-        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs120}" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Template">
@@ -403,7 +403,7 @@
         <Setter Property="Foreground" Value="{DynamicResource TextOnAccentBrush}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Padding" Value="20,9" />
-        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs140}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -552,7 +552,7 @@
     <Style x:Key="SegmentRadioStyle" TargetType="RadioButton">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
         <Setter Property="Padding" Value="18,7" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -587,7 +587,7 @@
         <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="42,0,44,0" />
-        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs140}" />
         <Setter Property="Height" Value="44" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -624,7 +624,7 @@
         <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="10,8" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
         <Setter Property="VerticalContentAlignment" Value="Top" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Template">
@@ -699,7 +699,7 @@
         <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Padding" Value="0" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Template">
@@ -788,7 +788,7 @@
         <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="10,6" />
-        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs120}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ToolTip">
@@ -864,7 +864,7 @@
         <Setter Property="HorizontalAlignment" Value="Left" />
         <Setter Property="Focusable" Value="False" />
         <Setter Property="IsTabStop" Value="False" />
-        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs120}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Padding" Value="9,3,9,4" />
         <Setter Property="Template">
@@ -895,7 +895,7 @@
     <Style x:Key="SettingsGroupHeaderStyle" TargetType="ContentControl"
            BasedOn="{StaticResource GroupHeaderPillStyle}">
         <Setter Property="Margin" Value="0,12,0,2" />
-        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs120}" />
         <Setter Property="Padding" Value="9,3,9,4" />
     </Style>
 
@@ -911,7 +911,7 @@
 
     <!-- 行标题(粗体 14)与行描述(12 次级色) -->
     <Style x:Key="SettingsRowTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs140}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     </Style>
@@ -933,7 +933,7 @@
          只覆盖本页用得到的形态: 文本项 + 关闭态显示选中文字, 弹层白卡圆角带阴影。 -->
     <Style x:Key="SettingsComboStyle" TargetType="ComboBox">
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
         <Setter Property="Height" Value="34" />
         <Setter Property="MinWidth" Value="150" />
         <Setter Property="Cursor" Value="Hand" />
@@ -1005,7 +1005,7 @@
                                                        TextTrimming="CharacterEllipsis"
                                                        Text="{Binding SelectionBoxItem, RelativeSource={RelativeSource AncestorType=ComboBox}}"
                                                        Foreground="{DynamicResource TextPrimaryBrush}"
-                                                       FontSize="13" />
+                                                       FontSize="{DynamicResource Fs130}" />
                                             <TextBlock Grid.Column="1" Text="&#xE70D;" FontSize="10"
                                                        FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                        Foreground="{DynamicResource TextSecondaryBrush}"
@@ -1249,7 +1249,7 @@
            在容器上设 Radius=17 即可 —— 同一份模板, 不必复制。见 Helpers/ChipShape.cs。 -->
     <Style x:Key="SortChipStyle" TargetType="Button">
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs120}" />
         <!-- 左右 9 / 上下 3: 矩形底不能太胖, 否则会把这行文字的行高撑开 -->
         <Setter Property="Padding" Value="9,3" />
         <Setter Property="Margin" Value="0" />
@@ -1302,7 +1302,7 @@
            主题下是提亮的强调实底, 后者太淡(与直播页 2026-11-09 的修法保持一致)。 -->
     <Style x:Key="RectChipStyle" TargetType="Button">
         <Setter Property="Padding" Value="12,6" />
-        <Setter Property="FontSize" Value="13.5" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs135}" />
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
@@ -1349,7 +1349,7 @@
 
     <Style x:Key="RectChipRadioStyle" TargetType="RadioButton">
         <Setter Property="Padding" Value="12,6" />
-        <Setter Property="FontSize" Value="13.5" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs135}" />
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
@@ -1432,7 +1432,7 @@
     <!-- 播放器 Tab 按钮(简介 / 评论) -->
     <Style x:Key="ContentTabStyle" TargetType="RadioButton">
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs150}" />
         <Setter Property="Padding" Value="4,6" />
         <Setter Property="Margin" Value="0,0,24,0" />
         <Setter Property="Cursor" Value="Hand" />
@@ -1489,7 +1489,7 @@
     -->
     <Style x:Key="ContentActionTabStyle" TargetType="Button">
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs150}" />
         <Setter Property="Padding" Value="4,6" />
         <!-- ★ 2026-11-21 用户报"分P 和合集的间隔与简介/评论的间隔不一致":
              旁边两个 tab 的右边距是 24(见 ContentTabStyle), 这里原来没有 Margin,
@@ -1542,7 +1542,7 @@
          换肤天然跟着走(这也是全局 DynamicResource 主题方案下最稳的动画写法)。 -->
     <Style x:Key="PillTabStyle" TargetType="RadioButton">
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
         <Setter Property="Padding" Value="18,8" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -1643,7 +1643,7 @@
            3. 触发器顺序: 悬停写在选中**前面**, 否则"选中的项被悬停"时会掉回主文字色。 -->
     <Style x:Key="UnderlineTabStyle" TargetType="RadioButton">
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs140}" />
         <!-- 下边留 14: 给那根短横线腾位置 -->
         <Setter Property="Padding" Value="12,6,12,14" />
         <Setter Property="Cursor" Value="Hand" />
@@ -1707,7 +1707,7 @@
            setter, 优先级高于继承, 不挡的话选中标签不会变粉(同 UnderlineTabStyle)。 -->
     <Style x:Key="SegmentTabStyle" TargetType="RadioButton">
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs140}" />
         <!-- ★★ 内边距必须**上下对称**(2026-10-12 重做美观时改)。
              原来是 12,6,12,14 —— 下方多给的 8px 是给"下划线"版本留位置的,
              换成药丸之后那 8px 就成了纯浪费: 文字在药丸里**偏上**, 药丸又被迫加高,
@@ -1760,7 +1760,7 @@
 
     <!-- 小号胶囊标签: 收藏夹选择条。只改尺寸, 模板与过渡动画全部继承 PillTabStyle -->
     <Style x:Key="ChipTabStyle" TargetType="RadioButton" BasedOn="{StaticResource PillTabStyle}">
-        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs120}" />
         <Setter Property="Padding" Value="14,6" />
     </Style>
 
@@ -1776,7 +1776,7 @@
         <Setter Property="Foreground" Value="{DynamicResource TextOnAccentBrush}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Padding" Value="20,8" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Template">
@@ -1830,7 +1830,7 @@
         <Setter Property="Foreground" Value="{DynamicResource TextOnAccentBrush}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Padding" Value="12,5" />
-        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs120}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -1891,7 +1891,7 @@
            Foreground setter, 优先级高于继承, 会吃掉这里的 Foreground(项目里反复踩的坑)。 -->
     <Style x:Key="SettingsFilterChipStyle" TargetType="ToggleButton">
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs125}" />
         <Setter Property="Padding" Value="16,7" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -1980,7 +1980,7 @@
            表现就是"点亮了底色但文字不变色"。 -->
     <Style x:Key="SettingsSpeedChipStyle" TargetType="RadioButton">
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs125}" />
         <Setter Property="Padding" Value="18,7" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -2182,7 +2182,7 @@
 
     <Style TargetType="ContextMenu">
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
         <Setter Property="SnapsToDevicePixels" Value="True" />
         <Setter Property="HasDropShadow" Value="True" />
         <Setter Property="Template">
@@ -2205,7 +2205,7 @@
 
     <Style TargetType="MenuItem">
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
         <Setter Property="Padding" Value="12,7" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -2685,7 +2685,7 @@
     -->
     <Style x:Key="LabeledCheckBoxStyle" TargetType="CheckBox">
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Template">
@@ -2778,7 +2778,7 @@
         <Setter Property="Foreground" Value="{DynamicResource TextOnDangerBrush}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Padding" Value="16,8" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Template">
@@ -2866,7 +2866,7 @@
          Background=Transparent 是必需的: TextBlock 没有背景时不参与命中测试,
          鼠标停在文字右侧的空白处就不会触发悬停态。 -->
     <Style x:Key="CardTitleStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="TextWrapping" Value="Wrap" />
         <Setter Property="MaxHeight" Value="40" />
@@ -2880,7 +2880,7 @@
         </Style.Triggers>
     </Style>
     <Style x:Key="CardAuthorStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs110}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         <Setter Property="VerticalAlignment" Value="Center" />
@@ -2991,7 +2991,7 @@
     <!-- 封面角标文字(2026-11-28): 纯白、11px, 底色交给 CoverBottomScrimBrush。
          悬停淡出仍由外层的 CoverBadgeFadeStyle 统一控制, 这里不管动画。 -->
     <Style x:Key="CoverStatTextStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs110}" />
         <Setter Property="Foreground" Value="White" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
@@ -3043,7 +3043,7 @@
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Template">

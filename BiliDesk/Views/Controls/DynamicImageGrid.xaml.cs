@@ -134,20 +134,23 @@ public partial class DynamicImageGrid : UserControl
             // 超过 9 张: 最后一格盖 "+N", 提示还有更多(点开详情看全部)
             if (!ShowAll && i == show - 1 && _images.Count > 9)
             {
+                // ★ 字号走令牌(2026-12-05): 代码 new 的 TextBlock 是局部值,
+                //   不绑令牌就永远停在设计字号上。
+                var more = new TextBlock
+                {
+                    Text = "+" + (_images.Count - 9),
+                    Foreground = Brushes.White,
+                    FontWeight = FontWeights.SemiBold,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                Helpers.UiTextScale.BindFontSize(more, 18);
                 var overlay = new Border
                 {
                     Background = new SolidColorBrush(Color.FromArgb(0x99, 0, 0, 0)),
                     CornerRadius = new CornerRadius(8),
                     IsHitTestVisible = false,
-                    Child = new TextBlock
-                    {
-                        Text = "+" + (_images.Count - 9),
-                        Foreground = Brushes.White,
-                        FontSize = 18,
-                        FontWeight = FontWeights.SemiBold,
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        VerticalAlignment = VerticalAlignment.Center,
-                    }
+                    Child = more,
                 };
                 if (tile.Child is UIElement inner)
                 {

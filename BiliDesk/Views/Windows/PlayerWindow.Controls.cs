@@ -737,9 +737,15 @@ public partial class PlayerWindow : FluentWindow
         if (text == null) return;
         var active = Math.Abs(_fastForwardTarget - rate) <= 0.001f;
 
-        text.FontSize = active ? 14 : 10;
+        // ★ 字号/行高按全局字号倍率换算(2026-12-05), 但**不用 DynamicResource**:
+        //   这两个属性每次切档都会被这里整份覆盖, 资源引用会被局部值永久压掉。
+        //   这里只取"当前倍率下的数值", 所以用 UiTextScale.Scale 而不是 BindFontSize。
+        //   ★ 为什么这个 HUD 也要跟着缩放: 它是长按快进的提示, 与旁边那些浮层(音量/倍速)
+        //     属于同一套视觉语言; 只缩界面文字而让 HUD 停在 10px, 在 130% 档会显得突兀。
+        var pct = Helpers.UiTextScale.Percent;
+        text.FontSize = Helpers.UiTextScale.Scale(active ? 14 : 10, pct);
         text.FontWeight = active ? FontWeights.Bold : FontWeights.Normal;
-        text.LineHeight = active ? 17 : 12;
+        text.LineHeight = Helpers.UiTextScale.Scale(active ? 17 : 12, pct);
 
         var target = active ? 1.0 : 0.35;
         if (!animate)

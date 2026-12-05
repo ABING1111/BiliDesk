@@ -160,7 +160,7 @@
                     </Border>
                     <Border x:Name="LaterLabel" CornerRadius="6" Padding="7,3" Margin="0,5,0,0"
                             Background="#CC000000" Opacity="0" IsHitTestVisible="False">
-                        <TextBlock x:Name="LaterLabelText" Text="稍后再看" FontSize="11" Foreground="White" />
+                        <TextBlock x:Name="LaterLabelText" Text="稍后再看" FontSize="{DynamicResource Fs110}" Foreground="White" />
                     </Border>
                 </StackPanel>
             </Grid>
@@ -194,7 +194,7 @@
                          其它列表恒为 false, 标签自动隐藏。 -->
                     <Border Style="{StaticResource FollowedBadgeStyle}"
                             Visibility="{Binding IsAuthorFollowed, Converter={StaticResource BoolToVis}}">
-                        <TextBlock Text="已关注" FontSize="10" FontWeight="SemiBold"
+                        <TextBlock Text="已关注" FontSize="{DynamicResource Fs100}" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextOnAccentBrush}" />
                     </Border>
                     <TextBlock x:Name="AuthorText" Text="{Binding Author}"

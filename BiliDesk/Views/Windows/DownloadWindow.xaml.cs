@@ -272,22 +272,25 @@ public partial class DownloadWindow : FluentWindow
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        left.Children.Add(new TextBlock
+        var label = new TextBlock
         {
             Text = q.Label,
-            FontSize = 14.5,
             VerticalAlignment = VerticalAlignment.Center
-        });
+        };
+        // ★ 代码 new 出来的 TextBlock 是**局部值**, 不绑令牌就永远停在设计字号
+        //   (用户改字号时这一行不动 —— 2026-12-05 统一走 UiTextScale.BindFontSize)。
+        UiTextScale.BindFontSize(label, 14.5);
+        left.Children.Add(label);
         if (q.Qn >= 125)
         {
             // 8K / 杜比视界 / HDR: 提醒"下得下来但未必播得好", 免得用户以为文件坏了
             var warn = new TextBlock
             {
                 Text = "部分播放器可能不支持",
-                FontSize = 11,
                 Margin = new Thickness(8, 1, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center
             };
+            UiTextScale.BindFontSize(warn, 11);
             warn.SetResourceReference(TextBlock.ForegroundProperty, "TextTertiaryBrush");
             left.Children.Add(warn);
         }
@@ -297,10 +300,10 @@ public partial class DownloadWindow : FluentWindow
         var right = new TextBlock
         {
             Text = string.IsNullOrEmpty(q.CodecLabel) ? q.SizeText : $"{q.CodecLabel} · {q.SizeText}",
-            FontSize = 12,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(12, 0, 0, 0)
         };
+        UiTextScale.BindFontSize(right, 12);
         // ★ 用 SetResourceReference 而不是 FindResource 取笔刷: 主题切换时颜色要跟着变,
         //   直接拿实例只是"当下这一帧的颜色"(见 MEMORY 里主题笔刷可变的那套机制)。
         right.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
