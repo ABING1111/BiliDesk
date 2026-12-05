@@ -505,6 +505,27 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>音频 MediaStats 采样间隔(毫秒)。1 秒足够判定 5 秒卡死, 又不给心跳添负担。</summary>
     private const long AudioSampleIntervalMs = 1_000;
 
+    // ------------------------------------------------------------ 音频掉线兜底(2026-12-05, issue #150)
+    //
+    // ★ 为什么在 AudioHealthPolicy 之外再加一层: 那套依赖 MediaStats 音频计数, 而 B 站点播是
+    //   DASH 双流 + :input-slave 音轨, slave 音频不保证把计数汇进主 Media 统计 —— 统计拿不到时
+    //   它只会记一次日志然后永不动作, 恰好在"声音彻底没了"时失明。本层改用不依赖统计的
+    //   AudioTrackCount / Volume 判"本片曾有过音频、后来 aout 消失"。判定逻辑全在
+    //   Services/AudioOutagePolicy.cs(纯逻辑, 可单测); 这里只负责采样与执行。
+    // ★ 不碰 MediaPlayer.Mute: 本机读数不可靠(见 Lifetime.cs), 不能用也不能改。
+
+    /// <summary>与 MediaStats 无关的 aout/音轨掉线看门狗(阈值/沉降/预算全在里面)</summary>
+    private readonly AudioOutagePolicy _audioOutagePolicy = new();
+
+    /// <summary>本片是否已经提示过"音频掉线自动恢复放弃"(只弹一次, 别每拍刷 Toast)</summary>
+    private bool _audioOutageGiveUpToasted;
+
+    /// <summary>
+    /// seek 静音"该恢复却没恢复"的持续计时(TickCount64; -1 = 没有)。见 EnforceSeekMuteRecovery:
+    /// 任何漏调 ClearSeekWatchdog 的路径都会把音量永久钉在 0, 表现正是"画面正常但没声、调音量无效"。
+    /// </summary>
+    private long _seekMuteStuckSince = -1;
+
     // ------------------------------------------------------------ 播放地址保鲜
     //
     // ★ B 站 playurl 地址里带 deadline(Unix 秒), 实测有效期只有**约 2 小时**

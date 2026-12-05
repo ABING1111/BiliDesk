@@ -512,6 +512,8 @@ public partial class PlayerWindow : FluentWindow
         UpdateStallDetector(inSeekGrace);
         // ★ seek 后音量写回被 aout 就绪窗口吞掉的延迟补写(没排队时零开销)
         RestoreVolumeWhenReady();
+        // ★ seek 静音"该恢复却没恢复"的兜底(2026-12-05, issue #150): 防音量被永久钉在 0。
+        EnforceSeekMuteRecovery();
 
         if (_mp.Length > 0 && !inSeekGrace)
         {
@@ -795,6 +797,39 @@ public partial class PlayerWindow : FluentWindow
             return;
         }
         _volumeRestoreTries++;
+    }
+
+    /// <summary>
+    /// seek 静音"该恢复却没恢复"的心跳兜底(2026-12-05, issue #150)。
+    ///
+    /// ★ 正常路径由 <see cref="ClearSeekWatchdog"/> → <see cref="RestoreVolumeAfterSeek"/> 成对恢复;
+    ///   但只要有一条路径把 <c>_seekMuteSavedVolume</c> 设上却没走到 ClearSeekWatchdog
+    ///   (例如某次重建的 Playing 没来 / seek 看门狗因 <c>_mp.Length</c> 暂时为 0 而停摆),
+    ///   音量就会**永久钉在 0**: 画面正常、听不到声, 而且用户拖音量条也会被
+    ///   <c>OnVolumeChanged</c>/<c>SetVolume</c> 里"seek 静音期间不许出声"的分支再写回 0 ——
+    ///   正是用户报的"调音量无效"。这里给一个和看门狗无关的兜底: 只要已经**没有待确认的 seek**
+    ///   (<c>_pendingSeekMs &lt; 0</c>)却仍处于静音态并持续一小会儿, 就强行恢复。
+    /// </summary>
+    private void EnforceSeekMuteRecovery()
+    {
+        if (_closing || _mp == null) return;
+        var stuck = _seekMuteSavedVolume >= 0 && _pendingSeekMs < 0 && !_isSeeking && !_ended;
+        if (!stuck)
+        {
+            _seekMuteStuckSince = -1;
+            return;
+        }
+        var now = Environment.TickCount64;
+        if (_seekMuteStuckSince < 0)
+        {
+            _seekMuteStuckSince = now;
+            return;
+        }
+        if (now - _seekMuteStuckSince < 1_500) return;
+        WriteLibVLCDebug(
+            $"[Audio] seek 静音超过 1.5s 仍未恢复(pending={_pendingSeekMs}, saved={_seekMuteSavedVolume}) → 强制恢复音量\n");
+        _seekMuteStuckSince = -1;
+        RestoreVolumeAfterSeek();
     }
 
     // ------------------------------------------------------------ 倍速切换与"松手后静音"
@@ -1263,59 +1298,96 @@ public partial class PlayerWindow : FluentWindow
         if (_isLive)
         {
             _audioPolicy.OnCannotSample();
+            _audioOutagePolicy.Suspend();
             return;
         }
 
+        // 统一采一次原生读数(AudioTrackCount / Volume 都是纯原生, 包在 try 里防拆解)。
+        // ★ Volume 在**没有 aout 时返回 -1** —— 这是"音频输出还在不在"的指纹(见 Controls.cs)。
+        var trackCount = 0;
+        var nativeVolume = -1;
+        var playing = false;
+        var rate = 1.0f;
+        try
+        {
+            trackCount = _mp.AudioTrackCount;
+            nativeVolume = _mp.Volume;
+            playing = _mp.IsPlaying;
+            rate = _mp.Rate;
+        }
+        catch { /* 原生对象可能正在拆解 */ }
+
         var hasAudio = false;
-        try { hasAudio = _mp.AudioTrackCount > 0 && _mp.AudioTrack != -1; }
+        try { hasAudio = trackCount > 0 && _mp.AudioTrack != -1; }
         catch { /* 原生对象可能正在拆解 */ }
 
         // 允许判定的条件: 正在播 + 不在任何"过渡/别的自愈"里 + 正常速率。
         // ★ SetRate 会让 libvlc 丢掉整个音频输出缓冲(见 Playback 里倍速那段的实测),
         //   长按倍速/非 1x 期间必然出现 LostAudioBuffers 增长 —— 不排除会天天误判。
-        var eligible = false;
-        if (hasAudio)
+        // ★ 抽成 baseEligible: 音频掉线兜底(不看 hasAudio)也复用它。
+        var baseEligible = false;
+        try
         {
-            try
-            {
-                eligible = _mp.IsPlaying
+            baseEligible = playing
                            && !_isSeeking && _pendingSeekMs < 0 && !inSeekGrace
                            && !_switchingQuality && !_stallRecoveryInFlight && !_voutRecoveryInFlight
                            && !_audioRecoveryInFlight && !_isFastForwarding
-                           && Math.Abs(_mp.Rate - 1.0f) < 0.01f
+                           && Math.Abs(rate - 1.0f) < 0.01f
                            && !_ended;
-            }
-            catch { eligible = false; }
         }
+        catch { baseEligible = false; }
 
+        // ---- 第一层: MediaStats 音频计数(卡顿 / 输出卡住) ----
         var stats = ReadAudioStats();
-        if (stats == null)
+        if (stats != null)
+        {
+            var s = stats.Value;
+            var eligible = hasAudio && baseEligible;
+            var action = _audioPolicy.Tick(now, eligible, hasAudio,
+                s.DecodedAudio, s.PlayedBuffers, s.LostBuffers, s.MediaMs);
+
+            // 统计拿不到时只记一次日志(多半是 input-slave 的音频不进 Media 统计): 事后能确认
+            // "看门狗不是没发现问题, 而是根本没有数据", 不会误以为它失灵。
+            if (_audioPolicy.StatsUnavailable && !_audioStatsUnavailableLogged)
+            {
+                _audioStatsUnavailableLogged = true;
+                WriteLibVLCDebug(
+                    $"[AudioHealth] 未收到音频计数增长, 统计可能不可用, 暂不自动恢复 " +
+                    $"pos={s.MediaMs}ms decoded={s.DecodedAudio} played={s.PlayedBuffers} lost={s.LostBuffers}\n");
+            }
+
+            if (action != AudioHealthAction.None)
+            {
+                ExecuteAudioHealthAction(action, s.MediaMs,
+                    s.DecodedAudio, s.PlayedBuffers, s.LostBuffers);
+                return;   // 本拍只做一个动作, 别和掉线兜底叠出两条重建
+            }
+        }
+        else
         {
             _audioPolicy.OnCannotSample();
-            return;
         }
 
-        var s = stats.Value;
-        var action = _audioPolicy.Tick(now, eligible, hasAudio,
-            s.DecodedAudio, s.PlayedBuffers, s.LostBuffers, s.MediaMs);
+        // ---- 第二层(2026-12-05, issue #150): 与 MediaStats 无关的 aout/音轨掉线兜底 ----
+        // ★ 即使上面拿不到统计(最常见于 input-slave), 这一层也能靠 AudioTrackCount/Volume 发现
+        //   "曾经有过音频、后来 aout 没了", 从而自动恢复, 而不是永久无声。也正因为如此,
+        //   它必须放在"stats == null 直接 return"之外 —— 那正是需要它的时刻。
+        var outage = _audioOutagePolicy.Tick(now, baseEligible, trackCount, nativeVolume);
+        if (outage != AudioOutageAction.None)
+            ExecuteAudioOutageAction(outage, trackCount, nativeVolume);
+    }
 
-        // 统计拿不到时只记一次日志(多半是 input-slave 的音频不进 Media 统计): 事后能确认
-        // "看门狗不是没发现问题, 而是根本没有数据", 不会误以为它失灵。
-        if (_audioPolicy.StatsUnavailable && !_audioStatsUnavailableLogged)
-        {
-            _audioStatsUnavailableLogged = true;
-            WriteLibVLCDebug(
-                $"[AudioHealth] 未收到音频计数增长, 统计可能不可用, 暂不自动恢复 " +
-                $"pos={s.MediaMs}ms decoded={s.DecodedAudio} played={s.PlayedBuffers} lost={s.LostBuffers}\n");
-        }
-
+    /// <summary>执行 MediaStats 音频看门狗给出的动作(日志/诊断与历史行为一致)。</summary>
+    private void ExecuteAudioHealthAction(AudioHealthAction action, long posMs,
+        int decoded, int played, int lost)
+    {
         switch (action)
         {
             case AudioHealthAction.SoftReset:
                 WriteLibVLCDebug(
                     $"[AudioHealth] 检出音频异常({_audioPolicy.LastProblem}): " +
-                    $"第{_audioPolicy.SoftResets}次重选音轨 pos={s.MediaMs}ms " +
-                    $"decoded={s.DecodedAudio} played={s.PlayedBuffers} lost={s.LostBuffers} " +
+                    $"第{_audioPolicy.SoftResets}次重选音轨 pos={posMs}ms " +
+                    $"decoded={decoded} played={played} lost={lost} " +
                     $"rate={SafeRate()} listen={_isListenMode} " +
                     $"{AudioOutputProfile.Describe(VlcCore.CurrentAudioResampler())}\n");
                 DiagnosticsState.Note($"音频自愈: 重选音轨(第 {_audioPolicy.SoftResets} 次)");
@@ -1325,23 +1397,59 @@ public partial class PlayerWindow : FluentWindow
             case AudioHealthAction.Rebuild:
                 WriteLibVLCDebug(
                     $"[AudioHealth] 音频异常未恢复: 第{_audioPolicy.Rebuilds}次重建 input " +
-                    $"pos={s.MediaMs}ms decoded={s.DecodedAudio} played={s.PlayedBuffers} " +
-                    $"lost={s.LostBuffers} listen={_isListenMode} url={HostOf(CurrentMediaUrl)} " +
+                    $"pos={posMs}ms decoded={decoded} played={played} " +
+                    $"lost={lost} listen={_isListenMode} url={HostOf(CurrentMediaUrl)} " +
                     $"{AudioOutputProfile.Describe(VlcCore.CurrentAudioResampler())}\n");
                 DiagnosticsState.Note($"音频自愈: 重建 input(第 {_audioPolicy.Rebuilds} 次)");
-                _ = RecoverFromAudioAsync(s.MediaMs);
+                _ = RecoverFromAudioAsync(posMs);
                 break;
 
             case AudioHealthAction.GiveUp:
                 if (_audioGiveUpToasted) break;
                 _audioGiveUpToasted = true;
                 WriteLibVLCDebug(
-                    $"[AudioHealth] 自动恢复放弃(已重建 {_audioPolicy.Rebuilds} 次) pos={s.MediaMs}ms " +
-                    $"decoded={s.DecodedAudio} played={s.PlayedBuffers} lost={s.LostBuffers}\n");
+                    $"[AudioHealth] 自动恢复放弃(已重建 {_audioPolicy.Rebuilds} 次) pos={posMs}ms " +
+                    $"decoded={decoded} played={played} lost={lost}\n");
                 DiagnosticsState.Note("音频自愈放弃");
                 // 兼容模式 = 不强制 speex。speex 同时兼作 VLC 的时钟漂移补偿器, 在蓝牙/HDMI/USB
                 // 这类独立时钟端点上一卡一卡(见 VlcCore.BuildCoreArguments 的长注释)。给用户一条可操作的出路。
                 Svc.Toast.Show("音频持续卡顿，可在 设置 → 音频重采样 改为「兼容模式」后重新打开视频");
+                break;
+        }
+    }
+
+    /// <summary>执行"aout/音轨掉线"兜底给出的动作(2026-12-05, issue #150)。</summary>
+    private void ExecuteAudioOutageAction(AudioOutageAction action, int trackCount, int nativeVolume)
+    {
+        switch (action)
+        {
+            case AudioOutageAction.SoftReset:
+                WriteLibVLCDebug(
+                    $"[AudioOutage] 音频掉线(第{_audioOutagePolicy.SoftResets}次): 重选音轨 " +
+                    $"tracks={trackCount} volume={nativeVolume} pos={CurrentPlaybackMs()}ms " +
+                    $"listen={_isListenMode} {AudioOutputProfile.Describe(VlcCore.CurrentAudioResampler())}\n");
+                DiagnosticsState.Note($"音频掉线自愈: 重选音轨(第 {_audioOutagePolicy.SoftResets} 次)");
+                PerformAudioSoftReset();
+                break;
+
+            case AudioOutageAction.Rebuild:
+                var pos = CurrentPlaybackMs();
+                WriteLibVLCDebug(
+                    $"[AudioOutage] 音频掉线未恢复(第{_audioOutagePolicy.Rebuilds}次): 重建 input " +
+                    $"tracks={trackCount} volume={nativeVolume} pos={pos} " +
+                    $"url={HostOf(CurrentMediaUrl)} {AudioOutputProfile.Describe(VlcCore.CurrentAudioResampler())}\n");
+                DiagnosticsState.Note($"音频掉线自愈: 重建 input(第 {_audioOutagePolicy.Rebuilds} 次)");
+                _ = RecoverFromAudioAsync(pos);
+                break;
+
+            case AudioOutageAction.GiveUp:
+                if (_audioOutageGiveUpToasted) break;
+                _audioOutageGiveUpToasted = true;
+                WriteLibVLCDebug(
+                    $"[AudioOutage] 自动恢复放弃(已重建 {_audioOutagePolicy.Rebuilds} 次) " +
+                    $"tracks={trackCount} volume={nativeVolume}\n");
+                DiagnosticsState.Note("音频掉线自愈放弃");
+                Svc.Toast.Show("音频仍未恢复，请拖动进度条或重新打开视频");
                 break;
         }
     }

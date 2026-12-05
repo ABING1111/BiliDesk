@@ -257,6 +257,9 @@ public partial class PlayerWindow : FluentWindow
             //   还会记住应用级静音。这里在 aout 已就绪(Playing)时显式解除 —— 探针实测此时可生效;
             //   aout 未就绪时置 false 才会"改不动"(见 Lifetime.cs 的旧结论)。用户真要静音走 Volume=0。
             try { _mp.Mute = false; } catch { }
+            // ★ 2026-12-05(issue #150): Playing 时 aout 已就绪, 明确告知音频掉线看门狗"本片有音频"。
+            //   兜住"音频只响了不到一个 1s 采样周期就掉了"的极端时序(否则可能一次都没采样到 Volume>=0)。
+            _audioOutagePolicy.NoteAoutReady();
             LogAudioStateOnce();
             // ★★★ 2026-11-19(issue #88 / #93): 续播位置先按**真实流长**校验/夹取, 再决定要不要 seek。
             //   旧代码直接 `_mp.Time = resume`: 目标落在片尾/超过流长时会立刻触发假 EOF,

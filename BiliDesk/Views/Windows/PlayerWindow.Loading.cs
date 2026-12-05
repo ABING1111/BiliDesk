@@ -1126,6 +1126,12 @@ public partial class PlayerWindow : FluentWindow
         _lastAudioSampleAt = -1;
         _audioGiveUpToasted = false;
         _audioStatsUnavailableLogged = false;
+        // 音频掉线兜底(2026-12-05, issue #150): 状态机/放弃提示/seek 静音计时同属"这一片"。
+        _audioOutagePolicy.Reset();
+        _audioOutageGiveUpToasted = false;
+        _seekMuteStuckSince = -1;
+        // 播放期内存回收节流(86b6c46 漏登记字段): 换片重新计, 否则新片要等上一片的冷却。
+        _lastPlaybackTrimCheck = 0;
         _backups.Clear();
         _playUrlDeadline = 0;
         _playUrlFetchedAt = 0;
@@ -1292,6 +1298,17 @@ public partial class PlayerWindow : FluentWindow
         // 音频卡顿/掉线自愈(2026-11-29): 采样时刻/在途闸/放弃提示/统计不可用标记都属于"这一片"。
         nameof(_lastAudioSampleAt), nameof(_audioRecoveryInFlight),
         nameof(_audioGiveUpToasted), nameof(_audioStatsUnavailableLogged),
+        // 音频掉线兜底(2026-12-05, issue #150): 放弃提示与 seek 静音计时同属"这一片"。
+        // (状态机 _audioOutagePolicy 是引用类型, 自检不审; ResetForNewMedia 里已 Reset 它。)
+        nameof(_audioOutageGiveUpToasted), nameof(_seekMuteStuckSince),
+        // ---- 2026-12-05 补登记(此前 86b6c46 新增字段漏登记, errors.txt 自检点名) ----
+        // 直播线路轮换 / 断流重连的预算与时刻(换片/换直播间必须复位, 见 ResetLiveReconnectState)。
+        nameof(_liveUrlIndex), nameof(_liveReconnectAttempts), nameof(_liveReconnectInFlight),
+        nameof(_livePlayingSince),
+        // 播放期内存回收的节流时刻 / 软解恢复的稳定时长: 都属于"这一片", 换片重新计。
+        nameof(_lastPlaybackTrimCheck), nameof(_vodStableMs), nameof(_vodStableLastTick),
+        // 评论"待定位 rpid"(从消息/分享进来时要求滚到某条评论): 属于上一条视频的目标, 换片必须清。
+        nameof(_pendingFocusRpid), nameof(_pendingFocusRootRpid),
         nameof(_playUrlDeadline), nameof(_playUrlFetchedAt),
         nameof(_urlRefreshAttemptAt), nameof(_urlRefreshInFlight),
         nameof(_playUrlRefreshedAt), nameof(_errorRecoveryTried),
@@ -1412,6 +1429,13 @@ public partial class PlayerWindow : FluentWindow
         nameof(_fillingSpeedMenu),   // 填充倍速列表时抑制 SelectionChanged, 纯 UI 瞬时闸
         nameof(_hasNormalPlacement), nameof(_placementSettling), nameof(_hasPlacementSettleSample), // 常规几何快照与稳定期(2026-11-14 重做)
         nameof(_windowPlacementSaved), // 本次窗口是否已落盘几何
+        // ---- 2026-12-05 补登记(86b6c46 / 之前新增的窗口级字段, errors.txt 自检点名) ----
+        // 上次是否最大化、边缘缩放是否临时放宽 MinWidth: 都是窗口级显示/交互态, 换片不该清。
+        nameof(_windowWasMaximized), nameof(_edgeResizeMinWidthRelaxed),
+        // 直播连接代次(单调递增, 用来作废还挂在 await 里的旧重连任务 —— 与 _mediaEpoch/_loadGen 同理, 不能清)。
+        nameof(_liveConnectionGen),
+        // 播放缓存会话"每窗口只尝试建一次"的闸: 与窗口级的 _playCacheSession 配对, 换片不清。
+        nameof(_playCacheSessionTried),
         nameof(_seasonOpen),         // 合集面板的展开态: 用户开着面板连看几集是常态, 换片收起它很烦
         // ---- 2026-11-19 自动连播(见 PlayerWindow.Autoplay.cs) ----
         // ★ 一次连播会话本来就跨好几条视频, 所以这些字段**必须跨片保持**:
