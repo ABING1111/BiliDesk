@@ -1581,6 +1581,18 @@ public class SettingsViewModel : ObservableObject
     public string AutoResumeHint =>
         "打开视频时自动跳到此前的观看进度(本机记录 + B 站云端); 关闭后仍会记录, 只是从头播放";
 
+    public bool OpenVideoOnComments
+    {
+        get => Svc.Settings.OpenVideoOnComments;
+        set
+        {
+            if (value == Svc.Settings.OpenVideoOnComments) return;
+            Svc.Settings.OpenVideoOnComments = value;
+            Svc.Settings.Save();
+            OnPropertyChanged();
+        }
+    }
+
     // ----------------- 相关视频(2026-11-14) -----------------
 
     /// <summary>

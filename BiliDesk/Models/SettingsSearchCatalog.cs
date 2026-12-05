@@ -153,6 +153,8 @@ public static class SettingsSearchCatalog
                 "音轨 高音质 无损 hires 杜比"),
             new(TabPlayback, TabTitles[TabPlayback], "播放进度", "自动续播",
                 "续播 进度 记忆 接着看 上次"),
+            new(TabPlayback, TabTitles[TabPlayback], "播放页", "打开视频时显示评论",
+                "默认评论 显示简介 详情栏 右栏 标签页"),
             new(TabPlayback, TabTitles[TabPlayback], "播放页", "显示相关视频",
                 "相关视频 推荐 信息栏 右侧"),
             new(TabPlayback, TabTitles[TabPlayback], "播放页", "自动连播",

@@ -804,6 +804,22 @@
                     <Border Style="{StaticResource SettingsGroupDivider}" />
                     <ContentControl Content="播放页" Style="{StaticResource SettingsGroupHeaderStyle}" />
 
+                    <Grid Style="{StaticResource SettingsRowStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="打开视频时显示评论" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="关闭时先显示简介。切换分 P 时保留当前标签。"
+                                       Style="{StaticResource SettingsRowDescStyle}" />
+                        </StackPanel>
+                        <CheckBox Grid.Column="1" Style="{StaticResource SettingsToggleStyle}"
+                                  VerticalAlignment="Center"
+                                  IsChecked="{Binding OpenVideoOnComments, Mode=TwoWay}" />
+                    </Grid>
+                    <Border Style="{StaticResource SettingsRowDivider}" />
+
                     <!-- 显示相关视频: 关闭后播放器不再请求相关视频接口, 信息栏也不显示该区块。
                          ★ 已打开的播放器会立即生效(见 SettingsStore.RelatedVideosChanged)。 -->
                     <Grid Style="{StaticResource SettingsRowStyle}">
