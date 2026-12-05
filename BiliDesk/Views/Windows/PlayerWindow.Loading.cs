@@ -120,8 +120,9 @@ public partial class PlayerWindow : FluentWindow
     {
         if (_closing || string.IsNullOrEmpty(bvid)) return;
         if (bvid == _currentBvid && _mp.IsPlaying) return;
-        // 普通换片: 丢弃可能残留的「播放全部」待装配队列(2026-12-06)。
-        _pendingExternalQueue = null;
+        // 普通换片: 丢弃可能残留的「播放全部」待装配队列, 并结束上一次播放全部会话(2026-12-06)。
+        ResetAutoPlaySession();
+        EndPlayOrderSessionUi();
         try { _mp.Stop(); } catch { }
         _currentBvid = bvid;
         _isLocalPlayback = false;
@@ -689,6 +690,9 @@ public partial class PlayerWindow : FluentWindow
         _isLive = true;
         _liveRoomId = roomId;
         SetBangumiPlaylist(null);  // 直播间没有"番剧选集"这回事
+        // 直播不属于任何「播放全部」会话: 一并作废并收起播放顺序面板(2026-12-06)。
+        ResetAutoPlaySession();
+        EndPlayOrderSessionUi();
         ResetForNewMedia();
         if (!string.IsNullOrEmpty(roomTitle)) VideoTitleText.Text = roomTitle;
         // 上/下一个视频(2026-11-25): 直播间和点播视频一样算"一条"。
@@ -858,6 +862,9 @@ public partial class PlayerWindow : FluentWindow
         _isLocalPlayback = true;
         _isLive = false;
         SetBangumiPlaylist(null);  // 本地文件没有选集/连播
+        // 本地文件同样不属于「播放全部」会话: 作废会话并收起播放顺序面板(2026-12-06)。
+        ResetAutoPlaySession();
+        EndPlayOrderSessionUi();
         ResetForNewMedia();
         // 本地文件没有 bvid, 自然也没有相关视频
         ClearRelatedPanel();
@@ -1470,6 +1477,10 @@ public partial class PlayerWindow : FluentWindow
         nameof(_autoPlayVideoChain),
         // 「播放全部」(2026-12-06): 外部指定队列的会话标记与待装配队列, 同样要活整场会话。
         nameof(_autoPlayForcedQueue), nameof(_pendingExternalQueue),
+        // 「播放顺序」面板(2026-12-06): 清单与展开态同样属于整场播放全部会话, 换片必须保持
+        // (清它的唯一入口是 EndPlayOrderSessionUi, 不在 ResetAutoPlaySession 里清 ——
+        //  后者在装配待队列时也会被调用, 那时不能抹掉刚建好的清单)。
+        nameof(_playOrderItems), nameof(_playAllOpen),
         // 番剧选集表(2026-11-19): 同一季连播几集都用它, 换片绝不能清 ——
         //   清了第二集就变成"普通视频", 选集面板与连播链一起消失。
         nameof(_bangumi),
@@ -1840,6 +1851,9 @@ public partial class PlayerWindow : FluentWindow
             ApplySeason(ResolveSeasonForCurrentVideo(detail.Season));
             // 分P 同理, 零额外请求。放在 ApplySeason 之后: 两者抢的是同一块信息栏, 后写的赢。
             ApplyPages(detail.Pages);
+            // 「播放顺序」(2026-12-06): 刷新播放全部面板的高亮/文案与入口显隐。
+            // 放在 ApplySeason/ApplyPages 之后: 它们会按"是否播放全部会话"决定合集/分P 入口的显隐。
+            ApplyPlayOrderUi();
 
             if (_currentCid <= 0)
             {

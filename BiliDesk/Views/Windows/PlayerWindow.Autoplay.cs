@@ -147,6 +147,8 @@ public partial class PlayerWindow : FluentWindow
                 AutoPlayPolicy.ContinuesSession(_autoPlayOriginBvid, _autoPlayExpectedBvid, _currentBvid))
                 return;
             ResetAutoPlaySession();
+            // 用户手动换到了别的视频 ⇒ 本次「播放全部」会话到此结束(清单/面板/入口一起收)。
+            EndPlayOrderSessionUi();
             // 落到下面的普通会话逻辑(若用户手动换到别的视频且开关开着, 按普通连播重开)。
         }
 
@@ -325,23 +327,36 @@ public partial class PlayerWindow : FluentWindow
     public void PlayAll(IReadOnlyList<VideoItem> videos)
     {
         if (_closing || videos == null || videos.Count == 0) return;
-        var first = videos[0];
-        if (first == null || string.IsNullOrEmpty(first.Bvid)) return;
+
+        // ★ 先按与队列一致的规则(跳过直播 / 空 bvid)造一份展示清单, 序号即队列下标 ——
+        //   面板高亮(下标 = 游标)与跳转(游标 = 选中下标)都依赖两者严格对齐。
+        var items = PlayAllQueue.BuildItems(videos);
+        if (items.Count == 0) return;
+        var first = items[0];
 
         var pending = new List<AutoPlayEntry>();
-        for (var i = 1; i < videos.Count; i++)
-        {
-            var v = videos[i];
-            if (v == null || string.IsNullOrEmpty(v.Bvid)) continue;
-            pending.Add(new AutoPlayEntry(v.Bvid, v.Title, v.Cover));
-        }
+        for (var i = 1; i < items.Count; i++)
+            pending.Add(new AutoPlayEntry(items[i].Bvid, items[i].Title, items[i].Cover));
         // ★ 空列表也照设: 它表示"这是强制队列会话"(哪怕只有一条), 播完要停、不回落推荐。
         _pendingExternalQueue = pending;
+
+        // 本次播放全部的完整清单(面板数据源)。新会话一律先收起面板。
+        _playOrderItems = items;
+        _playAllOpen = false;
+
+        // 播放全部会话期间隐藏「合集」「分P」入口, 只显示「播放顺序」(三块浮层互斥)。
+        // ★ 两条起播路径(首条正在播 / 首条需重载)都要执行, 所以放在分叉之前。
+        CloseSeasonPanel();
+        ClosePagesPopup();
+        if (BtnPages != null) BtnPages.Visibility = Visibility.Collapsed;
+        UpdateSeasonButtonState();
+        UpdatePlayOrderButtonState();
 
         if (string.Equals(first.Bvid, _currentBvid, StringComparison.Ordinal) && _mp.IsPlaying)
         {
             SetBangumiPlaylist(null);
             EnsureAutoPlaySession();
+            ApplyPlayOrderUi();
             return;
         }
 

@@ -3270,9 +3270,12 @@
                                              分P 与合集会同时存在(一个分P 稿件被收进合集), 所以各占一列,
                                              不挤成同一个入口 —— 用户分不清"点这条是换稿件还是换段落"。 -->
                                         <ColumnDefinition Width="Auto" />
-                                        <!-- ★ 2026-11-05: 原来这里还有第 5 列 `*` 给「返回评论列表」,
+                                        <!-- 第 5 列给「播放顺序」入口(2026-12-06): 仅在「播放全部」会话期间显示,
+                                             此时「合集」「分P」两个入口隐藏(互斥), 这一行不会挤爆 400px 信息栏。 -->
+                                        <ColumnDefinition Width="Auto" />
+                                        <!-- ★ 2026-11-05: 原来这里还有第 6 列 `*` 给「返回评论列表」,
                                              那个按钮已搬到**右下角悬浮工具列**(见文件末尾 CommentFabBar),
-                                             所以这一列连同它的占位一起删掉 —— tab 行现在只有四个
+                                             所以这一列连同它的占位一起删掉 —— tab 行现在只有五个
                                              动作/tab 入口, 全部靠左排, 不再有一个"撑满剩余宽度"的空列。 -->
                                     </Grid.ColumnDefinitions>
                                     <RadioButton x:Name="TabIntro" Grid.Column="0" GroupName="ContentTab"
@@ -3341,6 +3344,17 @@
                                             Click="OnPagesToggleClick"
                                             ToolTip="查看/切换分P">
                                         <TextBlock x:Name="BtnPagesText" Text="分P" FontSize="{DynamicResource Fs150}"
+                                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                    </Button>
+                                    <!-- 「播放顺序」入口(2026-12-06): 只在「播放全部」会话期间出现, 与「合集/分P」互斥。
+                                         点开是和合集同款的浮层列表, 可自由选一条继续按顺序播放。
+                                         ★ 用 ContentActionTabStyle: 与旁边入口完全同款的字号/内边距/悬停与下划线。 -->
+                                    <Button x:Name="BtnPlayOrder" Grid.Column="4" Visibility="Collapsed"
+                                            Style="{StaticResource ContentActionTabStyle}"
+                                            HorizontalAlignment="Left" VerticalAlignment="Center"
+                                            Click="OnPlayOrderToggleClick"
+                                            ToolTip="查看/收起播放顺序">
+                                        <TextBlock x:Name="BtnPlayOrderText" Text="播放顺序" FontSize="{DynamicResource Fs150}"
                                                    Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                                     </Button>
                                     <!-- ★ 2026-11-05 「返回评论列表」从这里搬走了:
@@ -4344,6 +4358,138 @@
                             <TextBlock x:Name="SeasonHint" Style="{StaticResource MetaTextStyle}"
                                        Text="" Margin="6,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" />
                         </StackPanel>
+                    </Border>
+                </Grid>
+                <!-- ============ 播放顺序面板(点 tab 行的「播放顺序」滑出, 2026-12-06) ============
+                     ★ 与合集面板同款: 盖在信息栏上的**不透明**浮层 Grid + 虚拟化 ListBox。
+                     ★ 数据源 = 本次「播放全部」的完整清单(Helpers.PlayAllQueue.PlayAllItem):
+                       按原顺序列出全部视频, 当前正在播的那条高亮并滚到视口中央。
+                     ★ 与合集/分P 互斥: 播放全部会话期间那两个入口是隐藏的, 只有本面板会出现。
+                     ★ 底色必须不透明 —— 底下就是简介/评论的内容(理由同 SeasonPanel 的
+                       OverlaySurfaceBrush 说明, 别再改回 FloatingFillBrush)。 -->
+                <Grid x:Name="PlayOrderPanel" Visibility="Collapsed"
+                      Background="{DynamicResource OverlaySurfaceBrush}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0"
+                            Padding="20,18,14,12">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock x:Name="PlayOrderTitleText" FontSize="{DynamicResource Fs150}" FontWeight="SemiBold"
+                                           TextWrapping="Wrap" Text="播放顺序" LineHeight="{DynamicResource Lh210}" />
+                                <TextBlock x:Name="PlayOrderMetaText" Style="{StaticResource MetaTextStyle}"
+                                           Margin="0,4,0,0" Text="" />
+                            </StackPanel>
+                            <Button x:Name="BtnPlayOrderClose" Grid.Column="1" VerticalAlignment="Top"
+                                    Style="{StaticResource SubtleButtonStyle}"
+                                    Width="30" Height="30" Padding="0" Margin="8,0,0,0"
+                                    Click="OnPlayOrderCloseClick" ToolTip="收起播放顺序">
+                                <TextBlock Text="&#xE711;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                           FontSize="12"
+                                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            </Button>
+                        </Grid>
+                    </Border>
+
+                    <ListBox x:Name="PlayOrderList" Grid.Row="1"
+                             Background="Transparent" BorderThickness="0"
+                             Padding="10,4,10,10"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.CanContentScroll="True"
+                             VirtualizingPanel.IsVirtualizing="True"
+                             VirtualizingPanel.VirtualizationMode="Recycling"
+                             VirtualizingPanel.ScrollUnit="Pixel"
+                             SelectionChanged="OnPlayOrderItemSelected">
+                        <ListBox.Resources>
+                            <Style x:Key="PlayOrderTitleStyle" TargetType="TextBlock">
+                                <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
+                                <Setter Property="TextWrapping" Value="Wrap" />
+                                <Setter Property="MaxHeight" Value="36" />
+                                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                            </Style>
+                        </ListBox.Resources>
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="Margin" Value="0,0,0,3" />
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="Cursor" Value="Hand" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="Bd" Background="Transparent"
+                                                    CornerRadius="7" Padding="8,7">
+                                                <ContentPresenter />
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background"
+                                                            Value="{DynamicResource ControlFillHoverBrush}" />
+                                                </Trigger>
+                                                <!-- 当前正在播的那一条: 强调色浅底 + 描边(与合集选中态一致) -->
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background"
+                                                            Value="{DynamicResource AccentSoftFillBrush}" />
+                                                    <Setter TargetName="Bd" Property="BorderBrush"
+                                                            Value="{DynamicResource AccentBorderFillBrush}" />
+                                                    <Setter TargetName="Bd" Property="BorderThickness" Value="1" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <!-- 封面 16:9, 96×54(与合集/相关视频卡片同尺寸) -->
+                                    <Border Grid.Column="0" Width="96" Height="54" CornerRadius="6"
+                                            ClipToBounds="True"
+                                            Background="{DynamicResource PlaceholderBrush}"
+                                            behaviors:Cover.Source="{Binding Cover}" />
+                                    <Border Grid.Column="0" VerticalAlignment="Bottom" Height="24"
+                                            IsHitTestVisible="False"
+                                            CornerRadius="0,0,6,6"
+                                            Background="{StaticResource CoverBottomScrimBrush}" />
+                                    <!-- 序号压在封面左上角: 用黑色胶囊, 白字压浅色画面也读得清 -->
+                                    <Border Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                            Margin="4,4,0,0" CornerRadius="4" Padding="5,2"
+                                            Background="{DynamicResource DurationBadgeBackgroundBrush}">
+                                        <TextBlock Text="{Binding Index}" FontSize="{DynamicResource Fs110}" Foreground="White" />
+                                    </Border>
+                                    <TextBlock Grid.Column="0" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                               Margin="0,0,5,3" Text="{Binding Duration}"
+                                               Style="{StaticResource CoverStatTextStyle}"
+                                               Visibility="{Binding Duration, Converter={StaticResource StrToVis}}" />
+                                    <TextBlock Grid.Column="2" Margin="10,0,0,0" VerticalAlignment="Center"
+                                               Text="{Binding Title}"
+                                               Style="{StaticResource PlayOrderTitleStyle}"
+                                               ToolTip="{Binding Title, Mode=OneWay}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <Border Grid.Row="2" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0"
+                            Padding="20,10,20,14">
+                        <TextBlock x:Name="PlayOrderHint" Style="{StaticResource MetaTextStyle}"
+                                   Text="点任意视频，从它继续按顺序播放" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" />
                     </Border>
                 </Grid>
                 <!-- ============ 右下角悬浮工具列(写评论 FAB + 返回评论列表 + 回到顶部, 2026-11-05) ============

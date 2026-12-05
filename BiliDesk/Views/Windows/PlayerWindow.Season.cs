@@ -147,6 +147,8 @@ public partial class PlayerWindow : FluentWindow
     private void OpenSeasonPanel()
     {
         if (_closing || SeasonPanel == null) return;
+        // 播放全部会话期间合集入口是隐藏的, 这里再挡一道(防御), 保证三块浮层互斥。
+        if (IsPlayOrderSession) return;
         _seasonOpen = true;
         SeasonPanel.Visibility = Visibility.Visible;
         UpdateSeasonButtonState();
@@ -308,7 +310,8 @@ public partial class PlayerWindow : FluentWindow
     private void UpdateSeasonButtonState()
     {
         if (BtnSeason == null) return;
-        BtnSeason.Visibility = _hasSeason ? Visibility.Visible : Visibility.Collapsed;
+        // 「播放全部」会话期间隐藏合集入口(与「播放顺序」互斥, 见 PlayerWindow.PlayOrder.cs)。
+        BtnSeason.Visibility = (_hasSeason && !IsPlayOrderSession) ? Visibility.Visible : Visibility.Collapsed;
         BtnSeason.Tag = _seasonOpen ? "on" : "off";
         // ★ 番剧走同一块面板, 但用户心智里那是「选集」而不是「合集」
         //   (番剧没有 UGC 合集这个概念)。文案跟着当前上下文切换。
@@ -358,8 +361,10 @@ public partial class PlayerWindow : FluentWindow
         SeasonHint.Text = _currentSeasonEpisode == null ? "没能在合集里定位到当前这一集" : "";
         SeasonLoadingRing.Visibility = Visibility.Collapsed;
         UpdateSeasonButtonState();
-        // 面板本来开着(用户连看几集)就保持开着 —— 换片不该把面板收起来
-        if (_seasonOpen) SeasonPanel.Visibility = Visibility.Visible;
+        // 面板本来开着(用户连看几集)就保持开着 —— 换片不该把面板收起来。
+        // ★ 播放全部会话期间合集面板一律收起(与「播放顺序」互斥, 2026-12-06)。
+        if (IsPlayOrderSession) SeasonPanel.Visibility = Visibility.Collapsed;
+        else if (_seasonOpen) SeasonPanel.Visibility = Visibility.Visible;
         // 连播链: 合集与番剧共用(番剧的分集表已经被合成成同一份 SeasonInfo)。
         // ★ 必须放在 `_currentSeasonEpisode` 定下来之后 —— 它算的是"当前集之后的那些"。
         ApplyAutoPlaySeasonChain(season);
@@ -367,7 +372,7 @@ public partial class PlayerWindow : FluentWindow
         //   ResetForNewMedia 清空过 ItemsSource, 偏移已被 WPF 夹回 0; 不补这一下,
         //   自动连播跳到下一集后列表就停在最顶上(用户报的正是这个)。
         //   面板关着时不滚: 那样打开面板时 OpenSeasonPanel 会再滚一次, 白跑一遍布局。
-        if (_seasonOpen) ScrollSeasonToCurrent();
+        if (_seasonOpen && !IsPlayOrderSession) ScrollSeasonToCurrent();
     }
 
     /// <summary>
@@ -484,8 +489,9 @@ public partial class PlayerWindow : FluentWindow
         ApplyAutoPlayPageChain();
 
         if (BtnPages == null) return;
-        BtnPages.Visibility = _hasPages ? Visibility.Visible : Visibility.Collapsed;
-        if (!_hasPages) ClosePagesPopup();
+        // ★ 播放全部会话期间隐藏分P 入口(与「播放顺序」互斥, 2026-12-06)。
+        BtnPages.Visibility = (_hasPages && !IsPlayOrderSession) ? Visibility.Visible : Visibility.Collapsed;
+        if (!_hasPages || IsPlayOrderSession) ClosePagesPopup();
         else UpdatePagesTitle();
     }
 
