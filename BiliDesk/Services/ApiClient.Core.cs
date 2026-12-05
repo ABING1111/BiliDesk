@@ -35,6 +35,7 @@ namespace BiliDesk.Services;
 //     History     云端观看历史(视频 + 直播游标分页)
 //     FavAndLater 删除/清空历史 + 收藏夹操作 + 稍后再看(含列表缓存)
 //     Download    视频下载地址 / 观看进度上报 / 番剧追番(PGC) / 影视索引 / StripHtml 扩展
+//     Online      视频实时在线观看人数(信息栏「N 人正在看」, 2026-12-06)
 
 /// <summary>
 /// 哔哩哔哩 API 客户端: 带浏览器 UA、Cookie、WBI 签名与风控降级逻辑。

@@ -905,6 +905,10 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private void ResetForNewMedia()
     {
+        // 「N 人正在看」属于"这一条视频": 换片/进直播/开本地文件一律先停表并隐藏,
+        // 否则旧数字会挂在新片上, 或在直播/本地文件上残留一个无意义的人数。
+        StopOnlineViewers();
+
         // 历史换片已在调用前写好新 bvid 并 BeginInfoScrollRestore，快照要保留；
         // 其它换片入口(推荐卡/连播/合集/直播/本地)则必须作废旧快照并撤掉占位。
         if (_infoScrollRestore is { } restore && restore.Bvid != _currentBvid)
@@ -2390,6 +2394,9 @@ public partial class PlayerWindow : FluentWindow
         PubDateText.Text = detail.Pubdate > 0
             ? DateTimeOffset.FromUnixTimeSeconds(detail.Pubdate).LocalDateTime.ToString("yyyy-MM-dd")
             : "";
+        // 「N 人正在看」(2026-12-06): 发布日期右侧的实时在线人数 —— 起表并立即首拉一次。
+        // 放在这里(_currentCid/_aid 已就绪)而不是 LoadVideoAsync 开头: 首拉要用真实 cid。
+        RestartOnlineViewers();
         UpNameText.Text = string.IsNullOrEmpty(detail.Owner) ? "UP 主" : detail.Owner;
         UpDescText.Text = "UP 主 mid: " + detail.OwnerMid;
         DescText.Text = string.IsNullOrEmpty(detail.Desc) ? "这个 UP 主很懒, 什么都没写~" : detail.Desc;

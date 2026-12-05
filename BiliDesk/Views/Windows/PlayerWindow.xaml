@@ -2973,6 +2973,15 @@
                                 <TextBlock Text=" 弹幕" Style="{StaticResource MetaTextStyle}" />
                                 <TextBlock Text=" · " Style="{StaticResource MetaTextStyle}" Margin="6,0" />
                                 <TextBlock x:Name="PubDateText" Style="{StaticResource MetaTextStyle}" Text="--" />
+                                <!-- 「N 人正在看」(2026-12-06, 用户要求): 紧贴发布日期右侧, 每 30 秒刷新。
+                                     ★ 分隔点也放进这个面板里 —— 没数据时整块 Collapsed, 不会在行尾留下一个孤零零的「·」。
+                                     ★ 文案由 OnlineViewerPolicy 生成, 显隐由 PlayerWindow.OnlineViewers.cs 控制。 -->
+                                <StackPanel x:Name="OnlineWatchersPanel" Orientation="Horizontal"
+                                            Visibility="Collapsed">
+                                    <TextBlock Text=" · " Style="{StaticResource MetaTextStyle}" Margin="6,0" />
+                                    <TextBlock x:Name="OnlineWatchersText" Style="{StaticResource MetaTextStyle}"
+                                               Text="" ToolTip="当前正在观看该视频的人数（约每 30 秒刷新）" />
+                                </StackPanel>
                             </StackPanel>
                             <!-- UP 主卡片 -->
                             <Border Background="{DynamicResource CardBackgroundBrush}"
