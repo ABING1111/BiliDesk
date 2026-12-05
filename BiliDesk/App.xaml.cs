@@ -158,6 +158,16 @@ public partial class App : Application
         Svc.FreezeWatchdog.Start();
         DiagnosticsState.Note("程序启动, 版本 " + AppVersion);
 
+        // ★★★ UI 延迟常驻监控(2026-12-05 新增)。
+        //   看门狗只抓 >5s 的灾难级冻结; 而用户平时抱怨的"卡"多半是几十毫秒的持续占用,
+        //   那些永远到不了看门狗的阈值 ⇒ 手里没有任何"平时到底多顺"的基线。
+        //   这里按 250ms 采样一次"期望触发 vs 实际触发"的差值, 每分钟汇总 p50/p95/max
+        //   写进诊断状态(不占事件流水, 只有明显变差才追加一条)。
+        //   ★ 必须放在 Dispatcher 就绪之后(构造时要用它), 也必须在单实例闸门之后。
+        //   ★ 设 BILIDESK_NO_UI_LATENCY=1 可完全关闭(与其它诊断开关同风格)。
+        Svc.UiLatency = new UiLatencyMonitor(Dispatcher);
+        Svc.UiLatency.Start();
+
         // 顺带清理短视频的本地合流缓存(vcache)。
         // 平时每次合流完都会清一次, 这里再补一道: 用户如果从此不再看短视频,
         // 那批文件就再也没机会被清理了。放线程池里跑, 不占启动时间。
@@ -396,6 +406,10 @@ public partial class App : Application
     {
         IsExiting = true;
         DynamicNotifyService.Instance.Stop();
+        // ★ 2026-12-05: 这两份落盘已改成"后台合并写"(见 AsyncFileWriter), 退出前必须
+        //   同步排空在途写 —— 否则"最后一次写完就退出"会丢掉那一笔。
+        //   顺序放在 Stop 之后: Stop 不会再产生新的写入。
+        DynamicNotifyService.FlushPendingSaves();
         // 播放进度: 退出前把内存里的最后一次位置落盘(播放器关窗时通常已经写过, 这里是兜底)。
         Svc.PlaybackProgress.Flush();
         // 设置是"异步合并写"的(见 SettingsStore.Save), 退出前把还在队列里的最后一次写入落盘,
@@ -406,6 +420,8 @@ public partial class App : Application
         // 看门狗的探测线程是后台线程(不会拦退出), 但显式停掉更干净:
         // 退出时 Dispatcher 已经在停, 探测线程会一直等一个永远不会来的派发。
         Svc.FreezeWatchdog?.Stop();
+        // UI 延迟监控的计时器挂在 Dispatcher 上, 退出时停掉(否则可能在拆窗口期间还 Tick 一次)
+        Svc.UiLatency?.Stop();
         // 播放缓存: 停掉回环监听、销毁残留会话(正常情况下各播放窗口已自己清过)。
         PlaybackCacheService.Instance.Shutdown();
         // 卡片悬停预览: 先停掉预览的 MediaPlayer, 再释放共享 LibVLC —— 顺序反了会让预览的解码线程

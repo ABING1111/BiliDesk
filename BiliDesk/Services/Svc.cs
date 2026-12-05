@@ -41,5 +41,16 @@ public static class Svc
     /// ★ 可空: 探针/测试宿主不跑完整启动流程, 不会创建它。
     /// </summary>
     public static UiFreezeWatchdog? FreezeWatchdog { get; set; }
+
+    /// <summary>
+    /// UI 线程延迟的常驻监控(2026-12-05 新增)。
+    ///
+    /// ★ 与 <see cref="FreezeWatchdog"/> 的分工: 那个抓"灾难级"冻结(>5s, 带现场快照);
+    ///   这个抓"日常手感"(几十毫秒的持续卡顿, 出 p50/p95/max 统计)。
+    ///   有了它, "这次优化到底有没有用"才有客观对比数据, 不再靠探针临时跑。
+    /// ★ 可空: 探针/测试宿主不跑完整启动流程, 不会创建它。
+    /// </summary>
+    public static UiLatencyMonitor? UiLatency { get; set; }
+
     public static NavigationDispatcher? Navigate { get; set; }
 }

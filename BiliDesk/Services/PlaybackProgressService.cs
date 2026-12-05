@@ -73,6 +73,25 @@ public sealed class PlaybackProgressService
     private bool _dirty;
     private long _lastFlushAt;
 
+    /// <summary>
+    /// 后台合并写的落盘器(2026-12-05)。
+    ///
+    /// ★ 为什么要把落盘挪走: <see cref="SaveNow"/> 由 **UI 线程**在
+    ///   "seek 落地 / 暂停 / 关窗"这些用户能感知的时刻调用(见 PlayerWindow.SyncProgressNow),
+    ///   而它原来在锁内同步 <c>AtomicFile.WriteAllText</c> —— 一次真实的文件 IO。
+    ///   SSD 上通常 &lt;1ms, 但杀软实时扫描/机械盘偶发几十毫秒, 正好落在"松手之后那一下"。
+    /// ★ 语义不变: 内存 map 的更新仍是同步的(微秒级), 只有**写盘**变成后台合并;
+    ///   <see cref="Flush"/> 仍然是同步排空, 供 App.OnExit 兜住最后一次。
+    /// ★★ **必须懒建**: <see cref="FilePath"/> 依赖 <see cref="AppPaths.DataDir"/>,
+    ///   而它是 AppPaths.Init() 才赋值的。若在字段初始化时就 new, 一旦本单例在 Init 之前
+    ///   被碰到, 目标路径会被冻成**相对路径**(写到进程当前目录去) —— 正是
+    ///   <see cref="FlushLocked"/> 里那道 `DataDir 为空` 的闸要防的事。
+    /// </summary>
+    private AsyncFileWriter? _writer;
+
+    /// <summary>取落盘器(首次真正要写时才建; 调用方须持 <see cref="_gate"/>)。</summary>
+    private AsyncFileWriter Writer => _writer ??= new AsyncFileWriter(FilePath);
+
     private Dictionary<string, PlaybackProgressEntry> Map
     {
         get
@@ -227,8 +246,14 @@ public sealed class PlaybackProgressService
     {
         lock (_gate)
         {
+            // 队列里有未落盘内容时, 先把它序列化排进后台写, 再同步排空 ——
+            // 否则"最后一次 SaveNow 之后立刻退出"会丢掉那一次(见 _writer 的说明)。
             FlushLocked();
         }
+        // ★ 同步排空: App.OnExit 调这里, 必须保证退出前真的落盘(不能只排进后台队列)。
+        //   ★ 只在**真的建过**落盘器时才排空: 没写过就没东西要排, 别为了 Flush 反而
+        //     去碰一次文件系统(退出路径上多一次 IO 没有意义)。
+        _writer?.Flush();
     }
 
     private void FlushLocked()
@@ -238,18 +263,20 @@ public sealed class PlaybackProgressService
 
         try
         {
-            Directory.CreateDirectory(AppPaths.DataDir);
+            // ★ 2026-12-05: 序列化仍在调用线程上做(纯内存, 微秒级, 且必须拿到一致快照),
+            //   **写盘**交给后台合并写 —— 见 _writer 的说明。
+            //   ★ 写盘真的失败(磁盘满/无权限, 极少见)不会回退 _dirty:
+            //     下一拍心跳的 MaybeSave 会重新置脏并再排一次(播放中每 10 秒一次机会);
+            //     永久失败属于本就无法保存的情况, 不为此加轮询重试。
             PruneLocked();
             var json = JsonSerializer.Serialize(Map);
-            // ★ 2026-11-07 改原子写: 直接覆写时, 播放中崩溃/断电会留下半个 progress.json,
-            //   下次启动解析失败 = 全部本机进度丢失。与其余 JSON 落盘同一套惯用法(AtomicFile)。
-            AtomicFile.WriteAllText(FilePath, json);
+            Writer.Post(json);
             _dirty = false;
             _lastFlushAt = Now;
         }
         catch
         {
-            // 写不进去只影响下次续播, 不打扰用户; _dirty 保持 true, 下次再试。
+            // 序列化失败只影响下次续播, 不打扰用户; _dirty 保持 true, 下次再试。
         }
     }
 

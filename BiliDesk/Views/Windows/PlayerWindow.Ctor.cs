@@ -31,6 +31,12 @@ public partial class PlayerWindow : FluentWindow
     public PlayerWindow() : this("") { }
     public PlayerWindow(string bvid)
     {
+        // ★ 诊断标记(2026-12-05): 建一个播放器窗口要解析 393KB 的 XAML + 初始化原生库,
+        //   是已知最慢的 UI 路径之一。冻结看门狗靠这个标记判断"卡在哪"
+        //   (见 DiagnosticsState.BeginUiOperation)。
+        //   ★ 必须包住整个构造 —— 只在某一段打标记会漏掉真正慢的那一段。
+        using var _ctorScope = DiagnosticsState.BeginUiOperation("打开播放器窗口");
+
         InitializeComponent();
         // 窗口大小/位置记忆(2026-11-03 新增大小, 2026-11-07 增加位置): 必须在 Show() 之前套用,
         // 否则会先按 XAML 的 1280×760 闪一下再跳成记忆尺寸。SizeChanged/LocationChanged 用来

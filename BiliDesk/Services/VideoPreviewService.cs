@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -250,8 +251,28 @@ public sealed class VideoPreviewService
         var play = await Svc.Api.GetPlayUrlAsync(bvid, detail.Cid, qn: 16, forceDash: true);
         if (!play.ok || string.IsNullOrEmpty(play.url)) return null;
 
+        // ★ 2026-12-05: 写入前先按水位清理。原来这张表**只写不删** ——
+        //   条目过期后不再被命中, 但一直留在字典里(每条还带着一个完整的带签名 URL)。
+        //   见 VideoPreviewPolicy.UrlCacheMaxEntries 的说明。
+        SweepUrlCacheIfNeeded();
         _urlCache[bvid] = (play.url!, Environment.TickCount64);
         return play.url;
+    }
+
+    /// <summary>
+    /// 缓存条目数越过水位时清一次: 先清过期的, 仍超上限再按最旧淘汰。
+    /// ★ 淘汰规则本身在 <see cref="VideoPreviewPolicy.PickEvictions"/>(纯函数, 有单测)。
+    /// </summary>
+    private void SweepUrlCacheIfNeeded()
+    {
+        if (!VideoPreviewPolicy.ShouldSweep(_urlCache.Count)) return;
+
+        var evictions = VideoPreviewPolicy.PickEvictions(
+            _urlCache.Select(kv => (kv.Key, kv.Value.CachedAt)).ToList(),
+            Environment.TickCount64,
+            VideoPreviewPolicy.UrlCacheMaxEntries);
+
+        foreach (var key in evictions) _urlCache.TryRemove(key, out _);
     }
 
     // ------------------------------------------------------------ 循环播放

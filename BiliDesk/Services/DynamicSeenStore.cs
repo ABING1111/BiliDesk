@@ -100,14 +100,40 @@ public static class DynamicSeenStore
         if (string.IsNullOrEmpty(AppPaths.DataDir)) return;   // 同上: 宁可不存, 也不写到相对路径
         try
         {
-            Directory.CreateDirectory(AppPaths.DataDir);
-            AtomicFile.WriteAllText(FilePath, JsonSerializer.Serialize(Map));
+            // ★ 2026-12-05 性能: 落盘改走**后台合并写**。
+            //   Flush 由 DynamicNotifyService.ApplyEntries 在 **UI 线程**、且持着它的 _gate
+            //   的情况下调用(每 60 秒一轮, 一轮可能建几十个 UP 的基准) ——
+            //   同步写盘就变成"每分钟一次 UI 线程上的文件 IO"。
+            //   序列化仍在调用线程上做(纯内存), 写盘交给 AsyncFileWriter。
+            // ★ _dirty 语义: 这里是"已排进写队列"就清。写盘真的失败时
+            //   (磁盘满/无权限 —— 极少见) 由下一次 Set 重新置脏自然重试:
+            //   ApplyEntries 每轮都会 Set 有变化的 UP, 之后紧跟一次 Flush。
+            //   永久失败(如目标盘只读)属于本就无法保存的情况, 不为此加轮询重试。
+            Writer.Post(JsonSerializer.Serialize(Map));
             _dirty = false;
         }
         catch
         {
-            // 写不进去只影响"下次启动红点准不准", 不该打扰用户;
+            // 序列化失败只影响"下次启动红点准不准", 不该打扰用户;
             // _dirty 保持 true, 下一次 Flush 会再试一遍
         }
+    }
+
+    /// <summary>
+    /// 后台合并写的落盘器(2026-12-05)。
+    /// ★ 必须懒建: 路径依赖 AppPaths.DataDir, 那是 AppPaths.Init() 才赋值的。
+    /// </summary>
+    private static AsyncFileWriter? _writer;
+
+    private static AsyncFileWriter Writer
+        => _writer ??= new AsyncFileWriter(Path.Combine(AppPaths.DataDir, "dynamic_seen.json"));
+
+    /// <summary>
+    /// 进程退出前排空在途写(App.OnExit 调)。
+    /// ★ 没有它, "最后一次 Flush 刚排进后台队列就退出"会丢掉那一轮的红点基准。
+    /// </summary>
+    public static void FlushAll()
+    {
+        _writer?.Flush();
     }
 }

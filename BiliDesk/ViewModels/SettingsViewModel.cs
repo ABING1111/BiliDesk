@@ -600,6 +600,11 @@ public class SettingsViewModel : ObservableObject
     /// </summary>
     private void RebuildFontOptions()
     {
+        // ★ 诊断标记(2026-12-05): 枚举全部系统字体 + 为每一项建 FontFamily/Typeface,
+        //   实测上百毫秒(见 UiFont.SystemFonts 的说明)。首次打开设置页/换字体时会走这里,
+        //   是"点设置页卡一下"的来源之一。冻结看门狗靠它判断"卡在枚举字体"。
+        using var _diagScope = DiagnosticsState.BeginUiOperation("枚举系统字体");
+
         _fontOptions.Clear();
         _fontOptions.Add(new FontOption("默认", "", new FontFamily(UiFont.DefaultSource)));
         var (kind, name) = UiFont.ParseStored(Svc.Settings.UiFontFamily);

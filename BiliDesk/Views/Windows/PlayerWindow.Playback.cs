@@ -1739,6 +1739,11 @@ public partial class PlayerWindow : FluentWindow
     {
         if (_closing) return;
 
+        // ★ 诊断标记(2026-12-05): 重建 Media 要建新 input、重新拉流、重新建解码器 ——
+        //   是跳转/自愈路径里最重的一步, 也是最容易"看起来卡住"的地方。
+        //   冻结看门狗靠这个标记判断"卡在哪"(见 DiagnosticsState.BeginUiOperation)。
+        using var _rebuildScope = DiagnosticsState.BeginUiOperation("重建 Media");
+
         // ★ 2026-11-05: 这条重建可能是因为"在已结束的 input 上点了进度条"
         //   (见 SeekTo 里 _ended 的分支)。那种情况下必须先收掉"已播完"这套状态:
         //   否则 EndOverlay(重播页)还挂着, 用户看到的是"遮罩上盖着遮罩"。

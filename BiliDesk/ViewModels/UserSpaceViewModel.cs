@@ -470,14 +470,21 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     private void RefreshImageSearchView()
     {
         var view = CollectionViewSource.GetDefaultView(ImageDynamics);
-        var app = System.Windows.Application.Current;
-        if (view != null && app != null) app.Dispatcher.Invoke(new Action(view.Refresh));
 
-        OnPropertyChanged(nameof(HasSearch));
-        OnPropertyChanged(nameof(ImageSummary));
-        OnPropertyChanged(nameof(ShowImageSearchEmpty));
-        // 加载失败时不要再让页面自动补页(否则会对着同一个错误连打几次接口)
-        if (ImagesError.Length == 0) ImageSearchChanged?.Invoke();
+        // ★ 2026-12-05: Dispatcher.Invoke → UiThread.Run(不阻塞调用方线程)。
+        //   ★ 后续那几条通知**必须留在同一个动作里**: 顺序是"先刷视图、再通知属性/空态",
+        //     拆到两个派发里会让"视图已刷新、界面还没通知"的状态被渲染出一帧。
+        //   ★ 在 UI 线程调用时 UiThread.Run 是直调, 顺序与原来完全一致。
+        UiThread.Run(() =>
+        {
+            view?.Refresh();
+
+            OnPropertyChanged(nameof(HasSearch));
+            OnPropertyChanged(nameof(ImageSummary));
+            OnPropertyChanged(nameof(ShowImageSearchEmpty));
+            // 加载失败时不要再让页面自动补页(否则会对着同一个错误连打几次接口)
+            if (ImagesError.Length == 0) ImageSearchChanged?.Invoke();
+        });
     }
 
     // ---------------- 分页公开属性 ----------------

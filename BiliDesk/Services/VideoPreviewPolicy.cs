@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using BiliDesk.Models;
 
 namespace BiliDesk.Services;
@@ -87,4 +89,57 @@ public static class VideoPreviewPolicy
     /// </summary>
     public static bool IsCacheFresh(long nowTick, long cachedAtTick, int ttlMs)
         => cachedAtTick > 0 && nowTick >= cachedAtTick && nowTick - cachedAtTick < ttlMs;
+
+    /// <summary>
+    /// playurl 缓存最多留多少条。
+    ///
+    /// ★★★ 为什么必须有上限(2026-12-05): <see cref="VideoPreviewService"/> 的那张表
+    ///   原来**只写不删** —— 条目虽然会因为 <see cref="UrlCacheMs"/> 过期而**不再被命中**,
+    ///   但过期条目本身一直留在字典里。用户"首页滑一整天/反复搜不同关键词"时,
+    ///   每条见过的视频都会留下一条(含一个完整的带签名 URL 字符串)。
+    ///   这是典型的"看起来有 TTL, 其实没有回收"。
+    /// ★ 取 64: 一屏卡片最多几十张, 64 条足够覆盖"来回扫同一批卡片"的真实用法,
+    ///   超出说明用户已经在看别的内容了, 旧地址复用价值接近 0。
+    /// </summary>
+    public const int UrlCacheMaxEntries = 64;
+
+    /// <summary>缓存条目数超过这个值就该扫一次了(留一点余量, 避免每条都扫)。</summary>
+    public const int UrlCacheSweepAt = UrlCacheMaxEntries + 8;
+
+    /// <summary>条目数到没到该清理的水位。</summary>
+    public static bool ShouldSweep(int count) => count > UrlCacheSweepAt;
+
+    /// <summary>
+    /// 从一批 (键, 写入时刻) 里挑出**该淘汰**的键: 先清过期的, 还不够就按最旧优先。
+    ///
+    /// ★ 纯函数(便于单测): 真正的字典在服务里, 但"淘汰谁"这条规则才是会写错的地方。
+    /// </summary>
+    /// <param name="entries">当前缓存条目(键 + 写入时刻)</param>
+    /// <param name="nowTick">当前时刻</param>
+    /// <param name="keep">要保留多少条</param>
+    /// <returns>该删掉的键(按"先过期、再最旧"排序)</returns>
+    public static List<string> PickEvictions(
+        IEnumerable<(string Key, long CachedAt)> entries, long nowTick, int keep)
+    {
+        var all = new List<(string Key, long CachedAt)>(entries ?? Array.Empty<(string, long)>());
+        var evict = new List<string>();
+        if (all.Count == 0) return evict;
+
+        // ① 过期的(不再命中, 留着纯占内存)
+        var alive = new List<(string Key, long CachedAt)>(all.Count);
+        foreach (var e in all)
+        {
+            if (IsCacheFresh(nowTick, e.CachedAt, UrlCacheMs)) alive.Add(e);
+            else evict.Add(e.Key);
+        }
+
+        // ② 还超上限 ⇒ 最旧的先走
+        if (keep < 0) keep = 0;
+        if (alive.Count > keep)
+        {
+            alive.Sort((a, b) => a.CachedAt.CompareTo(b.CachedAt));
+            for (var i = 0; i < alive.Count - keep; i++) evict.Add(alive[i].Key);
+        }
+        return evict;
+    }
 }

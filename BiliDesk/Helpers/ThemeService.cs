@@ -381,6 +381,12 @@ public class ThemeService
 
     private void Apply(bool animate)
     {
+        // ★ 诊断标记(2026-12-05): 换肤要遍历并改写一批共享笔刷的 Color, 每个笔刷都会
+        //   让绑定它的元素重绘。实测正常只要几毫秒, 但"下滑加载了几百张卡之后再切深浅色"
+        //   是历史上有名的卡顿场景(见本文件开头的重做说明) —— 真出问题时,
+        //   冻结报告里应当能直接看到"卡在应用主题"。
+        using var _diagScope = DiagnosticsState.BeginUiOperation("应用主题");
+
         IsDark = Mode switch
         {
             AppTheme.Light => false,

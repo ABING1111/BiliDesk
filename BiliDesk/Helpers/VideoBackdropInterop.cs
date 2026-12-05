@@ -90,7 +90,33 @@ internal static class VideoBackdropInterop
     /// <summary>HWND → 原来的窗口过程。只在 UI 线程/同一进程内使用。</summary>
     private static readonly Dictionary<IntPtr, IntPtr> OriginalProcs = new();
 
+    /// <summary>
+    /// <see cref="OriginalProcs"/> 超过多少条时顺手清一次死 HWND。
+    ///
+    /// ★★★ 为什么必须有清理(2026-12-05): 这个表的 key 是 libvlc 每次重建 vout 时
+    ///   **新建**的 Static 窗口句柄 —— 而它原来**只写不删**。
+    ///   每开/关一次播放器、每次切清晰度/最大化/全屏重建 vout, 就多一条永久记录。
+    ///   用户"连看几小时视频"的场景下这个字典会一路涨(每条 8+8 字节虽小, 但句柄是
+    ///   **不可复用**的系统资源, 记录只增不减本身就是稳定性隐患)。
+    ///   16 是个很小的阈值: 正常的播放器窗口同时活着的 vout 只有个位数,
+    ///   越过它就说明是历史残留, 清理一次成本可忽略。
+    /// </summary>
+    private const int OriginalProcsSweepAt = 16;
+
     private static readonly object Gate = new();
+
+    /// <summary>
+    /// 记录表变大时清掉已销毁的 HWND(调用方须持 <see cref="Gate"/>)。
+    /// ★ 只在**插入新条目之前**调: 当前正要登记的那个 hwnd 一定还活着, 不会被误删。
+    /// ★ 判据本身在 <see cref="HwndPrune.PickDeadKeys"/>(公开纯函数, 有单测) ——
+    ///   那个类里写了为什么必须把它抽出去(本类 internal + 判活谓词无法在单测里构造)。
+    /// </summary>
+    private static void SweepDeadHwndsLocked()
+    {
+        if (OriginalProcs.Count <= OriginalProcsSweepAt) return;
+        foreach (var k in HwndPrune.PickDeadKeys(OriginalProcs.Keys, IsWindow))
+            OriginalProcs.Remove(k);
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct NativeRect
@@ -229,6 +255,11 @@ internal static class VideoBackdropInterop
         lock (Gate)
         {
             if (GetWindowLongPtr(hwnd, GwlpWndproc) == SubclassProcPtr) return;
+
+            // ★ 2026-12-05: 插入新条目前先清一次死 HWND —— 见 OriginalProcsSweepAt 的说明。
+            //   放在这里而不是别处: 此刻 hwnd 一定还活着(我们正在给它设窗口过程),
+            //   所以清理绝不会把马上要用的那条误删。
+            SweepDeadHwndsLocked();
 
             var previous = SetWindowLongPtr(hwnd, GwlpWndproc, SubclassProcPtr);
             if (previous != IntPtr.Zero) OriginalProcs[hwnd] = previous;

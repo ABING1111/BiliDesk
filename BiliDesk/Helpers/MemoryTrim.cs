@@ -121,8 +121,31 @@ public static class MemoryTrim
     ///   否则用户每次 Alt-Tab 都会跑一遍 gen2 + LOH 压缩 + 交还工作集,
     ///   白白烧 CPU(而且会让切回来的第一下变涩)。
     /// </summary>
-    public static void RequestIdleRelease()
+    /// <param name="windowVisible">
+    /// 触发这一刻窗口**是否还在屏幕上**(2026-12-05 新增)。
+    ///
+    /// ★★★ 为什么要区分: 原来这条路径**只在窗口不可见时**被调用(失焦后 5 秒 / 收进托盘),
+    ///   2026-11-09 又加了"前台 45 秒无输入"也走它 —— 而那时窗口是**可见的**。
+    ///   于是一次阻塞式 GC(gen2 + LOH 压缩 + WaitForPendingFinalizers) + EmptyWorkingSet
+    ///   就落在了用户眼皮底下:
+    ///     · 冻结看门狗抓到过 74 次 5 秒级冻结, 全都无法归因 —— 这类"没打标记的阻塞回收"
+    ///       正是最可疑的一类(本次已给它补上标记, 见 CollectBlocking);
+    ///     · EmptyWorkingSet 会把整页工作集标记为可回收, 用户下一次点击/滚动就要付一次
+    ///       **整页软缺页**, 体感是"回来动一下就卡"。
+    ///   ⇒ 可见时改走后台并发回收(与切页同一条路径, 不阻塞 UI、不压 LOH、不交还工作集):
+    ///     托管内存照样会掉下来, 只是任务管理器里的数字回落得慢一些、且要等下次 GC。
+    ///   ★ 这是**刻意的取舍**: 用户报的是"性能/稳定性", 而"任务管理器里的数字好看"
+    ///     不该以"在用户眼前卡一下"为代价。真正的数字回落留给关窗/收进托盘那一次。
+    /// </param>
+    public static void RequestIdleRelease(bool windowVisible = false)
     {
+        // ★ 可见 ⇒ 绝不做阻塞式回收, 改走温和路径(它自己还有 96MB 的涨幅闸门)。
+        if (windowVisible)
+        {
+            RequestTrim();
+            return;
+        }
+
         var ws = WorkingSetBytes();
         // 工作集已经不高就没必要再压一次(任务管理器里看到的正是这个数字)。
         if (ws > 0 && ws < IdleReleaseMinWorkingSetBytes) return;
@@ -205,6 +228,14 @@ public static class MemoryTrim
     /// </summary>
     private static void CollectBlocking(bool releaseWorkingSet)
     {
+        // ★ 诊断标记(2026-12-05): 这条路径**会停住 UI 线程**(几百 MB 位图时实测上百毫秒,
+        //   机械盘/杀软扫描时更久), 而它原来完全没打标记 ⇒ 冻结报告里只会写"(未标记)",
+        //   看不出是 GC 还是布局。这是"冻结无法归因"里最典型的一个坑。
+        //   ★ 必须包住整段(含 WaitForPendingFinalizers 与 EmptyWorkingSet):
+        //     后者同样会停住进程。
+        using var _diagScope = Services.DiagnosticsState.BeginUiOperation(
+            releaseWorkingSet ? "阻塞式内存回收(含交还工作集)" : "阻塞式内存回收");
+
         // 大对象堆(LOH)默认**不压缩**: 每次解码/下载产生的大块(封面位图、JPEG byte[]、
         // 视频相关的大数组)都走 85KB 以上那条线, 死掉之后堆里留下一个个空洞,
         // 表现就是"明明都释放了, 内存却降不下去"。下一次回收顺手压缩一次。

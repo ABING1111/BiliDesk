@@ -405,10 +405,59 @@ public partial class PlayerWindow : FluentWindow
         try
         {
             var path = Path.Combine(AppPaths.DataDir, "vlc-debug.txt");
-            var f = new FileInfo(path);
-            if (f.Exists && f.Length > 256 * 1024) f.Delete();
-            File.AppendAllText(path, content);
+
+            // ★★★ 2026-12-05 性能修复: 不再每次写都做一次"元数据探测 + 判断"。
+            //
+            //   旧写法每次调用都 `new FileInfo(path)` + `f.Exists` + `f.Length` ——
+            //   那是 **3 次文件系统 syscall**, 而它挂在 500ms 心跳与 1s 采样这些高频路径上
+            //   (见 UpdateAudioHealthDetector / UpdateVoutFreezeDetector / HealAudioIfDead)。
+            //   在机械盘或杀软实时扫描下, 这几次 syscall 每次几毫秒, 累积起来就是
+            //   "播放中偶发的轻微卡顿"。
+            //
+            //   现在改成: 首次调用探一次真实长度作为基线, 之后只用**内存计数**递增,
+            //   越过 256KB 才真的删一次并归零。语义与旧行为一致(超限整份重来),
+            //   但常态路径上只剩 1 次 open/write/close。
+            //
+            //   ★ 必须保持**同步**写: 这份日志是"崩溃前的最后证据"(见类注释),
+            //     改成后台缓冲就会在崩溃时丢掉最后那几行 —— 那正是最需要的。
+            //   ★ 多播放器窗口会共享这个文件, 所以全程加锁。
+            var bytes = System.Text.Encoding.UTF8.GetByteCount(content);
+            lock (VlcDebugGate)
+            {
+                if (_vlcDebugBytes < 0)
+                {
+                    // 第一次: 探一次真实长度(进程内只付这一次)
+                    try
+                    {
+                        var f = new FileInfo(path);
+                        _vlcDebugBytes = f.Exists ? f.Length : 0;
+                    }
+                    catch { _vlcDebugBytes = 0; }
+                }
+
+                if (_vlcDebugBytes + bytes > VlcDebugMaxBytes)
+                {
+                    // 超限: 整份重来(与旧行为一致), 计数归零
+                    try { File.Delete(path); } catch { /* 删不掉就继续追加, 下次再试 */ }
+                    _vlcDebugBytes = 0;
+                }
+
+                File.AppendAllText(path, content);
+                _vlcDebugBytes += bytes;
+            }
         }
         catch { /* 静默 */ }
     }
+
+    /// <summary>写 vlc-debug.txt 的闸门: 多个播放器窗口可能同时写同一个文件。</summary>
+    private static readonly object VlcDebugGate = new();
+
+    /// <summary>
+    /// 当前 vlc-debug.txt 的字节数(**内存计数**, -1 = 还没探过真实长度)。
+    /// 见 <see cref="WriteLibVLCDebug"/> 里为什么不能每次去问文件系统。
+    /// </summary>
+    private static long _vlcDebugBytes = -1;
+
+    /// <summary>vlc-debug.txt 的上限: 超过就整份重来(只保留最近一次播放的排查线索)。</summary>
+    private const long VlcDebugMaxBytes = 256 * 1024;
 }

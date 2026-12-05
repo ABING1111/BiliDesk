@@ -285,6 +285,12 @@ public partial class ImagePreviewWindow : FluentWindow
     /// </summary>
     private void ShowImage(BitmapSource img)
     {
+        // ★ 诊断标记(2026-12-05): 换图这一拍要把一张 4096 档的大图(10~35MB)挂到 Image 上
+        //   并触发一次整窗重排 —— 连点箭头时这里就是"每帧一次"的重活。
+        //   真正的解码在后台线程(CoverLoader), 但**上屏/排版**是在 UI 线程做的,
+        //   所以标记只包这一段, 别把它挂到 LoadAsync 外面(那会把等待网络的时间也算进去)。
+        using var _diagScope = BiliDesk.Services.DiagnosticsState.BeginUiOperation("预览大图上屏");
+
         // 自然 DIP 尺寸: img.Width/Height 是 WPF 按 DPI 元数据换算好的显示尺寸,
         // 与 ActualWidth 同一把尺子; 拿不到(=0)时退回像素数(96 DPI 假设, 与旧行为一致)。
         _natW = img.Width > 0 ? img.Width : img.PixelWidth;

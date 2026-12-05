@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Windows;
+using BiliDesk.Helpers;
 using BiliDesk.Views;
 
 namespace BiliDesk.Services;
@@ -39,7 +40,11 @@ public static class LinkLauncher
         if (string.IsNullOrWhiteSpace(url)) return;
         if (!IsWebUrl(url)) return;
 
-        Application.Current.Dispatcher.Invoke(() =>
+        // ★ 2026-12-05: Dispatcher.Invoke → UiThread.Run。
+        //   原来的 Invoke 会在**后台线程**调用时阻塞它直到 UI 线程干完; 而这个入口可能被
+        //   评论/简介里的链接点击触发, 也可能被将来的后台路径调用。去重与打开窗口的逻辑
+        //   全部保留在派发体内 —— 时序上仍然"在 UI 线程上一次性完成", 行为不变。
+        UiThread.Run(() =>
         {
             // ★ 两道去重(见类注释):
             //   ① 同一个地址已经有窗口开着 ⇒ 不再开第二个。这是**语义上正确**的那道闸:

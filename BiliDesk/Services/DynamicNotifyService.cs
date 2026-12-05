@@ -188,6 +188,18 @@ public sealed class DynamicNotifyService
         _started = false;
     }
 
+    /// <summary>
+    /// 退出前排空"已读基准"与"轮询基线"的在途写(2026-12-05)。
+    /// ★ 这两份都改成了后台合并写(见 <see cref="DynamicSeenStore.FlushAll"/> 与
+    ///   <see cref="DynamicPollStore.FlushAll"/>) —— 没有这一步, "最后一次写完就退出"
+    ///   会把那一笔丢在队列里。
+    /// </summary>
+    public static void FlushPendingSaves()
+    {
+        DynamicSeenStore.FlushAll();
+        DynamicPollStore.FlushAll();
+    }
+
     private void OnSessionChanged()
     {
         if (!Svc.Session.HasLogin)
@@ -564,6 +576,18 @@ public sealed class DynamicNotifyService
         private static string FilePath => Path.Combine(AppPaths.DataDir, "dynamic_poll.json");
         private static readonly object Gate = new();
 
+        /// <summary>
+        /// 后台合并写的落盘器(2026-12-05)。
+        /// ★ 原来 Save 在 RefreshAsync 里**同步**写盘, 而那一步跑在 UI 线程的续体上
+        ///   (ApplyEntries → FireUpdated 之间) —— 每分钟一次 UI 线程文件 IO。
+        ///   现在序列化照旧、写盘交给后台合并写。
+        /// ★ 懒建: 路径依赖 AppPaths.DataDir。
+        /// </summary>
+        private static AsyncFileWriter? _writer;
+
+        private static AsyncFileWriter Writer
+            => _writer ??= new AsyncFileWriter(FilePath);
+
         public static string? Load()
         {
             try
@@ -583,12 +607,17 @@ public sealed class DynamicNotifyService
             {
                 lock (Gate)
                 {
-                    Directory.CreateDirectory(AppPaths.DataDir);
-                    AtomicFile.WriteAllText(FilePath,
-                        JsonSerializer.Serialize(new { baseline }));
+                    // 纯内存序列化 + 排进后台写; 目录由 AppPaths.Init 保证存在。
+                    Writer.Post(JsonSerializer.Serialize(new { baseline }));
                 }
             }
             catch { /* 只影响下次是否多翻一页, 静默 */ }
+        }
+
+        /// <summary>退出前排空在途写(App.OnExit 调)。</summary>
+        public static void FlushAll()
+        {
+            _writer?.Flush();
         }
     }
 }

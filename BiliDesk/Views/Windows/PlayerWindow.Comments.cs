@@ -794,6 +794,11 @@ public partial class PlayerWindow : FluentWindow
         if (CommentsPanel == null || CommentsPanel.Visibility != Visibility.Visible || IsCommentDetailOpen)
             return 0;
 
+        // ★ 诊断标记(2026-12-05): 这一小批会真的实例化整棵评论卡片(含 RichTextBox/头像),
+        //   是"评论区滚动/翻页卡一下"的主要来源。只包这一批(而不是整个翻页链)——
+        //   粒度对了, 冻结报告里才能看出"卡在建卡片"而不是笼统的"评论加载"。
+        using var _diagScope = DiagnosticsState.BeginUiOperation("评论卡片批量填充");
+
         var added = 0;
         while (added < max && _commentPending.Count > 0)
         {

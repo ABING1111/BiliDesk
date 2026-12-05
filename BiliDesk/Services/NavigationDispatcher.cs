@@ -1,5 +1,6 @@
 using System;
 using System.Windows;
+using BiliDesk.Helpers;
 using BiliDesk.Utils;
 using BiliDesk.Views;
 using BiliDesk.Views.Pages;
@@ -63,7 +64,7 @@ public class NavigationDispatcher
     public void OpenWebViewWindow(string url, string? title = null)
     {
         if (string.IsNullOrEmpty(url)) return;
-        Application.Current.Dispatcher.Invoke(() =>
+        UiThread.Run(() =>
         {
             var win = new BrowserWindow(url, title ?? url);
             win.Owner = _owner;
@@ -81,7 +82,7 @@ public class NavigationDispatcher
     public void OpenUserSpace(string uid)
     {
         if (!long.TryParse(uid, out var mid) || mid <= 0) return;
-        Application.Current.Dispatcher.Invoke(() =>
+        UiThread.Run(() =>
         {
             var page = new UserSpacePage(mid);
 
@@ -115,7 +116,7 @@ public class NavigationDispatcher
     public void OpenSpaceCollection(BiliDesk.Models.SpaceCollectionItem item, string upName = "")
     {
         if (item == null || item.Id <= 0) return;
-        Application.Current.Dispatcher.Invoke(() =>
+        UiThread.Run(() =>
         {
             var page = new SpaceCollectionPage(item, upName);
 
@@ -142,7 +143,7 @@ public class NavigationDispatcher
     /// <summary>打开搜索结果(原生 WPF Window 承载)</summary>
     public void OpenSearch(string? keyword)
     {
-        Application.Current.Dispatcher.Invoke(() =>
+        UiThread.Run(() =>
         {
             var vm = new ViewModels.SearchViewModel();
             var page = new SearchPage { DataContext = vm };
@@ -183,7 +184,7 @@ public class NavigationDispatcher
                                string? title = null)
     {
         if (mid <= 0) return;
-        Application.Current.Dispatcher.Invoke(() =>
+        UiThread.Run(() =>
         {
             var page = new UserCenterPage(mid, name, face, isSelf, tab);
 
@@ -219,7 +220,7 @@ public class NavigationDispatcher
     public void OpenBangumi(BiliDesk.Models.BangumiItem item)
     {
         if (item == null || item.SeasonId <= 0) return;
-        Application.Current.Dispatcher.Invoke(() =>
+        UiThread.Run(() =>
         {
             var page = new BangumiPage(item);
 

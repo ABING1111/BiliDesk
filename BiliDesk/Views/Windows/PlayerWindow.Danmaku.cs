@@ -1206,13 +1206,40 @@ public partial class PlayerWindow : FluentWindow
             ResetLanes();
         }
 
-        while (_indexInLib < _danmaku.Count && _danmaku[_indexInLib].Time <= currentSeconds)
+        // ★ 诊断标记(2026-12-05): 只在"这一次要连发很多条"时才打标记。
+        //   DispatchDanmaku 是高频路径(随 TimeChanged 走), 无条件打标记就变成每拍一次加锁 ——
+        //   那正是我们想避免的开销。真正会卡住的恰恰是"一次涌出几十条"的突发
+        //   (跳转 / 追帧 / 直播堆积), 所以按**实际发出的条数**分流:
+        //   正常播放每拍只发 0~2 条, 越过阈值才把这个标记挂上。
+        //   ★ 标记是**边发边挂**的(不预先扫一遍数条数): 预先扫会把这个热路径变成两趟,
+        //     而标记只对"已经发生的突发"有意义 —— 第 9 条发出时挂上就够用了。
+        IDisposable? burstScope = null;
+        var sent = 0;
+        try
         {
-            var item = _danmaku[_indexInLib];
-            AddDanmaku(item.Text, item.Mode, item.Time, item.Color);
-            _indexInLib++;
+            while (_indexInLib < _danmaku.Count && _danmaku[_indexInLib].Time <= currentSeconds)
+            {
+                if (sent == DanmakuBurstMarkThreshold)
+                    burstScope = DiagnosticsState.BeginUiOperation("弹幕突发上屏");
+
+                var item = _danmaku[_indexInLib];
+                AddDanmaku(item.Text, item.Mode, item.Time, item.Color);
+                _indexInLib++;
+                sent++;
+            }
+        }
+        finally
+        {
+            burstScope?.Dispose();
         }
     }
+
+    /// <summary>
+    /// 一次派发里发出多少条就认为发生了"突发", 给它挂上诊断标记(见 DispatchDanmaku)。
+    /// ★ 取 8: 正常 1x 播放每拍(约 100~500ms)只会发 0~2 条; 越过它说明发生了跳转、
+    ///   追帧或直播堆积 —— 那些正是"弹幕一涌而上"卡一下的时刻。
+    /// </summary>
+    private const int DanmakuBurstMarkThreshold = 8;
 
     /// <summary>二分查找第一条 time >= 目标时间的弹幕下标</summary>
     private static int LowerBound(List<RawDanmaku> list, double target)
