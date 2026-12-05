@@ -348,11 +348,28 @@ public partial class PlayerWindow : FluentWindow
         //   这是整套防护的地基(见 _videoGestureActive 的说明): 不起步, 随后漏进来的
         //   那个孤立 Up 才会因为"没有配对 Down"而被丢掉。
         if (AnyPlayerPopupOpen) { _videoGestureActive = false; return; }
-        // ★★ 播完页可见时, 这一下属于页面内容(推荐卡 / 动作按钮 / 滚动条), 不是视频区手势。
-        //   必须在这里就返回: 不起步 ⇒ Up 时被当成"没有配对 Down"丢掉, 不会顺带触发
+        // ★★ 播完页可见时, 这一下默认属于页面内容(推荐卡 / 动作按钮 / 滚动条), 不是视频区手势。
+        //   必须不起步 ⇒ Up 时被当成"没有配对 Down"丢掉, 不会顺带触发
         //   "单击 = 重播"(用户点一张推荐卡却原地重播, 是这个页面最容易踩的坑)。
         //   ★ 不能 e.Handled = true: 按钮的 Click 要靠这次 Down/Up 配对, 吞掉就点不动了。
-        if (_endPageVisible) { _videoGestureActive = false; return; }
+        //   ★★★ 2026-12-06 用户反馈「播完页双击无法进出全屏」: 播完页也要保留"双击 = 全屏切换"。
+        //     只消费双击本身(不启动单击/长按), 并且只在**页面空白处**生效 —— 落在推荐卡/按钮上的
+        //     双击仍原样交给按钮(第一下点击多半已经把用户带到新视频了, 不该再顺手切一次全屏)。
+        if (_endPageVisible)
+        {
+            _videoGestureActive = false;
+            _suppressSingleClick = false;
+            if (e.ClickCount >= 2 && !IsEndPageInteractiveHit(e.OriginalSource as DependencyObject))
+            {
+                _suppressSingleClick = true;
+                _singleClickTimer?.Stop();
+                _longPressTimer?.Stop();
+                _longPressFired = false;
+                ToggleFullscreen();
+                e.Handled = true;
+            }
+            return;
+        }
         // 正常手势起步 ⇒ 撤掉"激活点击补偿"(见 PlayerWindow.VideoArea.cs 的 OnOverlayActivated)
         StopActivationClickCompensation();
         // 记下"这一下是我起的" —— Up 里靠它识别弹层余波
@@ -576,13 +593,11 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private void OnVideoAreaMouseMove(object sender, MouseEventArgs e)
     {
-        // ★ 播完页可见时控制栏保持收起: 鼠标在推荐卡/按钮上移动很频繁, 让它反复弹出来
-        //   会一直盖住页面底部(ShouldHideControls 在"没在播放"时恒为 false, 弹出来就再也收不回去了)。
-        if (_endPageVisible)
-        {
-            UpdateVideoAreaResizeCursor();
-            return;
-        }
+        // ★★ 2026-12-06 用户反馈「播完页无法呼出播放进度条」: 播完页同样要能唤出控制栏。
+        //   播完页把整块视频区盖住之后, 之前为了不遮挡页面内容把这一条也禁掉了 —— 结果
+        //   用户想拖回去重看一段时没有任何入口, 只能点重播从头来。现在照常"移动即显示"
+        //   并重置自动收起计时; 与播放态的唯一区别在隐藏判据上(见 ShouldHideControls):
+        //   播完页不在播放, 必须靠"鼠标静止后自动收起", 否则控制栏会永久压在页面上。
         if (_controlsHidden) ShowControls();
         if (ShouldHideControls()) StartControlsHideCountdown();
         else _controlsHideTimer?.Stop();
@@ -590,10 +605,27 @@ public partial class PlayerWindow : FluentWindow
         UpdateVideoAreaResizeCursor();
     }
 
-    /// <summary>现在是否处于"应该隐藏控制栏"的状态: 只在**播放中**自动隐藏。</summary>
+    /// <summary>
+    /// 播完页上这次点击是否落在可交互控件上(推荐卡 / 动作按钮 / 滚动条)。
+    /// ★ 只给「双击切全屏」做判据: 落在按钮上的双击属于按钮自己 —— 否则用户双击一张推荐卡
+    ///   会在"跳到新视频"的同时切一次全屏(第一下点击多半已经触发跳转了)。
+    /// </summary>
+    private static bool IsEndPageInteractiveHit(DependencyObject? source)
+    {
+        if (source == null) return false;
+        if (VisualTreeUtil.FindAncestor<ButtonBase>(source) != null) return true;
+        if (VisualTreeUtil.FindAncestor<ScrollBar>(source) != null) return true;
+        return false;
+    }
+
+    /// <summary>现在是否处于"应该隐藏控制栏"的状态: 播放中 / 播完页静止后自动隐藏。</summary>
     private bool ShouldHideControls()
     {
-        if (_closing || _mp == null || !_mp.IsPlaying) return false;
+        if (_closing || _mp == null) return false;
+        // ★ 播完页不在播放, 但控制栏是用户自己唤出来的, 必须能在鼠标静止后自动收起 ——
+        //   否则它会一直压在页面底部(这正是以前在这里加"播完页禁止唤出"的原因, 治标不治本)。
+        //   其它非播放态(暂停 / 未起播)保持常显: 用户多半正要操作。
+        if (!_mp.IsPlaying && !_endPageVisible) return false;
         if (QualityPopup != null && QualityPopup.IsOpen) return false;
         if (DanmakuAreaPopup != null && DanmakuAreaPopup.IsOpen) return false;
         if (SpeedPopup != null && SpeedPopup.IsOpen) return false;
@@ -628,7 +660,11 @@ public partial class PlayerWindow : FluentWindow
         _controlsHidden = true;
         _controlsHideTimer?.Stop();
         ControlBar.IsHitTestVisible = false;   // 隐形时不能再吃视频区的点击/滚轮
-        VideoAreaRoot.Cursor = System.Windows.Input.Cursors.None;
+        // ★ 播完页上必须保留箭头: 整页都是可点内容, 把指针设成 None 等于"摸黑点卡片"。
+        //   (ShowEndPage 也是把光标设成 Arrow; 这里不特判会在自动收起那一刻把指针藏掉。)
+        VideoAreaRoot.Cursor = _endPageVisible
+            ? System.Windows.Input.Cursors.Arrow
+            : System.Windows.Input.Cursors.None;
         var fade = new System.Windows.Media.Animation.DoubleAnimation(1, 0,
             TimeSpan.FromMilliseconds(180))
         { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop };
