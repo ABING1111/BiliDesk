@@ -1735,20 +1735,17 @@
                                     </Grid>
 
                                     <!-- ===== 完整态 =====
-                                         ★ 内容块**垂直居中**: 播完页通常只有 1~2 行卡片, 靠上排会在底部
-                                           留下大半屏空白, 整页重心偏上。做法是 ScrollViewer 里套一层
-                                           Grid, 把 MinHeight 绑到 ViewportHeight —— 内容比视口矮时
-                                           Grid 撑满视口、内部 StackPanel 垂直居中; 内容比视口高时
-                                           MinHeight 不再生效, 照常竖滚(而不是把卡片裁掉)。
-                                         ★ 左右留白统一走 ScrollViewer.Padding: 卡片墙与标题、UP 信息
-                                           共用同一条内边距, 窄窗/宽窗下都不会出现"标题贴边、卡片却缩进"。 -->
-                                    <ScrollViewer x:Name="EndFullPanel" VerticalScrollBarVisibility="Auto"
+                                         内容区固定居中、禁止滚动；高度不足时推荐自动降为一行，
+                                         卡片与 UP/操作控件始终保持原始大小。 -->
+                                    <ScrollViewer x:Name="EndFullPanel" VerticalScrollBarVisibility="Disabled"
                                                   HorizontalScrollBarVisibility="Disabled"
-                                                  Background="Transparent" Padding="48,32,48,32">
+                                                  Background="Transparent" Padding="48,32,48,32"
+                                                  SizeChanged="OnEndFullPanelSizeChanged">
+                                        <!-- 外层 Grid 撑满视口；Viewbox 只在内容过高时缩小，不放大、不滚动。 -->
                                         <Grid MinHeight="{Binding ViewportHeight,
                                                                  RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
-                                            <StackPanel MaxWidth="1180" HorizontalAlignment="Center"
-                                                        VerticalAlignment="Center">
+                                            <StackPanel x:Name="EndContentColumn" Width="1180"
+                                                        HorizontalAlignment="Center" VerticalAlignment="Center">
                                             <!-- ===== 头部: UP 信息 + 动作栏 =====
                                                  ★ 用 **WrapPanel 而不是 Grid / DockPanel**: 动作栏宽度是固定的
                                                    (五颗按钮约 310 DIP), 窄窗(500 宽)里两列 Grid 会把它和 UP 名
@@ -1885,61 +1882,6 @@
                                                         </StackPanel>
                                                     </Button>
                                                 </StackPanel>
-
-                                                <!-- ===== 自动连播倒计时胶囊(2026-12-05 移到这一行) =====
-                                                     ★ 用户要求: "把右下角的下一个视频弹窗放到点赞投币那一行的右边,
-                                                       让那一行右侧不空荡荡的"。旧版是浮在整页**右下角**的独立 Border,
-                                                       头部那一行右侧因此永远空着一大块(宽屏上尤其明显)。
-                                                     ★ 现在它与动作栏同处 EndRightGroup 单行布局: 放得下就同排,
-                                                       空间不足时先收起点赞/投币/收藏, 卡片始终保留。
-                                                     ★ 内部仍保持"封面 + 标题" / "倒计时 + 两个按钮"两行:
-                                                       单行横排要 600 宽, 塞进头部会把 UP 名挤没。
-                                                     ★ 它住在 ScrollViewer 里(不再是覆盖层), 所以推荐网格再多也
-                                                       不会与它重叠; 收起时由代码置 Collapsed(不占位)。
-                                                     ★ 颜色仍写死白系 + 深底: 它压在模糊封面上, 跟主题走会在浅色主题下
-                                                       变成深字压亮画面(与控制栏玻璃面板同一条理由)。 -->
-                                                <Border x:Name="EndAutoPanel" VerticalAlignment="Center"
-                                                        Margin="18,0,0,0" Padding="10,8" CornerRadius="12"
-                                                        Background="#E616171C" BorderBrush="#26FFFFFF"
-                                                        BorderThickness="1"
-                                                        Visibility="Collapsed">
-                                                    <StackPanel>
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Border x:Name="EndAutoCover" Width="64" Height="36"
-                                                                    CornerRadius="6" ClipToBounds="True"
-                                                                    Background="#26FFFFFF"
-                                                                    VerticalAlignment="Center" />
-                                                            <StackPanel Margin="10,0,0,0" VerticalAlignment="Center"
-                                                                        MaxWidth="170">
-                                                                <TextBlock Text="即将播放下一条" FontSize="{DynamicResource Fs110}"
-                                                                           Foreground="#99FFFFFF" />
-                                                                <TextBlock x:Name="EndAutoTitleText" Text="" Margin="0,3,0,0"
-                                                                           FontSize="{DynamicResource Fs125}" FontWeight="SemiBold"
-                                                                           Foreground="#F2FFFFFF"
-                                                                           TextTrimming="CharacterEllipsis" MaxWidth="170" />
-                                                            </StackPanel>
-                                                        </StackPanel>
-                                                        <StackPanel Orientation="Horizontal" Margin="0,9,0,0"
-                                                                    VerticalAlignment="Center">
-                                                            <TextBlock x:Name="EndAutoCountdownText" Text="" FontSize="{DynamicResource Fs120}"
-                                                                       Foreground="#B3FFFFFF" VerticalAlignment="Center" />
-                                                            <Button Style="{StaticResource AccentButtonStyle}"
-                                                                    Padding="12,4" Margin="10,0,0,0"
-                                                                    Click="OnAutoPlayPlayNowClick">
-                                                                <TextBlock Text="立即播放" FontSize="{DynamicResource Fs120}"
-                                                                           Foreground="{Binding Foreground,
-                                                                                        RelativeSource={RelativeSource AncestorType=Button}}" />
-                                                            </Button>
-                                                            <Button Style="{StaticResource SubtleButtonStyle}"
-                                                                    Foreground="#CCC" Padding="10,4" Margin="6,0,0,0"
-                                                                    Click="OnAutoPlayCancelClick">
-                                                                <TextBlock Text="取消连播" FontSize="{DynamicResource Fs120}"
-                                                                           Foreground="{Binding Foreground,
-                                                                                        RelativeSource={RelativeSource AncestorType=Button}}" />
-                                                            </Button>
-                                                        </StackPanel>
-                                                    </StackPanel>
-                                                </Border>
                                                 </StackPanel>
                                             </WrapPanel>
 
@@ -2039,6 +1981,60 @@
                                             </StackPanel>
                                         </Grid>
                                     </ScrollViewer>
+
+                                    <!-- ===== 自动连播倒计时卡片(2026-12-05 固定在右上角) =====
+                                         ★ 用户要求: "下一个视频圆角卡片移到右上角并且固定"。
+                                           旧版它住在头部那一行里(与动作栏同组), 窄窗下要么把动作栏顶掉、
+                                           要么整组掉到第二行 —— 位置随内容宽度乱跳, 正是"有的时候跑到下方"。
+                                         ★ 现在它是**覆盖层**(ScrollViewer 的兄弟, 不参与内容流): 位置恒为
+                                           右上角, 与推荐网格有多少行、窗口多宽都无关。
+                                         ★ 头部那一行会不会被它压住, 由 ApplyEndCardPlacement 判断 ——
+                                           放得下就并排, 放不下给内容加一段上边距, 卡片本身不动。
+                                         ★ 内部仍保持"封面 + 标题" / "倒计时 + 两个按钮"两行。
+                                         ★ 颜色仍写死白系 + 深底: 它压在模糊封面上, 跟主题走会在浅色主题下
+                                           变成深字压亮画面(与控制栏玻璃面板同一条理由)。 -->
+                                    <Border x:Name="EndAutoPanel" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                            Margin="0,16,16,0" Padding="10,8" CornerRadius="12"
+                                            Background="#E616171C" BorderBrush="#26FFFFFF"
+                                            BorderThickness="1" Panel.ZIndex="5"
+                                            Visibility="Collapsed">
+                                        <StackPanel>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Border x:Name="EndAutoCover" Width="64" Height="36"
+                                                        CornerRadius="6" ClipToBounds="True"
+                                                        Background="#26FFFFFF"
+                                                        VerticalAlignment="Center" />
+                                                <StackPanel Margin="10,0,0,0" VerticalAlignment="Center"
+                                                            MaxWidth="170">
+                                                    <TextBlock Text="即将播放下一条" FontSize="{DynamicResource Fs110}"
+                                                               Foreground="#99FFFFFF" />
+                                                    <TextBlock x:Name="EndAutoTitleText" Text="" Margin="0,3,0,0"
+                                                               FontSize="{DynamicResource Fs125}" FontWeight="SemiBold"
+                                                               Foreground="#F2FFFFFF"
+                                                               TextTrimming="CharacterEllipsis" MaxWidth="170" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,9,0,0"
+                                                        VerticalAlignment="Center">
+                                                <TextBlock x:Name="EndAutoCountdownText" Text="" FontSize="{DynamicResource Fs120}"
+                                                           Foreground="#B3FFFFFF" VerticalAlignment="Center" />
+                                                <Button Style="{StaticResource AccentButtonStyle}"
+                                                        Padding="12,4" Margin="10,0,0,0"
+                                                        Click="OnAutoPlayPlayNowClick">
+                                                    <TextBlock Text="立即播放" FontSize="{DynamicResource Fs120}"
+                                                               Foreground="{Binding Foreground,
+                                                                            RelativeSource={RelativeSource AncestorType=Button}}" />
+                                                </Button>
+                                                <Button Style="{StaticResource SubtleButtonStyle}"
+                                                        Foreground="#CCC" Padding="10,4" Margin="6,0,0,0"
+                                                        Click="OnAutoPlayCancelClick">
+                                                    <TextBlock Text="取消连播" FontSize="{DynamicResource Fs120}"
+                                                               Foreground="{Binding Foreground,
+                                                                            RelativeSource={RelativeSource AncestorType=Button}}" />
+                                                </Button>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
 
                                     <!-- ===== 简易态(本地文件) =====
                                          ★ 单独一块而不是复用完整态再藏元素: 本地文件没有 UP/推荐/互动,
@@ -3690,11 +3686,10 @@
                                                                                Foreground="{DynamicResource TextTertiaryBrush}" />
                                                                     <TextBlock Text="{Binding ViewCountText}" FontSize="{DynamicResource Fs110}"
                                                                                Foreground="{DynamicResource TextTertiaryBrush}" />
-                                                                    <TextBlock Text=" · " FontSize="{DynamicResource Fs110}" Margin="3,0"
-                                                                               Visibility="{Binding DanmakuCountText, Converter={StaticResource StrToVis}}"
-                                                                               Foreground="{DynamicResource TextTertiaryBrush}" />
-                                                                    <TextBlock Text="{Binding DanmakuCountText}" FontSize="{DynamicResource Fs110}"
-                                                                               Foreground="{DynamicResource TextTertiaryBrush}" />
+                                                                    <!-- ★ 弹幕数(2026-12-05 用户要求去掉): 相关视频这一栏只留 UP 主与播放量,
+                                                                         弹幕数在这里是冗余信息(右栏本来就窄, 多一项就多一份被截断的风险)。
+                                                                         ★ 只改**这一处**: 视频信息那一行的「N 弹幕」(DanmakuCountText, 见上方
+                                                                           简介区)与首页/搜索卡片的弹幕角标(DanmakuBadgeText)都不动。 -->
                                                                 </StackPanel>
                                                             </StackPanel>
                                                         </Grid>

@@ -140,6 +140,7 @@ public partial class PlayerWindow : FluentWindow
         RefreshEndUpInfo();
         SyncEndPageActions();
         RefreshEndRelated();
+        ApplyEndPagePadding();
         ApplyEndHeaderResponsive(VideoAreaRoot?.ActualWidth ?? 0);
     }
 
@@ -277,9 +278,15 @@ public partial class PlayerWindow : FluentWindow
         }
 
         var all = _relatedAll;
+        // ★ 必须按**内容宽度**分档, 不能用视频区宽度: 内容列还扣掉了左右内边距,
+        //   拿视频区宽度算会高估一档 ⇒ 4 列挤进只够 3 列的宽度 ⇒ 卡片被裁/被压扁。
         var width = VideoAreaRoot?.ActualWidth ?? 0;
-        var columns = EndPagePolicy.ColumnsFor(width);
-        var count = EndPagePolicy.ItemCount(columns, all.Count);
+        var contentWidth = EndFullPanel != null && EndFullPanel.ViewportWidth > 0
+            ? Math.Min(EndPagePolicy.MaxContentWidth, EndFullPanel.ViewportWidth)
+            : EndPagePolicy.ContentWidthFor(width);
+        var columns = EndPagePolicy.ColumnsFor(contentWidth);
+        var rows = EndPagePolicy.RowsFor(EndFullPanel?.ViewportHeight ?? 0, contentWidth, columns);
+        var count = EndPagePolicy.ItemCount(columns, all.Count, rows);
 
         // 列数写到 ItemsControl.Tag: 模板里的 UniformGrid 直接绑它(见 XAML 注释 ——
         // 结束页在浮层窗口里, 绑 Window 会失效)。
@@ -298,7 +305,7 @@ public partial class PlayerWindow : FluentWindow
         EndRelatedPanel.Visibility = Visibility.Visible;
         // ★ 只在"条数或首条"真的变了时换 ItemsSource: 尺寸每变一次就重挂会重建全部卡片
         //   (容器、模板、封面异步加载全重跑), 拖窗口时肉眼可见地闪。
-        //   ★ 列数变化(4→2)时条数也会跟着变(8→4), 所以这里不必单独判列数 ——
+        //   ★ 列数/行数变化时条数也会跟着变，所以这里不必单独判列数 ——
         //     列数写在 Tag 上, UniformGrid 自己会重排。
         var shown = EndRelatedList.ItemsSource as IReadOnlyList<VideoItem>;
         if (shown == null || shown.Count != count || !ReferenceEquals(shown[0], all[0]))
@@ -306,23 +313,20 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
-    /// 播完页头部的窄窗自适应: 自动续播卡片优先, 放不下时收起点赞/投币/收藏。
+    /// 播完页头部的窄窗自适应: 头部那一行按内容宽度收紧, 放不下时收起点赞/投币/收藏。
     ///
+    /// ★ 连播卡片固定在右上角，内容区固定居中；这里只管头部自身的窄窗自适应。
     /// ★ 头部外层 WrapPanel 只允许「UP 信息 / 右组」整体换行; 右组内部是单行 StackPanel,
     ///   因此不可能再出现「头像一行、点赞一行、卡片一行」的三行布局。
-    /// ★ 续播卡片可见时, 先按实测宽度判断完整右组能否与 UP 信息同排:
-    ///   放不下就收起 EndInteractionActions(点赞/投币/收藏 + 分隔线), 卡片不收起;
-    ///   窗口重新变宽后再恢复。没有续播卡片时互动按钮始终显示。
     /// ★ 所有宽度都取实测值, 跟随字号/字体变化; 仅首次布局前使用保守估算。
     /// </summary>
     private void ApplyEndHeaderResponsive(double width)
     {
         if (EndUpNameText == null || EndRightGroup == null || width <= 0) return;
 
-        // 视频区宽度还包含 EndFullPanel 的左右内边距; 这里必须按内容宽度算,
-        // 否则会误判"放得下", 右组实际仍被 WrapPanel 挤到下一行。
-        var padding = EndFullPanel?.Padding.Left + EndFullPanel?.Padding.Right ?? 96;
-        var contentWidth = Math.Min(Math.Max(0, width - padding), 1180);
+        // ★ 内容宽度必须按"视频区宽 − 左右内边距"算, 并且不超过内容列上限 ——
+        //   用视频区宽度算会高估可用空间, 正是"看起来算得下、实际被挤出去"的来源。
+        var contentWidth = EndPagePolicy.ContentWidthFor(width);
 
         // 左侧最小占用: 头像 + 名字间距 + 关注按钮 + 组右边距 + 名字至少 80 DIP。
         // 没有 UP 信息(番剧/本地片)时不替名字预留宽度。
@@ -332,10 +336,8 @@ public partial class PlayerWindow : FluentWindow
         var leftFixedWidth = hasOwner ? avatarWidth + 12 + 14 + followWidth + 16 : 0;
         var leftMinWidth = leftFixedWidth + (hasOwner ? 80 : 0);
 
-        // 右侧组整体实测。首次布局前用保守估算, 下一帧合并重排后会换成真实值。
-        var rightWidth = EndRightGroup.ActualWidth > 0
-            ? EndRightGroup.ActualWidth
-            : 340 + (EndAutoPanel?.Visibility == Visibility.Visible ? 284 : 0);
+        // 右侧动作栏实测。首次布局前用保守估算, 下一帧合并重排后会换成真实值。
+        var rightWidth = EndRightGroup.ActualWidth > 0 ? EndRightGroup.ActualWidth : 340;
 
         var interactionsVisible = EndInteractionActions?.Visibility != Visibility.Collapsed;
         double interactionWidth;
@@ -359,9 +361,9 @@ public partial class PlayerWindow : FluentWindow
             rightWithoutInteractions = rightWidth;
         }
 
-        var showInteractions = EndAutoPanel?.Visibility != Visibility.Visible ||
-            EndPagePolicy.CanShowInteractionActions(
-                contentWidth, leftMinWidth, rightWithoutInteractions, interactionWidth);
+        // ★ 互动按钮只在"与 UP 信息同排放得下"时保留; 窄窗里先收它们, 不收 UP 信息。
+        var showInteractions = EndPagePolicy.CanShowInteractionActions(
+            contentWidth, leftMinWidth, rightWithoutInteractions, interactionWidth);
 
         if (showInteractions != interactionsVisible)
         {
@@ -402,7 +404,38 @@ public partial class PlayerWindow : FluentWindow
         _endPageRelayoutTimer?.Stop();
         if (_closing || !_endPageVisible) return;
         RefreshEndRelated();
+        ApplyEndPagePadding();
         ApplyEndHeaderResponsive(VideoAreaRoot?.ActualWidth ?? 0);
+    }
+
+    /// <summary>播完页自身视口变化时也要重排(浮层窗口的尺寸不一定传到 VideoAreaRoot)。</summary>
+    private void OnEndFullPanelSizeChanged(object sender, SizeChangedEventArgs e)
+        => QueueEndPageRelayout();
+
+    /// <summary>
+    /// 窄窗把播完页的左右留白从 48 收到 16(内容宽度因此多出 64 DIP)。
+    /// 同时把内容列的宽度设为真实可用宽度，保证卡片按该宽度换行/换列。
+    /// </summary>
+    private void ApplyEndPagePadding()
+    {
+        if (EndFullPanel == null) return;
+        var width = VideoAreaRoot?.ActualWidth ?? 0;
+        if (width <= 0) return;
+
+        var side = EndPagePolicy.HorizontalPaddingFor(width);
+        var padding = EndFullPanel.Padding;
+        if (Math.Abs(padding.Left - side) >= 0.5 || Math.Abs(padding.Right - side) >= 0.5)
+            EndFullPanel.Padding = new Thickness(side, padding.Top, side, padding.Bottom);
+
+        if (EndContentColumn == null) return;
+        // ViewportWidth 已扣除 Padding 和滚动条占位，正是内容列可用宽度。
+        // 首次布局前它可能为 0，先用视频区宽度保守估算，下一拍 SizeChanged 会修正。
+        var available = EndFullPanel.ViewportWidth > 0
+            ? EndFullPanel.ViewportWidth
+            : Math.Max(0, width - padding.Left - padding.Right - 18);
+        var contentWidth = Math.Min(EndPagePolicy.MaxContentWidth, available);
+        if (Math.Abs(EndContentColumn.Width - contentWidth) >= 0.5)
+            EndContentColumn.Width = contentWidth;
     }
 
     // ---------------------------------------------------------------- 点击

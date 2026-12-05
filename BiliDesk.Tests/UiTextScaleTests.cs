@@ -406,26 +406,20 @@ public class UiTextScaleTests
     }
 
     /// <summary>
-    /// ★ 契约: 播完页的「动作栏 + 连播胶囊」必须是同一个外层子项, 且组内保持单行。
+    /// ★ 契约: 播完页头部是单行组(UP 信息 + 动作栏), 连播卡片**固定在右上角**。
     ///
-    /// 组内一旦再次使用 WrapPanel, 窄窗就会出现「头像一行 / 点赞一行 / 卡片一行」的三行布局。
-    /// 现在空间不足时由代码收起点赞/投币/收藏, 续播卡片始终保留。
+    /// 卡片一旦回到头部那一行里, 窄窗下它要么把动作栏顶掉、要么整组掉到第二行 ——
+    /// 位置随内容宽度乱跳, 正是用户报的"有的时候跑到下方"。
     /// </summary>
     [Fact]
-    public void 动作栏与连播胶囊包成一组且组内单行()
+    public void 动作栏单行成组且连播卡片固定在右上角()
     {
         var path = Path.Combine(RepoRoot, "BiliDesk", "Views", "Windows", "PlayerWindow.xaml");
         var xaml = File.ReadAllText(path);
 
         var groupMatch = Regex.Match(xaml, @"<StackPanel x:Name=""EndRightGroup""[^>]*>");
         Assert.True(groupMatch.Success,
-            "找不到 <StackPanel x:Name=\"EndRightGroup\"> —— 动作栏与胶囊必须包成单行组");
-
-        var groupStart = groupMatch.Index;
-        var actionIdx = xaml.IndexOf("x:Name=\"EndActionBar\"", StringComparison.Ordinal);
-        var autoIdx = xaml.IndexOf("x:Name=\"EndAutoPanel\"", StringComparison.Ordinal);
-        Assert.True(actionIdx > groupStart, "EndActionBar 应该在 EndRightGroup 内部");
-        Assert.True(autoIdx > actionIdx, "EndAutoPanel 应该在 EndActionBar 之后(同一组内)");
+            "找不到 <StackPanel x:Name=\"EndRightGroup\"> —— 动作栏必须包成单行组");
         Assert.Single(Regex.Matches(xaml, @"x:Name=""EndActionBar"""));
 
         // 低优先级互动按钮必须能整组收起, 且组内包含三颗互动按钮。
@@ -433,14 +427,28 @@ public class UiTextScaleTests
         Assert.Contains("x:Name=\"EndBtnLike\"", xaml);
         Assert.Contains("x:Name=\"EndBtnCoin\"", xaml);
         Assert.Contains("x:Name=\"EndBtnFavorite\"", xaml);
+
+        // ★ 卡片必须是覆盖层: 贴右上角, 且**不在**头部那一行里。
+        var cardMatch = Regex.Match(xaml, @"<Border x:Name=""EndAutoPanel""[^>]*>");
+        Assert.True(cardMatch.Success, "找不到 <Border x:Name=\"EndAutoPanel\">");
+        Assert.Contains("HorizontalAlignment=\"Right\"", cardMatch.Value);
+        Assert.Contains("VerticalAlignment=\"Top\"", cardMatch.Value);
+
+        var actionIdx = xaml.IndexOf("x:Name=\"EndActionBar\"", StringComparison.Ordinal);
+        Assert.True(actionIdx > groupMatch.Index, "EndActionBar 应该在 EndRightGroup 内部");
+
+        var groupEnd = xaml.IndexOf("</WrapPanel>", groupMatch.Index, StringComparison.Ordinal);
+        Assert.True(groupEnd > 0, "头部外层应是 WrapPanel");
+        Assert.True(cardMatch.Index > groupEnd,
+            "EndAutoPanel 必须在头部 WrapPanel 之外(固定在右上角), 不能回到内容流里");
     }
 
     /// <summary>
-    /// ★ 契约: 头部宽度自适应必须**实测**右侧组宽度, 不能写死常量。
+    /// ★ 契约: 头部宽度自适应必须**实测**宽度, 不能写死常量; 卡片让位必须走专用方法。
     ///
     /// 旧实现 `reserved = 44 + 12 + 14 + 92 + 16 + 310` 是按 12px 基准字号手算的。
     /// 字号设置上线后(默认 110%)关注按钮与动作栏标签都变宽了, 常量失准 ⇒ 留给 UP 名的
-    /// 宽度算多了 ⇒ 名字撑大 ⇒ 整行挤不下 ⇒ 右侧组掉行。这正是用户报的 bug 的成因。
+    /// 宽度算多了 ⇒ 名字撑大 ⇒ 整行挤不下。这正是用户报的 bug 的成因。
     /// </summary>
     [Fact]
     public void 头部宽度按实测组宽预留()
@@ -451,13 +459,71 @@ public class UiTextScaleTests
         Assert.Contains("EndRightGroup", src);
         // 必须读 ActualWidth(实测), 而不是只用常量
         Assert.Contains("ActualWidth", src);
-        // 自动续播卡片优先: 放不下时收起互动组, 不能收起卡片。
         Assert.Contains("CanShowInteractionActions", src);
         Assert.Contains("SetEndInteractionActionsVisible", src);
+        // 窄窗留白: 必须跟着视频区宽度变, 否则最小窗口下右侧被截断。
+        Assert.Contains("ApplyEndPagePadding", src);
         // 旧的那条硬编码预留串不能再出现
         Assert.DoesNotContain("double reserved = 44 + 12 + 14 + 92 + 16 + 310", src);
     }
+
+    /// <summary>
+    /// ★ 契约: 播完页固定居中、禁止滚动；高度不足时减少推荐行数，不缩放控件。
+    /// </summary>
+    [Fact]
+    public void 播完页内容固定居中且禁止滚动()
+    {
+        var xamlPath = Path.Combine(RepoRoot, "BiliDesk", "Views", "Windows", "PlayerWindow.xaml");
+        var xaml = File.ReadAllText(xamlPath);
+
+        var panelMatch = Regex.Match(xaml, @"<ScrollViewer x:Name=""EndFullPanel""[^>]*>");
+        Assert.True(panelMatch.Success, "找不到 EndFullPanel");
+        Assert.Contains("VerticalScrollBarVisibility=\"Disabled\"", panelMatch.Value);
+        Assert.Contains("HorizontalScrollBarVisibility=\"Disabled\"", panelMatch.Value);
+        Assert.Contains("MinHeight=\"{Binding ViewportHeight", xaml);
+        Assert.Contains("x:Name=\"EndContentColumn\"", xaml);
+        var colMatch = Regex.Match(xaml, @"<StackPanel x:Name=""EndContentColumn""[^>]*>");
+        Assert.True(colMatch.Success, "找不到 EndContentColumn");
+        Assert.Contains("VerticalAlignment=\"Center\"", colMatch.Value);
+        Assert.DoesNotContain("x:Name=\"EndContentViewbox\"", xaml);
+
+        var csPath = Path.Combine(RepoRoot, "BiliDesk", "Views", "Windows", "PlayerWindow.EndPage.cs");
+        var src = File.ReadAllText(csPath);
+        Assert.DoesNotContain("EndContentColumn.Margin =", src);
+        Assert.DoesNotContain("ApplyEndCardPlacement", src);
+        Assert.Contains("EndContentColumn.Width", src);
+        Assert.Contains("EndPagePolicy.RowsFor", src);
+        Assert.Contains("OnEndFullPanelSizeChanged", src);
+    }
+
+    /// <summary>
+    /// ★ 契约: 相关视频卡片那一栏**不显示弹幕数**(2026-12-05 用户要求)。
     ///
+    /// 只钉"RelatedList 那张卡的模板里没有 DanmakuCountText" —— 视频信息那一行的
+    /// 「N 弹幕」与首页卡片的弹幕角标(DanmakuBadgeText)都**不该**被顺带改掉。
+    /// </summary>
+    [Fact]
+    public void 相关视频卡片不显示弹幕数()
+    {
+        var path = Path.Combine(RepoRoot, "BiliDesk", "Views", "Windows", "PlayerWindow.xaml");
+        var xaml = File.ReadAllText(path);
+
+        var start = xaml.IndexOf("x:Name=\"RelatedList\"", StringComparison.Ordinal);
+        Assert.True(start > 0, "找不到 RelatedList");
+        var end = xaml.IndexOf("</ItemsControl>", start, StringComparison.Ordinal);
+        Assert.True(end > start, "RelatedList 没有闭合");
+
+        var template = xaml[start..end];
+        // ★ 只查**绑定**, 不查注释 —— 模板里留着说明"为什么去掉"的注释是好事。
+        Assert.DoesNotContain("{Binding DanmakuCountText", template);
+        // 播放量与 UP 主必须还在(只去弹幕数, 不误伤别的元信息)。
+        Assert.Contains("ViewCountText", template);
+        Assert.Contains("{Binding Author}", template);
+
+        // 视频信息那一行的弹幕数不能被顺带删掉。
+        Assert.Contains("x:Name=\"DanmakuCountText\"", xaml);
+    }
+   ///
     /// 局部值优先级最高 —— 既不继承窗口字号、也不受 XAML 令牌影响。那批文字会永远停在
     /// 设计字号上(表现是"菜单/正文没跟着变大"), 而 XAML 契约测试完全查不到它们。
     /// 图标字体(右键菜单图标等)按方块尺寸设计, 允许保留字面量。

@@ -69,6 +69,34 @@ public class EndPagePolicyTests
         Assert.Equal(0, EndPagePolicy.ItemCount(0, 40));
     }
 
+    // ---------------------------------------------------------------- 高度不足时减少行数
+
+    [Theory]
+    [InlineData(492, 904, 3, 2)]   // 常规高度: 两行
+    [InlineData(500, 1100, 4, 2)]
+    [InlineData(350, 904, 3, 1)]   // 矮窗口: 只放一行，控件不缩放
+    [InlineData(300, 288, 2, 2)]   // 窄窗卡片矮，两行仍放得下
+    [InlineData(250, 288, 2, 1)]
+    [InlineData(400, 1100, 4, 1)]
+    public void 高度不足时推荐降为一行(double viewportHeight, double contentWidth, int columns, int expected)
+        => Assert.Equal(expected, EndPagePolicy.RowsFor(viewportHeight, contentWidth, columns));
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void 高度未布局时先只放一行(double viewportHeight)
+        => Assert.Equal(1, EndPagePolicy.RowsFor(viewportHeight, 900, 3));
+
+    [Fact]
+    public void 条数按实际行数计算()
+    {
+        Assert.Equal(3, EndPagePolicy.ItemCount(3, 40, 1));
+        Assert.Equal(6, EndPagePolicy.ItemCount(3, 40, 2));
+        Assert.Equal(2, EndPagePolicy.ItemCount(3, 2, 1));
+    }
+
     // ---------------------------------------------------------------- 头部优先级
 
     [Theory]
@@ -90,4 +118,49 @@ public class EndPagePolicyTests
     [InlineData(double.PositiveInfinity)]
     public void 内容宽度无效时互动按钮让位(double contentWidth)
         => Assert.False(EndPagePolicy.CanShowInteractionActions(contentWidth, 250, 400, 180));
+
+    // ---------------------------------------------------------------- 窄窗留白(右侧被截断的根因)
+
+    [Theory]
+    [InlineData(320, 16)]   // 最小窗口: 留白收到 16, 内容多出 64 DIP
+    [InlineData(599, 16)]
+    [InlineData(600, 48)]   // 宽窗恢复原留白
+    [InlineData(1920, 48)]
+    public void 窄窗收窄左右留白(double width, double expected)
+        => Assert.Equal(expected, EndPagePolicy.HorizontalPaddingFor(width));
+
+    [Fact]
+    public void 未布局时按窄留白算()
+    {
+        // ★ 脏值必须走窄档: 宽留白会把内容挤出去(而 ScrollViewer 关了横向滚动 ⇒ 直接被裁)。
+        Assert.Equal(EndPagePolicy.NarrowHorizontalPadding, EndPagePolicy.HorizontalPaddingFor(double.NaN));
+        Assert.Equal(EndPagePolicy.NarrowHorizontalPadding, EndPagePolicy.HorizontalPaddingFor(0));
+    }
+
+    [Theory]
+    [InlineData(320, 288)]  // 320 − 16×2: 最小窗口下内容宽度
+    [InlineData(600, 504)]  // 600 − 48×2
+    [InlineData(1100, 1004)]
+    public void 内容宽度扣除左右留白(double width, double expected)
+        => Assert.Equal(expected, EndPagePolicy.ContentWidthFor(width));
+
+    [Fact]
+    public void 内容宽度封顶且脏值归零()
+    {
+        // 超宽屏: 内容列居中, 两侧各留一半空白 —— 不跟着屏幕无限变宽。
+        Assert.Equal(EndPagePolicy.MaxContentWidth, EndPagePolicy.ContentWidthFor(10_000));
+        Assert.Equal(0, EndPagePolicy.ContentWidthFor(0));
+        Assert.Equal(0, EndPagePolicy.ContentWidthFor(-5));
+        Assert.Equal(0, EndPagePolicy.ContentWidthFor(double.NaN));
+        Assert.Equal(0, EndPagePolicy.ContentWidthFor(double.PositiveInfinity));
+    }
+
+    [Fact]
+    public void 最小窗口下内容宽度比旧版宽()
+    {
+        // ★ 这是"右侧被截断"的回归护栏: 旧版恒定 48+48, 320 宽只剩 224。
+        var old = 320 - EndPagePolicy.WideHorizontalPadding * 2;
+        var now = EndPagePolicy.ContentWidthFor(320);
+        Assert.True(now > old, $"窄窗内容宽度必须比旧版宽: 旧 {old} / 现 {now}");
+    }
 }
