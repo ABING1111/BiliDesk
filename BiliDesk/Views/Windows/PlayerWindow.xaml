@@ -411,9 +411,9 @@
         <!-- 播放进度条(2026-11-14): 3px 细线, 悬停整条加粗到 5px 并浮出白色圆点。
              ★ 为什么不复用 PlayerSlider: 那个还被音量条 + 弹层里的三条滑杆共用,
                把它改细会连弹层里的滑杆一起变样 —— 进度条单独一份, 互不影响。
-             ★ Thumb 始终占 11px 宽(只是默认透明): 轨道几何不变, SponsorMarks 与
+             ★ Thumb 始终占 11px 宽(只是默认透明): 轨道几何不变, 章节刻度与
                时刻气泡的换算(TrackMetrics)就仍然对得上; 若让 Thumb 宽度随悬停变化,
-               色块和气泡会在鼠标进出时左右跳一下。
+               刻度和气泡会在鼠标进出时左右跳一下。
              ★ 悬停加粗用 DataTrigger 绑 AncestorType=Slider: 轨道三件套各自在自己的
                ControlTemplate 里, 外层 ControlTemplate.Triggers 够不到它们(TargetName 跨不了模板)。
 
@@ -483,7 +483,7 @@
                                             <ControlTemplate TargetType="Thumb">
                                                 <!-- ★ 圆点默认透明、悬停才亮; 按压时再放大一圈(见下方触发器)。
                                                      放大走 RenderTransform 而不是改 Width/Height:
-                                                     Thumb 槽必须保持 11px, 否则 TrackMetrics / SponsorMarks /
+                                                     Thumb 槽必须保持 11px, 否则 TrackMetrics /
                                                      时刻气泡的换算会全部跟着漂移。 -->
                                                 <Grid Width="11" Background="Transparent">
                                                     <Ellipse x:Name="Dot" Width="10" Height="10"
@@ -2089,38 +2089,6 @@
                                 </StackPanel>
                             </Border>
 
-                            <!-- 跳过赞助片段的提示(带「撤回」)。
-                                 ★ 必须放在**视频区的浮层里**(VideoAreaRoot), 不能放右侧信息栏 ——
-                                   全屏时 ApplyFullscreenLayout 会把 InfoPanel 整个折叠掉, 放那边等于
-                                   "全屏看视频时永远看不到提示"(2026-09-27 真机反馈: 跳过成功但没有提示)。
-                                   视频区浮层在窗口模式和全屏下都在, 且能压在视频 HWND 上。
-                                 视觉照搬音量提示那种"深色半透明胶囊 + 白字": 不依赖主题配色,
-                                 压在任何画面的视频上都看得清(亮底视频上也不会糊掉)。
-                                 ZIndex=97: 在控制栏(默认 0)之上、音量提示(98)之下 ——
-                                 切全屏那几百毫秒的黑幕必须能盖住它。 -->
-                            <Border x:Name="SkipNoticeBorder" HorizontalAlignment="Left" VerticalAlignment="Top"
-                                    Margin="14,14,0,0" Padding="12,6" CornerRadius="10"
-                                    Background="#CC0A0B0F" BorderBrush="#24FFFFFF" BorderThickness="1"
-                                    Visibility="Collapsed" Opacity="0"
-                                    Panel.ZIndex="97">
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                               FontSize="12" Foreground="#F2FFFFFF" VerticalAlignment="Center" />
-                                    <TextBlock x:Name="SkipNoticeText" Margin="8,0,0,0" FontSize="{DynamicResource Fs120}"
-                                               Foreground="#F2FFFFFF" VerticalAlignment="Center" />
-                                    <!-- 撤回按钮复用控制栏那个 PlayerTextBtn: 它本来就是为"压在视频上"定的
-                                         (深色半透明底 + 白字 + 悬停加深), 换成主题里的浅色按钮样式反而会看不清。
-                                         ★ 文字必须写成显式 TextBlock —— 全局那个隐式 TextBlock 样式带
-                                         Foreground setter, 而 Style setter 优先级高于继承, 会**吃掉**
-                                         Button.Foreground。写成 Content="撤回" 的话文字会变成主题主文字色
-                                         (浅色主题下就是深灰), 压在深色胶囊上基本看不见。 -->
-                                    <Button x:Name="SkipUndoButton" Margin="12,0,0,0"
-                                            Style="{StaticResource PlayerTextBtn}" Click="OnSkipUndoClick">
-                                        <TextBlock Text="撤回" Foreground="#F2FFFFFF" />
-                                    </Button>
-                                </StackPanel>
-                            </Border>
-
                             <!-- ============ 播放控制栏(2026-11-14 重绘) ============
                                  设计要点(改的时候别丢):
                                    · **悬浮圆角玻璃面板**, 不再是贴底通栏的黑色渐变。四边距 14,
@@ -2161,8 +2129,8 @@
                                         Padding="10,8,10,8">
                                     <StackPanel>
                                         <!-- 进度条(按住任意位置即可拖动/跳转, 2026-11-20)。
-                                             ★ 外面套一层 Grid 是为了压一层"片段色块": 它必须和进度条
-                                               严丝合缝地对齐, 放同一个格子里最省事(几何换算见 RenderSponsorMarks)。
+                                             ★ 外面套一层 Grid 是为了把"章节刻度"和进度条压在一起,
+                                               它们必须严丝合缝地对齐, 放同一个格子里最省事。
                                              ★ 这一格高度 14 就是轨道的点击热区: 细线只有 3px, 但鼠标
                                                不必精确戳中那 3px(可用性优先, 与旧版 18px 热区一致)。
                                              ★ 事件接线的分工(改动前务必读 PlayerWindow.Controls.cs 的
@@ -2182,16 +2150,9 @@
                                                     MouseMove="OnProgressSliderMouseMove"
                                                     MouseLeave="OnProgressSliderMouseLeave"
                                                     ValueChanged="OnProgressValueChanged" />
-                                            <!-- 被标注的片段(sponsor 等)在这里画成色块。
-                                                 · IsHitTestVisible=False —— 绝对不能挡住拖进度条 / 点击跳转;
-                                                 · 必须排在 Slider **之后**才画在它上面(色块要压住那条白色轨道);
-                                                 · ClipToBounds 防止算出来的宽度溢出到控制栏外面。 -->
-                                            <Canvas x:Name="SponsorMarks" IsHitTestVisible="False"
-                                                    ClipToBounds="True" />
                                             <!-- 章节刻度(2026-11-21): 每章起点一条 1.5×9 竖线。
-                                                 · 必须排在 SponsorMarks **之后**: 色块是 5px 高的圆角色块压在
-                                                   轨道中心, 刻度要盖在它上面才不会被涂掉;
-                                                 · IsHitTestVisible=False —— 与色块同理, 绝不能挡住拖进度条;
+                                                 · 必须排在 Slider **之后**: 刻度要盖在轨道上面;
+                                                 · IsHitTestVisible=False —— 绝不能挡住拖进度条;
                                                  · 只有 ≥2 章时才画(见 RenderChapterMarks), 无章节的视频这里空的。 -->
                                             <Canvas x:Name="ChapterMarks" IsHitTestVisible="False"
                                                     ClipToBounds="True" />

@@ -453,9 +453,8 @@ public partial class PlayerWindow : FluentWindow
         if (_endPageVisible) return;
         // 只认"鼠标按着把窗口激活": Alt+Tab / 程序自己激活时左键是松开的
         if (Mouse.LeftButton != MouseButtonState.Pressed) return;
-        // 控制栏按钮 / 跳过提示条 / 弹层上的点击有各自的处理, 不能补成"暂停"
+        // 控制栏按钮 / 弹层上的点击有各自的处理, 不能补成"暂停"
         if (ControlBar != null && ControlBar.IsMouseOver) return;
-        if (SkipNoticeBorder != null && SkipNoticeBorder.IsMouseOver) return;
         if (AnyPlayerPopupOpen) return;
         if (VideoAreaRoot != null && !VideoAreaRoot.IsMouseOver) return;
 

@@ -234,8 +234,6 @@ public partial class PlayerWindow : FluentWindow
         // 弹层开关的 IsOpen 订阅挂在进程级静态描述符上, 必须摘掉, 否则窗口无法 GC
         // (见 PlayerWindow.Controls.cs 的 _popupToggleHooks 说明)
         UnhookPopupToggles();
-        // 跳过赞助片段: 退订 + 掐掉还没回来的查询
-        Svc.Settings.SponsorBlockChanged -= OnSponsorSettingsChanged;
         Svc.Settings.RelatedVideosChanged -= OnRelatedVideosSettingChanged;
         // 自动连播: 退订 + 收掉倒计时(表已由 StopAllTimers 停过, 这里清状态)
         Svc.Settings.AutoPlayNextChanged -= OnAutoPlayNextSettingChanged;
@@ -247,7 +245,6 @@ public partial class PlayerWindow : FluentWindow
         CancelSubtitleFetch();
         _subtitleTracks.Clear();
         _subtitleCues.Clear();
-        CancelSponsorFetch();
         // 主动松掉"占地大"的那几处引用, 再请求一次回收 + 把空出来的物理页交还系统。
         // 顺序不能反: 先松引用, 紧接着那次回收才有东西可收 —— 对用户就是"关掉视频内存数字马上掉"。
         ReleaseHeavyContent();
@@ -327,9 +324,6 @@ public partial class PlayerWindow : FluentWindow
         try { DanmakuCanvas?.Children.Clear(); } catch { }
         try { _danmaku.Clear(); } catch { }
         try { _danmakuRaw.Clear(); } catch { }
-        _sponsorRaw = Array.Empty<SponsorSegment>();
-        _sponsorActive = Array.Empty<SponsorSegment>();
-        _sponsorHandled.Clear();
         if (CommentList != null) CommentList.ItemsSource = null;
         // 评论集合本身也要放掉: 关闭窗口时 ItemsSource 清空了, 但集合还拎着几十个
         // CommentItem(含 RichTextBox 用的富文本/图片), 不 clear 等于没松手。

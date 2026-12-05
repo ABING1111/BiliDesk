@@ -452,24 +452,6 @@ public class AppSettings
     public RecommendSource RecommendSource { get; set; } = RecommendSource.Web;
 
     /// <summary>
-    /// 是否启用"跳过赞助片段"(SponsorBlock)。
-    ///
-    /// ★ **默认关**(用户 2026-09-27 拍板): 开启后每条视频的 BV 号都会被发到第三方服务器
-    /// (www.bsbsb.top), 等于把"你在看什么"告诉别人。这是真实的隐私代价, 必须由用户
-    /// 明确选择, 不能默认替他送出去。
-    ///
-    /// (属性初始化就是 false —— 老配置缺这个字段时会保持初始化值, 自动落到"关"。)
-    /// </summary>
-    public bool SponsorBlockEnabled { get; set; }
-
-    /// <summary>
-    /// 要跳过的片段类别(逗号分隔, 存服务端的 category 原值)。
-    /// 默认只勾"赞助广告" —— 那是这个功能的立身之本; 片头片尾属于个人口味, 交给用户自己开。
-    /// 存字符串而不是位标志: 类别以后可能增删, 位标志会像枚举重排那样错位。
-    /// </summary>
-    public string SponsorBlockCategories { get; set; } = SponsorCategories.Sponsor;
-
-    /// <summary>
     /// 主题色(强调色)。空串 = 用默认的 B 站粉(见 <see cref="Helpers.ThemeService.DefaultAccent"/>),
     /// 非空时是 `#RRGGBB` 形式。
     ///

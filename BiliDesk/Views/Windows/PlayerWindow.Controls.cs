@@ -85,7 +85,7 @@ public partial class PlayerWindow : FluentWindow
     /// 鼠标捕获丢失(拖出窗口后松开、Alt+Tab、弹窗抢焦点…): 同样要收尾。
     ///
     /// ★ 没有这条的话, 上面那条 Up 收不到时 _isSeeking 会一直为真 —— 进度条不再回写、
-    ///   控制栏不再自动隐藏、Sponsor 跳转全停, 整个播放器像"卡住了"。这是必须的兜底。
+    ///   控制栏不再自动隐藏, 整个播放器像"卡住了"。这是必须的兜底。
     /// </summary>
     private void OnProgressSliderLostMouseCapture(object sender, MouseEventArgs e)
     {
@@ -128,10 +128,39 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
+    /// 滑块轨道的可用区间: (起点偏移, 可用宽度)。
+    ///
+    /// 为什么不能直接用 Slider 的宽度: Slider 的 Value 0..Max 对应的是**滑块中心**的行程 ——
+    /// 滑块本身有宽度(这里是个 11px 的圆点), 于是中心在 x = 半宽 .. 宽-半宽 之间移动。
+    /// 直接按控件宽度做比例, 两端各会偏掉半个滑块(约 3.5px), 长视频里看不出来,
+    /// 但短视频(几十秒铺满整条)上就明显了。取模板里的 PART_Track 拿真实尺寸最准。
+    ///
+    /// ★ 进度条拖动 / 时刻气泡 / 松手时的 seek / 章节刻度全部走这一套公式,
+    ///   任何一处单独按控件宽度算都会让"气泡说到 12:34、实际跳到 12:31"。
+    /// </summary>
+    private (double offset, double usable) TrackMetrics()
+    {
+        try
+        {
+            if (ProgressSlider?.Template?.FindName("PART_Track", ProgressSlider) is Track track &&
+                track.ActualWidth > 0)
+            {
+                var thumb = track.Thumb?.ActualWidth ?? 0;
+                return (thumb / 2, Math.Max(1, track.ActualWidth - thumb));
+            }
+        }
+        catch
+        {
+            // 模板还没应用(或以后换了模板) -> 走下面的兜底
+        }
+        return (0, Math.Max(1, ProgressSlider?.ActualWidth ?? 0));
+    }
+
+    /// <summary>
     /// 把"指针在进度条内的横坐标"换算成量程值(0~1000), 同步滑块并更新气泡。
     ///
     /// ★ 换算用 <see cref="TrackMetrics"/> 的真实行程(滑块中心从 halfThumb 走到 width-halfThumb),
-    ///   与 SponsorMarks 色块、时刻气泡、以及松手时的 seek 全部同一套公式 ——
+    ///   与时刻气泡、以及松手时的 seek 全部同一套公式 ——
     ///   否则"气泡说到 12:34、实际跳到 12:31"这种偏差在长视频里非常刺眼。
     /// ★ 指针拖出轨道时夹到两端: 拖过头就是"跳到片头/片尾", 而不是失控。
     /// </summary>

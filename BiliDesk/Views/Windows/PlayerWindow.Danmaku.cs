@@ -341,9 +341,6 @@ public partial class PlayerWindow : FluentWindow
         RestoreKeyboardFocus();
         // 点击控制栏(播放/清晰度/弹幕区域等)不作为视频区手势, 否则会误触发"单击暂停"
         if (ControlBar != null && ControlBar.IsMouseOver) return;
-        // 跳过提示条上的点击(「撤回」按钮)同样不算视频区手势 ——
-        // 它是覆盖层里除了控制栏之外唯一会吃掉左键的自绘元素, 不挡住就会"点撤回顺带切一次播放/暂停"。
-        if (SkipNoticeBorder != null && SkipNoticeBorder.IsMouseOver) return;
         // 小窗的窗口控件上的按下同理(上边缘拖动带 / 还原 / 关闭各有各的处理,
         // 见 PlayerWindow.MiniWindow.cs)
         if (IsPointerOnMiniChrome) return;
@@ -419,8 +416,6 @@ public partial class PlayerWindow : FluentWindow
         if (_endPageVisible) return;
         // 与 Down 对称: 控制栏上的点击不触发单击暂停
         if (ControlBar != null && ControlBar.IsMouseOver) return;
-        // ★ 与 Down 对称: 跳过提示条上的「撤回」点击也不触发单击暂停
-        if (SkipNoticeBorder != null && SkipNoticeBorder.IsMouseOver) return;
         // ★ 与 Down 对称: 小窗控件上的松开要原样放给它的按钮(Button 的 Click 靠这一次 Up 触发),
         //   在这里被当成"弹层余波"吞掉的话, 「还原」「关闭」就成了按不动的摆设。
         if (IsPointerOnMiniChrome) return;
@@ -497,9 +492,8 @@ public partial class PlayerWindow : FluentWindow
         if (IsOnResizeEdge()) return;
         if (_mp == null) return;
         RestoreKeyboardFocus();
-        // 控制栏 / 跳过提示条上的右键不算视频区手势(与左键同款理由)
+        // 控制栏上的右键不算视频区手势(与左键同款理由)
         if (ControlBar != null && ControlBar.IsMouseOver) return;
-        if (SkipNoticeBorder != null && SkipNoticeBorder.IsMouseOver) return;
         if (IsPointerOnMiniChrome) return;
         // 播完页可见: 右键不该切"铺满窗口"(页面内容占满整个视频区, 那个开关在此时无意义)。
         // ★ 必须显式清 _rightGestureActive 并**不设 Handled**: 与 Down 侧其它早退分支一致,

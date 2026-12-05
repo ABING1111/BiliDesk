@@ -13,14 +13,11 @@
 
         与旧版(单页长列表)的对应关系:
           通用:   颜色模式 / 主题色 / 关闭时最小化到托盘 / 立即收进托盘
-          播放:   跳过赞助片段 / 画质 / 缓冲 / 网络线路 / 弹幕(显示与过滤 / 外观)
+          播放:   画质 / 缓冲 / 网络线路 / 弹幕(显示与过滤 / 外观)
           数据管理: 账户 / 封面图片缓存 / 短视频下载缓存
           关于:   软件信息 / 自动检查更新 / 检查更新 / 版本号 / 开源与反馈 / 声明
 
         ★ 2026-11-05 排版重整(播放页):
-          · 「跳过赞助片段」从**最下面提到最上面** —— 它是整个播放页唯一一个用户会主动
-            去开的功能, 且默认关; 放在最底下等于要一路滚到底才看得见, 常常就此错过。
-          · 区块顺序改为: 跳过赞助片段 → 播放 → 弹幕。
           · 卡片内按"组"分组, 组间用 SettingsGroupHeaderStyle 的分组标题隔开
             (播放页: 画质 / 音质 / 播放进度 / 播放页 / 缓冲 / 网络线路;
              弹幕页: 显示与过滤 / 外观)。
@@ -552,79 +549,11 @@
     <DataTemplate x:Key="PlaybackTabTemplate">
         <StackPanel>
 
-            <!-- ★★★ 2026-11-05 排版重整: 「跳过赞助片段」提到**最上面**。
-                 理由: 它是整个播放页里唯一一个**用户会主动去开的功能**(其余都是"调参数")，
-                 而且默认关 —— 放在最下面意味着用户要一路滚到底才看得见它, 常常就此错过。
-                 区块顺序改为: 跳过赞助片段 → 播放 → 弹幕。
-                 同一次重整还做了:
-                   · 「播放」区按"画质 / 音质 / 播放进度 / 播放页 / 缓冲 / 网络线路"分组,
-                     每组一个胶囊标题(2026-11-14 前是灰色小字), 不再是十来个同权重行
-                     堆在一张卡里;
-                   · 「弹幕」区的"智能屏蔽"提到"显示弹幕"旁边(都是开关, 归在一起),
-                     外观三项与过滤项分开;
-                   · 删掉了一行重复的分隔线(原来"按类型过滤"后面连着两条)。 -->
-
-            <!-- ============ 跳过赞助片段(置顶) ============ -->
-            <ContentControl ContentTemplate="{StaticResource SectionHeaderTemplate}"
-                            Content="跳过赞助片段" />
-
-            <!-- 数据来自 B 站社区众筹标注(SponsorBlock)。默认关: 开启后每条视频的 BV 号
-                 都会发到第三方服务器, 必须由用户自己选 —— 隐私告知就写在同一张卡里。 -->
-            <Border Style="{StaticResource SettingsCardStyle}">
-                <StackPanel>
-                    <Grid Style="{StaticResource SettingsRowStyle}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="自动跳过赞助片段" Style="{StaticResource SettingsRowTitleStyle}" />
-                            <TextBlock Text="播到被社区标注的片段时自动跳到片段末尾, 右上角可随时撤回"
-                                       Style="{StaticResource SettingsRowDescStyle}" />
-                        </StackPanel>
-                        <CheckBox Grid.Column="1" Style="{StaticResource SettingsToggleStyle}"
-                                  VerticalAlignment="Center"
-                                  IsChecked="{Binding SponsorBlockEnabled, Mode=TwoWay}" />
-                    </Grid>
-
-                    <Border Style="{StaticResource SettingsRowDivider}" />
-
-                    <!-- 类别多选。总开关关掉时整块置灰(可见但不可点) -->
-                    <StackPanel Style="{StaticResource SettingsRowStyle}" IsEnabled="{Binding SponsorBlockEnabled}">
-                        <TextBlock Text="跳过的类别" Style="{StaticResource SettingsRowTitleStyle}" />
-                        <TextBlock Text="数据来自网友标注的众筹数据库, 没人标注过的视频不会被跳过"
-                                   Style="{StaticResource SettingsRowDescStyle}" />
-                        <ItemsControl ItemsSource="{Binding SponsorCategoryOptions}" Margin="0,10,0,0">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <WrapPanel Orientation="Horizontal" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <CheckBox Content="{Binding Label}" Style="{StaticResource LabeledCheckBoxStyle}"
-                                              Margin="0,0,18,8" Cursor="Hand"
-                                              IsChecked="{Binding IsChecked, Mode=TwoWay}" />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBlock Text="{Binding SponsorBlockSummary}"
-                                   Style="{StaticResource SettingsRowDescStyle}" Margin="0,2,0,0" />
-                    </StackPanel>
-
-                    <Border Style="{StaticResource SettingsRowDivider}" />
-
-                    <StackPanel Style="{StaticResource SettingsRowStyle}">
-                        <TextBlock Text="开启后, 每条播放的视频会把它的 BV 号与分 P 编号发送到第三方标注服务 (bsbsb.top) 用于查询片段; 该请求不含你的账号或登录信息。"
-                                   Style="{StaticResource SettingsRowDescStyle}"
-                                   Foreground="{DynamicResource TextTertiaryBrush}" />
-                        <TextBlock Text="片段由网友标注, 可能标错; 跳过时会提示, 可以随时点「撤回」回到片段开头。"
-                                   Style="{StaticResource SettingsRowDescStyle}" Margin="0,4,0,0"
-                                   Foreground="{DynamicResource TextTertiaryBrush}" />
-                    </StackPanel>
-                </StackPanel>
-            </Border>
-
+            <!-- ★ 2026-11-05 排版重整(2026-12-05 移除「跳过赞助片段」后更新):
+                 「播放」区按"画质 / 音质 / 播放进度 / 播放页 / 缓冲 / 网络线路"分组,
+                 每组一个胶囊标题(2026-11-14 前是灰色小字), 不再是十来个同权重行堆在一张卡里;
+                 「弹幕」区的"智能屏蔽"提到"显示弹幕"旁边(都是开关, 归在一起),
+                 外观三项与过滤项分开; 删掉了一行重复的分隔线(原来"按类型过滤"后面连着两条)。 -->
             <!-- ============ 播放 ============ -->
             <ContentControl ContentTemplate="{StaticResource SectionHeaderTemplate}"
                             Content="播放" />

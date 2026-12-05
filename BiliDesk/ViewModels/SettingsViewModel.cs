@@ -1207,52 +1207,6 @@ public class SettingsViewModel : ObservableObject
         ? "使用 B 站手机客户端首页推荐流, 每次 10 条; 第三方客户端拿到的内容可能比网页版更通用"
         : "使用网页版「为你推荐」流, 每次最多 30 条, 通常更贴近网页端口味";
 
-    // ----------------- 跳过赞助片段(SponsorBlock) -----------------
-
-    /// <summary>
-    /// 总开关。关掉之后: 播放器不再自动跳过任何片段, 也不会再向第三方服务查询。
-    /// ★ 默认关 —— 开着意味着每条视频的 BV 号都会被发到第三方服务器, 这必须由用户自己选。
-    /// </summary>
-    public bool SponsorBlockEnabled
-    {
-        get => Svc.Settings.SponsorBlockEnabled;
-        set
-        {
-            Svc.Settings.SetSponsorBlock(value, CurrentCategoryCsv());
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(SponsorBlockSummary));
-        }
-    }
-
-    /// <summary>
-    /// 片段类别勾选项(多选)。列表本身来自 Models 里的 SponsorCategories.All ——
-    /// 界面顺序、id、中文名都只有那一处定义, 加一个类别不用改这里。
-    /// </summary>
-    public System.Collections.ObjectModel.ObservableCollection<SponsorCategoryOption> SponsorCategoryOptions { get; } = new();
-
-    /// <summary>当前勾选情况的一句话说明(让用户确认自己的勾选被解析成了什么)</summary>
-    public string SponsorBlockSummary
-    {
-        get
-        {
-            var n = SponsorCategoryOptions.Count(o => o.IsChecked);
-            if (n == 0) return "未勾选任何类别 —— 相当于不跳过";
-            var names = string.Join("、", SponsorCategoryOptions.Where(o => o.IsChecked).Select(o => o.Label));
-            return $"已勾选 {n} 类: {names}";
-        }
-    }
-
-    /// <summary>把勾选项拼成逗号分隔的 category 串(存进设置的那份)</summary>
-    private string CurrentCategoryCsv()
-        => string.Join(",", SponsorCategoryOptions.Where(o => o.IsChecked).Select(o => o.Id));
-
-    /// <summary>类别勾选变化: 重新落盘并刷新说明文字</summary>
-    private void OnCategoryOptionChanged()
-    {
-        Svc.Settings.SetSponsorBlock(Svc.Settings.SponsorBlockEnabled, CurrentCategoryCsv());
-        OnPropertyChanged(nameof(SponsorBlockSummary));
-    }
-
     // ----------------- 托盘 -----------------
 
     /// <summary>
@@ -2567,20 +2521,6 @@ public class SettingsViewModel : ObservableObject
         _ = RefreshUserAsync();
         UpdateCacheSizeText();
         UpdateVideoCacheSizeText();
-        BuildSponsorCategoryOptions();
-    }
-
-    /// <summary>
-    /// 按 Models 里的类别表建勾选项, 并把设置里存的勾选状态还原上去。
-    /// 认不出来的 id(用户手改过 settings.json / 以后服务端加了新类别)直接忽略 ——
-    /// 界面按自己认识的这几类显示, 不认识的类别的开关状态保持原样(不会被这次改写抹掉)。
-    /// </summary>
-    private void BuildSponsorCategoryOptions()
-    {
-        var enabled = SponsorBlockService.SplitCsv(Svc.Settings.SponsorBlockCategories);
-        SponsorCategoryOptions.Clear();
-        foreach (var (id, label) in SponsorCategories.All)
-            SponsorCategoryOptions.Add(new SponsorCategoryOption(id, label, enabled.Contains(id), OnCategoryOptionChanged));
     }
 
     /// <summary>进入设置页时刷新</summary>
@@ -2676,44 +2616,6 @@ public class SettingsViewModel : ObservableObject
             // 清理失败不影响本地退出
         }
         await RefreshUserAsync();
-    }
-}
-
-/// <summary>
-/// 设置页里"跳过赞助片段"的一个类别勾选项。
-///
-/// 单独做一个 ViewModel 项(而不是直接在 XAML 里绑字符串集合的 CheckBox):
-/// 勾选状态要能回写、还要触发"重新拼 category 串 + 落盘 + 刷新说明文字",
-/// 这三件事需要一个带变更通知的对象来承载。
-/// </summary>
-public sealed class SponsorCategoryOption : ObservableObject
-{
-    private readonly Action _onChanged;
-    private bool _isChecked;
-
-    public SponsorCategoryOption(string id, string label, bool isChecked, Action onChanged)
-    {
-        Id = id;
-        Label = label;
-        _isChecked = isChecked;
-        _onChanged = onChanged;
-    }
-
-    /// <summary>服务端的 category 原值(存进设置用的就是它)</summary>
-    public string Id { get; }
-
-    /// <summary>界面显示的中文名</summary>
-    public string Label { get; }
-
-    public bool IsChecked
-    {
-        get => _isChecked;
-        set
-        {
-            // 构造时赋初值不走通知, 也不该触发落盘
-            if (!SetProperty(ref _isChecked, value)) return;
-            _onChanged();
-        }
     }
 }
 
