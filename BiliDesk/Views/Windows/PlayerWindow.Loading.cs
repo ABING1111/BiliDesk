@@ -1452,6 +1452,9 @@ public partial class PlayerWindow : FluentWindow
         nameof(_isInfoExpand),       // 「详情栏展开」同理: 窗口级显示模式, 连看几集时用户就是只想看评论/简介
         nameof(_infoExpandApplied),  // ApplyInfoPanelState 上一次套用的展开态(纯 UI 比对缓存, 换片会重算)
         nameof(_isMiniWindow),       // 「小窗」同理: 窗口级的显示模式, 换片/连播下一集仍留在小窗里
+        // 「窗口置顶」(2026-12-05): 窗口级显示模式(同 _isFillWindow) —— 用户点了置顶连看几集,
+        //   换片不该把它弹回去。★ 不落盘, 只活在本次窗口里(用户明确要求)。
+        nameof(_alwaysOnTop),
         // 「窗口太窄自动收起信息栏」(2026-11-29): 窗口级布局状态(同 _isFillWindow) ——
         //   它由窗口宽度决定, 换片不该把信息栏弹回来(那时窗口还是那么窄, 弹回来又会立刻收起)。
         //   判定与阈值见 PlayerWindow.Responsive.cs。
@@ -1701,6 +1704,10 @@ public partial class PlayerWindow : FluentWindow
         UpdateFillWindowButton();
         // 「详情栏展开」把手同理(2026-11-28): 复用到"上次已展开"的窗口时箭头要朝右。
         UpdateInfoExpandButton();
+        // 「窗口置顶」图钉同理(2026-12-05): 复用到"上次已置顶"的窗口时要把图钉点亮,
+        // 并把实际 Topmost 再套一次(状态是窗口级的, 换片不清)。
+        UpdateAlwaysOnTopButton();
+        ApplyTopmost();
         // ★ 这条路径(带 bvid 直接 new 出窗口)**不走 ResetForNewMedia**(与 ApplyPreferredQuality
         //   当年踩的是同一个坑), 所以「听视频」按钮的可用性也要在这里同步一次。
         //   位置在 LoadVideoAsync **之前**: UpdateListenButtonState 依赖 _isLive/_isLocalPlayback,

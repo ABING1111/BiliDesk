@@ -112,6 +112,11 @@ public partial class PlayerWindow : FluentWindow
                 ToggleFullscreen();
                 return true;
 
+            // 窗口置顶(2026-12-05): 与顶栏图钉同一个入口, 状态由 _alwaysOnTop 记。
+            case ShortcutAction.AlwaysOnTop:
+                ToggleAlwaysOnTop();
+                return true;
+
             case ShortcutAction.Like:
                 OnLikeClick(this, new RoutedEventArgs());
                 return true;

@@ -103,7 +103,9 @@ public partial class PlayerWindow : FluentWindow
         BeginPlacementTransition();
         _isMiniWindow = true;
 
-        Topmost = true;
+        // ★ 置顶走统一入口(2026-12-05): 小窗期间无论如何都置顶, 但**不直接写 true** ——
+        //   退出时要靠 ApplyTopmost 恢复用户自己的置顶选择(见该方法的说明)。
+        ApplyTopmost();
         TopBar.Visibility = Visibility.Collapsed;
         TopRow.Height = new GridLength(0);
         // 信息栏收起 + 最小尺寸放到小窗那一档。★ 必须排在改尺寸**之前**:
@@ -143,7 +145,9 @@ public partial class PlayerWindow : FluentWindow
         // 拖到一半按 Esc 退出小窗: 拖动定时器立刻停(不停的话它下一拍也会自己停, 这里只是不等多一拍)
         StopMiniWindowDrag();
 
-        Topmost = false;
+        // ★ 同样走统一入口(2026-12-05): 退出小窗后是否还置顶, 由用户那颗「窗口置顶」决定 ——
+        //   旧代码这里写死 false, 会把"置顶 → 进小窗 → 退出"的置顶状态一起抹掉。
+        ApplyTopmost();
         TopBar.Visibility = Visibility.Visible;
         TopRow.Height = new GridLength(44);
         MiniWindowBar.Visibility = Visibility.Collapsed;

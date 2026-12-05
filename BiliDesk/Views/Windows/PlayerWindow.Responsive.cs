@@ -126,12 +126,15 @@ public partial class PlayerWindow : FluentWindow
     /// ★ 实测(2026-11-29): 右列常驻宽度 ≈397 DIP ——
     ///   听视频胶囊(内边距 18×2 + 图标 20 + 文案 ≈42 + 间距 9)约 107、四颗 34 图标按钮 136、
     ///   窗口按钮 3×46 + 左间距 8 = 146; 加上左右各 16 的窗口边距, 窄于约 430 就开始顶出右缘。
+    /// ★ 2026-12-05 加了「窗口置顶」图钉(34), 右列变成 ≈431 —— 两个阈值同步 +34,
+    ///   保持原来留给标题的那 ≈50 DIP(否则 480 宽时标题只剩十几像素、几乎只剩省略号)。
     /// ★ 让位顺序就是"从最不重要开始": 听视频 → 上/下一条(Alt+←/→ 仍然可用) →
     ///   铺满窗口(窗口窄到这个程度时信息栏必然已自动收起, 这颗按钮已是空操作)。
     ///   窗口按钮(最小化/最大化/关闭)与标题永不让位 —— 标题只会被省略号截断。
+    ///   ★ 「小窗」「窗口置顶」也不让位: 它们是窗口级控件, 收起了就只剩快捷键一条路。
     /// </summary>
-    private const double TopBarCompactWidth = 480;
-    private const double TopBarTinyWidth = 400;
+    private const double TopBarCompactWidth = 514;
+    private const double TopBarTinyWidth = 434;
 
     private void ApplyTopBarCompaction(double width)
     {

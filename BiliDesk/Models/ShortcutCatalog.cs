@@ -22,6 +22,7 @@ public enum ShortcutAction
     VolumeDown,
     Mute,
     Fullscreen,
+    AlwaysOnTop,
     ToggleDanmaku,
     ToggleSubtitle,
     Like,
@@ -117,6 +118,9 @@ public static class ShortcutCatalog
 
         new(ShortcutAction.Fullscreen, "player.fullscreen", GroupPlayer,
             "全屏", "再按一次退出全屏", "F"),
+
+        new(ShortcutAction.AlwaysOnTop, "player.alwaysOnTop", GroupPlayer,
+            "窗口置顶", "让播放器浮在其它窗口之上; 再按一次取消", "T"),
 
         new(ShortcutAction.ToggleDanmaku, "player.danmaku", GroupPlayer,
             "弹幕开关", "显示或隐藏所有弹幕", "D"),

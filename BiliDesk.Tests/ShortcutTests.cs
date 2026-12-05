@@ -126,6 +126,9 @@ public class ShortcutMapTests
         Assert.Equal(Parse("Alt+Left"), map.GestureOf(ShortcutAction.PreviousVideo));
         Assert.Equal(Parse("Escape"), map.GestureOf(ShortcutAction.Back));
         Assert.Equal(Parse("F5"), map.GestureOf(ShortcutAction.Refresh));
+        // 窗口置顶(2026-12-05): 默认 T, 且 T 在目录里没有被别的动作占用。
+        Assert.Equal(Parse("T"), map.GestureOf(ShortcutAction.AlwaysOnTop));
+        Assert.Equal(ShortcutAction.AlwaysOnTop, map.Match(Parse("T")));
 
         Assert.Equal(ShortcutAction.PlayPause, map.Match(Parse("Space")));
         Assert.Equal(ShortcutAction.NextVideo, map.Match(Parse("Alt+Right")));

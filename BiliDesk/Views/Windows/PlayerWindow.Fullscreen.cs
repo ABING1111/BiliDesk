@@ -209,6 +209,93 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private bool _isFillWindow;
 
+    // ------------------------------------------------------------ 窗口置顶(2026-12-05)
+
+    /// <summary>
+    /// 「窗口置顶」是否开着: 播放器浮在其它窗口之上, 与「小窗」的强制置顶是两回事。
+    ///
+    /// ★ 它是**窗口级显示模式**(同 <see cref="_isFillWindow"/>): 换片 / 自动连播下一集都保持,
+    ///   登记在 <see cref="PersistentFields"/> 里。
+    /// ★ **不落盘**(用户 2026-12-05 明确选择"仅本次窗口"): 关闭播放器后下次打开回到不置顶。
+    /// ★ 与小窗的关系见 <see cref="ApplyTopmost"/>: 小窗期间窗口无论如何都置顶,
+    ///   退出小窗后恢复这里的值 —— 绝不能写死 <c>Topmost = false</c>, 否则
+    ///   "置顶 → 进小窗 → 退出"会莫名丢掉用户刚点上的置顶。
+    /// </summary>
+    private bool _alwaysOnTop;
+
+    /// <summary>
+    /// 窗口是否置顶的**唯一落点**。
+    ///
+    /// ★ 为什么不让各模式直接写 <c>Topmost</c>: 小窗与置顶是两个来源, 谁后写谁生效的话,
+    ///   退出小窗就会把用户自己开的置顶一起抹掉(旧代码正是 <c>Topmost = false</c>)。
+    ///   收敛到这一个表达式之后, 任何模式切换只要调它, 结果永远自洽。
+    /// </summary>
+    private void ApplyTopmost() => Topmost = _isMiniWindow || _alwaysOnTop;
+
+    /// <summary>顶栏「窗口置顶」按钮: 再点一次取消。</summary>
+    private void OnAlwaysOnTopClick(object sender, RoutedEventArgs e) => ToggleAlwaysOnTop();
+
+    private void ToggleAlwaysOnTop()
+    {
+        if (_closing) return;
+        // ★ 小窗期间窗口本来就置顶(ApplyTopmost), 这里**不动状态**:
+        //   否则用户在小窗里按 T 会静默改掉 _alwaysOnTop, 退出小窗后才莫名其妙地
+        //   "还置顶/不置顶"。而小窗里顶栏是收起的, 这颗按钮也点不到 —— 只有 T 键会走到这里。
+        //   给一条提示, 免得用户以为按键坏了。
+        if (_isMiniWindow)
+        {
+            Svc.Toast.Show("小窗播放中始终置顶");
+            return;
+        }
+        _alwaysOnTop = !_alwaysOnTop;
+        ApplyTopmost();
+        UpdateAlwaysOnTopButton();
+        // 提示走全局 Toast(与弹幕开关同一套): 顶栏图钉自己会变色, 但那颗按钮很小,
+        // 一条短提示能让用户确认"确实生效了"。
+        // ★ 全屏时信息栏是收起的(LocalToastBorder 在 InfoPanel 内), 那时看不到提示 ——
+        //   可接受: 全屏本来就是整屏置顶, 再点一次 T 没有可观察的变化。
+        Svc.Toast.Show(_alwaysOnTop ? "窗口已置顶" : "已取消窗口置顶");
+    }
+
+    /// <summary>
+    /// 同步「窗口置顶」按钮的两态外观与提示。
+    ///
+    /// ★★★ 颜色必须写在**字形 TextBlock** 上 —— 写 <c>Button.Foreground</c> **完全无效**
+    ///   (2026-12-05 探针实测: 改了前景色, 图标仍是黑的)。
+    ///   根因: 全局隐式 <c>TextBlock</c> 样式带 <c>Foreground</c> setter(Styles.xaml:17),
+    ///   而 WPF 的优先级是 局部值 &gt; 样式 setter &gt; 继承 —— 样式 setter 压过
+    ///   <c>ContentPresenter</c> 那句 <c>TextElement.Foreground</c> 继承。
+    ///   这就是"点了图钉没有任何反馈"的真正原因。
+    ///
+    /// ★ 两态**不换字形**: E842(实心图钉)在 Segoe 里是**没有针的实心块**, 换过去就看不出是图钉
+    ///   (用户截图报"图钉选中存在问题")。所以形状恒为 E718, 区别只在:
+    ///     未选 = 常规文字色 + 透明底;
+    ///     已选 = 主题强调色字形 + 淡强调底(AccentSoftFillBrush)。
+    ///
+    /// ★ 开态一律用 <c>SetResourceReference</c>、关态 <c>ClearValue</c>:
+    ///   关态必须清掉局部值回落到隐式样式的 <c>TextPrimaryBrush</c> / 样式的透明底,
+    ///   写死颜色的话深浅主题一切换这颗图钉就不跟了; 用引用式绑定则用户换主题色也自动跟随。
+    /// </summary>
+    private void UpdateAlwaysOnTopButton()
+    {
+        if (BtnAlwaysOnTop == null) return;
+
+        if (AlwaysOnTopGlyph != null)
+        {
+            if (_alwaysOnTop)
+                AlwaysOnTopGlyph.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
+            else
+                AlwaysOnTopGlyph.ClearValue(TextBlock.ForegroundProperty);
+        }
+
+        if (_alwaysOnTop)
+            BtnAlwaysOnTop.SetResourceReference(BackgroundProperty, "AccentSoftFillBrush");
+        else
+            BtnAlwaysOnTop.ClearValue(BackgroundProperty);
+
+        BtnAlwaysOnTop.ToolTip = _alwaysOnTop ? "取消窗口置顶 (T)" : "窗口置顶 (T)";
+    }
+
     // ------------------------------------------------------------ 详情栏展开(2026-11-28)
 
     /// <summary>
@@ -1118,7 +1205,7 @@ public partial class PlayerWindow : FluentWindow
     // "顶栏降级"是同一件事的三层 —— 窗口变窄时谁先让位, 断点必须放在一处看。
 
     /// <summary>
-    /// 同步「铺满窗口」按钮的字形与提示(进入前 = 虚线框"填充这块区域", 已铺满 = 向内的双箭头"还原")。
+    /// 同步「铺满窗口」按钮的字形与提示(进入前 = E9A6 四角括号的框, 已铺满 = E73F 向内的双箭头)。
     ///
     /// 为什么图标要跟着状态变: 同一个位置点两下是"进入/退出", 字形不变的话用户不知道
     /// 现在是不是已经铺满了, 也不知道再点一下会发生什么。
@@ -1129,7 +1216,7 @@ public partial class PlayerWindow : FluentWindow
     private void UpdateFillWindowButton()
     {
         if (BtnFillWindow == null) return;
-        // E9A6 = 虚线框(填充区域) / E73F = 向内的双箭头(还原)。两者在本字体里形状差异明显。
+        // E9A6 = 四角括号的框(填充这块区域) / E73F = 向内的双箭头(还原)。两者在本字体里形状差异明显。
         if (FillWindowGlyph != null) FillWindowGlyph.Text = _isFillWindow ? "\uE73F" : "\uE9A6";
         BtnFillWindow.ToolTip = _isFillWindow ? "还原 (退出铺满窗口)" : "铺满窗口";
     }
