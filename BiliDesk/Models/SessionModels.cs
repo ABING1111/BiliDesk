@@ -97,6 +97,9 @@ public class AppSettings
     /// </summary>
     public bool AutoResume { get; set; } = true;
 
+    /// <summary>打开新视频时先显示评论。老配置缺省为 false, 仍从简介页进入。</summary>
+    public bool OpenVideoOnComments { get; set; }
+
     /// <summary>
     /// 是否在播放器信息栏显示「相关视频」(默认开)。
     ///

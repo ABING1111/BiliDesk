@@ -65,6 +65,8 @@ public partial class PlayerWindow : FluentWindow
         UpdateCommentBackToTop(InfoScroll);
         // 刚进评论区(或从简介切回来)先把工具列放出来; 之后的滚动再按方向收起/放回
         SetCommentFabBarHidden(false, animate: false);
+        // 默认评论可以在详情到达前选中。等 LoadVideoAsync 拿到 aid 再拉首屏。
+        if (_loadRunning && _aid <= 0) return;
         await LoadCommentsAsync();
         // 上一轮离开评论 tab / 进入详情时可能把内容释放了(见 ReleaseAllCommentContent):
         // 切回来立刻按当前视口补回来, 否则用户看到的是整页空占位。

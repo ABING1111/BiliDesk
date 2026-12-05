@@ -413,6 +413,9 @@ public class SettingsStore
     /// </summary>
     public bool AutoResume { get; set; } = true;
 
+    /// <summary>打开新视频时先显示评论。播放器在换稿件时读取, 不切换当前正在看的标签。</summary>
+    public bool OpenVideoOnComments { get; set; }
+
     /// <summary>
     /// 是否在播放器信息栏显示「相关视频」(默认开)。
     ///
@@ -1083,6 +1086,7 @@ public class SettingsStore
         AutoResume = s.AutoResume;
 
         // 显示相关视频(2026-11-14): 老配置缺字段 ⇒ AppSettings 的初始化值 true(保持原有行为)。
+        OpenVideoOnComments = s.OpenVideoOnComments;
         ShowRelatedVideos = s.ShowRelatedVideos;
 
         // 详情栏展开把手(2026-11-28): 老配置缺字段 ⇒ AppSettings 的初始化值 true(默认开启)。
@@ -1356,6 +1360,7 @@ public class SettingsStore
         PreferredAudioTier = PreferredAudioTier,
         AudioResamplerMode = AudioResamplerMode,
         AutoResume = AutoResume,
+        OpenVideoOnComments = OpenVideoOnComments,
         ShowRelatedVideos = ShowRelatedVideos,
         ShowInfoExpandGrip = ShowInfoExpandGrip,
         ThreadClickOpensCard = ThreadClickOpensCard,
