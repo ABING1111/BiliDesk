@@ -1312,7 +1312,19 @@
              浅底 + 细分隔线, 与主窗口的观感统一。 -->
         <Border x:Name="TopBar" Grid.Row="0" Background="{DynamicResource AppBackgroundBrush}"
                 BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1">
-            <Grid Margin="16,0">
+            <Grid>
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Setter Property="Margin" Value="16,0" />
+                        <Style.Triggers>
+                            <!-- 关闭键最右, 最大化时撤掉右内边距即可贴到工作区边缘。 -->
+                            <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}"
+                                         Value="Maximized">
+                                <Setter Property="Margin" Value="16,0,0,0" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -1322,7 +1334,7 @@
                            Margin="0,0,14,0" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" Text="播放器" />
 
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
                     <!-- 「听视频」入口(2026-10-06 新增, 用户要求放播放器右上角, 设计参考 听视频.html)。
                          幽灵胶囊: 待命 = 透明底 + 耳机图标 + "听视频";
                          聆听中 = 同一颗胶囊, 只把文案换成 "正在聆听 m:ss"(由 ApplyListenMode 切换)。
@@ -1461,7 +1473,7 @@
                     <!-- 最小化 / 最大化 / 关闭。
                          顶栏底色跟着主题走(浅色主题是浅底), 所以这里用控件的默认色 ——
                          IconBrush 取 TextPrimaryBrush、悬停取 ControlFillHoverBrush, 深浅都对得上。 -->
-                    <controls:WindowButtons Margin="8,0,0,0" VerticalAlignment="Center" />
+                    <controls:WindowButtons Margin="8,0,0,0" />
                 </StackPanel>
             </Grid>
         </Border>

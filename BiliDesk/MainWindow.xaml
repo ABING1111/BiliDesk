@@ -378,8 +378,20 @@
                 往下压一个标题栏的高度, 页面标题就比左侧栏的 logo 低一截, 那正是这次要修的观感。
                 按钮自己带 IsHitTestVisibleInChrome(见 WindowButtons), 不写的话点在按钮上是拖窗口。
             -->
-            <controls:WindowButtons HorizontalAlignment="Right" VerticalAlignment="Top"
-                                    Margin="0,4,4,0" Panel.ZIndex="20" />
+            <controls:WindowButtons HorizontalAlignment="Right" VerticalAlignment="Top" Panel.ZIndex="20">
+                <controls:WindowButtons.Style>
+                    <Style TargetType="controls:WindowButtons">
+                        <Setter Property="Margin" Value="0,4,4,0" />
+                        <Style.Triggers>
+                            <!-- 最大化时贴住工作区上沿和右沿, 鼠标甩到角上也能点关闭。 -->
+                            <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}"
+                                         Value="Maximized">
+                                <Setter Property="Margin" Value="0" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </controls:WindowButtons.Style>
+            </controls:WindowButtons>
         </Grid>
 
         <!-- ============ 分区面板(点左上角 logo 展开) ============
