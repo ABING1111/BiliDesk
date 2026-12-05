@@ -8,6 +8,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
+using BiliDesk.Services;
 using BiliDesk.Utils;
 
 namespace BiliDesk.Views.Controls;
@@ -337,12 +338,16 @@ public class CommentText : RichTextBox
         // 依次按 **链接 → @提及 → 表情** 三层切分:
         //   · 链接段做成 Hyperlink, 点击走内置浏览器(地址里可能带 @, 所以链接必须最先切,
         //     否则 "https://x.com/@user" 会被 @ 切成两半);
-        //   · 剩下的文字再按 @ 提及切段, 提及段整段染强调色;
+        //   · 剩下的文字再按 @ 提及切段: **有 members 映射时做成可点击链接(跳对方主页)**,
+        //     没有映射时保持原来的"只染色";
         //   · 最后的普通文字扫表情短代码, 换成内联图片。
         // ---------------------------------------------------------------
         var linkSegments = hasLinks
             ? LinkParser.Split(text)
             : new List<LinkSegment> { new(text, false, "") };
+
+        var members = item?.MentionMids;
+        var hasMentionTargets = hasMentions && members != null && members.Count > 0;
 
         foreach (var link in linkSegments)
         {
@@ -353,6 +358,28 @@ public class CommentText : RichTextBox
                 continue;
             }
 
+            // 有结构化 @ 目标(content.members): 按准确昵称切分, Mid>0 的段做成可点链接。
+            // ★ 用 members 的 "@昵称" 精确匹配, 而不是通用扫描 —— 中文正文里昵称后常无分隔符,
+            //   通用规则会把后面的字一起吞进昵称(见 MentionParser.SplitByMembers)。
+            if (hasMentionTargets)
+            {
+                foreach (var (segText, mid) in MentionParser.SplitByMembers(link.Text, members))
+                {
+                    if (mid > 0)
+                    {
+                        var targetMid = mid;
+                        p.Inlines.Add(RichTextBuilder.CreateMentionLink(
+                            segText, () => OpenMention(targetMid), this, mentionBrush!));
+                    }
+                    else
+                    {
+                        AppendTextWithEmotes(this, p, segText, emotes, hasEmotes, item);
+                    }
+                }
+                continue;
+            }
+
+            // 没有 members 映射: 保持旧行为 —— 通用扫描 + 提及段只染强调色(不可点)。
             var segments = hasMentions
                 ? MentionParser.Split(link.Text)
                 : new List<(string Text, bool IsMention)> { (link.Text, false) };
@@ -370,6 +397,19 @@ public class CommentText : RichTextBox
                 AppendTextWithEmotes(this, p, segText, emotes, hasEmotes, item);
             }
         }
+    }
+
+    /// <summary>
+    /// 点正文里的 @提及 → 打开对方 UP 主主页(与头像点击同一套导航)。
+    /// ★ mid 来自接口 content.members(见 CommentItem.MentionMids), 不是按昵称猜的。
+    /// ★ 宿主窗口拿不到(控件已离树/正在销毁)时静默返回, 不抛异常。
+    /// </summary>
+    private void OpenMention(long mid)
+    {
+        if (mid <= 0) return;
+        var win = Window.GetWindow(this);
+        if (win == null) return;
+        new NavigationDispatcher(win).OpenUserSpace(mid.ToString());
     }
 
     /// <summary>

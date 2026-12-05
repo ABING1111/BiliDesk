@@ -276,6 +276,19 @@ public class CommentItem : System.ComponentModel.INotifyPropertyChanged
     /// <summary>正文里有没有 @ 人(用于决定要不要做高亮扫描)</summary>
     public bool HasMentions => Mentions.Count > 0;
 
+    /// <summary>
+    /// 正文 @ 到的用户 **昵称 → mid** 映射(来自接口 <c>content.members[]</c>)。
+    ///
+    /// ★ 为什么需要它(2026-12-06): 用户要求"评论区 @ 的人点一下跳到 TA 的主页"。
+    ///   <see cref="Mentions"/> 只有昵称、没有主键; 而接口的 <c>content.members</c>
+    ///   实测(docs: 2026-12-06 抓 /x/v2/reply/main 与 /x/v2/reply/reply)是一组
+    ///   <c>{ mid, uname, avatar, ... }</c>, 正是 @ 到的那些用户 —— 直接拿它建映射,
+    ///   比按昵称去搜人可靠得多(重名/改名都不用担心)。
+    /// ★ 只有 <c>members</c> 里存在的昵称才可点; 取不到就保持原来的"只染色"。
+    /// ★ 用 Ordinal: B 站昵称区分大小写, 且要与正文里的字面串精确对上。
+    /// </summary>
+    public Dictionary<string, long> MentionMids { get; } = new(StringComparer.Ordinal);
+
     // ------------------------------------------------------------ 评论图片(2026-10-31)
 
     /// <summary>

@@ -135,4 +135,64 @@ public static class MentionParser
 
         return result;
     }
+
+    /// <summary>
+    /// 按**接口给出的 @ 目标**(<c>content.members</c> 的 昵称→mid 映射)把正文切成
+    /// "普通文字 / @提及" 两段, 提及段带上对方的 mid(供界面做成可点击链接)。
+    ///
+    /// ★ 为什么不再用 <see cref="Split"/> 的通用扫描: 通用规则按"直到空白/标点"取名,
+    ///   而中文正文里昵称后面常常**没有分隔符**("回复 @张三：..." 有标点尚可,
+    ///   但 "@张三说得对" 会被整段当成昵称)。members 给了准确昵称, 直接按
+    ///   "@"+昵称 匹配最可靠, 也天然排除邮箱(prev 是字母/数字/下划线)。
+    /// ★ token 按长度降序匹配: 昵称 "张三" 与 "张三丰" 同时存在时, 先试长的。
+    /// ★ 只有 members 里真实存在的昵称才算提及; 其余 @ 原样当普通文字(不吞字)。
+    /// 返回项: <c>Mid &gt; 0</c> 表示提及段(Text 含 @ 号本身); <c>Mid == 0</c> 是普通段。
+    /// </summary>
+    public static List<(string Text, long Mid)> SplitByMembers(
+        string? content, IReadOnlyDictionary<string, long>? members)
+    {
+        var result = new List<(string, long)>();
+        if (string.IsNullOrEmpty(content) || members == null || members.Count == 0) return result;
+
+        var tokens = new List<(string Token, long Mid)>(members.Count);
+        foreach (var kv in members)
+        {
+            if (string.IsNullOrEmpty(kv.Key) || kv.Value <= 0) continue;
+            tokens.Add(("@" + kv.Key, kv.Value));
+        }
+        if (tokens.Count == 0) return result;
+        // 长的先试: "@张三丰" 必须先于 "@张三" 命中, 否则长昵称会被截成短的。
+        tokens.Sort((a, b) => b.Token.Length.CompareTo(a.Token.Length));
+
+        var i = 0;
+        var plainStart = 0;
+        while (i < content.Length)
+        {
+            if (content[i] != '@' || IsEmailPart(content, i))
+            {
+                i++;
+                continue;
+            }
+
+            var matched = false;
+            foreach (var (token, mid) in tokens)
+            {
+                if (i + token.Length <= content.Length
+                    && string.CompareOrdinal(content, i, token, 0, token.Length) == 0)
+                {
+                    if (i > plainStart) result.Add((content[plainStart..i], 0));
+                    result.Add((content.Substring(i, token.Length), mid));
+                    i += token.Length;
+                    plainStart = i;
+                    matched = true;
+                    break;
+                }
+            }
+            // 这个 @ 后面不是 members 里的真人(或只是普通文字): 当普通字符继续往后找
+            if (!matched) i++;
+        }
+
+        if (plainStart < content.Length) result.Add((content[plainStart..], 0));
+        return result;
+    }
 }

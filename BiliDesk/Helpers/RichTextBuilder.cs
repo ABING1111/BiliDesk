@@ -192,7 +192,7 @@ public static class RichTextBuilder
     }
 
     /// <summary>
-    /// 造一个可点击的链接(Hyperlink)。
+    /// 造一个可点击的**网页链接**(Hyperlink)。
     ///
     /// ★ 不用 NavigateUri: 那会走 WPF 的 RequestNavigate, 默认交给系统浏览器 ——
     ///   用户要的是**内置浏览器**, 所以自己接 Click 走 <see cref="LinkLauncher"/>。
@@ -209,33 +209,55 @@ public static class RichTextBuilder
     /// </summary>
     public static Hyperlink CreateLink(string displayText, string url, DependencyObject host,
         Brush? foreground = null)
+        => CreateHyperlink(displayText,
+            () => LinkLauncher.OpenInBrowser(url, Window.GetWindow(host)),
+            host, foreground, underline: true, toolTip: url);
+
+    /// <summary>
+    /// 造一个可点击的**@提及**(Hyperlink): 点击跳对方的 UP 主主页。
+    ///
+    /// ★ 与网页链接共用同一套点击 / 拖选 / 捕获处理(见 <see cref="CreateHyperlink"/>),
+    ///   避免"在只读 RichTextBox 里点一下却把鼠标捕获卡住"的老坑。
+    /// ★ 不画下划线、用传入的强调色 —— 与 B 站网页版"@昵称只是变色"的观感一致。
+    /// </summary>
+    public static Hyperlink CreateMentionLink(string displayText, Action onClick,
+        DependencyObject host, Brush foreground, string? toolTip = "查看 TA 的主页")
+        => CreateHyperlink(displayText, onClick, host, foreground, underline: false, toolTip: toolTip);
+
+    /// <summary>
+    /// 可点击内联项的公共实现: 外观 + 去重 + 拖选判定 + 释放鼠标捕获。
+    /// ★ <paramref name="onClick"/> 是真正的动作(打开链接 / 跳主页), 由两个公开方法注入;
+    ///   点击判定那套绕法是**为了只读 RichTextBox** 专门踩出来的, 两条路径都要完整保留。
+    /// </summary>
+    private static Hyperlink CreateHyperlink(string displayText, Action onClick, DependencyObject host,
+        Brush? foreground, bool underline, string? toolTip)
     {
         var link = new Hyperlink { Cursor = System.Windows.Input.Cursors.Hand };
         if (foreground != null)
             link.Foreground = foreground;
         else
             link.SetResourceReference(TextElement.ForegroundProperty, LinkBrushKey);
-        link.TextDecorations = TextDecorations.Underline;
+        link.TextDecorations = underline ? TextDecorations.Underline : null;
 
-        // 链接文字本身不再切 emoji: 地址里不会有 emoji, 走普通 Run 最轻。
+        // 文字本身不再切 emoji: 链接地址/昵称里出现 emoji 的概率极低, 走普通 Run 最轻。
         link.Inlines.Add(new Run(displayText));
 
         // ★★ 同一次点击可能走到两条路: ① 下面自己接的 PreviewMouseLeftButtonUp;
         //   ② WPF 只读 RichTextBox 内建的 Hyperlink 点击(会再抛一次 Click)。
         //   实测: 在 RichTextBox 里, **Up 不会送到 Hyperlink**(鼠标被文本框捕获),
         //   真正触发的是 ② 那条内建 Click。所以两条路都要接, 并用时间戳去重 ——
-        //   宁可少开一次, 也不能一次点击弹出两个浏览器窗口。
+        //   宁可少触发一次, 也不能一次点击做两遍动作。
         long lastOpenTicks = 0;
         void Open()
         {
             var now = Environment.TickCount64;
             if (now - lastOpenTicks < LinkDedupMs) return;
             lastOpenTicks = now;
-            LinkLauncher.OpenInBrowser(url, Window.GetWindow(host));
+            onClick();
         }
 
         // ★★ 拖选文字的判定必须**同时**挂在两条路上:
-        //   在链接上按下 → 拖到别处 → 松开, 那是"选中这段文字", 不该开浏览器。
+        //   在链接上按下 → 拖到别处 → 松开, 那是"选中这段文字", 不该触发动作。
         //   实测(探针 bd-probe-link): RichTextBox 里的 Up 只到文本框, 到不了 Hyperlink,
         //   所以只看 Up 的位移拦不住 —— 必须在内建 Click 里也问一次"松开点离按下点多远"。
         //
@@ -271,7 +293,7 @@ public static class RichTextBuilder
             if (dragged)
             {
                 // ★ 不清 down: 紧接着 WPF 还会抛一次 Click, 那一次必须也能判出"这是拖选"。
-                //   清掉的话 Click 看到 down=null 就当成单击, 浏览器照样弹出来(探针实测踩过)。
+                //   清掉的话 Click 看到 down=null 就当成单击, 动作照样触发(探针实测踩过)。
                 suppressNextClick = true;
                 return;
             }
@@ -315,9 +337,8 @@ public static class RichTextBuilder
         //     · 在链接上松开 → Up 到了就清(或置 suppress 交给 Click 清);
         //     · 在链接外松开 → Click 不来, 但下一次在链接上按下会先重置 down。
 
-        // 悬停时把"这条能点"的提示交给系统: 地址本身在 ToolTip 里给出,
-        // 长链接在窄栏里被折行时也还能看全。
-        link.ToolTip = url;
+        // 悬停时给出"这条能点"的提示(网页链接给地址, @提及给"查看主页")。
+        link.ToolTip = toolTip;
         return link;
     }
 

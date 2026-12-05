@@ -321,6 +321,24 @@ public partial class ApiClient
         foreach (var name in MentionParser.Parse(item.Content))
             item.Mentions.Add(name);
 
+        // @提及的**结构化目标**(2026-12-06 新增, 修"@ 的人点不进主页"):
+        // content.members[] 是 @ 到的用户对象数组({mid,uname,avatar,...}),
+        // 拿它建"昵称→mid"映射, 界面就能把正文里的 @昵称 做成可点击的 Hyperlink。
+        // ★ 实测 /x/v2/reply/main 与 /x/v2/reply/reply 的 content 都带 members
+        //   (样例: message="@铭-逝忆", members[0].mid="45845312", uname="铭-逝忆")。
+        // ★ mid 实测可能以**字符串**下发, 必须走 GetLongLoose(GetLong 会读成 0)。
+        if (c.ValueKind == JsonValueKind.Object &&
+            c.TryGetProperty("members", out var members) && members.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var mem in members.EnumerateArray())
+            {
+                if (mem.ValueKind != JsonValueKind.Object) continue;
+                var uname = GetStr(mem, "uname").Trim();
+                var umid = GetLongLoose(mem, "mid");
+                if (uname.Length > 0 && umid > 0) item.MentionMids[uname] = umid;
+            }
+        }
+
         // 评论图片(2026-10-31 新增): content.pictures 数组, 带图评论才有。
         // ★ 字段名带 img_ 前缀(img_src/img_width/img_height/img_size), 与 emote 那套不同名。
         if (c.ValueKind == JsonValueKind.Object &&
