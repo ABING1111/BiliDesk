@@ -16,7 +16,7 @@
           用户看到的是 `### 新增` / `- **xxx**` / ```text 这类编辑态文字。
           现在分成三段: 顶部新版本 Hero(图标 + 版本号 + 当前版本/发布日期) →
           中间渲染后的更新说明(与关于页更新日志共用 MarkdownView) →
-          底部操作栏。发布说明里的下载/SHA256 段由 ReleaseNotes.Clean 裁掉。
+          底部操作栏。发布说明全文渲染, 仅开头重复的版本标题由 ReleaseNotes.Clean 去掉。
     -->
     <Grid Margin="24,20,24,20" Background="{DynamicResource AppBackgroundBrush}">
         <Grid.RowDefinitions>

@@ -14,9 +14,10 @@ namespace BiliDesk.Views.Windows;
 ///   · 以后再说 —— 只关窗口, 下次自动检查还会提醒;
 ///   · 打开下载页 —— 跳系统浏览器打开这个 Release 页(配置了更新镜像时走镜像), 程序内不下载不安装。
 ///
-/// ★ 2026-11-21: 正文改为渲染后的 Markdown(见 MarkdownView)。发布说明里
-///   开头重复的 "## 1.8.1 更新内容" 与末尾的下载/SHA256 段由 <see cref="ReleaseNotes.Clean"/> 裁掉 ——
-///   弹窗里只需要"这版改了什么", 安装包名与校验和属于 GitHub 发布页的事。
+/// ★ 2026-11-21: 正文改为渲染后的 Markdown(见 MarkdownView)。
+/// ★ 2026-12-05: 更新公告不再包含下载板块(安装包清单 / SHA256), <see cref="ReleaseNotes.Clean"/>
+///   只去掉开头重复的 "## 1.8.1 更新内容" 这类标题 —— 正文完整显示, 下载入口只由
+///   底部「打开下载页」按钮承担。
 /// </summary>
 public partial class UpdatePromptWindow : FluentWindow
 {

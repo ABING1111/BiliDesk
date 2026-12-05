@@ -4,86 +4,138 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// Release 正文清洗。样本照抄真实 GitHub Release body(含开头重复标题与末尾下载/SHA256),
-/// 站点生成脚本 gen_changelog.py 对 HTML 做的正是同一件事。
+/// Release 正文清洗。2026-12-05 起更新公告不再包含下载板块(安装包清单 / SHA256),
+/// 清洗只负责去掉开头重复的版本标题与尾部空行/分隔线, 正文必须原样保留。
 /// </summary>
 public class ReleaseNotesTests
 {
+    /// <summary>照抄 v1.9.0 的真实 Release body: 没有开头重复标题, 也没有下载段。</summary>
     private const string Sample = """
+### 新增
+
+- **视频搜索排序**：搜索结果支持按最新发布排序（PR #139）。
+- **点播本地回放缓存**：回退到已播过的位置时不再重新向 CDN 拉流。
+
+### 修复
+
+- **长视频进度条**：修复拖动进度条后画面回到初始位置。
+- **音频卡顿 / 掉线**：检测到「视频在走、音频卡住」时自动重选音轨 → 重建 input 恢复。
+
+### 界面 / 体验
+
+- 播放页评论区、动态卡、搜索排序统一为直播页矩形圆角按钮样式。
+
+### 说明
+
+- 覆盖安装即可，配置与缓存都会保留。
+""";
+
+    [Fact]
+    public void 新格式正文原样保留()
+    {
+        Assert.Equal(Sample, ReleaseNotes.Clean(Sample, "1.9.0"));
+    }
+
+    [Fact]
+    public void 正文里的下载分组不会被截断()
+    {
+        var body = """
+### 新增
+
+- 下载器支持选择保存目录。
+
+### 下载
+
+- 下载速度提升, 断点续传更稳。
+- 修复下载完成后文件名异常。
+
+### 修复
+
+- 其它一条重要修复。
+""";
+
+        var clean = ReleaseNotes.Clean(body, "1.10.0");
+
+        // ★ 核心回归: 「### 下载」只是普通的功能分组, 不能从这里把后面的正文截掉。
+        Assert.Contains("### 下载", clean);
+        Assert.Contains("下载速度提升", clean);
+        Assert.Contains("### 修复", clean);
+        Assert.Contains("其它一条重要修复", clean);
+    }
+
+    [Fact]
+    public void 去掉开头重复的版本标题()
+    {
+        var body = """
 ## 1.8.1 更新内容
 
 ### 新增
 
-- **滑条按压动画**：音量条与进度条的白点按下时会放大，松手回弹。
-- **历史与收藏支持搜索**：搜索框收进顶部标签栏右侧。
-  - 历史按关键词筛选。
-
-### 修复
-
-- **UP 主主页获赞数不对齐**。
-
-直接覆盖安装即可，配置与缓存都会保留。
-
----
-
-### 下载
-
-- `BiliDesk-1.8.1-setup.exe` · 安装版
-- `BiliDesk-1.8.1-portable.zip` · 便携版
-
-**SHA256**
-
-```text
-206BAE7C00B6EF9827A80FF185E08B7C6DF807B48F702DBCD5BD94357D1A7E75  BiliDesk-1.8.1-setup.exe
-```
+- 一条。
 """;
-
-    [Fact]
-    public void 去掉重复标题()
-    {
-        var clean = ReleaseNotes.Clean(Sample, "1.8.1");
+        var clean = ReleaseNotes.Clean(body, "1.8.1");
         Assert.DoesNotContain("## 1.8.1 更新内容", clean);
         Assert.StartsWith("### 新增", clean);
     }
 
     [Fact]
-    public void 裁掉下载与校验和段()
+    public void 带品牌前缀的重复标题也认()
     {
-        var clean = ReleaseNotes.Clean(Sample, "1.8.1");
-        Assert.DoesNotContain("下载", clean);
-        Assert.DoesNotContain("SHA256", clean);
-        Assert.DoesNotContain("setup.exe", clean);
-        Assert.DoesNotContain("206BAE7C", clean);
-        // 下载段前面那条 --- 也要跟着走, 不然正文末尾会挂一条孤零零的分隔线
-        Assert.DoesNotContain("---", clean);
+        var body = "## BiliDesk v1.8.1 更新内容\n\n### 修复\n\n- 一条。";
+        var clean = ReleaseNotes.Clean(body, "1.8.1");
+        Assert.DoesNotContain("更新内容", clean);
+        Assert.StartsWith("### 修复", clean);
     }
 
     [Fact]
-    public void 正文一段不少()
+    public void 首行不是重复标题时一个标题都不删()
     {
-        var clean = ReleaseNotes.Clean(Sample, "1.8.1");
-        Assert.Contains("### 新增", clean);
-        Assert.Contains("### 修复", clean);
-        Assert.Contains("滑条按压动画", clean);
-        Assert.Contains("  - 历史按关键词筛选。", clean);
-        Assert.Contains("直接覆盖安装即可", clean);
+        var body = "### 新增\n\n- 一条。";
+        Assert.Equal(body, ReleaseNotes.Clean(body, "1.7.0"));
     }
 
     [Fact]
-    public void 加粗写法的下载段也认()
+    public void 旧公告的下载与校验和也原样显示()
     {
-        var body = "### 修复\n\n- 一条。\n\n---\n\n**下载**\n\n- `x.zip`\n";
-        var clean = ReleaseNotes.Clean(body, "1.6.4");
-        Assert.DoesNotContain("下载", clean);
-        Assert.DoesNotContain("x.zip", clean);
-        Assert.Contains("一条。", clean);
+        // ★ 2026-12-05 决策: 公告不再写下载段, 应用也不再按「下载」标题截断。
+        //   过渡期检查到旧公告时, 末尾这段会一起显示 —— 这是预期行为, 不是回归。
+        var body = """
+### 修复
+
+- 一条。
+
+---
+
+### 下载
+
+- `BiliDesk-1.9.0-setup.exe` · 安装版
+- `BiliDesk-1.9.0-portable.zip` · 便携版
+
+### SHA256
+
+```text
+E25BAD4EBB3AE905EB08E7491FF72CAE2CE6D99B353661668B6B1E7F19D0EF63  BiliDesk-1.9.0-setup.exe
+```
+""";
+        var clean = ReleaseNotes.Clean(body, "1.9.0");
+        Assert.Contains("### 下载", clean);
+        Assert.Contains("便携版", clean);
+        Assert.Contains("### SHA256", clean);
+        Assert.Contains("E25BAD4E", clean);
     }
 
     [Fact]
-    public void 没有下载段时正文原样保留()
+    public void 尾部空行与分隔线去掉()
     {
-        var body = "### 改进\n\n- 过渡动画改为纯颜色渐变。";
-        Assert.Equal(body, ReleaseNotes.Clean(body, "1.7.1"));
+        var body = "### 修复\n\n- 一条。\n\n---\n\n";
+        Assert.Equal("### 修复\n\n- 一条。", ReleaseNotes.Clean(body, "1.9.0"));
+    }
+
+    [Fact]
+    public void 正文中间的分隔线不动()
+    {
+        var body = "### 修复\n\n- 一条。\n\n---\n\n### 说明\n\n- 覆盖安装即可。";
+        Assert.Equal(body, ReleaseNotes.Clean(body, "1.9.0"));
     }
 
     [Fact]

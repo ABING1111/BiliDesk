@@ -5,18 +5,22 @@ namespace BiliDesk.Helpers;
 /// <summary>
 /// Release 正文(发布脚本写的那段 Markdown)的清洗规则。
 ///
-/// ★ 为什么需要: GitHub Release 的 body 固定是"## x.y.z 更新内容 + 分组列表 + --- + 下载/SHA256",
-///   而站点生成脚本(gen_changelog.py)会把重复标题与下载段裁掉才上页面 ——
-///   应用里如果不裁, 用户就会在「关于 → 更新日志」和更新弹窗里看到一串
-///   `BiliDesk-1.8.1-setup.exe` 与 64 位校验和, 真正的更新内容反而被挤到上面一点点。
+/// ★ 为什么需要: GitHub Release 的 body 最前面会重复一次版本标题
+///   (如 `## 1.8.1 更新内容` / `## BiliDesk v1.8.1 更新内容`), 而弹窗顶部 Hero
+///   已经写了"发现新版本 v1.8.1", 正文里再挂一条同样意思的标题只是重复。
 ///
-/// ★ 裁剪只认"行首标记": 标题以 # 开头、下载段以 `### 下载` / `**下载**` 开头。
-///   正文里偶尔出现的"下载"二字(比如功能说明)不会被误伤。
+/// ★ 2026-12-05: 发布方式改为"更新公告不再包含下载板块"(安装包清单与 SHA256 不再写进
+///   Release body), 所以这里**不再从 `### 下载` 处截断**。正文完整渲染 —— 新公告里
+///   出现名为「下载」的功能分组(比如下载器相关的改动)时也不会被误伤。
+///   过渡期检查到 v1.9.0 及更早的旧公告时, 末尾那段安装包/SHA256 会一起显示, 这是
+///   预期的取舍, 不要为了"眼不见"再加回按标题猜测段落边界的逻辑。
+///
+/// ★ 清洗只认"行首标记": 重复标题以 # 开头; 正文里的"下载"二字不做任何匹配。
 /// </summary>
 public static class ReleaseNotes
 {
     /// <summary>
-    /// 清洗一份 Release 正文: 去掉开头的重复版本标题、末尾的下载与校验和段。
+    /// 清洗一份 Release 正文: 只去掉开头的重复版本标题与尾部的空行/分隔线, 其余原样保留。
     /// </summary>
     /// <param name="markdown">Release body 原文</param>
     /// <param name="version">版本号(不带 v), 用于识别重复标题; 可为空</param>
@@ -42,18 +46,10 @@ public static class ReleaseNotes
             break;
         }
 
-        // 2) 从下载段标记起整段不要(它后面只有安装包名与 SHA256)
+        // 2) 尾部残留的空行与分隔线一并去掉; ★ 不按"下载"等标题截断正文(见类注释):
+        //    公告正文从 2026-12-05 起不含下载板块, 但正文中部仍可能出现名为「下载」的
+        //    功能分组, 截断会把后面的真实内容一起吞掉。
         var end = lines.Length;
-        for (var i = start; i < lines.Length; i++)
-        {
-            if (IsDownloadMarker(lines[i].Trim()))
-            {
-                end = i;
-                break;
-            }
-        }
-
-        // 3) 尾部残留的空行与分隔线(下载段前面的 ---)一并去掉
         while (end > start)
         {
             var line = lines[end - 1].Trim();
@@ -76,17 +72,6 @@ public static class ReleaseNotes
         if (text.Contains("更新内容", StringComparison.Ordinal)) return true;
         return !string.IsNullOrEmpty(version)
                && text.StartsWith(version, StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>
-    /// 下载段标记: `### 下载` / `## 下载` / `**下载**` / `下载`(标题或加粗独占一行)。
-    /// 把开头的 # 与 * 都抹掉再比, 四种写法一次覆盖。
-    /// </summary>
-    private static bool IsDownloadMarker(string trimmedLine)
-    {
-        if (trimmedLine.Length == 0) return false;
-        var text = trimmedLine.TrimStart('#', '*', ' ').TrimEnd('*', ' ').Trim();
-        return text.Equals("下载", StringComparison.Ordinal);
     }
 
     private static bool IsRule(string trimmedLine)

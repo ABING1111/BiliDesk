@@ -232,7 +232,7 @@ public static class UpdateChecker
             {
                 Version = latest,
                 Title = GetString(root, "name") ?? "",
-                // body 是 Markdown 源文本, 弹窗里由 MarkdownView 渲染(先过 ReleaseNotes.Clean)
+                // body 是 Markdown 源文本, 弹窗里由 MarkdownView 渲染(仅去掉开头重复的版本标题)
                 Notes = GetString(root, "body") ?? "",
                 ReleaseUrl = ApplyMirror(GetString(root, "html_url") ?? ReleasePageRawUrl),
                 PublishedAt = ParseDate(GetString(root, "published_at"))
