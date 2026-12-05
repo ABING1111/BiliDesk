@@ -365,7 +365,7 @@ public partial class PlayerWindow : FluentWindow
     ///   (EndRightGroup)的一部分, **可见性会改变整组的宽度** —— UP 名的 MaxWidth 由
     ///   <see cref="ApplyEndHeaderResponsive"/> 按"视频区宽 − 左侧固定 − 右侧组实测宽"算,
     ///   不重算就会出现"胶囊出现了, 名字却还按没有胶囊时的宽度排" ⇒ 整行被顶到两行。
-    ///   Collapsed 不占布局, 所以只有"变成可见"那一次需要重算。
+    ///   Collapsed 不占布局, 显示/收起都需要重算; 收起卡片时同时恢复之前让位的互动按钮。
     /// ★ 组宽要等一帧布局后才更新(Visibility 改完 ActualWidth 还是旧值), 所以重算排在
     ///   Loaded 优先级之后 —— 直接同步调会读到上一轮的组宽, 等于没重算。
     /// </summary>
@@ -374,7 +374,8 @@ public partial class PlayerWindow : FluentWindow
         if (EndAutoPanel == null) return;
         var was = EndAutoPanel.Visibility == Visibility.Visible;
         EndAutoPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        if (visible && !was) QueueEndHeaderRelayout();
+        if (!visible) SetEndInteractionActionsVisible(true);
+        if (was != visible) QueueEndHeaderRelayout();
     }
 
     /// <summary>

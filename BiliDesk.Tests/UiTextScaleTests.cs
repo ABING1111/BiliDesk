@@ -315,39 +315,33 @@ public class UiTextScaleTests
     }
 
     /// <summary>
-    /// ★ 契约: 播完页的「动作栏 + 连播胶囊」必须是**同一个外层子项**, 且组内用 WrapPanel。
+    /// ★ 契约: 播完页的「动作栏 + 连播胶囊」必须是同一个外层子项, 且组内保持单行。
     ///
-    /// 这条钉的是一个真实 bug(2026-12-05 用户报"下一个视频卡片有的时候可能跑到下方"):
-    ///   · 两者原来是外层 WrapPanel 的两个**独立子项** ⇒ 宽度不够时胶囊**单独**掉到第二行,
-    ///     而动作栏还留在上面(探针实测: 窗口 ≤920 必现; 长 UP 名时 1120/1040 也会)。
-    ///   · 只包成 StackPanel 不够: 组宽(≈555)比视频区还宽时 StackPanel **不折行直接溢出**,
-    ///     胶囊右边那一截被裁掉 —— 把"掉行"换成了"被切"。
-    ///   所以必须是"外层包成一个子项 + 组内 WrapPanel 可折行"这两层一起。
+    /// 组内一旦再次使用 WrapPanel, 窄窗就会出现「头像一行 / 点赞一行 / 卡片一行」的三行布局。
+    /// 现在空间不足时由代码收起点赞/投币/收藏, 续播卡片始终保留。
     /// </summary>
     [Fact]
-    public void 动作栏与连播胶囊包成一组且组内可折行()
+    public void 动作栏与连播胶囊包成一组且组内单行()
     {
         var path = Path.Combine(RepoRoot, "BiliDesk", "Views", "Windows", "PlayerWindow.xaml");
         var xaml = File.ReadAllText(path);
 
-        // ① 外层组存在, 且是 WrapPanel(组内可折行)
-        var groupMatch = Regex.Match(xaml, @"<WrapPanel x:Name=""EndRightGroup""[^>]*>");
+        var groupMatch = Regex.Match(xaml, @"<StackPanel x:Name=""EndRightGroup""[^>]*>");
         Assert.True(groupMatch.Success,
-            "找不到 <WrapPanel x:Name=\"EndRightGroup\"> —— 动作栏与胶囊没有包成一组," +
-            "或者组内用了 StackPanel(窄窗会溢出被裁)");
+            "找不到 <StackPanel x:Name=\"EndRightGroup\"> —— 动作栏与胶囊必须包成单行组");
 
-        // ② 组必须在 EndActionBar **之前**打开, 在 EndAutoPanel 之后关闭
         var groupStart = groupMatch.Index;
         var actionIdx = xaml.IndexOf("x:Name=\"EndActionBar\"", StringComparison.Ordinal);
         var autoIdx = xaml.IndexOf("x:Name=\"EndAutoPanel\"", StringComparison.Ordinal);
         Assert.True(actionIdx > groupStart, "EndActionBar 应该在 EndRightGroup 内部");
         Assert.True(autoIdx > actionIdx, "EndAutoPanel 应该在 EndActionBar 之后(同一组内)");
+        Assert.Single(Regex.Matches(xaml, @"x:Name=""EndActionBar"""));
 
-        // ③ 组内不能再有别的 x:Name 元素把两者隔开 —— 两个都在组里就够了(上面已保证顺序)
-        // ④ 外层头部的 WrapPanel 里, EndRightGroup 必须是**一个**子项:
-        //    只要 EndActionBar 不在 EndRightGroup 之外出现第二次即可。
-        var occurrences = Regex.Matches(xaml, @"x:Name=""EndActionBar""").Count;
-        Assert.Equal(1, occurrences);
+        // 低优先级互动按钮必须能整组收起, 且组内包含三颗互动按钮。
+        Assert.Contains("x:Name=\"EndInteractionActions\"", xaml);
+        Assert.Contains("x:Name=\"EndBtnLike\"", xaml);
+        Assert.Contains("x:Name=\"EndBtnCoin\"", xaml);
+        Assert.Contains("x:Name=\"EndBtnFavorite\"", xaml);
     }
 
     /// <summary>
@@ -366,6 +360,9 @@ public class UiTextScaleTests
         Assert.Contains("EndRightGroup", src);
         // 必须读 ActualWidth(实测), 而不是只用常量
         Assert.Contains("ActualWidth", src);
+        // 自动续播卡片优先: 放不下时收起互动组, 不能收起卡片。
+        Assert.Contains("CanShowInteractionActions", src);
+        Assert.Contains("SetEndInteractionActionsVisible", src);
         // 旧的那条硬编码预留串不能再出现
         Assert.DoesNotContain("double reserved = 44 + 12 + 14 + 92 + 16 + 310", src);
     }

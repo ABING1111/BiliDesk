@@ -53,4 +53,21 @@ public static class EndPagePolicy
         if (columns <= 0 || available <= 0) return 0;
         return Math.Min(Math.Min(columns * 2, available), MaxItems);
     }
+
+    /// <summary>
+    /// 自动续播卡片可见时, 点赞/投币/收藏是否有足够位置与 UP 信息、卡片同排。
+    /// 宽度刚好相等也算放得下; 任一脏值都按放不下处理, 优先保住续播卡片。
+    /// </summary>
+    public static bool CanShowInteractionActions(
+        double contentWidth, double leftMinWidth, double rightWidthWithoutInteractions, double interactionWidth)
+    {
+        if (double.IsNaN(contentWidth) || double.IsInfinity(contentWidth) || contentWidth <= 0 ||
+            double.IsNaN(leftMinWidth) || double.IsInfinity(leftMinWidth) || leftMinWidth < 0 ||
+            double.IsNaN(rightWidthWithoutInteractions) || double.IsInfinity(rightWidthWithoutInteractions) ||
+            rightWidthWithoutInteractions < 0 ||
+            double.IsNaN(interactionWidth) || double.IsInfinity(interactionWidth) || interactionWidth < 0)
+            return false;
+
+        return contentWidth >= leftMinWidth + rightWidthWithoutInteractions + interactionWidth;
+    }
 }

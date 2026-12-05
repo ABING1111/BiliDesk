@@ -1866,5 +1866,15 @@ public partial class PlayerWindow : FluentWindow
     {
         if (_closing) return;
         SyncSpeedOsdChips(animate: false);
+
+        // 播完页互动按钮可能因窄窗收起; 字号变化后旧缓存宽度失效。
+        // 先恢复并清缓存, 布局后由 ApplyEndHeaderResponsive 按新字号重新判断,
+        // Background 优先级会在渲染前完成, 不会闪出一帧旧布局。
+        if (_endPageVisible && EndInteractionActions?.Visibility == Visibility.Collapsed)
+        {
+            SetEndInteractionActionsVisible(true);
+            _endInteractionActionsWidth = 0;
+        }
+        QueueEndHeaderRelayout();
     }
 }

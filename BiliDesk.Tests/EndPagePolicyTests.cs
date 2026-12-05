@@ -68,4 +68,26 @@ public class EndPagePolicyTests
         Assert.Equal(0, EndPagePolicy.ItemCount(4, -1));
         Assert.Equal(0, EndPagePolicy.ItemCount(0, 40));
     }
+
+    // ---------------------------------------------------------------- 头部优先级
+
+    [Theory]
+    [InlineData(900, 250, 400, 180, true)]   // 完整右组放得下
+    [InlineData(830, 250, 400, 180, true)]   // 刚好相等也保留
+    [InlineData(829, 250, 400, 180, false)]  // 差 1 DIP 就让互动按钮让位
+    [InlineData(744, 250, 400, 180, false)]  // 截图对应的窄内容区
+    [InlineData(1000, 0, 400, 180, true)]    // 没有 UP 信息时更多空间留给右组
+    public void 续播卡片可见时互动按钮按剩余空间决定(
+        double contentWidth, double leftMinWidth, double rightWithoutInteractions,
+        double interactionWidth, bool expected)
+        => Assert.Equal(expected, EndPagePolicy.CanShowInteractionActions(
+            contentWidth, leftMinWidth, rightWithoutInteractions, interactionWidth));
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void 内容宽度无效时互动按钮让位(double contentWidth)
+        => Assert.False(EndPagePolicy.CanShowInteractionActions(contentWidth, 250, 400, 180));
 }

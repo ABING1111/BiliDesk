@@ -1802,25 +1802,15 @@
                                                 </StackPanel>
 
                                                 <!-- ===== 右组: 动作栏 + 连播胶囊 =====
-                                                     ★★★ 2026-12-05 修「胶囊有的时候会跑到下方」:
-                                                       动作栏与胶囊原来是外层 WrapPanel 的**两个独立子项**,
-                                                       WrapPanel 逐项折行 ⇒ 宽度不够时动作栏留在第一行、
-                                                       **胶囊单独掉到第二行**(探针实测: 窗口 ≤920 必现,
-                                                       长 UP 名时 1120/1040 也会)。用户看到的就是
-                                                       "下一个视频卡片跑到下面去了"。
-                                                     ★ 修法分两层, 缺一不可:
-                                                       ① 外层: 两者包进**同一个** StackPanel(WrapPanel),
-                                                          从此是一个不可分割的项 —— 要么一起在第一行,
-                                                          要么整体换行, 绝不会只剩胶囊掉下去;
-                                                       ② 内层: 用 **WrapPanel 而不是 StackPanel** ——
-                                                          组宽(动作栏 297 + 胶囊 234 ≈ 555)比视频区还宽时
-                                                          (窗口 ≤920), StackPanel 会**不换行直接溢出被裁**,
-                                                          胶囊右边那一截就看不见了。WrapPanel 让胶囊在组内
-                                                          折到动作栏下方, 仍然完整可见。
-                                                     ★ 为什么不是"再压窄 UP 名"或"缩小胶囊": UP 名已压到 80
-                                                       下限; 胶囊宽度由封面+标题+两个按钮决定, 硬压会截断按钮文字。 -->
-                                                <WrapPanel x:Name="EndRightGroup" Orientation="Horizontal"
-                                                           VerticalAlignment="Center">
+                                                     ★ 2026-12-05 优先级调整: 自动续播卡片高于点赞/投币/收藏。
+                                                       空间不足时由 ApplyEndHeaderResponsive 直接收起
+                                                       EndInteractionActions(三颗互动按钮 + 分隔线), 给卡片腾位置。
+                                                     ★ 组内必须是**单行 StackPanel**, 不能再 WrapPanel:
+                                                       否则会出现「头像一行 / 点赞一行 / 卡片一行」的三行布局。
+                                                       外层 WrapPanel 只允许整个右组换行, 组内永不拆行;
+                                                       最小窗口下收起互动按钮后, 右组也能与 UP 信息同排。 -->
+                                                <StackPanel x:Name="EndRightGroup" Orientation="Horizontal"
+                                                            VerticalAlignment="Center">
                                                 <!-- 右: 重播 │ 点赞 投币 收藏 分享
                                                      ★ 图标几何直接引用窗口资源(LikeIconGeometry / CoinIconGeometry /
                                                        FavoriteIconGeometry), 与信息栏操作栏同一份, 不另画一套。
@@ -1846,6 +1836,8 @@
 
                                                     <!-- 一条竖分隔线: 重播是"这一条再看一遍", 后面四个是"表达/收下",
                                                          分组与信息栏操作栏的约定一致。 -->
+                                                    <StackPanel x:Name="EndInteractionActions" Orientation="Horizontal"
+                                                                VerticalAlignment="Center">
                                                     <Border Width="1" Height="34" Margin="8,0"
                                                             Background="#33FFFFFF" VerticalAlignment="Center" />
 
@@ -1879,6 +1871,7 @@
                                                             <TextBlock Text="收藏" Style="{StaticResource EndActionLabel}" />
                                                         </StackPanel>
                                                     </Button>
+                                                    </StackPanel>
                                                     <Button x:Name="EndBtnShare" Style="{StaticResource EndActionBtn}"
                                                             Click="OnCopyLinkClick" ToolTip="复制视频链接">
                                                         <StackPanel>
@@ -1897,9 +1890,8 @@
                                                      ★ 用户要求: "把右下角的下一个视频弹窗放到点赞投币那一行的右边,
                                                        让那一行右侧不空荡荡的"。旧版是浮在整页**右下角**的独立 Border,
                                                        头部那一行右侧因此永远空着一大块(宽屏上尤其明显)。
-                                                     ★ 现在它是 WrapPanel 的**第三个子项**: 放得下就与动作栏同一行,
-                                                       放不下(窄窗)整体换到下一行 —— 与动作栏同一套折行规则,
-                                                       任何宽度都不会压住 UP 名、也不会被裁掉。
+                                                     ★ 现在它与动作栏同处 EndRightGroup 单行布局: 放得下就同排,
+                                                       空间不足时先收起点赞/投币/收藏, 卡片始终保留。
                                                      ★ 内部仍保持"封面 + 标题" / "倒计时 + 两个按钮"两行:
                                                        单行横排要 600 宽, 塞进头部会把 UP 名挤没。
                                                      ★ 它住在 ScrollViewer 里(不再是覆盖层), 所以推荐网格再多也
@@ -1948,7 +1940,7 @@
                                                         </StackPanel>
                                                     </StackPanel>
                                                 </Border>
-                                                </WrapPanel>
+                                                </StackPanel>
                                             </WrapPanel>
 
                                             <!-- ===== 相关推荐 =====

@@ -42,6 +42,12 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private DispatcherTimer? _endPageRelayoutTimer;
 
+    /// <summary>
+    /// 互动按钮组收起前的实测宽度。Collapsed 后 WPF 不再测量它,
+    /// 保留这个值才能判断窗口重新变宽时是否该把点赞/投币/收藏恢复出来。
+    /// </summary>
+    private double _endInteractionActionsWidth;
+
     // ---------------------------------------------------------------- 显示 / 收起
 
     /// <summary>
@@ -300,49 +306,81 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
-    /// 播完页头部的窄窗自适应: UP 名最大宽度按视频区宽度收窄。
+    /// 播完页头部的窄窗自适应: 自动续播卡片优先, 放不下时收起点赞/投币/收藏。
     ///
-    /// ★ 为什么需要(探针实测): 头部是 WrapPanel, UP 名不设上限时一个长名字(20+ 字)
-    ///   会把右侧动作栏永远顶到第二行, 宽屏上看着像"按钮掉下来了"。
-    ///   把名字宽度压到"视频区宽 − 右侧组所占"的量级, 常规宽度下就始终同一行;
-    ///   真的窄到放不下时 WrapPanel 仍会换行(那是正确行为, 不是 bug)。
-    ///
-    /// ★★★ 2026-12-05 改成**实测**右侧组的实际宽度, 不再用硬编码常量。
-    ///   旧实现写的是 `reserved = 44 + 12 + 14 + 92 + 16 + 310` —— 那组数字是按
-    ///   **12px 基准字号**手算的。字号设置上线后(默认 110%), 关注按钮的文字、动作栏的
-    ///   「重播/点赞/投币/收藏/分享」标签全都变宽了, 常量立刻失准 ⇒ 留给 UP 名的宽度
-    ///   算多了 ⇒ 名字撑大 ⇒ 整行挤不下 ⇒ 右侧组掉到第二行。
-    ///   现在直接读 EndRightGroup.ActualWidth(它已经是布局后的真实宽度), 字号/字体/
-    ///   文案怎么变都跟得上。
-    /// ★ 布局还没跑过时 ActualWidth 是 0: 那时退回旧常量(至少比"预留 0"安全),
-    ///   等 QueueEndPageRelayout 的 120ms 合并回调跑完就会用上真实值。
+    /// ★ 头部外层 WrapPanel 只允许「UP 信息 / 右组」整体换行; 右组内部是单行 StackPanel,
+    ///   因此不可能再出现「头像一行、点赞一行、卡片一行」的三行布局。
+    /// ★ 续播卡片可见时, 先按实测宽度判断完整右组能否与 UP 信息同排:
+    ///   放不下就收起 EndInteractionActions(点赞/投币/收藏 + 分隔线), 卡片不收起;
+    ///   窗口重新变宽后再恢复。没有续播卡片时互动按钮始终显示。
+    /// ★ 所有宽度都取实测值, 跟随字号/字体变化; 仅首次布局前使用保守估算。
     /// </summary>
     private void ApplyEndHeaderResponsive(double width)
     {
-        if (EndUpNameText == null) return;
+        if (EndUpNameText == null || EndRightGroup == null || width <= 0) return;
 
-        // 左侧固定占用: 44 头像 + 12 名字间距 + 14 关注间距 + 关注按钮 + 16 组右间距。
-        // ★ 关注按钮宽度也实测(它跟着字号变), 拿不到时退回 92。
-        var followWidth = EndBtnFollow is { ActualWidth: > 0 } f ? f.ActualWidth : 92;
-        var leftFixed = 44 + 12 + 14 + followWidth + 16;
+        // 视频区宽度还包含 EndFullPanel 的左右内边距; 这里必须按内容宽度算,
+        // 否则会误判"放得下", 右组实际仍被 WrapPanel 挤到下一行。
+        var padding = EndFullPanel?.Padding.Left + EndFullPanel?.Padding.Right ?? 96;
+        var contentWidth = Math.Min(Math.Max(0, width - padding), 1180);
 
-        // 右侧组(动作栏 + 连播胶囊)整体实测。★ 这是本次修复的关键:
-        //   两者已经是 WrapPanel 里的**同一个子项**, 所以按"组"预留才是对的。
-        double rightWidth;
-        if (EndRightGroup is { ActualWidth: > 0 } g)
+        // 左侧最小占用: 头像 + 名字间距 + 关注按钮 + 组右边距 + 名字至少 80 DIP。
+        // 没有 UP 信息(番剧/本地片)时不替名字预留宽度。
+        var hasOwner = EndUpNameText.Visibility == Visibility.Visible;
+        var avatarWidth = EndUpAvatarBox is { IsVisible: true, ActualWidth: > 0 } a ? a.ActualWidth : 44;
+        var followWidth = EndBtnFollow is { IsVisible: true, ActualWidth: > 0 } f ? f.ActualWidth : 92;
+        var leftFixedWidth = hasOwner ? avatarWidth + 12 + 14 + followWidth + 16 : 0;
+        var leftMinWidth = leftFixedWidth + (hasOwner ? 80 : 0);
+
+        // 右侧组整体实测。首次布局前用保守估算, 下一帧合并重排后会换成真实值。
+        var rightWidth = EndRightGroup.ActualWidth > 0
+            ? EndRightGroup.ActualWidth
+            : 340 + (EndAutoPanel?.Visibility == Visibility.Visible ? 284 : 0);
+
+        var interactionsVisible = EndInteractionActions?.Visibility != Visibility.Collapsed;
+        double interactionWidth;
+        double rightWithoutInteractions;
+        if (interactionsVisible)
         {
-            rightWidth = g.ActualWidth;
+            if (EndInteractionActions is { ActualWidth: > 0 } actions)
+            {
+                interactionWidth = actions.ActualWidth;
+                _endInteractionActionsWidth = actions.ActualWidth;
+            }
+            else
+            {
+                interactionWidth = 180;
+            }
+            rightWithoutInteractions = Math.Max(0, rightWidth - interactionWidth);
         }
         else
         {
-            // 首次布局前: 动作栏约 310 + 胶囊(可见时 18+64+10+170+20+2)
-            rightWidth = 310;
-            if (EndAutoPanel is { Visibility: Visibility.Visible })
-                rightWidth += 18 + 64 + 10 + 170 + 20 + 2;
+            interactionWidth = _endInteractionActionsWidth > 0 ? _endInteractionActionsWidth : 180;
+            rightWithoutInteractions = rightWidth;
         }
 
-        var available = width - leftFixed - rightWidth;
-        EndUpNameText.MaxWidth = Math.Clamp(available, 80, 320);
+        var showInteractions = EndAutoPanel?.Visibility != Visibility.Visible ||
+            EndPagePolicy.CanShowInteractionActions(
+                contentWidth, leftMinWidth, rightWithoutInteractions, interactionWidth);
+
+        if (showInteractions != interactionsVisible)
+        {
+            SetEndInteractionActionsVisible(showInteractions);
+            QueueEndHeaderRelayout();
+            return;
+        }
+
+        var available = contentWidth - leftFixedWidth - rightWidth;
+        EndUpNameText.MaxWidth = Math.Clamp(available, 0, 320);
+    }
+
+    /// <summary>收起/恢复低优先级互动按钮; 收起前记住实测宽度, 供变宽时恢复判断。</summary>
+    private void SetEndInteractionActionsVisible(bool visible)
+    {
+        if (EndInteractionActions == null) return;
+        if (!visible && EndInteractionActions.Visibility == Visibility.Visible && EndInteractionActions.ActualWidth > 0)
+            _endInteractionActionsWidth = EndInteractionActions.ActualWidth;
+        EndInteractionActions.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>视频区尺寸变化(播完页可见时): 合并 120ms 后重算列数。</summary>
