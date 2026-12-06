@@ -83,28 +83,25 @@ public class MessageText : RichTextBox
         IsDocumentEnabled = true;
         Document = new FlowDocument
         {
-            PagePadding = new Thickness(0),
+            // ★★ 一开始就写成文档视图排版时用的值(5,0,5,0), 绝不在排版阶段再改它 ——
+            //   否则触发 WPF 文本引擎 "Line length is out of sync" FailFast,
+            //   详见 CommentText.DocumentPagePadding 的崩溃说明(#155/#157/#158)。
+            PagePadding = CommentText.DocumentPagePadding,
             ColumnWidth = double.PositiveInfinity
         };
 
         // ★ 只读富文本框不该自己滚(滚动条是 Disabled), 见 RichTextWheel。
         RichTextWheel.ForwardToParent(this);
 
-        // ★★ 钉住 PagePadding = 0: 构造函数里赋的值撑不过第一次排版(评论区实测),
-        //   排版阶段会被改回 5, 表现为正文比昵称右缩 5px。挂监听拨回来。
-        DependencyPropertyDescriptor.FromProperty(FlowDocument.PagePaddingProperty, typeof(FlowDocument))
-            .AddValueChanged(Document, (_, _) =>
-            {
-                if (Document.PagePadding != default)
-                    Document.PagePadding = new Thickness(0);
-            });
+        // ★★ PagePadding 不再挂运行时监听: 旧版"变回 5 就拨回 0"会在排版过程中改文档宽度,
+        //   触发 TextParaClient 的 "Line length is out of sync" FailFast。
+        //   排版阶段零变更; 代价是正文左/右各多 5px 内边距(可接受, 控件宽度已把这 10px 算进去)。
 
         // ★★★ 宽度贴合内容(短消息就是个小气泡, 不能被拉伸成一整行):
         //   RichTextBox 是"控件级"的, 布局时默认吃满父容器给的宽度 —— 探针实测
         //   "短"字和一句 20 字的话气泡同宽。做法: Rebuild 后按分段真实宽度反设 Width
         //   (见 UpdateIdealWidth); 超过气泡上限时保持 NaN 交给折行。
         //   必须在 Loaded 与 Content/Emotes 变化后各排一次。
-        Document.PagePadding = new Thickness(0);
         Loaded += (_, _) => UpdateIdealWidth();
         IsVisibleChanged += (_, _) => { if (IsVisible) UpdateIdealWidth(); };
 
@@ -198,9 +195,13 @@ public class MessageText : RichTextBox
                 width += ft.WidthIncludingTrailingWhitespace;
             }
 
-            const double bubbleMax = 440 - 22; // 气泡 Border MaxWidth(440) - 左右 Padding(11×2)
+            // ★ PagePadding 现在固定为 5,0,5,0(见 CommentText.DocumentPagePadding),
+            //   控件宽度必须把这 10px 左右内边距算进去, 否则气泡里的文字会被挤到换行。
+            var padX = CommentText.DocumentPagePadding.Left + CommentText.DocumentPagePadding.Right;
+            const double bubbleFrame = 440 - 22; // 气泡 Border MaxWidth(440) - 左右 Padding(11×2)
+            var bubbleMax = bubbleFrame - padX;
             if (width > 0 && width < bubbleMax)
-                Width = width + 2; // +2: 富文本排版比量出来的略紧, 留一点余量防"末字被挤折行"
+                Width = width + 2 + padX; // +2: 富文本排版比量出来的略紧, 留一点余量防"末字被挤折行"
             else
                 Width = double.NaN;
         }
@@ -211,7 +212,27 @@ public class MessageText : RichTextBox
     }
 
     private static void OnContentChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-        => ((MessageText)d).Rebuild();
+    {
+        // 已加载时排到渲染前的一帧重建, 避免在 WPF 排版/渲染过程中改文本树(#155 FailFast)。
+        var self = (MessageText)d;
+        if (self.IsLoaded) self.ScheduleRebuild();
+        else self.Rebuild();
+    }
+
+    /// <summary>是否已排了一次重建(合并 Content/Emotes 连续变化)。</summary>
+    private bool _rebuildScheduled;
+
+    /// <summary>把一次重建排到 DataBind 优先级(高于 Render, 赶在下一帧渲染前落地, 绝不在排版中改文本树)。</summary>
+    private void ScheduleRebuild()
+    {
+        if (_rebuildScheduled) return;
+        _rebuildScheduled = true;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.DataBind, new Action(() =>
+        {
+            _rebuildScheduled = false;
+            Rebuild();
+        }));
+    }
 
     /// <summary>
     /// 正文的分段结果。表情图优先用服务端 e_infos(气泡自带的那张表), 缺的用本地表情面板补。
@@ -245,7 +266,8 @@ public class MessageText : RichTextBox
     private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName != nameof(MsgItem.Emotes)) return;
-        Rebuild();
+        if (IsLoaded) ScheduleRebuild();
+        else Rebuild();
     }
 
     /// <summary>当前正挂着的那个数据源(避免重复订阅/漏摘)。</summary>
@@ -280,12 +302,15 @@ public class MessageText : RichTextBox
         if (subscribe && _possiblyStale)
         {
             _possiblyStale = false;
-            Rebuild();
+            if (IsLoaded) ScheduleRebuild();
+            else Rebuild();
         }
     }
 
     private void Rebuild()
     {
+        // PagePadding 由文档视图固定为 5,0,5,0(见 CommentText.DocumentPagePadding),
+        // 不再用负边距去抢那 5px(Block.Margin 不接受负值, 且排版中改宽度会触发 #155 FailFast)。
         var p = new Paragraph { Margin = new Thickness(0) };
         Document.Blocks.Clear();
         Document.Blocks.Add(p);

@@ -70,7 +70,10 @@ public class LinkText : RichTextBox
         RichTextWheel.ForwardToParent(this);
         Document = new FlowDocument
         {
-            PagePadding = new Thickness(0),
+            // ★★ 一开始就写成文档视图排版时用的值(5,0,5,0), 绝不在排版阶段再改它 ——
+            //   否则会触发 WPF 文本引擎的 "Line length is out of sync" FailFast,
+            //   详见 CommentText.DocumentPagePadding 的崩溃说明(#155/#157/#158)。
+            PagePadding = CommentText.DocumentPagePadding,
             // 别让 FlowDocument 自作主张加列宽(窄栏里的文字会提前换行)
             ColumnWidth = double.PositiveInfinity
         };
@@ -90,15 +93,9 @@ public class LinkText : RichTextBox
         menu.Items.Add(copy);
         ContextMenu = menu;
 
-        // ★★ 钉住 PagePadding = 0(与 CommentText 同一个坑):
-        //   构造函数里写的 0 撑不过第一次排版, 文档视图会把它改回 5,
-        //   于是正文整体比同栏的其它文字右缩 5px。见 CommentText 的详细说明。
-        DependencyPropertyDescriptor.FromProperty(FlowDocument.PagePaddingProperty, typeof(FlowDocument))
-            .AddValueChanged(Document, (_, _) =>
-            {
-                if (Document.PagePadding != default)
-                    Document.PagePadding = new Thickness(0);
-            });
+        // ★★ PagePadding 不再挂运行时监听: 旧版"变回 5 就拨回 0"会在排版过程中改文档宽度,
+        //   触发 TextParaClient 的 "Line length is out of sync" FailFast(#155/#157/#158)。
+        //   排版阶段零变更; 代价是正文左/右各多 5px 内边距(可接受)。
 
         // ★ 行距(2026-12-05 修"设置页切换行距没变化"): RichTextBox 没有 LineHeight,
         //   必须设在 Document 上, 再靠 Block.LineHeight 的 Inherits 传给每个段落。
@@ -126,7 +123,26 @@ public class LinkText : RichTextBox
     }
 
     private static void OnTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-        => ((LinkText)d).Rebuild();
+    {
+        // 已加载时排到渲染前的一帧重建, 避免在 WPF 排版/渲染过程中改文本树(#155 FailFast)。
+        var self = (LinkText)d;
+        if (self.IsLoaded) self.ScheduleRebuild();
+        else self.Rebuild();
+    }
+
+    /// <summary>是否已排了一次重建(合并 Text/Emotes 连续变化)。</summary>
+    private bool _rebuildScheduled;
+
+    private void ScheduleRebuild()
+    {
+        if (_rebuildScheduled) return;
+        _rebuildScheduled = true;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.DataBind, new Action(() =>
+        {
+            _rebuildScheduled = false;
+            Rebuild();
+        }));
+    }
 
     /// <summary>把文档里所有文字取出来(右键"复制全文"用; 不依赖 Text 依赖属性)。</summary>
     private string DocumentText()
@@ -151,6 +167,8 @@ public class LinkText : RichTextBox
 
     private void Rebuild()
     {
+        // PagePadding 由文档视图固定为 5,0,5,0(见 CommentText.DocumentPagePadding),
+        // 不再用负边距去抢那 5px(Block.Margin 不接受负值, 且排版中改宽度会触发 #155 FailFast)。
         var p = new Paragraph { Margin = new Thickness(0) };
         Document.Blocks.Clear();
         Document.Blocks.Add(p);

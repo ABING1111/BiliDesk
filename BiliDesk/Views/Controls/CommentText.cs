@@ -29,24 +29,34 @@ namespace BiliDesk.Views.Controls;
 ///
 /// 高度自适应的三件事(少一件内容就会被裁掉一行):
 ///   1. VerticalScrollBarVisibility=Disabled —— 让文档把高度撑开而不是滚动;
-///   2. Document 的 PagePadding 清零 —— RichTextBox 默认给它留一圈边距;
+///   2. Document 的 PagePadding 取 RichTextBox 文档视图实际使用的值(5,0,5,0) ——
+///      绝不运行时改它(否则触发 WPF 文本引擎 FailFast, 详见 DocumentPagePadding);
 ///   3. 控件不设 Height, 由内容决定。
 /// </summary>
 public class CommentText : RichTextBox
 {
     /// <summary>
-    /// PagePadding 变更监听的 handler(存成字段才能 RemoveValueChanged)。
-    /// ★★ 2026-11-17 修"评论区越滚越卡": DependencyPropertyDescriptor.AddValueChanged
-    ///   会**强引用**目标 Document(且 handler 捕获控件自身), 从不 Remove 的话,
-    ///   每一轮"离屏换空模板 → 回来换回原模板"都会永久泄漏一整棵旧
-    ///   RichTextBox + FlowDocument + 内联表情位图 —— 热门区滚几分钟就是几百份,
-    ///   Gen2 越滚越大、GC 越来越频繁, 表现就是滑动持续掉帧。
-    ///   现在 Unloaded 时摘监听并清空 Blocks, Loaded 时重挂/重建(见 OnUnloaded/OnLoaded)。
+    /// RichTextBox 的文档视图在**排版阶段**会把 <see cref="FlowDocument.PagePadding"/>
+    /// 固定成这个值(左右各 5, 上下 0)。
+    ///
+    /// ★★★ 2026-12-06 修"打开部分评论区闪退"(issue #155/#157/#158 的 WPF 文本引擎 FailFast):
+    ///   以前是在构造函数里把 PagePadding 设成 0, 再用 <c>DependencyPropertyDescriptor</c>
+    ///   **监听它的变化、一变回 5 就当场改回 0** —— 这正是崩溃根因:
+    ///   WPF 的 <c>FlowDocumentView</c> 在**一次排版过程中**把 PagePadding 设成 5,0,5,0,
+    ///   我们的 ValueChanged 监听在同一趟排版里又把它改成 0 —— **字宽因此变化、换行点跟着变**,
+    ///   而 PTS 已经按旧宽度格式化过每一行了。渲染时
+    ///   <c>TextParaClient.RenderSimpleLines</c> / <c>CreateLineVisual</c> 断言
+    ///   <c>line.SafeLength == dcpLim - dcpFirst</c> 失败("Line length is out of sync"),
+    ///   抛 <c>MS.Internal.Invariant.FailFast</c> —— FailFast 无法 catch, 进程直接消失,
+    ///   所以 errors.txt / 崩溃转储里都看不到托管栈。只有"换行点恰好落在 5px 边界附近"的
+    ///   评论才会崩, 所以表现为"**部分**评论区闪退"。
+    ///   ★ 与 dotnet/wpf + MaaAssistantArknights #18772 是同一类问题: **绝不能在 WPF 已经
+    ///     建立 PTS 排版状态之后再去改文档(文本树或影响换行的布局属性)**。
+    ///   现在改为**从一开始就写成文档视图要的值**, 排版阶段不再发生任何变更(探针实测
+    ///   PagePadding 变更次数 0)。代价是正文比控件左边多 5px 内边距 —— 与"进程直接消失"
+    ///   相比这是可接受的视觉取舍(旧版靠运行时改回 0 才对齐, 而正是那一改导致崩溃)。
     /// </summary>
-    private readonly EventHandler _pagePaddingHandler;
-
-    /// <summary>PagePadding 监听当前是否挂着(防重复订阅/重复摘除)。</summary>
-    private bool _pagePaddingHooked;
+    internal static readonly Thickness DocumentPagePadding = new(5, 0, 5, 0);
 
     /// <summary>
     /// 正文内容是否已被"离屏释放"。
@@ -141,7 +151,10 @@ public class CommentText : RichTextBox
         IsDocumentEnabled = true;
         Document = new FlowDocument
         {
-            PagePadding = new Thickness(0),
+            // ★★ 从一开始就写成文档视图排版时用的值(见 DocumentPagePadding 的崩溃说明)。
+            //   写 0 会在第一次排版时被 FlowDocumentView 改成 5,0,5,0, 那一改就会让
+            //   PTS 的行长度与重新格式化的行不一致 → FailFast。
+            PagePadding = DocumentPagePadding,
             // 别让 FlowDocument 自作主张加列宽(窄栏里的文字会提前换行)
             ColumnWidth = double.PositiveInfinity
         };
@@ -162,24 +175,9 @@ public class CommentText : RichTextBox
         menu.Items.Add(copy);
         ContextMenu = menu;
 
-        // ★★ 钉住 PagePadding = 0(2026-10-31 修"正文和昵称不对齐")。
-        //
-        //   构造函数里给 FlowDocument.PagePadding 写的 0 **撑不过第一次排版**:
-        //   文档视图(FlowDocumentView)在排版阶段会把它改回默认的 5, 每个 LineVisual
-        //   因此被推到 X=+5 —— 探针 bd-probe-commentalign 实测: 昵称墨迹从 X=39 起,
-        //   正文墨迹从 X=44 起, 整条正文比昵称右缩 5px, 上下看着不齐。
-        //   ★ 构造后再设一次也挡不住(重置发生在排版阶段, 不是赋值阶段),
-        //     所以这里挂属性变更监听: 只要它被改回 5 就拨回 0。
-        //     (DependencyPropertyDescriptor 走的是 DependencyProperty 的实际变更,
-        //      排版阶段的修改也会触发; 只在非 0 时才赋值, 不会造成死循环。)
-        // ★★ 2026-11-17: handler 存字段 + Loaded/Unloaded 成对挂摘(见 _pagePaddingHandler),
-        //   否则 DPD 的强引用会把每次被模板替换销毁的旧文档永久钉在内存里。
-        _pagePaddingHandler = (_, _) =>
-        {
-            if (Document.PagePadding != default)
-                Document.PagePadding = new Thickness(0);
-        };
-        HookPagePadding();
+        // ★★ PagePadding 不再挂**任何**运行时监听(旧的 DependencyPropertyDescriptor
+        //   "变回 5 就拨回 0" 正是 #155/#157/#158 崩溃的根因 —— 见 DocumentPagePadding)。
+        //   排版阶段零变更; 代价是正文左/右各多 5px 内边距(可接受)。
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
         // ★ 行距(2026-12-05): RichTextBox 没有 LineHeight, 必须设在 Document 上。
@@ -213,43 +211,54 @@ public class CommentText : RichTextBox
         UiTextScale.BindRichTextLineHeight(this);
     }
 
-    private void HookPagePadding()
-    {
-        if (_pagePaddingHooked) return;
-        _pagePaddingHooked = true;
-        DependencyPropertyDescriptor.FromProperty(FlowDocument.PagePaddingProperty, typeof(FlowDocument))
-            .AddValueChanged(Document, _pagePaddingHandler);
-    }
-
-    private void UnhookPagePadding()
-    {
-        if (!_pagePaddingHooked) return;
-        _pagePaddingHooked = false;
-        DependencyPropertyDescriptor.FromProperty(FlowDocument.PagePaddingProperty, typeof(FlowDocument))
-            .RemoveValueChanged(Document, _pagePaddingHandler);
-    }
-
     /// <summary>
-    /// 离树(评论卡片被换成空模板 / 列表清空)时: 摘掉 DPD 监听、放掉文档内容。
-    /// ★ 换模板释放路径(PlayerWindow.ReleaseCommentCard)只丢控件引用、不清 Blocks ——
-    ///   没有这一步, 旧文档和表情位图会随 DPD 强引用永久泄漏(见 _pagePaddingHandler)。
+    /// 离树(评论卡片被换成空模板 / 列表清空)时放掉文档内容。
+    ///
+    /// ★★★ 2026-12-06(同 #155 崩溃): **不能在 Unloaded 里同步 <c>Blocks.Clear()</c>** ——
+    ///   模板切换(PlayerWindow.ReleaseCommentCard 把 ContentTemplate 换成空模板)时,
+    ///   Unloaded 是在 WPF 的布局/视觉树重建过程中触发的, 这时清空文本树会让 PTS 已经
+    ///   量好的行与随后的渲染对不上, 触发 TextParaClient 的 "Line length is out of sync"
+    ///   FailFast(不可 catch, 进程直接消失)。改为排到渲染之后再清, 且若这棵树又被接回去
+    ///   (容器复用)就直接跳过 —— 内容还新鲜, 没必要清。
     /// ★ 只清内容不销毁控件: 若这棵树随后又被接回去(容器复用), OnLoaded 会重建。
     /// </summary>
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        UnhookPagePadding();
-        if (!_contentReleased)
+        if (_contentReleased) return;
+        _contentReleased = true;
+        var doc = Document;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
         {
-            _contentReleased = true;
-            Document.Blocks.Clear();
-        }
+            // 已经又被加载回去了: 内容还在, 交给 OnLoaded/重建路径, 这里别清。
+            if (!IsLoaded) doc.Blocks.Clear();
+        }));
     }
 
-    /// <summary>入树时重挂监听; 内容被离屏释放过就按当前 Comment 重建。</summary>
+    /// <summary>入树时: 内容被离屏释放过就按当前 Comment 重建(排到本帧渲染之前, 绝不在排版中改文本树)。</summary>
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        HookPagePadding();
-        if (_contentReleased) Rebuild();
+        if (_contentReleased) ScheduleRebuild();
+    }
+
+    /// <summary>是否已排了一次重建(合并多次 Comment/尺寸变化, 避免重复清建)。</summary>
+    private bool _rebuildScheduled;
+
+    /// <summary>
+    /// 把一次 <see cref="Rebuild"/> 排到 <see cref="System.Windows.Threading.DispatcherPriority.DataBind"/>。
+    ///
+    /// ★ DataBind 优先级**高于 Render**: 会赶在下一帧渲染之前把文档改好, 因此既不会出现
+    ///   "内容晚一帧才出来", 又保证**绝不在 PTS 正在排版/渲染时改文本树**(#155 崩溃根因)。
+    /// ★ 只排一次: 连续绑定/表情表补全会触发多次, 合并成一趟重建。
+    /// </summary>
+    private void ScheduleRebuild()
+    {
+        if (_rebuildScheduled) return;
+        _rebuildScheduled = true;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.DataBind, new Action(() =>
+        {
+            _rebuildScheduled = false;
+            Rebuild();
+        }));
     }
 
     /// <summary>
@@ -276,13 +285,23 @@ public class CommentText : RichTextBox
     }
 
     private static void OnCommentChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-        => ((CommentText)d).Rebuild();
+    {
+        // 已加载的控件若在绑定/属性变化时**同步**重建, 可能正好撞进 WPF 的排版/渲染过程,
+        // 命中 PTS 的 "Line length is out of sync" FailFast(#155)。已加载时排到渲染前的一帧;
+        // 还没加载(构造/首次生成容器)时立刻建, 不影响首屏高度与滚动位置。
+        var self = (CommentText)d;
+        if (self.IsLoaded) self.ScheduleRebuild();
+        else self.Rebuild();
+    }
 
     private void Rebuild()
     {
         // 数据变了 / 恢复内容时都算"已加载": 之后可以被再次离屏释放
         _contentReleased = false;
 
+        // ★ PagePadding 由文档视图固定为 5,0,5,0(见 DocumentPagePadding); 这里不再用
+        //   负边距之类的技巧去"抢"回那 5px —— Block.Margin 不接受负值, 而任何在排版中
+        //   改宽度的做法都会重新触发 #155 的 FailFast。
         var p = new Paragraph { Margin = new Thickness(0) };
         Document.Blocks.Clear();
         Document.Blocks.Add(p);

@@ -1,37 +1,43 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Runtime.InteropServices;
-using System.Threading;
+using System.Linq;
 using Microsoft.Win32;
 
 namespace BiliDesk.Services;
 
 /// <summary>
-/// 崩溃转储(minidump)的开关与落地(2026-11-28 新增)。
+/// 崩溃转储(minidump)的开关与落地(2026-11-28 新增, 2026-12-06 重做)。
 ///
 /// ★ 为什么需要它:
 ///   用户报的"窗口冻住 → 进程消失"是**原生层**的崩溃 —— 典型是 libvlc 里的
 ///   0xc0000005(访问违例)。这类崩溃**不是 .NET 异常**, 所以
 ///   <c>DispatcherUnhandledException</c> 根本兜不住(errors.txt 里一个字都不会有);
 ///   事件查看器里也只剩一条"应用程序错误", 看不到崩在哪个模块的哪一行。
-///   ⇒ 唯一能定位到具体代码路径的手段就是 minidump: 拿到转储后能直接看到崩时的
-///     线程栈与寄存器, 分得出是 libvlccore / nvoglv / 我们自己的 P/Invoke。
+///   ⇒ 唯一能定位到具体代码路径的手段就是 minidump。
 ///
-/// ★★★ 为什么**自己写**而不只靠 Windows Error Reporting(2026-11-28 探针实测):
-///   WER 的 LocalDumps 机制写好了注册表、崩溃也确实发生了, 但 **.dmp 一个都没出来**。
-///   原因: WER 是"进程外"的, 要靠 WerSvc 起来处理; 而 .NET 运行时自己会先把
-///   某些原生异常转成托管异常处理(ID 1026 事件), 那一路上 WER 根本没插手。
-///   ⇒ 所以这里改成**进程内自己写**: 用向量异常处理器(VEH)接住原生异常,
-///     直接调 dbghelp 的 MiniDumpWriteDump 落盘。
-///     这条路不依赖任何外部服务, 在用户机器上一定能成。
-///   ⇒ WER 的注册表那条路**仍然保留**: 它能覆盖"进程被外部杀掉/栈溢出"这类
-///     我们自己接不住的情况, 两条路互补。
+/// ★★★ 2026-12-06 为什么**废弃了原来的进程内 VEH**(#155/#156/#158 的真正元凶之一):
+///   旧实现用 <c>AddVectoredExceptionHandler</c> + 一个**托管委托**接异常, 再调
+///   <c>MiniDumpWriteDump</c>。实测发现:
+///     ① 只要这个 VEH 装着, 任何 <c>Environment.FailFast</c>(WPF 的
+///        <c>MS.Internal.Invariant.FailFast</c> 最终就是它)都会被 CLR 变成
+///        `Invalid Program: attempted to call a UnmanagedCallersOnly method from managed code`
+///        —— 退出码从正常的 0x80131623 变成 **0x80131506**。用户看到的
+///        "coreclr + UnmanagedCallersOnly" 就是这么来的, 不是真的 UCO 误判;
+///     ② FailFast 走的是 FailFast 通道, VEH 里那段 C# 根本执行不到 ⇒ **一个转储都写不出来**
+///        (正好解释 #155 的"崩溃转储已开启, 但显示未检测到崩溃")。
+///   结论: **绝不能用进程内托管 VEH 做崩溃转储**。
 ///
-/// ★ 什么时候开:
-///   默认**关** —— 崩溃时写转储要占磁盘(约 300KB)也会拖慢崩溃处理。
-///   设置页「问题诊断」里有开关, 遇到"必现的卡死/崩溃"时让用户打开, 复现一次,
-///   再导出诊断报告。
+/// ★★★ 现在的做法: 用 .NET 运行时自带的 **createdump**(Windows 上随运行时一起安装):
+///   在**进程启动之前**设置 `DOTNET_DbgEnableMiniDump` 等环境变量, 运行时在
+///   FailFast / 原生 AV / 未处理异常时都会自动调用 createdump 写 minidump ——
+///   不依赖任何进程内回调, 也不会改变进程原本的退出码。
+///   ★ 环境变量只能由**父进程在 CreateProcess 时**给出(runtime 启动时读取一次);
+///     在 App.OnStartup 里用 Environment.SetEnvironmentVariable 已经太晚(探针实测无效)。
+///   ⇒ 因此用户打开"崩溃转储"后, 下次启动时由 <see cref="TryRelaunchForCrashDump"/>
+///     带环境变量重新拉起自己(只多一次进程创建, 不建窗口/不抢单实例)。
+///
+/// ★ 开关: 默认**关**。设置页「问题诊断」里打开, 复现一次, 再导出诊断报告。
 /// </summary>
 public static class CrashDumpService
 {
@@ -46,124 +52,203 @@ public static class CrashDumpService
     public const int MaxDumpFiles = 10;
 
     /// <summary>
-    /// 出事的线程最多等转储写多久(毫秒)。
-    ///
-    /// ★ 必须有上限: 转储卡住不能变成"进程永远挂着" —— 那比崩溃还糟
-    ///   (用户会以为程序彻底死了, 连强杀都得开任务管理器)。
-    /// 30 秒对"写一个几十 MB 的文件"绰绰有余。
+    /// createdump 的文件名模板。`%p` = 进程 id, `%t` = 时间戳(.NET 7+ 支持)。
+    /// ★ 不能写死文件名: 同一用户多次崩溃会互相覆盖, 只剩最后一份(还可能被占用写不进去)。
     /// </summary>
-    public const int DumpWaitTimeoutMs = 30_000;
+    public const string DumpFileNameTemplate = "BiliDesk-crash-%p-%t.dmp";
+
+    /// <summary>标记"本进程是由崩溃转储引导重新拉起的" —— 防止无限递归重启。</summary>
+    public const string BootstrappedEnvVar = "BILIDESK_DUMP_BOOTSTRAPPED";
+
+    /// <summary>
+    /// 转储目录里的"已开启"标记文件。
+    /// ★ 为什么不能只信注册表: 部分安全软件/组策略会**拒绝写** HKCU 的
+    ///   `Windows Error Reporting\LocalDumps`(本机探针实测 UnauthorizedAccessException)。
+    ///   设置页与诊断报告不能因此显示"未开启", 否则用户以为没生效; 标记文件与注册表互为兜底。
+    /// </summary>
+    public const string EnabledMarkerFileName = ".crashdump-enabled";
 
     /// <summary>默认转储目录(数据目录下的 dumps 子目录)</summary>
     public static string DefaultDumpDirectory => Path.Combine(AppPaths.DataDir, "dumps");
 
-    // ---------------- Windows API ----------------
+    /// <summary>本平台是否支持(只有 Windows 有 createdump / WER)</summary>
+    public static bool IsSupported => OperatingSystem.IsWindows();
 
-    /// <summary>MiniDumpWriteDump 的转储类型组合(见 dbghelp 的 MINIDUMP_TYPE)</summary>
-    [Flags]
-    private enum MiniDumpTypeFlags : uint
+    /// <summary>
+    /// 当前进程是否已经由带 DOTNET_Dbg* 环境变量的父进程拉起(即 createdump 已生效)。
+    /// 设置页据此区分"已开启但需重启"与"本进程已生效"。
+    /// </summary>
+    public static bool IsRuntimeDumpActive
+        => IsSupported
+           && Environment.GetEnvironmentVariable("DOTNET_DbgEnableMiniDump") == "1"
+           && Environment.GetEnvironmentVariable(BootstrappedEnvVar) == "1";
+
+    /// <summary>注册表里当前登记的转储目录; 没开则 null</summary>
+    public static string? CurrentDumpDirectory()
     {
-        Normal = 0x00000000,
-        /// <summary>
-        /// "只保留栈, 不要数据段"。
-        /// ★★★ 实测(2026-11-28, bd-probe-dumpsizecrash): 崩溃现场各组合的体积 ——
-        ///   Normal = 151KB / Normal+FilterMemory+WithThreadInfo = 151KB /
-        ///   Normal+WithUnloadedModules = 36MB ← "已卸载模块"会连带拖出几十 MB 数据。
-        ///   所以**只**用 FilterMemory + WithThreadInfo, 千万别加 WithUnloadedModules。
-        /// </summary>
-        FilterMemory = 0x00000008,
-        /// <summary>抓线程上下文(崩在哪条线程、栈是什么)</summary>
-        WithThreadInfo = 0x00001000,
+        if (!IsSupported) return null;
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(LocalDumpsRoot + "\\" + ExeName);
+            var dir = key?.GetValue("DumpFolder") as string;
+            if (!string.IsNullOrWhiteSpace(dir)) return dir;
+        }
+        catch
+        {
+            // 读不到再走标记文件兜底
+        }
+
+        // 注册表写不进去(安全软件/策略)时, 用转储目录里的标记文件判断。
+        try
+        {
+            var fallback = DefaultDumpDirectory;
+            if (!string.IsNullOrWhiteSpace(AppPaths.DataDir) &&
+                File.Exists(Path.Combine(fallback, EnabledMarkerFileName)))
+                return fallback;
+        }
+        catch { /* 忽略 */ }
+        return null;
     }
 
-    // ---------------- 异常码白名单 ----------------
-
-    /// <summary>
-    /// "这个异常码算不算崩溃"。
-    ///
-    /// ★★★ 为什么必须白名单(2026-11-28 审查出来的):
-    ///   VEH 会在**每一次结构化异常**上被调用 —— 包括大量**正常的控制流异常**。
-    ///   如果不筛, 光 libvlc(C++)内部抛的 <c>0xE06D7363</c> 就能让正常播放时疯狂写转储
-    ///   (每个 300KB, 而且要 Join 等它写完) —— 开了这个开关等于把程序变卡。
-    ///   托管异常(0xE0434352)实测**不会**走到这里(.NET 自己先处理了), 但不能依赖这一点:
-    ///   其它运行库、原生代码的异常都会过来。
-    ///
-    /// ★ 只认"进程要死了"的那几类(NTSTATUS 的致命异常)。
-    ///   断点(0x80000003)、单步、C++ EH(0xE06D7363)、CLR 异常(0xE0434352)、
-    ///   SetThreadName(0x406D1388) 一律不认 —— 那些都是正常控制流。
-    /// </summary>
-    private static bool IsFatalExceptionCode(uint code) => code switch
+    /// <summary>当前是否已开启(以注册表登记为准; 真正生效要重启进程)</summary>
+    public static bool IsEnabled()
     {
-        0xC0000005 => true,   // ACCESS_VIOLATION           —— libvlc 里最常见的那一类
-        0xC000001D => true,   // ILLEGAL_INSTRUCTION
-        0xC0000025 => true,   // NONCONTINUABLE_EXCEPTION
-        0xC0000094 => true,   // INTEGER_DIVIDE_BY_ZERO
-        0xC0000096 => true,   // PRIVILEGED_INSTRUCTION
-        0xC0000374 => true,   // HEAP_CORRUPTION
-        0xC0000409 => true,   // STACK_BUFFER_OVERRUN / fail-fast
-        0xC000041D => true,   // FATAL_USER_CALLBACK_EXCEPTION —— WPF 的 WndProc 里崩了
-        0xC0000420 => true,   // ASSERTION_FAILURE
-        0xC0000602 => true,   // FAIL_FAST_EXCEPTION
-        _ => false,
-    };
+        var dir = CurrentDumpDirectory();
+        return !string.IsNullOrWhiteSpace(dir);
+    }
 
-    [DllImport("dbghelp.dll", SetLastError = true)]
-    private static extern bool MiniDumpWriteDump(
-        IntPtr hProcess, uint processId, IntPtr hFile, MiniDumpTypeFlags dumpType,
-        IntPtr exceptionParam,
-        IntPtr userStreamParam, IntPtr callbackParam);
+    /// <summary>最近一次 Enable/Disable 的失败原因(诊断用; 成功时为 null)。</summary>
+    public static string? LastEnableError { get; private set; }
 
-    [DllImport("kernel32.dll")]
-    private static extern IntPtr GetCurrentProcess();
-
-
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern IntPtr AddVectoredExceptionHandler(uint first, VectoredHandler handler);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool RemoveVectoredExceptionHandler(IntPtr handle);
-
-    /// <summary>向量异常处理器的委托签名</summary>
-    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
-    private delegate uint VectoredHandler(IntPtr exceptionPointers);
-
-    // ---------------- 状态 ----------------
-
-    /// <summary>VEH 句柄(非零 = 已装上)。</summary>
-    private static IntPtr _vehHandle;
+    /// <summary>注册表项名(诊断用: 用户报"开了没生效"时先看这里是不是被改名了)。</summary>
+    public static string DumpKeyName => ExeName;
 
     /// <summary>
-    /// 必须**持有**这个委托的引用, 否则会被 GC 回收。
+    /// 打开转储: 建目录 + 登记 WER LocalDumps(兜底) + 返回实际生效的目录。
+    /// ★ 进程内的 createdump 能力要**下次启动**才生效(见类注释), 所以这里不再装任何
+    ///   进程内处理器 —— 那正是旧版把 FailFast 变成 0x80131506 的原因。
+    /// </summary>
+    public static string Enable(string? dumpDirectory)
+    {
+        if (!IsSupported) throw new PlatformNotSupportedException("只有 Windows 支持崩溃转储");
+        LastEnableError = null;
+
+        var dir = string.IsNullOrWhiteSpace(dumpDirectory) ? DefaultDumpDirectory : dumpDirectory.Trim();
+        dir = Path.GetFullPath(dir);
+        Directory.CreateDirectory(dir);
+
+        // 顺手清一次老转储: 每次启动都开着的用户不该被十几个 .dmp 慢慢吃满磁盘。
+        PruneOldDumps(dir);
+
+        // 先落"已开启"标记(注册表被拦时, 设置页/诊断报告仍能正确显示状态)。
+        try { File.WriteAllText(Path.Combine(dir, EnabledMarkerFileName), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")); }
+        catch (Exception ex) { LastEnableError = ex.GetType().Name + ": " + ex.Message; }
+
+        // WER 的 LocalDumps 继续保留: 它能覆盖"进程被外部杀掉"这类 createdump 也接不住的情况。
+        // (实测在本机/部分用户机器上 WER 不一定落盘, 所以它不是主路径, 只是兜底。)
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(LocalDumpsRoot + "\\" + ExeName, writable: true)
+                            ?? throw new IOException("无法写入注册表: " + LocalDumpsRoot);
+            // DumpFolder 必须是 REG_EXPAND_SZ —— WER 只认这一种类型, 写成 REG_SZ 会被忽略。
+            key.SetValue("DumpFolder", dir, RegistryValueKind.ExpandString);
+            key.SetValue("DumpType", MiniDumpType, RegistryValueKind.DWord);
+            key.SetValue("DumpCount", MaxDumpFiles, RegistryValueKind.DWord);
+        }
+        catch (Exception ex)
+        {
+            // 写不进注册表不影响 createdump 主路径, 但记下原因供设置页/诊断报告排查
+            LastEnableError = ex.GetType().Name + ": " + ex.Message;
+        }
+
+        return dir;
+    }
+
+    /// <summary>关闭转储(删掉注册表项与开启标记)。已在带转储环境变量的进程里要重启后才完全失效。</summary>
+    public static void Disable()
+    {
+        if (!IsSupported) return;
+        try
+        {
+            Registry.CurrentUser.DeleteSubKeyTree(LocalDumpsRoot + "\\" + ExeName, throwOnMissingSubKey: false);
+        }
+        catch
+        {
+            // 忽略
+        }
+        try
+        {
+            var marker = Path.Combine(DefaultDumpDirectory, EnabledMarkerFileName);
+            if (File.Exists(marker)) File.Delete(marker);
+        }
+        catch
+        {
+            // 忽略
+        }
+    }
+
+    /// <summary>
+    /// 如果用户开了崩溃转储、但当前进程不是带 DOTNET_Dbg* 环境变量启动的
+    /// —— 带环境变量重新拉起自己。
     ///
-    /// ★★★ 这是 P/Invoke 回调的经典致命坑(2026-11-28 审查出来的):
-    ///   把委托直接传给 <c>AddVectoredExceptionHandler</c> 之后, 如果托管侧没有引用,
-    ///   GC 认为它没人用就回收掉 —— 而系统那边还保存着它的函数指针。
-    ///   等到真崩溃时, 系统跳转到一个**已释放的内存**, 崩溃处理本身又崩一次,
-    ///   转储自然一个都出不来(还掩盖了原始崩溃)。
-    /// </summary>
-    private static VectoredHandler? _vehDelegate;
-
-    /// <summary>转储目录(VEH 是静态回调, 只能从静态字段拿)。</summary>
-    private static string _dumpDirectory = "";
-
-    /// <summary>是否已装上进程内的异常处理器。</summary>
-    public static bool IsHandlerInstalled => _vehHandle != IntPtr.Zero;
-
-    /// <summary>
-    /// 写转储时的重入保护: 写转储本身也可能出问题, 再崩一次会无限递归。
-    /// </summary>
-    private static int _dumping;
-
-    /// <summary>
-    /// "这次崩溃的转储已经写过了"。
+    /// 返回值: true = 已经拉起新进程, 调用方应尽快退出当前进程;
+    ///         false = 不需要/不能重启, 继续正常启动。
     ///
-    /// ★ 同一个崩溃会**多次**进 VEH(第一次机会 / 第二次机会 / 每个线程的链),
-    ///   不加这个标记会写出好几份一模一样的转储, 白白拖慢崩溃处理。
-    /// ★ 写成功后**不再重置**: 进程反正马上要死了, 留一份最有价值的就够。
-    ///   (真遇到"崩溃被 CLR 吞掉、进程没死"的情况, 也只是这次运行里不再记录 —— 可接受。)
+    /// ★ 必须在 **App.OnStartup 的早期**调用(还没建窗口/托盘): 重启用一次 CreateProcess
+    ///   的代价用户几乎感知不到。
+    /// ★ 由调用方传入转储目录(而不是这里读注册表): 注册表写入可能被安全软件/策略拦截,
+    ///   但"设置里开着"这个意图是可靠的 —— 不能让它决定"要不要重启"。
+    /// ★ 子进程会继承 <see cref="BootstrappedEnvVar"/>=1, 因此不会无限重启。
+    /// ★ 只由"第一个实例"调用(单实例闸门之后), 第二个实例照旧只负责唤出主窗口。
     /// </summary>
-    private static int _dumped;
+    public static bool TryRelaunchForCrashDump(string? dumpDirectory)
+    {
+        if (!IsSupported) return false;
+        if (IsRuntimeDumpActive) return false;      // 已经带环境变量, 别递归
+        if (string.IsNullOrWhiteSpace(dumpDirectory)) return false;
+
+        try
+        {
+            var exe = Environment.ProcessPath;
+            if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe)) return false;
+            var dir = Path.GetFullPath(dumpDirectory);
+            Directory.CreateDirectory(dir);
+
+            var psi = new ProcessStartInfo(exe)
+            {
+                UseShellExecute = false,
+                WorkingDirectory = AppContext.BaseDirectory,
+            };
+            // 原样带上命令行参数(例如以后的 --minimized); ArgumentList 会负责正确转义。
+            foreach (var arg in Environment.GetCommandLineArgs().Skip(1)) psi.ArgumentList.Add(arg);
+
+            // ★ createdump 的配置必须在进程启动前由环境给出, 详见类注释。
+            ApplyDumpEnvironment(psi, dir);
+
+            using var child = Process.Start(psi);
+            return child != null;
+        }
+        catch
+        {
+            // 重启失败就按原样启动(没有转储总比打不开程序好)
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 把 createdump 需要的环境变量写进一个 **即将启动** 的子进程配置。
+    ///
+    /// ★ 公开出来是为了让探针能走完全相同的配置(否则探针只能复制一份常量, 迟早分叉)。
+    /// ★ 只在 `Process.Start` 之前调用才有效; 对当前已在运行的进程设置无效(runtime 只读一次)。
+    /// </summary>
+    public static void ApplyDumpEnvironment(ProcessStartInfo psi, string dumpDirectory)
+    {
+        psi.Environment["DOTNET_DbgEnableMiniDump"] = "1";
+        psi.Environment["DOTNET_DbgMiniDumpType"] = "1";       // 1=Mini(栈 + 线程信息, 约 1~2MB)
+        psi.Environment["DOTNET_DbgMiniDumpName"] = Path.Combine(dumpDirectory, DumpFileNameTemplate);
+        psi.Environment["DOTNET_CreateDumpDiagnostics"] = "1";
+        psi.Environment[BootstrappedEnvVar] = "1";
+    }
 
     /// <summary>
     /// 转储按**本程序的文件名**登记 —— WER 是拿 exe 名去匹配 LocalDumps 子键的,
@@ -185,251 +270,6 @@ public static class CrashDumpService
                 // 拿不到就退回默认名(例如某些受限宿主)
             }
             return "BiliDesk.exe";
-        }
-    }
-
-    /// <summary>本平台是否支持(只有 Windows 有 WER 与 dbghelp)</summary>
-    public static bool IsSupported => OperatingSystem.IsWindows();
-
-    /// <summary>注册表里当前登记的转储目录; 没开则 null</summary>
-    public static string? CurrentDumpDirectory()
-    {
-        if (!IsSupported) return null;
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(LocalDumpsRoot + "\\" + ExeName);
-            return key?.GetValue("DumpFolder") as string;
-        }
-        catch
-        {
-            // 读不到就当没开 —— 注册表被策略锁住时不该让设置页炸掉
-            return null;
-        }
-    }
-
-    /// <summary>当前是否已开启(设置项为真, 或注册表里有我们这一项)</summary>
-    public static bool IsEnabled()
-    {
-        if (IsHandlerInstalled) return true;
-        var dir = CurrentDumpDirectory();
-        return !string.IsNullOrWhiteSpace(dir);
-    }
-
-    /// <summary>
-    /// 开启转储: 装上进程内异常处理器 + 登记 WER 的 LocalDumps。返回实际生效的目录。
-    /// ★ 目录一定要**先建好**: WER 不会替你创建 DumpFolder, 目录不存在时它会静默不写;
-    ///   我们自己写转储也一样(打不开文件就没法写)。
-    /// </summary>
-    public static string Enable(string? dumpDirectory)
-    {
-        if (!IsSupported) throw new PlatformNotSupportedException("只有 Windows 支持崩溃转储");
-
-        var dir = string.IsNullOrWhiteSpace(dumpDirectory) ? DefaultDumpDirectory : dumpDirectory.Trim();
-        dir = Path.GetFullPath(dir);
-        Directory.CreateDirectory(dir);
-
-        // ① 进程内处理器(主力): 不依赖任何外部服务。
-        InstallHandler(dir);
-
-        // 顺手清一次老转储: 每次启动都开着的用户不该被十几个 .dmp 慢慢吃满磁盘。
-        PruneOldDumps(dir);
-
-        // ② WER 注册表(补漏): 覆盖"栈溢出/进程被外部杀掉"这类我们接不住的情况。
-        try
-        {
-            using var key = Registry.CurrentUser.CreateSubKey(LocalDumpsRoot + "\\" + ExeName, writable: true)
-                            ?? throw new IOException("无法写入注册表: " + LocalDumpsRoot);
-            // DumpFolder 必须是 REG_EXPAND_SZ —— WER 只认这一种类型, 写成 REG_SZ 会被忽略。
-            key.SetValue("DumpFolder", dir, RegistryValueKind.ExpandString);
-            key.SetValue("DumpType", MiniDumpType, RegistryValueKind.DWord);
-            key.SetValue("DumpCount", MaxDumpFiles, RegistryValueKind.DWord);
-        }
-        catch
-        {
-            // 写不进注册表不影响主力功能(进程内处理器已经装上了)
-        }
-
-        return dir;
-    }
-
-    /// <summary>关闭转储(卸掉处理器 + 删掉注册表项)。失败静默。</summary>
-    public static void Disable()
-    {
-        if (!IsSupported) return;
-        try
-        {
-            var handle = Interlocked.Exchange(ref _vehHandle, IntPtr.Zero);
-            if (handle != IntPtr.Zero)
-            {
-                try { RemoveVectoredExceptionHandler(handle); } catch { /* 忽略 */ }
-            }
-        }
-        catch
-        {
-            // 忽略
-        }
-        try
-        {
-            Registry.CurrentUser.DeleteSubKeyTree(LocalDumpsRoot + "\\" + ExeName, throwOnMissingSubKey: false);
-        }
-        catch
-        {
-            // 忽略
-        }
-    }
-
-    /// <summary>
-    /// 装上向量异常处理器。
-    ///
-    /// ★ 为什么用 VEH 而不是 <c>SetUnhandledExceptionFilter</c>:
-    ///   未处理异常过滤器会被后装的过滤器顶掉(.NET 运行时自己就装了一个),
-    ///   而 VEH 是**注册顺序**调用、谁也不顶掉谁 —— 我们的处理器总能第一个接到。
-    ///
-    /// ★ 委托必须存进静态字段(见 <see cref="_vehDelegate"/> 的说明), 否则会被 GC 回收。
-    /// </summary>
-    private static void InstallHandler(string dumpDirectory)
-    {
-        _dumpDirectory = dumpDirectory;
-        if (_vehHandle != IntPtr.Zero) return;
-
-        // ★ 先赋值再登记: 保证从登记那一刻起就有托管引用兜住它。
-        _vehDelegate = OnVectoredException;
-        var handle = AddVectoredExceptionHandler(1, _vehDelegate);
-        if (handle != IntPtr.Zero) _vehHandle = handle;
-        else _vehDelegate = null;   // 没装上就别留个悬着的引用
-    }
-
-    /// <summary>
-    /// 向量异常处理器: **只**在真正的致命异常(访问违例等)上写 minidump。
-    /// ★ 返回 EXCEPTION_CONTINUE_SEARCH(0): 让异常继续按原路走完 ——
-    ///   我们只是"顺便留个证据", 不改变进程的死活方式。
-    /// </summary>
-    private static uint OnVectoredException(IntPtr exceptionPointers)
-    {
-        const uint ExceptionContinueSearch = 0;
-
-        // ★★ 重入检查必须放在 try **外面**:
-        //   放在 try 里的话, 重入时 return 会触发 finally 把 _dumping 清成 0,
-        //   反而把外层正在生效的保护给拆了。
-        if (Interlocked.Exchange(ref _dumping, 1) != 0) return ExceptionContinueSearch;
-
-        try
-        {
-            // 已经为这次崩溃写过转储了 ⇒ 不再重复写(见 _dumped 的说明)。
-            if (Volatile.Read(ref _dumped) != 0) return ExceptionContinueSearch;
-
-            // EXCEPTION_POINTERS: [0]=EXCEPTION_RECORD*, [8]=CONTEXT*
-            var recordPtr = Marshal.ReadIntPtr(exceptionPointers, 0);
-            if (recordPtr == IntPtr.Zero) return ExceptionContinueSearch;
-
-            // ★ EXCEPTION_RECORD: ExceptionCode 在偏移 0。先看一眼是不是"要命的"
-            //   —— 不是就直接放行, 绝不能因为一个正常控制流异常就去写转储。
-            var exceptionCode = (uint)Marshal.ReadInt32(recordPtr, 0);
-            if (!IsFatalExceptionCode(exceptionCode)) return ExceptionContinueSearch;
-
-            // EXCEPTION_RECORD.ExceptionAddress: x64 偏移 16, x86 偏移 12
-            var exceptionAddress = IntPtr.Size == 8
-                ? Marshal.ReadIntPtr(recordPtr, 16)
-                : Marshal.ReadIntPtr(recordPtr, 12);
-
-            // 顺手把异常码与出错地址记下来 —— 转储之外再给一行"人能直接读"的线索:
-            // 0xC0000005 + 地址落在哪个模块, 有时不用打开 WinDbg 就能猜个八九不离十。
-            var crashNote = $"异常码 0x{exceptionCode:X8}, 出错地址 0x{exceptionAddress.ToInt64():X}";
-
-            // ★★★ **必须放到别的线程去写**(2026-11-28 探针实测):
-            //   在 VEH 里**直接**调 MiniDumpWriteDump 会让它自己撞上同一个异常 ——
-            //   dbghelp 要读出事的那个线程的 CONTEXT, 而那一刻那个线程正卡在异常分发里,
-            //   读它就等于在拆自己正在跑的栈, 于是 MiniDumpWriteDump 自己访问违例,
-            //   最后只留下一个 0 字节的 .dmp。
-            //   ⇒ 交给一个**专用后台线程**: 它是正常状态, 让它去 dump 整个进程
-            //     (MiniDumpWriteDump 的第一个参数就是目标进程句柄, 跨线程完全支持)。
-            var writer = new Thread(() => WriteMiniDump(_dumpDirectory, crashNote))
-            {
-                IsBackground = true,
-                Name = "BiliDesk-崩溃转储",
-                // ★ 优先级压到最低: 崩溃现场优先, 别让转储跟正常业务抢 CPU。
-                Priority = ThreadPriority.Lowest
-            };
-            writer.Start();
-
-            // ★★★ **必须在这里等它写完**(2026-11-28 探针实测):
-            //   不等的话, 异常从 VEH 返回后进程立刻就死了 —— 转储线程还没来得及
-            //   落盘, 目录里一个文件都没有(探针实测: 等 4 秒后目录是空的)。
-            //   出事的线程卡在 VEH 里等着, 进程就不会死, 转储线程才有机会把文件写完。
-            //   ★ 一定要有超时: 转储卡住不能变成"进程永远挂着" —— 那比崩溃还糟
-            //     (用户会以为程序彻底死了, 连强杀都要找任务管理器)。
-            writer.Join(DumpWaitTimeoutMs);
-        }
-        catch
-        {
-            // 写转储失败也不能影响进程原本的死法
-        }
-        finally
-        {
-            Volatile.Write(ref _dumping, 0);
-        }
-
-        return ExceptionContinueSearch;
-    }
-
-    /// <summary>
-    /// 把当前进程的 minidump 写到目录里。
-    ///
-    /// ★ 这个方法跑在**专用后台线程**上(见 OnVectoredException 的说明):
-    ///   MiniDumpWriteDump 的第一个参数是目标进程句柄, 所以跨线程写完全没问题,
-    ///   而且不会撞上出事的那个线程正在跑的异常分发。
-    ///
-    /// ★★★ **异常信息结构必须传 null**(2026-11-28 探针实测):
-    ///   传了结构体就会带上"出事线程的 CONTEXT 指针", 而 MiniDumpWriteDump 会去读它 ——
-    ///   那个线程此刻正卡在异常分发里, 读它的 CONTEXT 就会读到半死不活的状态,
-    ///   于是 dbghelp 自己访问违例(现场就是它崩的), 最后只留下 0 字节的 .dmp。
-    ///   传 null 则 dbghelp 用**调用线程**的 CONTEXT, 那是完全正常的状态, 稳。
-    ///   ⇒ 代价: 转储里那个线程的 CONTEXT 不是出事前的那一刻 ——
-    ///   但**线程栈与指令指针仍然是崩时的**(那些是从内存里读出来的), 足够定位。
-    /// </summary>
-    private static void WriteMiniDump(string dumpDirectory, string crashNote)
-    {
-        try
-        {
-            Directory.CreateDirectory(dumpDirectory);
-            var name = $"BiliDesk-crash-{DateTime.Now:yyyyMMdd-HHmmss}-pid{Environment.ProcessId}.dmp";
-            var path = Path.Combine(dumpDirectory, name);
-
-            using (var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None))
-            {
-                var hFile = fs.SafeFileHandle.DangerousGetHandle();
-
-                var flags = MiniDumpTypeFlags.Normal
-                            | MiniDumpTypeFlags.FilterMemory
-                            | MiniDumpTypeFlags.WithThreadInfo;
-
-                var ok = MiniDumpWriteDump(GetCurrentProcess(), (uint)Environment.ProcessId,
-                    hFile, flags, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
-
-                if (!ok)
-                {
-                    // 写失败也别留一个 0 字节的假文件(用户会以为拿到了转储)
-                    try { fs.Dispose(); File.Delete(path); } catch { /* 忽略 */ }
-                    return;
-                }
-            }
-
-            // 标记"这次崩溃的转储已经写了", 后续同一个崩溃不再重复写。
-            Volatile.Write(ref _dumped, 1);
-
-            // ★ 这里**只能直接写文件**, 不能走 App.ReportNote:
-            //   那个方法要拿 LogGate 锁, 而冻结/崩溃的原因很可能就是"UI 线程正卡在写日志上"
-            //   —— 在崩溃路径上去抢一把可能永远拿不到的锁, 等于把最后一份证据也丢了。
-            try
-            {
-                File.AppendAllText(Path.Combine(dumpDirectory, "crash-notes.txt"),
-                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {crashNote} → {name}{Environment.NewLine}");
-            }
-            catch { /* 尽力而为 */ }
-        }
-        catch
-        {
-            // 忽略: 写不出转储不能影响进程原本的死法
         }
     }
 

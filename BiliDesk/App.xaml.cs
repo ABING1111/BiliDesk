@@ -18,7 +18,7 @@ public partial class App : Application
     /// 同步点(漏一个就会出现"关于页写 1.2.3、安装包文件名还是 1.2.2"这种不一致):
     ///   BiliDesk.csproj 的 &lt;Version&gt;、Publish\installer.iss 的 MyAppVersion、发布.ps1 的默认 $Version。
     /// </summary>
-    public const string AppVersion = "1.9.3";
+    public const string AppVersion = "1.9.4";
 
     public static MainViewModel MainVm { get; } = new();
 
@@ -121,10 +121,19 @@ public partial class App : Application
         // 列表屏蔽条件存在 settings.json 里, 必须在 Load 之后同步一次。
         // (FilterService 构造时也读, 这行是兜住"更早被 XAML 的 x:Static 提前实例化"的顺序意外)
         FilterService.Instance.Reload();
-        // ★ 崩溃转储: 按设置把能力落地(开启时装上进程内异常处理器 + 登记 LocalDumps,
-        //   关闭时卸掉)。放在这里是因为它依赖设置已读盘; 失败只记日志
-        //   (见 SettingsStore.ApplyCrashDumpSetting)。
+        // ★ 崩溃转储: 按设置登记/移除 LocalDumps 与转储目录。
+        //   createdump 只在**进程启动前**认环境变量(见 CrashDumpService), 所以如果设置开着、
+        //   而本进程不是带 DOTNET_Dbg* 启动的, 这里带环境变量重启自己一次 ——
+        //   否则 WPF Invariant.FailFast / 原生崩溃一个转储都不会留下。
+        //   放在单实例闸门之后、建窗口之前: 只有第一个实例重启, 用户看不到窗口闪动。
         Svc.Settings.ApplyCrashDumpSetting();
+        if (Svc.Settings.CrashDumpEnabled
+            && CrashDumpService.TryRelaunchForCrashDump(CrashDumpService.DefaultDumpDirectory))
+        {
+            SingleInstance.ReleaseForRelaunch();
+            Shutdown(0);
+            return;
+        }
         Svc.Theme.Initialize();
         Svc.Session.Load();
         // 本机观看历史(history.json)已整体移除: 历史统一看 B 站账号的云端记录。

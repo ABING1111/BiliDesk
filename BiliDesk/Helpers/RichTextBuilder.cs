@@ -187,8 +187,21 @@ public static class RichTextBuilder
         // 增补平面的 emoji 区块(1F000~1FAFF) + 变体选择符 / ZWJ / 键帽组合符.
         // ★ 不用"v > 0xFFFF"一把抓: 那会把 CJK 扩展 B 区(𠀀 这类)也塞进 emoji 字体,
         //   虽然通常能回退, 但没必要让生僻汉字走错字体。
-        return (v >= 0x1F000 && v <= 0x1FAFF)
-               || v == 0xFE0F || v == 0xFE0E || v == 0x200D || v == 0x20E3;
+        //
+        // ★★ 2026-12-06 补齐 **BMP 里的 emoji**(此前只认增补平面 + 变体选择符):
+        //   很多常用表情是 BMP 字符、且**不带 U+FE0F**(❤ ✨ ✅ ⭐ ⚡ ❗ ❌ ☀ ✊ ✌ ☺ ♦ ♥ …),
+        //   旧判据把它们当普通文字塞进普通 Run, 于是又走 WPF 的自动字体回退 →
+        //   重新命中 FlowDocument 的 "Line length is out of sync" FailFast(#155 的"部分评论区")。
+        //   这里把各表情符号块显式纳入, 让它们和增补平面 emoji 一样直接落到 Segoe UI Symbol。
+        //   (按 Unicode 的 emoji 数据块取, 不做单字符白名单 —— 白名单永远会漏。)
+        return (v >= 0x1F000 && v <= 0x1FAFF)   // 增补符号与象形文字(大部分彩色 emoji)
+               || (v >= 0x2600 && v <= 0x27BF)   // 杂项符号 + 装饰符号(Dingbats)
+               || (v >= 0x2B00 && v <= 0x2BFF)   // 杂项符号与箭头(⭐ ⭕ ⬆ ⬇ …)
+               || (v >= 0x2300 && v <= 0x23FF)   // 杂项技术符号(⌚ ⏰ ⏳ ⏩ ⏸ …)
+               || (v >= 0x25A0 && v <= 0x25FF)   // 几何图形(▪ ▫ ◻ ◼ ▶ ◀ …)
+               || v == 0x203C || v == 0x2049 || v == 0x2139   // ‼ ⁉ ℹ
+               || v == 0x3030 || v == 0x303D || v == 0x3297 || v == 0x3299 // 〰 〽 ㊗ ㊙
+               || v == 0xFE0F || v == 0xFE0E || v == 0x200D || v == 0x20E3; // 变体选择符 / ZWJ / 键帽
     }
 
     /// <summary>
@@ -239,8 +252,11 @@ public static class RichTextBuilder
             link.SetResourceReference(TextElement.ForegroundProperty, LinkBrushKey);
         link.TextDecorations = underline ? TextDecorations.Underline : null;
 
-        // 文字本身不再切 emoji: 链接地址/昵称里出现 emoji 的概率极低, 走普通 Run 最轻。
-        link.Inlines.Add(new Run(displayText));
+        // ★ 文字本身也要走 emoji 字体回退: 链接地址里虽然极少有 emoji, 但 **@提及的昵称**
+        //   是真实用户名 —— B 站昵称里带 emoji 很常见。以前这里直接 new Run 绕过了
+        //   AppendInlines 的 emoji 拆分, 带 emoji 的昵称会重新触发 WPF FlowDocument 的
+        //   字体回退 FailFast(见 AppendText 的说明)。统一走 AppendInlines。
+        AppendInlines(link.Inlines, displayText, foreground);
 
         // ★★ 同一次点击可能走到两条路: ① 下面自己接的 PreviewMouseLeftButtonUp;
         //   ② WPF 只读 RichTextBox 内建的 Hyperlink 点击(会再抛一次 Click)。

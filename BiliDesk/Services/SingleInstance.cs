@@ -114,6 +114,29 @@ public static class SingleInstance
         });
     }
 
+    /// <summary>
+    /// 释放单实例锁(只给"启动早期为了崩溃转储而重启自己"用)。
+    ///
+    /// ★ 重启场景: 当前进程已经在 <see cref="Acquire"/> 里抢到 Mutex, 如果不释放,
+    ///   带 DOTNET_Dbg* 环境变量拉起的新进程会以为"已有实例在跑"而直接退出。
+    /// ★ 只释放/销毁 Mutex; 管道监听线程随本进程退出一起消失, 新进程会重新建。
+    /// </summary>
+    public static void ReleaseForRelaunch()
+    {
+        try
+        {
+            var mutex = _mutex;
+            _mutex = null;
+            if (mutex == null) return;
+            try { mutex.ReleaseMutex(); } catch { /* 不是本线程持有等情况, 忽略 */ }
+            try { mutex.Dispose(); } catch { /* 忽略 */ }
+        }
+        catch
+        {
+            // 释放失败也不阻塞退出: 进程结束后内核会回收 Mutex
+        }
+    }
+
     /// <summary>把"请显形"发给已在运行的实例(超时很短: 对方没在听就直接放弃)</summary>
     private static void TrySignalExisting()
     {
