@@ -36,6 +36,11 @@ public partial class UserSpacePage : UserControl
         if (DataContext is UserSpaceViewModel vm) _ = vm.InitAsync(mid);
     }
 
+    /// <summary>这个页面正在展示的 UP 主 mid(0 = 尚未绑定)。</summary>
+    /// ★ 供主窗口判断"同一个主页是不是已经开着"(见 MainWindow.IsShowingUserSpace),
+    ///   避免重复内嵌同一个页面、把返回栈塞满看起来一样的层级。
+    public long CurrentMid => (DataContext as UserSpaceViewModel)?.Mid ?? 0;
+
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
         if (DataContext is UserSpaceViewModel vm)

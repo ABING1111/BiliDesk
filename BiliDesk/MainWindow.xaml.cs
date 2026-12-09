@@ -535,6 +535,12 @@ public partial class MainWindow : FluentWindow
     {
         if (page == null) return;
 
+        // ★ 2026-12-09: 清掉正文链接可能留下的鼠标捕获。
+        //   只读 RichTextBox 点击 @提及后, 捕获常常还留在原评论的文本框上; 打开内嵌页
+        //   等于换了"当前操作对象", 这时不清掉, 之后点主窗口任何位置都会被重定向回那个链接,
+        //   表现为"点哪又跳一次对方主页"、返回按钮也点不动(每次点击都在重新打开主页)。
+        MouseCaptureGuard.ReleaseFromRichTextLinks();
+
         // ★ 先把当前内嵌页压栈(2026-11-21): 从 UP 主页点进合集详情后, 返回要回到 UP 主页,
         //   而不是一路退到导航页。只有"从导航页第一次打开"时才清空历史。
         if (EmbeddedHost.Visibility == Visibility.Visible &&
@@ -551,6 +557,20 @@ public partial class MainWindow : FluentWindow
 
         DisplayEmbeddedPage(page, title, animate: true);
     }
+
+    /// <summary>
+    /// 内嵌层当前显示的**就是**这个 UP 的主页。
+    ///
+    /// ★ 2026-12-09: 防"同一个主页被重复压栈"。点击 @提及/头像时若目标主页已经开着,
+    ///   再 new 一个同样的 UserSpacePage 塞进内嵌层, 用户点一次「返回」只是回到另一份
+    ///   一模一样的主页, 看起来像"返回没反应, 连点几下才退出去"。
+    ///   调用方(NavigationDispatcher)据此直接复用现有页。
+    /// </summary>
+    public bool IsShowingUserSpace(long mid)
+        => mid > 0
+           && EmbeddedHost.Visibility == Visibility.Visible
+           && EmbeddedContent.Content is UserSpacePage page
+           && page.CurrentMid == mid;
 
     /// <summary>
     /// 内嵌页的「返回」: 有历史就弹回上一层, 没有才收起内嵌层露出导航页。

@@ -331,13 +331,19 @@ public static class RichTextBuilder
         //     不能当场释放: 那会把 Hyperlink 正在进行的拖选判定打断。
         //   ★ 只挂 Up: 探针实测按下那一刻捕获还是 null(捕获发生在更晚的处理阶段),
         //     Down 里释放是空操作; Up 这一次才真正收得掉。
-        link.PreviewMouseLeftButtonUp += (_, _) => ReleaseCaptureLater(link);
+        link.PreviewMouseLeftButtonUp += (_, _) => ReleaseCaptureLater(link, host);
 
         // ★ 这条才是 RichTextBox 里真正会触发的那条(见上)。
+        //   ★ 2026-12-09: 捕获释放也必须挂在这条上。只挂 PreviewMouseLeftButtonUp 时,
+        //     只读 RichTextBox 会把 Up 自己吃掉(见上面 ①), 释放永远不执行 ⇒ 点 @跳主页后
+        //     文本框仍握着进程级捕获, 之后点哪都被重定向回链接, 表现为"点任意位置又跳一次主页"。
         //   ★ 拖选时它也照样会来: 先看拖选标记, 再看"松开点离按下点多远";
         //     键盘触发(没有按下记录)照常放行。
         link.Click += (_, e) =>
         {
+            // 无论这次 Click 是否被拖选逻辑吃掉, 都安排一次捕获清理。
+            ReleaseCaptureLater(link, host);
+
             var suppressed = suppressNextClick;
             suppressNextClick = false;
             var dragged = DraggedAway();
@@ -362,15 +368,18 @@ public static class RichTextBuilder
     private const double LinkClickTolerance = 4;
 
     /// <summary>
-    /// 延迟释放鼠标捕获(如果捕获者是这条链接)。
+    /// 延迟释放鼠标捕获(捕获者是这条链接, 或承载它的只读 RichTextBox)。
     ///
-    /// ★ 为什么要"延迟": Hyperlink 是在**自己的**鼠标处理里捕获鼠标的, 我们在隧道阶段
+    /// ★ 为什么要"延迟": WPF 在**自己的**鼠标处理里捕获鼠标, 我们在隧道阶段
     ///   当场释放会把它的拖选/单击判定打断。排到输入优先级之后, 等它做完再收尾。
     /// ★ 为什么必须释放: 见 <see cref="CreateLink"/> 里那段根因说明 ——
-    ///   捕获留在链接上会让之后**所有**点击都被重定向回它, 每点一下开一个浏览器窗口。
-    /// ★ 只在"捕获者是链接自己"时释放: 别的控件(滚动条拖动、弹层)持有捕获时不该被抢。
+    ///   捕获留在链接/文本框上会让之后**所有**点击都被重定向回它,
+    ///   网页链接表现为连环弹窗, @提及表现为"点任意位置又跳一次主页"。
+    /// ★ 为什么还要看 <paramref name="host"/>: WPF 的 RichTextBox 在 MouseLeftButtonDown
+    ///   时捕获的是**文本框自己**(实测/文档均如此), 只判断 <c>captured == link</c> 会永远清不掉。
+    /// ★ 只在捕获确实属于这条链接/它的宿主时释放: 别的控件(滚动条拖动、弹层)不该被抢。
     /// </summary>
-    private static void ReleaseCaptureLater(Hyperlink link)
+    private static void ReleaseCaptureLater(Hyperlink link, DependencyObject host)
     {
         var dispatcher = link.Dispatcher;
         if (dispatcher == null) return;
@@ -378,8 +387,22 @@ public static class RichTextBuilder
         {
             try
             {
-                if (ReferenceEquals(System.Windows.Input.Mouse.Captured, link))
+                var captured = System.Windows.Input.Mouse.Captured;
+                if (captured == null) return;
+
+                if (ReferenceEquals(captured, link) || ReferenceEquals(captured, host))
+                {
                     System.Windows.Input.Mouse.Capture(null);
+                    return;
+                }
+
+                // 文本框内部的可视元素(FlowDocumentView 等)也可能成为捕获者:
+                // 只要仍挂在这个宿主 RichTextBox 下面, 就一起收掉。
+                if (captured is DependencyObject d
+                    && VisualTreeUtil.FindAncestor<RichTextBox>(d) == host)
+                {
+                    System.Windows.Input.Mouse.Capture(null);
+                }
             }
             catch
             {

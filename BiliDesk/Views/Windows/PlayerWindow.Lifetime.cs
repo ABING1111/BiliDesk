@@ -120,6 +120,12 @@ public partial class PlayerWindow : FluentWindow
             if (ProgressSlider != null && ProgressSlider.IsMouseCaptured)
                 ProgressSlider.ReleaseMouseCapture();
 
+            // ★ 2026-12-09: 评论正文里的 @链接会留下鼠标捕获。窗口 Hide() 之后捕获仍在
+            //   这段隐藏期(后台拆解约 1 秒)里有效, 用户此时去点主窗口(比如 UP 主页的返回键),
+            //   点击会被重定向回播放器里那条链接 —— 表现为"返回点不动/又跳一次主页"。
+            //   关闭先从**本窗口**收掉, 不碰其它窗口正在进行的拖动。
+            MouseCaptureGuard.ReleaseFrom(this);
+
             // 先把覆盖层摘掉再隐藏窗口, 否则底部控制栏会以残影形式留在屏幕上
             DetachVideoOverlay();
 
@@ -196,6 +202,8 @@ public partial class PlayerWindow : FluentWindow
     private void OnClosed(object? sender, EventArgs e)
     {
         _closing = true;
+        // 兜底: 正常路径已经在 OnClosing 里收过, 这里覆盖构造中途失败等非正常关闭路径。
+        MouseCaptureGuard.ReleaseFrom(this);
         // 弹出式评论卡片是播放器的附属窗: 播放器关闭时一并关掉(owned 窗也会自动关, 这里显式兜底)
         CloseCommentCard();
         // 后台合流任务要停: 窗口都没了, 下完也没地方切(而且它还在往磁盘写)
