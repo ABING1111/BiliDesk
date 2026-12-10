@@ -24,9 +24,9 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 「信息栏因窗口太窄而自动收起」是否开着。
     ///
-    /// ★ 它不是用户按出来的开关, 是**窗口宽度的结果** —— 拖右边缘缩到常规下限 840
-    ///   (<see cref="NormalWindowMinWidth"/>) 时自动收起, 让窗口能继续缩到 320
-    ///   (<see cref="FillWindowMinWidth"/>); 再拖宽到 920 才回来。
+    /// ★ 它不是用户按出来的开关, 是**窗口宽度的结果** —— 拖右边缘缩到常规下限
+    ///   (<see cref="NormalWindowMinWidth"/>, 基线 840, 150% 软件缩放下是 920) 时自动收起,
+    ///   让窗口能继续缩到 320 (<see cref="FillWindowMinWidth"/>); 再拖宽到下限 +80 才回来。
     /// ★ 为什么收栏要用"用户正在拖边缘"(<see cref="_modalResizeInProgress"/>) 当条件:
     ///   进出全屏、退出详情栏展开时窗口也会被系统夹到 840, 那不是"想继续缩小";
     ///   只看宽度的话, 用户点一下「还原详情栏」就会被当场收掉信息栏。
@@ -36,16 +36,17 @@ public partial class PlayerWindow : FluentWindow
     private bool _isInfoAutoCollapsed;
 
     /// <summary>拖窄到常规下限即收栏。+4 是给 WM_GETMINMAXINFO 的物理像素取整留的余量。</summary>
-    private const double InfoAutoCollapseDragWidth = NormalWindowMinWidth + 4;
+    private static double InfoAutoCollapseDragWidth => NormalWindowMinWidth + 4;
 
     /// <summary>宽度回到这里才把信息栏放回来(迟滞 80 DIP, 免得在触发点附近反复收放)。</summary>
-    private const double InfoAutoCollapseRestoreWidth = NormalWindowMinWidth + 80;
+    private static double InfoAutoCollapseRestoreWidth => NormalWindowMinWidth + 80;
 
     /// <summary>
-    /// 非拖拽路径(退出铺满窗口)的收栏阈值: 严格低于 840, **不含 840 本身** ——
-    /// 退出详情栏展开时窗口会被夹到正好 840, 那时不该收栏。
+    /// 非拖拽路径(退出铺满窗口)的收栏阈值: 严格低于常规下限, **不含下限本身** ——
+    /// 退出详情栏展开时窗口会被夹到正好等于下限, 那时不该收栏。
+    /// ★ 不再是 const: 下限随软件缩放变宽(issue #161), 见 NormalWindowMinWidth。
     /// </summary>
-    private const double InfoAutoCollapseIdleWidth = NormalWindowMinWidth - 4;
+    private static double InfoAutoCollapseIdleWidth => NormalWindowMinWidth - 4;
 
     // ------------------------------------------------------------ 拖边缘时临时放低窗口下限
 

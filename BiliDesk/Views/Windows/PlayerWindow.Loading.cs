@@ -1719,6 +1719,13 @@ public partial class PlayerWindow : FluentWindow
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        // ★ 软件缩放(issue #161): 倍率一变, 信息栏列宽与窗口下限都要跟着重算。
+        //   订阅放在这里(而不是构造函数)才能保证**晚于**基类的订阅: 基类 FluentWindow 在
+        //   SourceInitialized 里订阅同一事件、只负责重施 LayoutTransform; 先变换、后列宽,
+        //   中间那一拍不会用"新列宽 + 旧变换"排出错误布局。
+        //   ★ 先 -= 再 +=: 防御性写法, 窗口若被复用再次触发 Loaded 也不会重复订阅。
+        Svc.Settings.LayoutChanged -= OnLayoutChangedForInfoPanel;
+        Svc.Settings.LayoutChanged += OnLayoutChangedForInfoPanel;
         if (TabIntro != null && TabComments?.IsChecked != true) TabIntro.IsChecked = true;
         UpdateButtonState();
         // 窗口是复用的: 按当前状态(铺满/常规)同步一次信息栏与窗口最小尺寸
@@ -2417,7 +2424,7 @@ public partial class PlayerWindow : FluentWindow
         // ★ 换片 ⇒ 折叠态必须复位: 否则在 A 片点开简介, 换到 B 片时它是展开的,
         //   而 B 片简介很短 —— 展开按钮又不显示, 用户会以为"按钮坏了"。
         _descExpanded = false;
-        // 宽度可能还没变(信息栏固定 400px), SizeChanged 这次不会触发, 得主动判一次
+        // 宽度可能还没变(信息栏列宽只在软件缩放变化时才变), SizeChanged 这次不会触发, 得主动判一次
         UpdateDescFold();
 
         // 相关视频: 与详情一起取, 走后台, 不挡起播(见 LoadRelatedAsync 的代次闸门)

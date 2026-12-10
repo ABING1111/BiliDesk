@@ -1080,13 +1080,16 @@
                  宽度富余 —— 所以 Padding/Margin 可以给得宽松一些, 排版才松快。
                    · Padding 4,6: 垂直 6px 容纳点击时 PlayActionPop 的 1.3 倍弹跳
                      (20px 盒 → 26px, 上下各溢出 3px), 不像单行那样几乎顶到边缘;
-                   · Margin 右 8: 行内三个之间留 8px, 比单行时的 14px 略紧是合理的
-                     —— 单行挤六个才需要 14, 两行三个用 8 就够。
-                 ★ 为什么改小而不是让 Grid 换行: 用户要求"单行显示", 换行就违背了。
+                   · Margin 右 8 → **6**(2026-12-10, issue #161): 列宽固定为"逻辑 400 三等分"
+                     之后, 140% 字号下「稍后再看」(图标 20 + 间距 6 + 文字 72.8 + 内边距 8)
+                     需要 106.8 + 右 8 = 114.8, 刚好超过列宽 120-8=112 一点点 —— 被裁 1.6px。
+                     右距缩到 6 后可用 114, 全字号档(90%~140%)都放得下; 视觉上三个按钮
+                     只是靠近 2px, 比裁掉半个字划算。
+                 ★ 为什么改小而不是让 Grid 换行: 用户要求"单行/固定两行", 换行就违背了。
                  ★ ActionCountText 的 MinWidth 20(原值): 两位数(10~99)在 13px 字号下
                    宽约 16~18px, 给 20 有余量, 切到三位数时也不会推走右侧按钮。 -->
             <Setter Property="Padding" Value="4,6" />
-            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="Margin" Value="0,0,6,0" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <!-- hover / 离开统一在代码里处理色相(见 ApplyActionVisual), 所以这里挂样式级事件:
@@ -2991,24 +2994,44 @@
                                      TextOptions.TextFormattingMode="Ideal"
                                      VerticalScrollBarVisibility="Disabled"
                                      HorizontalScrollBarVisibility="Disabled" />
-                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                <TextBlock x:Name="ViewCountText" Style="{StaticResource MetaTextStyle}" Text="--" />
-                                <TextBlock Text=" 播放" Style="{StaticResource MetaTextStyle}" />
-                                <TextBlock Text=" · " Style="{StaticResource MetaTextStyle}" Margin="6,0" />
-                                <TextBlock x:Name="DanmakuCountText" Style="{StaticResource MetaTextStyle}" Text="--" />
-                                <TextBlock Text=" 弹幕" Style="{StaticResource MetaTextStyle}" />
-                                <TextBlock Text=" · " Style="{StaticResource MetaTextStyle}" Margin="6,0" />
-                                <TextBlock x:Name="PubDateText" Style="{StaticResource MetaTextStyle}" Text="--" />
+                            <!-- ★ 元信息行用 WrapPanel(2026-12-10, issue #161): 以前是横向
+                                 StackPanel —— 它**不折行**, 一旦这一行比内容宽就整段被
+                                 ScrollViewer 从右边裁掉(用户截图里「20人」就是从这里切掉的)。
+                                 换行比裁字好: 最坏情况是「N人正在看」挪到第二行, 信息仍然完整。
+                                 ★ 分隔点「 · 」放在**前一组末尾**(组内是横向 StackPanel),
+                                   所以换行只会发生在组与组之间, 「·」贴在前一行行尾 ——
+                                   不会像"放在下一组开头"那样让新行以孤零零的「·」起头。
+                                 ★ 目前 400 逻辑宽 + 400×缩放倍率的列宽下(见
+                                   Helpers/PlayerInfoPanelWidth)90%~130% 字号都排得下一行
+                                   (分隔点间距从 6 收到 4, 给"超大 130%"多让出 12 DIP);
+                                   这层换行是给 140% 字号 / 更宽的自定义界面字体兜底。 -->
+                            <WrapPanel x:Name="MetaRow" Orientation="Horizontal" Margin="0,8,0,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="ViewCountText" Style="{StaticResource MetaTextStyle}" Text="--" />
+                                    <TextBlock Text=" 播放" Style="{StaticResource MetaTextStyle}" />
+                                    <TextBlock Text=" · " Style="{StaticResource MetaTextStyle}" Margin="4,0" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="DanmakuCountText" Style="{StaticResource MetaTextStyle}" Text="--" />
+                                    <TextBlock Text=" 弹幕" Style="{StaticResource MetaTextStyle}" />
+                                    <TextBlock Text=" · " Style="{StaticResource MetaTextStyle}" Margin="4,0" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="PubDateText" Style="{StaticResource MetaTextStyle}" Text="--" />
+                                    <!-- ★ 这个分隔点跟着「N人正在看」一起显隐: 没数据时整行以日期收尾,
+                                         不能留下一个悬空的「·」。显隐由 ApplyOnlineWatchers 统一写。 -->
+                                    <TextBlock x:Name="OnlineWatchersSeparator" Text=" · "
+                                               Style="{StaticResource MetaTextStyle}" Margin="4,0"
+                                               Visibility="Collapsed" />
+                                </StackPanel>
                                 <!-- 「N 人正在看」(2026-12-06, 用户要求): 紧贴发布日期右侧, 每 30 秒刷新。
-                                     ★ 分隔点也放进这个面板里 —— 没数据时整块 Collapsed, 不会在行尾留下一个孤零零的「·」。
                                      ★ 文案由 OnlineViewerPolicy 生成, 显隐由 PlayerWindow.OnlineViewers.cs 控制。 -->
                                 <StackPanel x:Name="OnlineWatchersPanel" Orientation="Horizontal"
                                             Visibility="Collapsed">
-                                    <TextBlock Text=" · " Style="{StaticResource MetaTextStyle}" Margin="6,0" />
                                     <TextBlock x:Name="OnlineWatchersText" Style="{StaticResource MetaTextStyle}"
                                                Text="" ToolTip="当前正在观看该视频的人数（约每 30 秒刷新）" />
                                 </StackPanel>
-                            </StackPanel>
+                            </WrapPanel>
                             <!-- UP 主卡片 -->
                             <Border Background="{DynamicResource CardBackgroundBrush}"
                                     BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
@@ -3046,6 +3069,7 @@
                                     </Border>
                                     <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
                                         <TextBlock x:Name="UpNameText" FontSize="{DynamicResource Fs140}" FontWeight="SemiBold" Text="UP 主"
+                                                   TextTrimming="CharacterEllipsis"
                                                    Cursor="Hand" ToolTip="进入 UP 主主页"
                                                    MouseLeftButtonUp="OnUpAvatarClick" Background="Transparent" />
                                         <TextBlock x:Name="UpDescText" Style="{StaticResource MetaTextStyle}" Text="" Margin="0,2,0,0"

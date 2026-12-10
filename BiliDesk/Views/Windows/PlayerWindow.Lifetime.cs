@@ -240,6 +240,8 @@ public partial class PlayerWindow : FluentWindow
         Svc.Settings.DanmakuSettingsChanged -= OnDanmakuSettingsChanged;
         Helpers.UiFont.Changed -= OnUiFontChanged;
         Svc.Settings.TextScaleChanged -= OnTextScaleChanged;
+        // 软件缩放: 信息栏列宽/窗口下限的重算订阅(issue #161)。不退订会让关闭过的窗口无法 GC。
+        Svc.Settings.LayoutChanged -= OnLayoutChangedForInfoPanel;
         // 弹层开关的 IsOpen 订阅挂在进程级静态描述符上, 必须摘掉, 否则窗口无法 GC
         // (见 PlayerWindow.Controls.cs 的 _popupToggleHooks 说明)
         UnhookPopupToggles();

@@ -38,6 +38,12 @@ public partial class PlayerWindow : FluentWindow
         using var _ctorScope = DiagnosticsState.BeginUiOperation("打开播放器窗口");
 
         InitializeComponent();
+        // ★ 软件缩放(issue #161): 信息栏列宽与窗口下限都要先按当前倍率落一次,
+        //   而且必须在 ApplyRememberedPlayerWindowPlacement **之前** —— 否则 150% 缩放下
+        //   XAML 的 MinWidth=840 会先把记忆尺寸夹在 840, 面板 600 + 视频 320 放不下,
+        //   面板右侧会被窗口边缘切掉。OnLoaded 里的 ApplyInfoPanelState 会再同步一次。
+        RightColumn.Width = new GridLength(InfoPanelColumnWidth);
+        MinWidth = NormalWindowMinWidth;
         // 窗口大小/位置记忆(2026-11-03 新增大小, 2026-11-07 增加位置): 必须在 Show() 之前套用,
         // 否则会先按 XAML 的 1280×760 闪一下再跳成记忆尺寸。SizeChanged/LocationChanged 用来
         // 持续记录"最后一次常规状态"的几何(全屏/最大化/铺满期间不记), 关闭时统一落盘
@@ -60,6 +66,10 @@ public partial class PlayerWindow : FluentWindow
         if (CommentEmoteWall != null) CommentEmoteWall.EmotePicked += OnCommentEmotePicked;
         // 收藏夹列表是账号维度的: 换账号后同一 aid 的缓存也不能复用(见 InvalidateFavFolderCache)
         Svc.Session.Changed += InvalidateFavFolderCache;
+        // ★ 软件缩放(issue #161)的订阅放在 OnLoaded(而不是这里): 基类 FluentWindow 是在
+        //   SourceInitialized 里订阅同一事件的, 这里订阅会**先于**基类执行 —— 那时新的
+        //   LayoutTransform 还没落到 InfoPanel 上, 列宽会按"新倍率 + 旧变换"先排一次。
+        //   放到 Loaded(晚于基类的 Loaded 注册)才能保证"先放内容、再给地方"。
 
         // 这里**不再**关掉这个窗口的 DWM 过渡动画。
         // ★★★ 2026-10-02 按用户要求"全屏动画改用 Windows 系统自带的": 以前为了让"秒切"干净,

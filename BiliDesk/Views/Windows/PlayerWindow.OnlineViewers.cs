@@ -85,7 +85,7 @@ public partial class PlayerWindow : FluentWindow
         ApplyOnlineWatchers(OnlineViewerPolicy.BuildText(totalRaw, countRaw, showTotal, showCount));
     }
 
-    /// <summary>把展示串写到信息栏; text 为空则整块(含前置分隔点)隐藏。</summary>
+    /// <summary>把展示串写到信息栏; text 为空则整块隐藏, 同时收起日期末尾的分隔点。</summary>
     private void ApplyOnlineWatchers(string? text)
     {
         if (OnlineWatchersPanel == null || OnlineWatchersText == null) return;
@@ -93,11 +93,16 @@ public partial class PlayerWindow : FluentWindow
         if (string.IsNullOrEmpty(text))
         {
             OnlineWatchersPanel.Visibility = Visibility.Collapsed;
+            // ★ 分隔点在**上一组(发布日期)的末尾**(2026-12-10, issue #161 改 WrapPanel 时):
+            //   放在人数这一组开头的话, 换行后的新行会以孤零零的「·」起头。
+            //   没有人数时必须一起收起, 否则日期后面会留下一个悬空的「·」。
+            if (OnlineWatchersSeparator != null) OnlineWatchersSeparator.Visibility = Visibility.Collapsed;
             return;
         }
 
         OnlineWatchersText.Text = text;
         OnlineWatchersPanel.Visibility = Visibility.Visible;
+        if (OnlineWatchersSeparator != null) OnlineWatchersSeparator.Visibility = Visibility.Visible;
     }
 
     private void HideOnlineWatchers() => ApplyOnlineWatchers(null);

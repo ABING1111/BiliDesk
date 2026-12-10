@@ -55,10 +55,15 @@ public partial class PlayerWindow : FluentWindow
     ///   时那棵浮层树跟不上, 实测会与视频区错位 195×186px(还正好差一个系统 DPI 的 1/1.25):
     ///   `.probes/bd-probe-uiscale-player`。视频 HWND 本身其实是**跟得上**变换的(实测 0px 偏差),
     ///   出问题的只有浮层 —— 但浮层里有控制栏, 错位不可接受。
-    /// ★ 所以缩放的落点是 <see cref="InfoPanel"/>: 右侧那 400px 一列(标题/UP 主卡/操作栏/
+    /// ★ 所以缩放的落点是 <see cref="InfoPanel"/>: 右侧那一列(标题/UP 主卡/操作栏/
     ///   简介与评论 Tab/评论列表, 以及盖在它上面的合集面板与 Toast)全在它里面。
-    ///   宽度仍是父容器给的 400(固定), LayoutTransform 只把内部按 1/倍率 排版再放大 ⇒
-    ///   字与控件变大、可见内容变少, 视频区尺寸一点不受影响。
+    ///   LayoutTransform 只把内部按 1/倍率 排版再放大 ⇒ 字与控件变大、可见条目变少。
+    /// ★★★ 列宽**必须跟着倍率一起长**(issue #161): 列宽固定 400 时, 125% 缩放下面板
+    ///   只有 320 逻辑宽(DIP), 而字号缩放放大的是逻辑字号 —— 文字相对面板变宽,
+    ///   最宽的「稍后再看」「N人正在看」会被 ScrollViewer 横向裁掉。
+    ///   现在列宽 = 400 × 倍率(见 Helpers.PlayerInfoPanelWidth), 面板逻辑宽恒为 400,
+    ///   内部版式与 100% 时逐像素一致, 只是整体放大。
+    ///   代价: 缩放 >100% 时视频区相应变窄 —— 这是"右侧信息栏参与缩放"的既有取舍。
     /// </summary>
     protected override FrameworkElement? ScaleRoot => InfoPanel;
 
