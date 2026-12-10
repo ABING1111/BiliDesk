@@ -1176,6 +1176,9 @@ public partial class PlayerWindow : FluentWindow
         // ★ restoreControls 保持默认 true: ShowEndPage 收掉了控制栏, 换片后必须还回来,
         //   否则新片起播时控件栏一直是隐形的(要等鼠标动一下才出现)。
         HideEndPage();
+        // 动作栏的实测宽度随 HideEndPage 一起作废(2026-12-10): 留着上一片的宽度,
+        // 新片首次布局前 ApplyEndHeaderResponsive 会按旧宽度决定消息是否收起。
+        _endInteractionActionsWidth = 0;
         // 进度条默认可用; 直播那条路会再把它置灰
         if (ProgressSlider != null) ProgressSlider.IsEnabled = true;
         // 弹幕按钮的可用性取决于 _isLive / _isLocalPlayback, 调用方都已在这之前设好这两个标志
@@ -1299,6 +1302,9 @@ public partial class PlayerWindow : FluentWindow
         // 播完页(2026-12-05): 它的可见性属于"这一片" —— 换片必须收起(由 HideEndPage 统一做)。
         //   登记在每片清单里, 否则 DEBUG 自检会点名"未登记字段"。
         nameof(_endPageVisible),
+        // 动作栏的实测宽度(2026-12-10): 它是"这一片"的布局缓存, 换片由 ResetForNewMedia 归零,
+        //   否则新片在首次 ApplyEndHeaderResponsive 之前会拿上一片的宽度做可见性判断。
+        nameof(_endInteractionActionsWidth),
         // "播完后的跳转"那两个闸(见 SeekTo 里 _ended 的分支): 描述的是本片末尾那次操作
         nameof(_seekAfterEndedGuard),
         // 跳转看门狗
@@ -1533,6 +1539,9 @@ public partial class PlayerWindow : FluentWindow
         // Media input 代次(2026-11-19): 窗口级**单调**计数, 换片不清 —— 它的语义正是
         // "换片要作废旧事件", 清回同一个值反而会让旧事件重新撞上。
         nameof(_mediaEpoch),
+        // 信息栏滚动恢复的代次(见 InfoScroll.cs): 同样是窗口级**单调**计数 ——
+        //   Begin/Cancel/Finish 各自递增, 用来作废已经排队的恢复回调; 换片不清。
+        nameof(_infoScrollRestoreGeneration),
         // 首帧计时器(引用类型, 自检本来也不审, 这里登记只是表明它是窗口级瞬态)
         nameof(_playWatch),
         // 弹幕滑杆的回灌闸门(2026-10-30): 构造期间必须保持 true 挡住 XAML 初始 Value 的写回;
@@ -1626,8 +1635,16 @@ public partial class PlayerWindow : FluentWindow
         "_contentLoaded",
     };
 
+    /// <summary>
+    /// "简单状态"字段名的缓存。字段集合在类型加载后就固定了, 而自检会在**每次打开播放器**时跑,
+    /// 没必要重复反射 ~500 个字段(DEBUG 下每次开窗的一笔固定开销)。
+    /// </summary>
+    private static readonly Lazy<string[]> StateFieldNameCache = new(CollectStateFieldNames);
+
+    private static IEnumerable<string> StateFieldNames() => StateFieldNameCache.Value;
+
     /// <summary>取本类里所有"简单状态"字段名(值类型 + string, 不含 UI 元素/集合/定时器/服务引用)</summary>
-    private static IEnumerable<string> StateFieldNames()
+    private static string[] CollectStateFieldNames()
     {
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
         return typeof(PlayerWindow).GetFields(flags)
@@ -1638,7 +1655,8 @@ public partial class PlayerWindow : FluentWindow
             .Where(f => f.FieldType.IsPrimitive || f.FieldType == typeof(string)
                         || f.FieldType.IsEnum
                         || f.FieldType == typeof(decimal) || f.FieldType == typeof(DateTime))
-            .Select(f => f.Name);
+            .Select(f => f.Name)
+            .ToArray();
     }
 
     /// <summary>

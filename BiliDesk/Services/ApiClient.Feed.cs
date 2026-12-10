@@ -904,7 +904,6 @@ public partial class ApiClient
                 // 操作栏要显示计数(2026-09-26 改成"图标 + 数量"那套)
                 detail.CoinCount = GetLong(st, "coin");
                 detail.FavoriteCount = GetLong(st, "favorite");
-                detail.ShareCount = GetLong(st, "share");
             }
             // ★★ 这里以前写的是 `GetInt(d, "coin") == 1`, 而 view 接口**没有**这个字段
             //   (data.stat.coin 是全站投币总数, 不是本人的状态) ? 恒为 false,

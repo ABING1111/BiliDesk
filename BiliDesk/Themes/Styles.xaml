@@ -579,44 +579,7 @@
         </Setter>
     </Style>
 
-    <!-- 搜索输入框(胶囊形) -->
-    <Style x:Key="SearchTextBoxStyle" TargetType="TextBox">
-        <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}" />
-        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-        <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Padding" Value="42,0,44,0" />
-        <Setter Property="FontSize" Value="{DynamicResource Fs140}" />
-        <Setter Property="Height" Value="44" />
-        <Setter Property="VerticalContentAlignment" Value="Center" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="TextBox">
-                    <Border x:Name="Bd" CornerRadius="22"
-                            Background="{TemplateBinding Background}"
-                            BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}">
-                        <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
-                                      Margin="{TemplateBinding Padding}"
-                                      VerticalAlignment="Center" />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                            <Setter TargetName="Bd" Property="BorderThickness" Value="2" />
-                        </Trigger>
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Opacity" Value="0.6" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <!-- 多行输入框(设置页关键词等)。与 SearchTextBoxStyle 的区别: 圆角小、高度自适应、内容顶部对齐 -->
+    <!-- 多行输入框(设置页关键词等): 圆角小、高度自适应、内容顶部对齐 -->
     <Style x:Key="FluentTextBoxStyle" TargetType="TextBox">
         <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
@@ -1351,88 +1314,6 @@
         </Setter>
     </Style>
 
-    <Style x:Key="RectChipRadioStyle" TargetType="RadioButton">
-        <Setter Property="Padding" Value="12,6" />
-        <Setter Property="FontSize" Value="{DynamicResource Fs135}" />
-        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="HorizontalContentAlignment" Value="Center" />
-        <Setter Property="VerticalContentAlignment" Value="Center" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="Bd" CornerRadius="8" Padding="{TemplateBinding Padding}"
-                            Background="{TemplateBinding Background}">
-                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                          TextElement.Foreground="{TemplateBinding Foreground}">
-                            <!-- 挡全局隐式 TextBlock 的 Foreground, 否则选中态的强调色文字不生效 -->
-                            <ContentPresenter.Resources>
-                                <Style TargetType="TextBlock" BasedOn="{x:Null}">
-                                    <Setter Property="Foreground"
-                                            Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
-                                    <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
-                                </Style>
-                            </ContentPresenter.Resources>
-                        </ContentPresenter>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Opacity" Value="0.84" />
-                        </Trigger>
-                        <Trigger Property="IsPressed" Value="True">
-                            <Setter Property="Opacity" Value="0.7" />
-                        </Trigger>
-                        <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Bd" Property="Background"
-                                    Value="{DynamicResource AccentSoftFillStrongBrush}" />
-                            <Setter Property="Foreground" Value="{DynamicResource AccentTextStrongBrush}" />
-                            <Setter Property="FontWeight" Value="SemiBold" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <!-- 播放器底部工具栏按钮 -->
-    <Style x:Key="CompactButtonStyle" TargetType="Button">
-        <Setter Property="Background" Value="{DynamicResource ControlFillDefaultBrush}" />
-        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Padding" Value="10,7" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="HorizontalContentAlignment" Value="Center" />
-        <Setter Property="VerticalContentAlignment" Value="Center" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6"
-                            Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                          TextElement.Foreground="{TemplateBinding Foreground}" />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillHoverBrush}" />
-                        </Trigger>
-                        <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillPressedBrush}" />
-                        </Trigger>
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Opacity" Value="0.45" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
     <!-- 播放器 Tab 按钮(简介 / 评论) -->
     <Style x:Key="ContentTabStyle" TargetType="RadioButton">
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
@@ -1688,73 +1569,6 @@
                                  ★ 这与下划线本身无关: 线是强调色(它是图形, 不需要 4.5:1),
                                    文字才需要。两者用不同深浅是刻意的。 -->
                             <Setter Property="Foreground" Value="{DynamicResource AccentTextOnCardBrush}" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <!-- ===== 分段选择器(2026-10-12 用户给参考图重做首页 5 个 tab) =====
-         形态: 一条圆角浅底的长条, 里面每个标签一块; **选中块是一块会滑动的白色药丸**,
-         未选中只有文字。与原来 UnderlineTabStyle 的"文字 + 下方短横线"是两种语言。
-
-         ★ 本样式只负责**每个标签自身**的底/字; 那块会滑动的药丸由页面单独画一个 Border
-           (HomePage 的 TabIndicator)再用 TranslateTransform 推过去 —— 不能靠每个标签各自
-           "IsChecked 时显示底色"来实现, 那样切换时底色是**跳**过去的, 没有滑动。
-         ★ 选中态是**白底 + 强调色字**(参考图观感), 所以药丸用 CardBackgroundBrush;
-           浅色主题下正好是纯白压浅灰轨道, 深色主题下是 #2E2E2E 压深灰轨道 —— 两边都成立。
-         ★ Padding 下留 12: 那 12px 是药丸与文字的呼吸空间, 同时让药丸比标签高出一圈。
-         ★ 触发器顺序: 悬停写在选中**前面** —— 否则"选中的项被悬停"会掉回主文字色
-           (与 UnderlineTabStyle 同一条教训)。
-         ★ ContentPresenter.Resources 里挡隐式 TextBlock 样式是必须的: 它带 Foreground
-           setter, 优先级高于继承, 不挡的话选中标签不会变粉(同 UnderlineTabStyle)。 -->
-    <Style x:Key="SegmentTabStyle" TargetType="RadioButton">
-        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-        <Setter Property="FontSize" Value="{DynamicResource Fs140}" />
-        <!-- ★★ 内边距必须**上下对称**(2026-10-12 重做美观时改)。
-             原来是 12,6,12,14 —— 下方多给的 8px 是给"下划线"版本留位置的,
-             换成药丸之后那 8px 就成了纯浪费: 文字在药丸里**偏上**, 药丸又被迫加高,
-             整条 tab 显得又高又空(用户反馈"太不美观")。
-             现在 10,6,10,6: 文字在标签里垂直居中, 药丸也跟着居中。
-             ★ 横向 10(原 12): 五个标签连成一段, 每个都留 12 会让"段间空隙"
-               看起来比"药丸到文字"的空隙还大, 视觉上散; 10 更紧凑。
-             ★ 目标是"视觉密度": 标签高 ≈ 字号行高 + 上下各 6, 整条 tab 约 31px,
-               在 1280 宽的窗口里既不显小也不喧宾夺主。 -->
-        <Setter Property="Padding" Value="10,6,10,6" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="HorizontalContentAlignment" Value="Center" />
-        <Setter Property="VerticalContentAlignment" Value="Center" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="RadioButton">
-                    <Grid Background="Transparent">
-                        <Border Padding="{TemplateBinding Padding}">
-                            <ContentPresenter
-                                HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                TextElement.Foreground="{TemplateBinding Foreground}">
-                                <ContentPresenter.Resources>
-                                    <Style TargetType="TextBlock" BasedOn="{x:Null}">
-                                        <Setter Property="Foreground"
-                                                Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
-                                        <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
-                                    </Style>
-                                </ContentPresenter.Resources>
-                            </ContentPresenter>
-                        </Border>
-                    </Grid>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-                        </Trigger>
-                        <Trigger Property="IsChecked" Value="True">
-                            <!-- ★ 压在**卡片底**药丸上的强调色文字: 用 AccentTextOnCardBrush
-                                 (浅色下压深 35%), 而不是原色 AccentTextBrush —— 后者压白底
-                                 只有 2.64:1, 读不清(见 ThemeService 里的对比度说明)。 -->
-                            <Setter Property="Foreground" Value="{DynamicResource AccentTextOnCardBrush}" />
-                            <Setter Property="FontWeight" Value="SemiBold" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -2776,42 +2590,6 @@
         </Setter>
     </Style>
 
-    <!-- 危险操作按钮(删除所选 / 清空)。和 AccentButtonStyle 结构一致, 只换配色。 -->
-    <Style x:Key="DangerButtonStyle" TargetType="Button">
-        <Setter Property="Background" Value="{DynamicResource DangerBrush}" />
-        <Setter Property="Foreground" Value="{DynamicResource TextOnDangerBrush}" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Padding" Value="16,8" />
-        <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6"
-                            Padding="{TemplateBinding Padding}">
-                        <!-- 同样要显式转发前景色: 内容里一旦出现显式 TextBlock 就不会继承 -->
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
-                                          TextElement.Foreground="{TemplateBinding Foreground}" />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background"
-                                    Value="{DynamicResource DangerHoverBrush}" />
-                        </Trigger>
-                        <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Bd" Property="Background"
-                                    Value="{DynamicResource DangerPressedBrush}" />
-                        </Trigger>
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Opacity" Value="0.45" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
     <!--
         视频卡片右上角的"选中"圆标(编辑模式)。
         两态都做成**实色**, 因为它是压在封面图上的 —— 半透明圈遇到浅色封面会糊掉。
@@ -2836,19 +2614,6 @@
            几百张卡就少几百份 Style/Setter/Trigger 对象。这是"滑动越多内存越高"的
            一部分固定开销(见 2026-11-09 的内存优化)。
          ================================================================ -->
-
-    <!--
-        卡片本体: 封面 + 文字区。用户指定"标题文字直接以软件背景衬托",
-        所以 Border 的 Background 是透明的(旧版是 CardBackgroundBrush, 文字区多出一条底色带);
-        保留 1px 描边 + 圆角, 让每张卡片在列表里仍然互相独立。
-        悬停反馈走代码里的整卡缩放动画(见 VideoCard.xaml.cs)。
-    -->
-    <Style x:Key="CardSurfaceStyle" TargetType="Border">
-        <Setter Property="CornerRadius" Value="10" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
-    </Style>
 
     <!--
         编辑模式下的选中圆标。基于 SelectionBubbleStyle, 只加一条"选中就换成强调色"的触发器。

@@ -50,9 +50,8 @@ public static class BufferPolicy
     /// <summary>点播的自动档预读(与 2026-10-30 之前的默认值一致)</summary>
     private const int VodAutoMs = 1000;
 
-    /// <summary>"极短片"的时长上限 —— 与 ApiClient.ShortVideoRemuxThresholdMs 对齐(60s)。
-    /// 短片预读太深没有意义(还没缓冲满就播完了), 自动档给它封个顶。</summary>
-    private const long ShortVideoMaxMs = 60_000;
+    /// <summary>"极短片"的自动档预读封顶。短片预读太深没有意义(还没缓冲满就播完了),
+    /// 由调用方按 ≤60s(ApiClient.ShortVideoRemuxThresholdMs)判出 shortVideo 后传进来。</summary>
     private const int ShortVideoCapMs = 1000;
 
     /// <summary>直播的自动档值。与 PlayLive 旧硬编码一致(2020ms 那套的抗抖动余量)</summary>

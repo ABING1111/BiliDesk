@@ -652,7 +652,6 @@ public class ThemeService
             : Blend(accent, Colors.Black, 0.45));
 
         Set("TextOnAccentBrush", onAccent);
-        Set("TextOnAccentSecondaryBrush", onAccent);
     }
 
     /// <summary>

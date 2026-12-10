@@ -48,8 +48,8 @@
     <SolidColorBrush x:Key="TextSecondaryBrush" Color="#616161" />
     <SolidColorBrush x:Key="TextTertiaryBrush" Color="#909090" />
     <!--
-        TextOnAccentBrush / TextOnAccentSecondaryBrush 刻意不在这里定义:
-        它们必须跟随"当前强调色的亮度"变化, 由 ThemeService.ApplyAccent() 按 WCAG
+        TextOnAccentBrush 刻意不在这里定义:
+        它必须跟随"当前强调色的亮度"变化, 由 ThemeService.ApplyAccent() 按 WCAG
         对比度算出后写入 Application.Resources。
         如果在这里写死 #FFFFFF, 强调色偏浅时文字就会隐形(App.xaml 里保留了同名占位,
         避免 XAML 解析期找不到键, 但真正生效的值一律来自 ApplyAccent)。

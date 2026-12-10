@@ -28,7 +28,6 @@
 
     <!-- 强调色背景上的文字色。粉色是中间调, 品牌规定配白字。 -->
     <SolidColorBrush x:Key="TextOnAccentBrush" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="TextOnAccentSecondaryBrush" Color="#FFFFFF" />
 
     <!-- 压在**卡片底**药丸上的强调色文字(分段选择器选中态)。兜底值取压深后的粉,
          与 ThemeService 的算法保持一致, 万一注入失败也不会退成"粉字压白底读不清"。 -->

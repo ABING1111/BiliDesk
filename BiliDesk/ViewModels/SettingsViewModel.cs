@@ -577,12 +577,20 @@ public class SettingsViewModel : ObservableObject
     //
     // ★ 全局文字字体: 所有窗口继承 FluentWindow, 选中即生效(不用重启); 弹幕跟随同一字体。
     //   图标字体不受影响(元素局部值优先于继承)。存储语义/导入生命周期见 Helpers/UiFont 类注释。
-    // ★ 系统字体列表**懒加载**: 第一次打开设置页才枚举(进程级缓存), 不拖启动。
+    // ★ 系统字体列表**懒加载**: 首次展开字体下拉时才枚举(进程级缓存), 不拖启动、也不卡设置页打开。
 
     private readonly System.Collections.ObjectModel.ObservableCollection<FontOption> _fontOptions = new();
     private bool _fontOptionsBuilt;
+    /// <summary>系统字体全表是否已追加进下拉(展开下拉时才做, 见 EnsureAllFontOptions)</summary>
+    private bool _allFontOptionsLoaded;
+    /// <summary>分批追加是否在途(防止重复排派发; RebuildFontOptions 会把它置 false 作废)</summary>
+    private bool _fontBatchRunning;
+    private int _fontBatchCursor;
 
-    /// <summary>字体下拉数据源(首次访问时构建 —— 那一刻正是设置页模板装载)</summary>
+    /// <summary>
+    /// 字体下拉数据源。首次访问只建"默认 / 已导入 / 当前系统字体"这几项 ——
+    /// 全表枚举要上百毫秒, 推迟到用户真正展开下拉时再做(见 EnsureAllFontOptions)。
+    /// </summary>
     public System.Collections.ObjectModel.ObservableCollection<FontOption> FontOptions
     {
         get { EnsureFontOptions(); return _fontOptions; }
@@ -596,23 +604,84 @@ public class SettingsViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 重建下拉: 「默认」+ 当前导入的字体(若有) + 系统已安装字体。
+    /// 展开字体下拉时调用: 把系统字体全表分批补进 <see cref="FontOptions"/>。
+    ///
+    /// ★ 为什么不在打开设置页时做: 枚举全部系统字体 + 为每一项建 FontFamily 实测上百毫秒
+    ///   (见 UiFont.SystemFonts 的说明), 是"点设置页卡一下"的来源。多数用户只是路过设置页,
+    ///   真正要改字体的人才会展开这份全表。
+    /// ★ 每批 24 项: 一次 Add 一两百项会让下拉弹出/滚动掉帧。
+    /// </summary>
+    public void EnsureAllFontOptions()
+    {
+        EnsureFontOptions();
+        if (_allFontOptionsLoaded || _fontBatchRunning) return;
+        _fontBatchRunning = true;
+        _fontBatchCursor = 0;
+        // 第一批也排到 Background: 枚举全表要上百毫秒, 不能让它卡在 DropDownOpened
+        // 的输入事件里(否则下拉弹出本身会顿一下)。没有 Application(测试宿主)时直接跑。
+        if (System.Windows.Application.Current is { } app)
+            app.Dispatcher.BeginInvoke(
+                System.Windows.Threading.DispatcherPriority.Background, new Action(AppendFontBatch));
+        else
+            AppendFontBatch();
+    }
+
+    private void AppendFontBatch()
+    {
+        if (!_fontBatchRunning) return;   // RebuildFontOptions 作废了在途批次
+        // 诊断标记: 枚举系统字体时冻结看门狗能归因
+        using var _diagScope = DiagnosticsState.BeginUiOperation("枚举系统字体");
+        var fonts = UiFont.SystemFonts;   // 枚举一次, 进程级缓存
+        const int batchSize = 24;
+        var added = 0;
+        while (_fontBatchCursor < fonts.Count && added < batchSize)
+        {
+            var (source, display) = fonts[_fontBatchCursor++];
+            if (_fontOptions.Any(o => string.Equals(o.Stored, source, StringComparison.OrdinalIgnoreCase)))
+                continue;
+            _fontOptions.Add(new FontOption(display, source, new FontFamily(UiFont.BuildSystemSource(source))));
+            added++;
+        }
+
+        if (_fontBatchCursor < fonts.Count)
+        {
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(
+                System.Windows.Threading.DispatcherPriority.Background, new Action(AppendFontBatch));
+            return;
+        }
+        _allFontOptionsLoaded = true;
+        _fontBatchRunning = false;
+    }
+
+    /// <summary>
+    /// 重建下拉: 「默认」+ 当前导入的字体(若有) + 当前系统字体(若有) (+ 已展开时的全表)。
     /// ★ 每一项用自己的字体渲染(Preview) —— 所见即所得, 不用逐个试。
     /// </summary>
     private void RebuildFontOptions()
     {
-        // ★ 诊断标记(2026-12-05): 枚举全部系统字体 + 为每一项建 FontFamily/Typeface,
-        //   实测上百毫秒(见 UiFont.SystemFonts 的说明)。首次打开设置页/换字体时会走这里,
-        //   是"点设置页卡一下"的来源之一。冻结看门狗靠它判断"卡在枚举字体"。
-        using var _diagScope = DiagnosticsState.BeginUiOperation("枚举系统字体");
+        // 作废可能已排队的批次; 重建后按"之前是否已展开"决定要不要重新补全表
+        var wasLoaded = _allFontOptionsLoaded;
+        _fontBatchRunning = false;
+        _allFontOptionsLoaded = false;
 
         _fontOptions.Clear();
         _fontOptions.Add(new FontOption("默认", "", new FontFamily(UiFont.DefaultSource)));
-        var (kind, name) = UiFont.ParseStored(Svc.Settings.UiFontFamily);
-        if (kind == UiFont.StoredKind.File && UiFont.TryGetImport(name, out var importFamily, out var importDisplay))
-            _fontOptions.Add(new FontOption(importDisplay + "（已导入）", Svc.Settings.UiFontFamily, importFamily));
-        foreach (var (source, display) in UiFont.SystemFonts)
-            _fontOptions.Add(new FontOption(display, source, new FontFamily(UiFont.BuildSystemSource(source))));
+
+        var stored = Svc.Settings.UiFontFamily;
+        var (kind, name) = UiFont.ParseStored(stored);
+        if (kind == UiFont.StoredKind.File &&
+            UiFont.TryGetImport(name, out var importFamily, out var importDisplay))
+        {
+            _fontOptions.Add(new FontOption(importDisplay + "（已导入）", stored, importFamily));
+        }
+        else if (kind == UiFont.StoredKind.System && name.Length > 0)
+        {
+            // 当前生效的系统字体必须马上在列表里, 否则 SelectedItem 会变成空。
+            // 直接用 UiFont.Current(已解析好的 FontFamily), 不再为拿显示名去枚举全表。
+            _fontOptions.Add(new FontOption(UiFont.CurrentDisplay, stored, UiFont.Current));
+        }
+
+        if (wasLoaded) EnsureAllFontOptions();
     }
 
     /// <summary>

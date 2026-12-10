@@ -109,7 +109,8 @@ public partial class ApiClient
             ps.Select(kv => $"{kv.Key}={Enc(kv.Value)}"));
 
         // 在 try 外声明: JSON 解析失败时 catch 里要靠它判断是不是 HTML 风控页
-        string text = "";
+        byte[] bodyBytes = Array.Empty<byte>();
+        var bodyOffset = 0;
         try
         {
             using var req = new HttpRequestMessage(HttpMethod.Get, fullUrl);
@@ -123,11 +124,18 @@ public partial class ApiClient
             req.Headers.TryAddWithoutValidation("Referer", referer ?? "https://www.bilibili.com/");
 
             using var resp = await _http.SendAsync(req);
-            text = await resp.Content.ReadAsStringAsync();
+            // ★ 直接按 UTF-8 字节解析(2026-12-10): 以前先 ReadAsStringAsync 解成 UTF-16
+            //   字符串再 JsonDocument.Parse, 每个响应都白付一份字符缓冲(信息流单页常 100KB+)。
+            //   System.Text.Json 原生就是按 UTF-8 解析, 成功路径不需要那个字符串。
+            bodyBytes = await resp.Content.ReadAsByteArrayAsync();
+            // 防御性剥掉 UTF-8 BOM(有则从第 3 字节开始解析; 错误体还原用同一段偏移)
+            bodyOffset = bodyBytes.Length >= 3
+                         && bodyBytes[0] == 0xEF && bodyBytes[1] == 0xBB && bodyBytes[2] == 0xBF
+                ? 3 : 0;
             int code;
             string? msg;
             JsonElement? data;
-            using (var doc = JsonDocument.Parse(text))
+            using (var doc = JsonDocument.Parse(bodyBytes.AsMemory(bodyOffset)))
             {
                 var root = doc.RootElement;
                 code = root.TryGetProperty("code", out var c) ? c.GetInt32() : -999;
@@ -197,9 +205,17 @@ public partial class ApiClient
         {
             // ★ 留下原始 body: 偶尔服务端回的不是 JSON 而是 HTML 风控页(HTTP 200),
             //   调用方需要看它长什么样才能区分"接口坏了"和"被风控了"(见 IsHtmlRiskPage)。
-            _lastNonJsonBody = text;
+            //   只留前 4KB: 判断只看开头, 没必要把整页(可能 1MB)长期挂在静态字段上。
+            _lastNonJsonBody = DecodeBodyHead(bodyBytes, bodyOffset);
             return (-2, "响应解析失败", null);
         }
+    }
+
+    /// <summary>把非 JSON 响应的前 4KB 解成文本, 供 <see cref="IsHtmlRiskPage"/> 判断(见 _lastNonJsonBody)。</summary>
+    private static string DecodeBodyHead(byte[] bytes, int offset)
+    {
+        var len = Math.Min(Math.Max(bytes.Length - offset, 0), 4096);
+        return len == 0 ? "" : Encoding.UTF8.GetString(bytes, offset, len);
     }
 
     // ---------------------------------------------------------------- WBI 签名

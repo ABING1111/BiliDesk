@@ -320,7 +320,7 @@ public static class UiFont
 
     /// <summary>
     /// 系统已安装字体(按显示名排序)。★ 懒加载 + 进程级缓存: 枚举全部字体要上百毫秒,
-    /// 只在第一次打开设置页时付一次, 不拖启动。
+    /// 只在第一次展开设置页的字体下拉时付一次, 不拖启动、也不卡设置页打开。
     /// </summary>
     public static IReadOnlyList<(string Source, string Display)> SystemFonts => _systemFonts ??= LoadSystemFonts();
 

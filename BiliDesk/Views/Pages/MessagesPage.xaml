@@ -10,9 +10,8 @@
             对齐官方 message.bilibili.com 的消息: 四个**纯文字**标签, 选中项变强调色,
             没有药丸底、也没有下划线(截图里两者都没有)。
 
-            ★ 为什么不用现成的 UnderlineTabStyle / SegmentTabStyle:
-              前者底部带一根 20px 短横线, 后者是一整条灰色轨道 + 滑动药丸 —— 两者都会
-              让"四个标签"看起来比官方那个更重。这里只要文字本身的变化。
+            ★ 为什么不用现成的 UnderlineTabStyle: 它底部带一根 20px 短横线,
+              会让"四个标签"看起来比官方那个更重。这里只要文字本身的变化。
             ★ 未选中是次级灰、悬停变主文字色、选中变强调色 —— 与官方一致的三级层次。
             ★ 徽标(未读数)是标签内部的一个小圆角块, 所以 ContentPresenter 里必须能放
               StackPanel 而不是只放字符串; 下面 ContentPresenter.Resources 里挡掉全局

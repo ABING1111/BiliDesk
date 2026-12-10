@@ -436,10 +436,9 @@ public class VideoDetail
     /// 所以这里优先用它, 缺失(0)时由评论区加载结果兜底(见 UpdateCommentCountBadge)。
     /// </summary>
     public long ReplyCount { get; set; }
-    /// <summary>投币数 / 收藏数 / 分享数(操作栏"图标 + 数量"那套用; view 接口的 stat 里拿)</summary>
+    /// <summary>投币数 / 收藏数(操作栏"图标 + 数量"那套用; view 接口的 stat 里拿)</summary>
     public long CoinCount { get; set; }
     public long FavoriteCount { get; set; }
-    public long ShareCount { get; set; }
     public long Pubdate { get; set; }
     public long Aid { get; set; }
     public long Cid { get; set; }
