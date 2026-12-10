@@ -17,6 +17,9 @@
          用途与取舍见 Colors.Light.xaml 的同名注释。 -->
     <SolidColorBrush x:Key="FrostedPanelBrush" Color="#2E2E2E" />
     <SolidColorBrush x:Key="CardBorderBrush" Color="#14FFFFFF" />
+    <!-- 吸顶胶囊 Tab 栏的描边(2026-12-10): 取值与浅色主题的 #33000000 同一档(20%),
+         深色下用白色压亮, 胶囊才不会和 #2E2E2E 的底糊在一起。说明见 Colors.Light.xaml。 -->
+    <SolidColorBrush x:Key="TabCapsuleBorderBrush" Color="#33FFFFFF" />
     <!-- 悬停时的描边(深色主题往亮的一档走) -->
     <SolidColorBrush x:Key="DividerBrush" Color="#14FFFFFF" />
 

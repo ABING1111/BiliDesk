@@ -137,10 +137,13 @@
                          投影不会把 Tab 文字栅格化; 填充只在这一层, 亚克力半透明度不叠实。 -->
                     <Border Grid.Column="1" Style="{StaticResource CapsuleShadowLayerStyle}" />
 
+                    <!-- ★ 2026-12-10 用户要求"给 tab 栏加上一层描边": 原 CardBorderBrush 只有 8%,
+                         胶囊压在白底上几乎看不出边界; 改挂 TabCapsuleBorderBrush(20% 档, 深色同档白)。
+                         该键只服务吸顶胶囊 Tab 栏, 不动卡片/输入框的边框。 -->
                     <Border x:Name="StickyCapsule" Grid.Column="1"
                             VerticalAlignment="Top" HorizontalAlignment="Center"
                             Background="Transparent"
-                            BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                            BorderBrush="{DynamicResource TabCapsuleBorderBrush}" BorderThickness="1"
                             CornerRadius="22" Padding="5"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True">
                         <StackPanel Orientation="Horizontal">

@@ -14,7 +14,7 @@
 
         ★ 展开时**左缘不动、向右长**: 左边的类别胶囊不会被推歪(与设置页那颗搜索同一套约定)。
           向右会临时盖住搜索框左端, 所以宿主页面给这一行的 Panel.ZIndex 要高于搜索卡。
-        ★ 背景 / 描边 / 投影与类别胶囊同一套(FrostedPanelBrush + CardBorderBrush):
+        ★ 背景 / 描边 / 投影与类别胶囊同一套(FrostedPanelBrush + TabCapsuleBorderBrush):
           收起是圆、展开是胶囊, 一眼看过去"它就是那一行的一部分"。
         ★ Effect 挂在空 Border(Shell)上, 不要挂到内容上 —— 否则文字会被整棵子树栅格化而发糊
           (与 TabSearchBox / FloatingIconButtonStyle 同一个坑)。
@@ -24,7 +24,7 @@
     <Grid>
         <Border x:Name="Shell" CornerRadius="23"
                 Background="{DynamicResource FrostedPanelBrush}"
-                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                BorderBrush="{DynamicResource TabCapsuleBorderBrush}" BorderThickness="1"
                 Effect="{StaticResource CapsuleShadowEffect}">
         </Border>
 

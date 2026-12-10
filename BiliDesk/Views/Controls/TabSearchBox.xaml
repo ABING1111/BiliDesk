@@ -16,7 +16,7 @@
         ★ 搜索框是**浮层**: 它和 tab 胶囊同处一行(见页面 XAML 的 StickyRow),
           展开时只改自己的宽度, tab 胶囊不会跟着动; 收藏夹很多时它会盖住胶囊右端,
           收起后原样让出来。
-        ★ 背景/描边/投影与页面吸顶胶囊同一套(FrostedPanelBrush + CardBorderBrush),
+        ★ 背景/描边/投影与页面吸顶胶囊同一套(FrostedPanelBrush + TabCapsuleBorderBrush),
           保证"它就是 tab 栏的一部分"。
     -->
     <Grid>
@@ -25,7 +25,7 @@
              投影统一用全局 CapsuleShadowEffect(2026-12-04), 与各页吸顶胶囊同一档。 -->
         <Border x:Name="Shell" CornerRadius="22"
                 Background="{DynamicResource FrostedPanelBrush}"
-                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                BorderBrush="{DynamicResource TabCapsuleBorderBrush}" BorderThickness="1"
                 Effect="{StaticResource CapsuleShadowEffect}">
         </Border>
 

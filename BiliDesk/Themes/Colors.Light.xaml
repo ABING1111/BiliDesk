@@ -36,6 +36,10 @@
     <SolidColorBrush x:Key="FrostedPanelBrush" Color="#FFFFFF" />
     <!-- 悬停色。浅色主题下原来是纯白(= 和常态一样, 等于没有反馈), 压暗一点点才看得出来 -->
     <SolidColorBrush x:Key="CardBorderBrush" Color="#14000000" />
+    <!-- 吸顶胶囊 Tab 栏的描边(2026-12-10): CardBorderBrush 只有 8% 黑, 胶囊压在白底/亚克力上
+         几乎看不出边。用户要求给 tab 栏加一层描边 ⇒ 单独定义一档 20% 黑, 只给胶囊 Tab 用,
+         不动卡片 / 输入框这些本来就更轻的边框。 -->
+    <SolidColorBrush x:Key="TabCapsuleBorderBrush" Color="#33000000" />
     <!-- 悬停时的描边: 比常态深一档, 是"鼠标在手边"的主要视觉提示 -->
     <SolidColorBrush x:Key="DividerBrush" Color="#10000000" />
 

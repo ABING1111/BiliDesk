@@ -12,7 +12,7 @@
                除了窄档要收起, 还要处理"类别胶囊 + 排序圆"横向撞到搜索框的情况(见那个方法的说明)。 -->
         <Style x:Key="FilterCapsuleStyle" TargetType="Border">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource TabCapsuleBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="22" />
             <Setter Property="Padding" Value="5" />
