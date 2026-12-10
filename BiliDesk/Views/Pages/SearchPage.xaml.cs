@@ -140,6 +140,8 @@ public partial class SearchPage : UserControl, IRefreshable
             {
                 // 页面常驻 PageLayer、切回来时不一定再发 ScrollChanged —— 按当前偏移补一次按钮状态
                 BtnTopRefresh.UpdateForOffset(ResultScroll);
+                // 切走时 ResetCard 可能没机会在隐藏状态下重新布局, 切回来按当前宽度重判筛选行
+                UpdateFilterRowVisibility();
                 return;
             }
             ResetCard();
@@ -186,6 +188,9 @@ public partial class SearchPage : UserControl, IRefreshable
     ///   ⇒ 撞到时把类别胶囊收起、只留排序圆(它会回到 x=36, 离搜索框很远), 这样搜索框始终可用。
     ///     排序圆展开时若还装不下, 再按用户要求藏搜索框(见 UpdateSearchCardForSortExpanded)。
     ///   容差 4px: 原设计里类别胶囊本来就会和搜索框擦边 1~2px(一直如此), 不能因此就把它收起。
+    /// ★ 2026-12-10: 搜索卡自身也会从 440 展开到 520, 左缘左移 40px。判断时必须用
+    ///   <see cref="GetSearchLeftForFilterLayout"/> 的**目标左缘**, 且搜索卡开始展开时重判一次 ——
+    ///   否则"收起放得下、展开放不下"的窗口宽度里, 排序圆会被展开后的搜索框压住。
     /// </summary>
     private void UpdateFilterRowVisibility()
     {
@@ -193,20 +198,13 @@ public partial class SearchPage : UserControl, IRefreshable
         // 可见时顺手刷新一次实测宽度(首次布局 / 切页回来)
         if (KindTabs.Visibility == Visibility.Visible && KindTabs.ActualWidth > 0.5)
             _kindWidth = KindTabs.ActualWidth;
-        var searchLeft = SearchCard.TranslatePoint(new Point(0, 0), this).X;
-        if (searchLeft <= 36) return;   // 布局还没跑完
+        var searchLeft = GetSearchLeftForFilterLayout();
+        if (searchLeft <= SearchFilterRowPolicy.LeftMargin) return;   // 布局还没跑完
 
         var circleVisible = SortPill.Visibility == Visibility.Visible;
-        // 需要的右缘: 类别胶囊本体 + (圆可见时)8 间隙 + 圆直径
-        var capsuleRight = 36 + _kindWidth;
-        var neededRight = circleVisible ? capsuleRight + 8 + _capsuleHeight : capsuleRight;
-
-        const double tolerance = 4;
-        // 排序圆可见时按**严格**不重叠判(圆是硬边, 压住搜索框一眼就脏); 没有圆时保留 4px 容差,
-        // 因为原设计里类别胶囊本来就会和搜索框擦边 1~2px, 不能因此就把它收起。
-        var fits = _kindWidth > 0.5 &&
-                   neededRight <= searchLeft + (circleVisible ? 0 : tolerance);
-        if (Responsive.GetClass(this) == WidthClass.Compact) fits = false;
+        var fits = SearchFilterRowPolicy.KindTabsFit(
+            searchLeft, _kindWidth, _capsuleHeight, circleVisible,
+            Responsive.GetClass(this) == WidthClass.Compact);
 
         var target = fits ? Visibility.Visible : Visibility.Collapsed;
         if (KindTabs.Visibility == target) return;
@@ -215,6 +213,24 @@ public partial class SearchPage : UserControl, IRefreshable
         KindTabs.Visibility = target;
         _updatingFilterRow = false;
         SyncedAfterKindVisibility();
+    }
+
+    /// <summary>
+    /// 筛选行避让计算用的搜索卡左缘。
+    ///
+    /// ★ 必须按**目标状态**算, 不能只看当前布局值(2026-12-10 修"搜索栏展开有概率被左侧
+    ///   筛选图案遮挡"): 搜索卡居中, 收起宽 440、展开宽 520, 展开动画一开始 ActualWidth
+    ///   还是 440, 但下一帧起会一路长到 520 —— 左缘要向左让 40px。用当前值判断会得出
+    ///   "放得下", 等动画追上来左侧排序圆/类别胶囊已经压在搜索框左缘上了。
+    ///   _open 期间统一按展开目标宽预判, 筛选行在聚焦那一刻就让位;
+    ///   收起期间 _open 已是 false, 仍按当前实际左缘算, 收完由 ResetCard 恢复。
+    /// </summary>
+    private double GetSearchLeftForFilterLayout()
+    {
+        var left = SearchCard.TranslatePoint(new Point(0, 0), this).X;
+        if (_open && SearchCard.ActualWidth > 0.5)
+            left -= Math.Max(0, SearchCardW - SearchCard.ActualWidth) / 2;
+        return left;
     }
 
     /// <summary>类别胶囊显隐变了之后, 圆的直径 / 搜索框让位判断都可能变, 补一次。</summary>
@@ -256,7 +272,7 @@ public partial class SearchPage : UserControl, IRefreshable
         // 胶囊左缘固定(它只向右长), 所以展开后右缘 = 当前左缘 + 目标宽度
         var pillLeft = SortPill.TranslatePoint(new Point(0, 0), this).X;
         var expandedRight = pillLeft + SortPill.ExpandedWidth;
-        var searchLeft = SearchCard.TranslatePoint(new Point(0, 0), this).X;
+        var searchLeft = GetSearchLeftForFilterLayout();
         if (expandedRight > searchLeft + 1) HideSearchCard();
         else RestoreSearchCard();
     }
@@ -553,6 +569,10 @@ public partial class SearchPage : UserControl, IRefreshable
         if (ActualWidth <= 0) return;
 
         _open = true;
+        // ★ 2026-12-10: 搜索卡居中, 展开时左缘会向左移 40px。先按展开态的目标左缘
+        //   把左上角筛选行重判一次 —— 装不下就在动画开始前收起类别胶囊, 避免展开途中/之后
+        //   被排序圆或类别胶囊压住(用户报"搜索栏展开有概率被左侧筛选图案遮挡")。
+        UpdateFilterRowVisibility();
         // 高度在变, 这段别让 Auto 闪出滚动条(动画结束再切回 Auto)
         SearchCardScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
 
@@ -645,6 +665,11 @@ public partial class SearchPage : UserControl, IRefreshable
         SearchCardScroll.Opacity = 0;
         SearchInputRing.Opacity = 0;
         SearchCardScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
+
+        // 收回后按收起态左缘重判一次: 展开时让位的类别胶囊到这里恢复。
+        // 必须等这一轮布局量完 —— 当场读到的 ActualWidth 还是展开态的 520。
+        if (IsLoaded)
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdateFilterRowVisibility));
     }
 
     // ------------------------------------------------------------ 高度自适应
