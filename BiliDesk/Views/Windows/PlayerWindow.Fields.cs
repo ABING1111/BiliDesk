@@ -784,6 +784,18 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private System.Windows.Media.Imaging.BitmapSource? _upAvatarBitmap;
 
+    /// <summary>
+    /// UP 主头像加载的代次(每次发起加载 / 换片源 +1)。
+    ///
+    /// ★★ 不能拿 <see cref="_mediaEpoch"/> 当这道闸(2026-12-10 用户报"有些 UP 主头像不显示"):
+    ///   _mediaEpoch 在**每次 PlayMedia 起一条新 input** 时都会 +1, 包括本条视频自己的首次起播。
+    ///   而头像下载/解码与取流起播是**并行**的 —— 起播一快(或头像那张图稍慢), 慢到的头像就会
+    ///   被误判成"上一条的"丢掉; 只有磁盘缓存里已有、秒回的头像才稳赢。用户看到的就是
+    ///   "有些人的头像出得来、有些人的出不来"(第一次加载的 UP 最容易中)。
+    ///   所以这里单独一个代次: 只有"头像目标真的变了"(新发起一次加载 / 换片源)才 +1。
+    /// </summary>
+    private int _upAvatarGen;
+
     // --- 视频区手势: 单击播放暂停 / 双击全屏 / 长按快进 ---
     private DispatcherTimer? _longPressTimer;     // 检测长按 >= 500ms
     private DispatcherTimer? _singleClickTimer;   // 单击延迟执行(给双击留判定窗口)

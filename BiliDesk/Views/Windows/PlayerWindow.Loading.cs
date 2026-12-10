@@ -930,6 +930,9 @@ public partial class PlayerWindow : FluentWindow
         //   旧 input 的 EndReached/TimeChanged 可能在派发队列里排在新片加载之后才执行 ——
         //   不换代次的话, 它会用"上一条视频播完了"把刚起来的新片盖成「已播完」。
         _mediaEpoch++;
+        // 换片源(含进直播/开本地文件)立刻作废还挂在 await 里的旧头像回填 ——
+        // 否则上一条视频的头像会在新片/本地文件的兜底人形图标上盖回来。
+        _upAvatarGen++;
 
         _indexInLib = 0;
         // 换片: 软解恢复的"稳定播放时长"重新计(见 NoteStablePlayback)。
@@ -1355,6 +1358,9 @@ public partial class PlayerWindow : FluentWindow
         nameof(_dmClockLive), nameof(_liveChatTickCounter),
         // 异步代次(旧请求回来时必须已作废)
         nameof(_remuxGen), nameof(_loadingGen), nameof(_kaomojiIndex),
+        // UP 主头像代次(2026-12-10): 换片源时必须 +1, 让上一条视频的头像回填作废。
+        //   (它是只增不清的单调计数, 登记在这里是为让自检知道"这个字段有归属"。)
+        nameof(_upAvatarGen),
         // 界面交互态
         nameof(_switchingQuality), nameof(_fillingQualityMenu), nameof(_updatingSlider),
         nameof(_commentsLoaded), nameof(_postingComment), nameof(_longPressFired),
@@ -2466,19 +2472,28 @@ public partial class PlayerWindow : FluentWindow
 
     private async Task LoadUpAvatarAsync(string url)
     {
+        // ★★★ 代次闸(2026-12-10 修"有些 UP 主头像不显示"):
+        //   这里以前比对的是 _mediaEpoch。它在每次 PlayMedia 起新 input 时都会 +1,
+        //   包括**本条视频自己的首次起播** —— 头像下载与取流是并行的, 起播快一点点,
+        //   慢到的头像就被当成"上一条的"丢掉了; 只有磁盘缓存已命中、秒回的头像才稳赢。
+        //   现在改用只随"头像目标变了"(发起新加载 / 换片源)推进的 _upAvatarGen。
+        var gen = ++_upAvatarGen;
         // ★ 先清掉上一条视频的头像位图: 新片没有头像(url 为空)或加载失败时,
         //   播完页会继续贴上一张 —— 那是**别人**的脸(与"换片残留"同一类 bug)。
         _upAvatarBitmap = null;
-        if (string.IsNullOrEmpty(url)) return;
-        // ★ 代次闸: 换片后上一条的头像可能才刚解码完回来, 它会盖掉新片的(甚至把
-        //   _upAvatarBitmap 写回旧图)。与全站其它异步回填同一条规矩。
-        var epoch = _mediaEpoch;
+        if (string.IsNullOrEmpty(url))
+        {
+            // 新片没有头像: 信息栏也得从上一张换回兜底人形图标, 不能留着别人的脸。
+            UpAvatarBox.Background = (Brush)FindResource("AccentSoftFillBrush");
+            UpAvatarFallback.Visibility = Visibility.Visible;
+            return;
+        }
         // 头像只有 40px 显示, 按小尺寸解码省内存
         var img = await CoverLoader.LoadAsync(url, 80);
         if (img == null) return;
         await Dispatcher.InvokeAsync(() =>
         {
-            if (_closing || epoch != _mediaEpoch) return;
+            if (_closing || gen != _upAvatarGen) return;
             var brush = new ImageBrush(img) { Stretch = Stretch.UniformToFill };
             brush.Freeze();
             UpAvatarBox.Background = brush;
