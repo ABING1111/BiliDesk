@@ -1864,10 +1864,10 @@ public partial class PlayerWindow : FluentWindow
     {
         if (_closing) return;
         _ended = true;
-        // ★ 自动连播(2026-11-19): 退回"已播完"态时收起倒计时胶囊。
+        // ★ 自动连播(2026-11-19): 退回「已播完」态时切回普通卡片。
         //   倒计时那块在用户拖进度条时已经被 CancelAutoPlayCountdown 收了状态,
-        //   但胶囊可见性还停在倒计时态 —— 不切回来的话用户会看到「0 秒后自动播放」。
-        //   播完页本身仍然显示(ShowEndPage 内部保证), 内容与上次一致, 不必重排网格。
+        //   但连播卡片还停在倒计时态 —— 不切回来的话用户会看到「0 秒后自动播放」。
+        //   播完页本身仍然显示(ShowEndPage 内部保证), 内容与上次一致, 不必重刷。
         ShowEndNormalState();
         // 播完页的遮罩是半透明的, 底下是 EOF 黑层 —— 那层黑此刻正好盖住被拆掉的
         // vout 露出的白底, 所以不用额外处理。
@@ -2267,7 +2267,7 @@ public partial class PlayerWindow : FluentWindow
         if (_progressTimer != null) _progressTimer.Interval = ProgressTickIdle;
         // 字幕必须藏: 播完页下面还挂着最后一行字幕, 起重播后又会闪出旧文本
         HideSubtitleLayer();
-        // 播完页(2026-12-05): 统一入口 —— 顺带收控制栏、恢复光标、按片源类型切完整/简易态。
+        // 播完页: 统一入口 —— 顺带收控制栏、恢复光标、落回普通态。
         ShowEndPage();
         // 进度条钉在满格 + 时间显示成总时长, 否则 Position 可能报 0, 看起来像"回到开头了"
         UpdateProgressUi();

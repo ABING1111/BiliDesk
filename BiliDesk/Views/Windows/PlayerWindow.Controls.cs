@@ -559,8 +559,8 @@ public partial class PlayerWindow : FluentWindow
             return;
         }
 
-        // ★★ 播完页可见时滚轮属于页面(推荐网格放不下要能竖滚), 不是调音量。
-        //   放行(不设 Handled)让页内 ScrollViewer 接住 —— 与"弹层开着"同一条处理。
+        // ★★ 播完页可见时滚轮属于页面, 不是调音量。
+        //   放行(不设 Handled)让页面自己处理 —— 与"弹层开着"同一条处理。
         if (_endPageVisible)
         {
             _wheelAccum = 0;

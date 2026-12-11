@@ -380,9 +380,6 @@ public partial class PlayerWindow : FluentWindow
         //   优先级上它排在分P / 合集链之后 —— 前两者都接不上时才轮到相关视频。
         ApplyAutoPlayVideoChain(bvid, items);
 
-        // 播完页可能正显示着(用户在播完页上改了设置/换了片又重新播完): 推荐网格同步刷新。
-        if (_endPageVisible) RefreshEndRelated();
-
         if (showPanel)
         {
             // 先挂第一批(与旧行为一致: 打开播放器先看到 8 条, 不一下铺满 40 条)
@@ -455,8 +452,6 @@ public partial class PlayerWindow : FluentWindow
         {
             ClearRelatedPanel();
             if (IsRestoringInfoScrollForCurrentVideo) FinishInfoScrollRestore(restoreOffset: false);
-            // 播完页同样要跟着收起推荐区(用户明确说过不想看推荐)。
-            if (_endPageVisible) RefreshEndRelated();
             return;
         }
         if (_isLive || _isLocalPlayback || string.IsNullOrEmpty(_currentBvid)) return;
@@ -1172,13 +1167,10 @@ public partial class PlayerWindow : FluentWindow
         _displayedMs = -1;
         // 播完页同属"上一条视频"的界面内容: 换片瞬间收起(并放开背景位图引用)。
         // ★ 走统一入口 HideEndPage, 不再裸赋值 EndOverlay.Visibility —— 那会漏掉
-        //   背景图引用、倒计时胶囊与 _endPageVisible 三个状态。
+        //   背景图引用、连播卡片的可见性与 _endPageVisible 三个状态。
         // ★ restoreControls 保持默认 true: ShowEndPage 收掉了控制栏, 换片后必须还回来,
         //   否则新片起播时控件栏一直是隐形的(要等鼠标动一下才出现)。
         HideEndPage();
-        // 动作栏的实测宽度随 HideEndPage 一起作废(2026-12-10): 留着上一片的宽度,
-        // 新片首次布局前 ApplyEndHeaderResponsive 会按旧宽度决定消息是否收起。
-        _endInteractionActionsWidth = 0;
         // 进度条默认可用; 直播那条路会再把它置灰
         if (ProgressSlider != null) ProgressSlider.IsEnabled = true;
         // 弹幕按钮的可用性取决于 _isLive / _isLocalPlayback, 调用方都已在这之前设好这两个标志
@@ -1302,9 +1294,6 @@ public partial class PlayerWindow : FluentWindow
         // 播完页(2026-12-05): 它的可见性属于"这一片" —— 换片必须收起(由 HideEndPage 统一做)。
         //   登记在每片清单里, 否则 DEBUG 自检会点名"未登记字段"。
         nameof(_endPageVisible),
-        // 动作栏的实测宽度(2026-12-10): 它是"这一片"的布局缓存, 换片由 ResetForNewMedia 归零,
-        //   否则新片在首次 ApplyEndHeaderResponsive 之前会拿上一片的宽度做可见性判断。
-        nameof(_endInteractionActionsWidth),
         // "播完后的跳转"那两个闸(见 SeekTo 里 _ended 的分支): 描述的是本片末尾那次操作
         nameof(_seekAfterEndedGuard),
         // 跳转看门狗
@@ -2496,9 +2485,6 @@ public partial class PlayerWindow : FluentWindow
         //   慢到的头像就被当成"上一条的"丢掉了; 只有磁盘缓存已命中、秒回的头像才稳赢。
         //   现在改用只随"头像目标变了"(发起新加载 / 换片源)推进的 _upAvatarGen。
         var gen = ++_upAvatarGen;
-        // ★ 先清掉上一条视频的头像位图: 新片没有头像(url 为空)或加载失败时,
-        //   播完页会继续贴上一张 —— 那是**别人**的脸(与"换片残留"同一类 bug)。
-        _upAvatarBitmap = null;
         if (string.IsNullOrEmpty(url))
         {
             // 新片没有头像: 信息栏也得从上一张换回兜底人形图标, 不能留着别人的脸。
@@ -2516,9 +2502,6 @@ public partial class PlayerWindow : FluentWindow
             brush.Freeze();
             UpAvatarBox.Background = brush;
             UpAvatarFallback.Visibility = Visibility.Collapsed;
-            // 播完页那枚 44px 圆框复用同一份位图, 不重复下载/解码(见 PlayerWindow.EndPage.cs)
-            _upAvatarBitmap = img;
-            if (_endPageVisible) ApplyEndUpAvatar(img);
         });
     }
 

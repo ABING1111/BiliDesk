@@ -348,13 +348,13 @@ public partial class PlayerWindow : FluentWindow
         //   这是整套防护的地基(见 _videoGestureActive 的说明): 不起步, 随后漏进来的
         //   那个孤立 Up 才会因为"没有配对 Down"而被丢掉。
         if (AnyPlayerPopupOpen) { _videoGestureActive = false; return; }
-        // ★★ 播完页可见时, 这一下默认属于页面内容(推荐卡 / 动作按钮 / 滚动条), 不是视频区手势。
+        // ★★ 播完页可见时, 这一下默认属于页面内容(重播 / 立即播放 / 取消连播按钮), 不是视频区手势。
         //   必须不起步 ⇒ Up 时被当成"没有配对 Down"丢掉, 不会顺带触发
-        //   "单击 = 重播"(用户点一张推荐卡却原地重播, 是这个页面最容易踩的坑)。
+        //   "单击 = 重播"(用户点按钮却原地重播, 是这个页面最容易踩的坑)。
         //   ★ 不能 e.Handled = true: 按钮的 Click 要靠这次 Down/Up 配对, 吞掉就点不动了。
         //   ★★★ 2026-12-06 用户反馈「播完页双击无法进出全屏」: 播完页也要保留"双击 = 全屏切换"。
-        //     只消费双击本身(不启动单击/长按), 并且只在**页面空白处**生效 —— 落在推荐卡/按钮上的
-        //     双击仍原样交给按钮(第一下点击多半已经把用户带到新视频了, 不该再顺手切一次全屏)。
+        //     只消费双击本身(不启动单击/长按), 并且只在**页面空白处**生效 —— 落在按钮上的
+        //     双击仍原样交给按钮。
         if (_endPageVisible)
         {
             _videoGestureActive = false;
@@ -429,7 +429,7 @@ public partial class PlayerWindow : FluentWindow
         // ★★ 播完页可见时, 这次 Up 属于页面内容(按钮的 Click 靠 Down/Up 配对触发)。
         //   必须**不设 Handled** 直接放行: 下面那句"没有配对 Down 的 Up 一律吞掉"会把
         //   Handled 置 true, 而这是隧道阶段 —— 冒泡的 MouseLeftButtonUp 被抑制后,
-        //   推荐卡/重播/点赞全部点不动(整页变成死的)。Down 那边已经不起步, 这里不必再管。
+        //   重播/立即播放/取消连播全部点不动(整页变成死的)。Down 那边已经不起步, 这里不必再管。
         if (_endPageVisible) return;
         // 与 Down 对称: 控制栏上的点击不触发单击暂停
         if (ControlBar != null && ControlBar.IsMouseOver) return;
@@ -606,9 +606,9 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
-    /// 播完页上这次点击是否落在可交互控件上(推荐卡 / 动作按钮 / 滚动条)。
-    /// ★ 只给「双击切全屏」做判据: 落在按钮上的双击属于按钮自己 —— 否则用户双击一张推荐卡
-    ///   会在"跳到新视频"的同时切一次全屏(第一下点击多半已经触发跳转了)。
+    /// 播完页上这次点击是否落在可交互控件上(按钮 / 滚动条)。
+    /// ★ 只给「双击切全屏」做判据: 落在按钮上的双击属于按钮自己 —— 否则用户双击按钮
+    ///   会在"执行动作"的同时切一次全屏。
     /// </summary>
     private static bool IsEndPageInteractiveHit(DependencyObject? source)
     {
@@ -1902,15 +1902,5 @@ public partial class PlayerWindow : FluentWindow
     {
         if (_closing) return;
         SyncSpeedOsdChips(animate: false);
-
-        // 播完页互动按钮可能因窄窗收起; 字号变化后旧缓存宽度失效。
-        // 先恢复并清缓存, 布局后由 ApplyEndHeaderResponsive 按新字号重新判断,
-        // Background 优先级会在渲染前完成, 不会闪出一帧旧布局。
-        if (_endPageVisible && EndInteractionActions?.Visibility == Visibility.Collapsed)
-        {
-            SetEndInteractionActionsVisible(true);
-            _endInteractionActionsWidth = 0;
-        }
-        QueueEndHeaderRelayout();
     }
 }

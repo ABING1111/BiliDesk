@@ -754,11 +754,6 @@ public partial class PlayerWindow : FluentWindow
         ApplyActionVisual(BtnCoin, _isCoined, ActionCoinColor);
         ApplyActionVisual(BtnShare, false, ActionNeutralColor);
         ApplyActionVisual(BtnCache, _cacheDownloaded, ActionDownloadColor);
-
-        // 播完页的同一组动作(重播/点赞/投币/收藏/分享)跟着一起刷:
-        // 这是全站唯一的"点亮态出口", 从这里往结束页抄一份, 就不会出现
-        // "右栏点亮了、结束页还是灰的"(见 PlayerWindow.EndPage.cs)。
-        if (_endPageVisible) SyncEndPageActions();
     }
 
     /// <summary>当前这条视频是否已下载完成(只用于下载按钮的绿色终态)</summary>
