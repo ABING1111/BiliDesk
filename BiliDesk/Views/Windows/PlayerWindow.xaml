@@ -1652,7 +1652,7 @@
                                  既挡住那块白, 又给出"看完之后做什么"的入口。
 
                                  结构:
-                                   · 背景: 当前视频封面铺满 + 高斯模糊 + 深色渐变压暗;
+                                   · 背景: 当前视频封面铺满 + 深色渐变压暗(不做模糊);
                                    · 普通态(EndNormalPanel): 居中玻璃卡 —— 结束图标 +「已播完」+
                                      视频标题 + 重播;
                                    · 连播态(EndAutoPanel): 同一位置换成下一条卡 —— 16:9 封面 +
@@ -1667,22 +1667,17 @@
                                    不需要旧版那套按列数/留白重排的代码。 -->
                             <Border x:Name="EndOverlay" Background="#E6000000" Visibility="Collapsed">
                                 <Grid>
-                                    <!-- ===== 背景: 模糊封面 + 压暗 =====
+                                    <!-- ===== 背景: 封面 + 压暗 =====
                                          ★ IsHitTestVisible=False: 纯装饰, 不能截走内容区的点击。
                                          ★ 用 Cover.ImageSource(512 宽解码)而不是 Cover.Source:
-                                           这里要的是"大面积色块", 模糊之后细节全无, 没必要按显示宽度解码。
-                                         ★ BlurEffect 会把这棵子树烧成位图, 所以它**只包**图片这一层,
-                                           不包文字(文字会被糊成发虚的 ClearType)。 -->
+                                           这里只是大面积背景, 没必要按显示宽度解码。
+                                         ★ 2026-12-12 性能优先: 去掉整屏 BlurEffect。
+                                           高斯模糊会把整棵子树烧成位图, 播完那一刻 UI 线程正忙,
+                                           省掉这次离屏渲染对低配机更友好。 -->
                                     <Grid IsHitTestVisible="False">
                                         <Image x:Name="EndBackdropImage" Stretch="UniformToFill"
-                                               RenderOptions.BitmapScalingMode="LowQuality">
-                                            <Image.Effect>
-                                                <BlurEffect Radius="36" KernelType="Gaussian"
-                                                            RenderingBias="Performance" />
-                                            </Image.Effect>
-                                        </Image>
-                                        <!-- 压暗: 上淡下浓, 保证白色卡片与文字在亮封面上也读得清。
-                                             ★ 单独一层, 不并进图片的 Effect —— 效果层只该糊图。 -->
+                                               RenderOptions.BitmapScalingMode="LowQuality" />
+                                        <!-- 压暗: 上淡下浓, 保证白色卡片与文字在亮封面上也读得清。 -->
                                         <Border>
                                             <Border.Background>
                                                 <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
@@ -1772,6 +1767,20 @@
                                             <TextBlock x:Name="EndAutoCountdownText" Text=""
                                                        Margin="0,14,0,0" FontSize="{DynamicResource Fs120}"
                                                        Foreground="#B3FFFFFF" />
+                                            <!-- 倒计时进度条: 每过一秒向左收缩, 900ms 平滑动画。
+                                                 ★ 用 RenderTransform 而不是改 Width: 只重绘、不触发布局,
+                                                   倒计时每秒跑一次也不会引起卡片重排。 -->
+                                            <Border Height="3" CornerRadius="1.5" Margin="0,8,0,0"
+                                                    Background="#1FFFFFFF" ClipToBounds="True">
+                                                <Border x:Name="EndAutoProgressFill" HorizontalAlignment="Stretch"
+                                                        CornerRadius="1.5"
+                                                        Background="{DynamicResource AccentBrush}"
+                                                        RenderTransformOrigin="0,0.5">
+                                                    <Border.RenderTransform>
+                                                        <ScaleTransform x:Name="EndAutoProgressScale" ScaleX="1" />
+                                                    </Border.RenderTransform>
+                                                </Border>
+                                            </Border>
                                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
                                                         Margin="0,10,0,0">
                                                 <Button Style="{StaticResource AccentButtonStyle}"

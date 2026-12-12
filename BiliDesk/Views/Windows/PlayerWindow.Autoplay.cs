@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
@@ -518,6 +520,24 @@ public partial class PlayerWindow : FluentWindow
     {
         if (EndAutoCountdownText == null) return;
         EndAutoCountdownText.Text = $"{_autoPlayCountdown} 秒后自动播放";
+        UpdateAutoPlayProgress();
+    }
+
+    /// <summary>
+    /// 倒计时进度条: 每过一秒向左收缩, 900ms 平滑补齐。
+    /// ★ 只动 ScaleTransform.ScaleX(纯渲染变换, 不触发布局), 每秒一次也很便宜。
+    /// ★ 总秒数取 <see cref="AutoPlayPolicy.CountdownSeconds"/>, 与倒计时本身同源。
+    /// </summary>
+    private void UpdateAutoPlayProgress()
+    {
+        if (EndAutoProgressScale == null) return;
+        var total = Math.Max(1, AutoPlayPolicy.CountdownSeconds);
+        var target = Math.Clamp(_autoPlayCountdown / (double)total, 0, 1);
+        EndAutoProgressScale.BeginAnimation(ScaleTransform.ScaleXProperty,
+            new DoubleAnimation(target, TimeSpan.FromMilliseconds(900))
+            {
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
+            });
     }
 
     /// <summary>
