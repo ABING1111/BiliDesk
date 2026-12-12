@@ -534,8 +534,8 @@ public partial class PlayerWindow : FluentWindow
     /// 只挂视频区(和覆盖它的那层浮动窗口, 见 HookOverlayKeyboard) ——
     /// 鼠标在右侧信息面板/评论区时, 滚轮该滚那个列表。
     ///
-    /// ⚠ **必须同时挂到 VideoView 的 ForegroundWindow**: 视频画面是被那层独立的顶层窗口
-    /// (airspace)盖住的, 鼠标压在画面上时滚轮事件根本进不了主窗口的 WPF 树 ——
+    /// ⚠ **必须同时挂到 VideoView 的 ForegroundWindow**: 覆盖窗口虽是主窗口的子 HWND,
+    /// 但仍是独立 HwndSource(airspace), 鼠标压在画面上时滚轮事件根本进不了主窗口的 WPF 树 ——
     /// 用户报的"滚轮调音量不灵敏"就是这个: 只有压在控制栏那一小条上才有效。
     /// 与键盘失灵、鼠标侧键失灵是同一个坑。
     ///

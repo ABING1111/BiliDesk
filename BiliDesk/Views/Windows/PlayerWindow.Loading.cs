@@ -1591,6 +1591,8 @@ public partial class PlayerWindow : FluentWindow
         //   _modalResizeInProgress 跟踪 WM_ENTERSIZEMOVE/EXITSIZEMOVE 的模态循环 ——
         //   换片时若正好在拖窗口, 清掉它会让 SuspendBackdropForResize 改走"尺寸静止恢复"分支。
         nameof(_backdropSuspendQueued), nameof(_backdropResizeArmed), nameof(_modalResizeInProgress),
+        // 视频覆盖层已集成为主窗口子 HWND、布局/拖动守护已挂载: 都是窗口生命周期状态, 换片不该清。
+        nameof(_videoOverlayIntegrated), nameof(_videoOverlayLayoutHooked), nameof(_restoreOverlayAfterModal),
         // ---- 2026-11-21 章节 ----
         // 控制栏的窄窗形态: 挂在**视频区宽度**上, 与片源无关, 换片不该把它弹回宽窗形态
         //   (否则换一条视频的瞬间胶囊会先撑开再收起, 闪一下)。
@@ -1797,8 +1799,8 @@ public partial class PlayerWindow : FluentWindow
         // 上/下一个视频(2026-11-25): 历史是进程级的, 新窗口一打开就按现有的栈摆好箭头状态
         // (随后的 LoadVideoAsync 会再记一次账并刷新)。
         UpdateHistoryButtons();
-        // 覆盖层窗口(VideoView 的 ForegroundWindow)这时才建出来 —— 把键盘处理也挂上去,
-        // 否则点过一次视频/控制栏之后快捷键就全哑了(见 HookOverlayKeyboard 的说明)
+        // 覆盖层窗口(VideoView 的 ForegroundWindow)这时才建出来 —— 把它集成成主窗口的子 HWND,
+        // 并挂上键盘/鼠标处理; 否则点过一次视频/控制栏之后快捷键就全哑了(见 HookOverlayKeyboard)。
         HookOverlayKeyboard();
         // ★ 覆盖层窗口建好之后要**补一次**显隐同步(2026-11-28):
         //   上面那句 ApplyInfoPanelState 跑在 HookOverlayKeyboard 之前, 那时

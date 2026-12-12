@@ -203,6 +203,7 @@ public partial class PlayerWindow : FluentWindow
     {
         _closing = true;
         // 兜底: 正常路径已经在 OnClosing 里收过, 这里覆盖构造中途失败等非正常关闭路径。
+        UnhookVideoOverlayLayoutSync();
         MouseCaptureGuard.ReleaseFrom(this);
         // 弹出式评论卡片是播放器的附属窗: 播放器关闭时一并关掉(owned 窗也会自动关, 这里显式兜底)
         CloseCommentCard();

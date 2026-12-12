@@ -33,41 +33,261 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 把视频覆盖层从屏幕上摘下来。
     ///
-    /// 背景 —— LibVLCSharp.WPF 的 airspace 方案: VideoView 会把它的 Content
-    /// (也就是弹幕层 + 底部播放控制栏 + 各种遮罩) **搬运到一个独立的透明顶层窗口**
-    /// (ForegroundWindow)里, 并把它设成 PlayerWindow 的 owned window 来跟随移动。
-    ///
-    /// 坑在于: Windows 只在 owner **最小化**时才连带隐藏被它拥有的窗口, 单纯 Hide() 不会。
-    /// 我们的"秒关"走的正是 Hide(), 于是那层不透明内容(视觉上就是底部控制栏那一条,
-    /// 因为弹幕层/视频区是透明的)会作为"残影"留在屏幕上, 直到约 1 秒后后台拆解完成
-    /// 才被 VideoView.Dispose() 关掉。
-    ///
-    /// 这里做两件事, 任何一件单独都足以让残影消失, 一起做是保险:
-    ///   1. 清空 VideoView.Content -> ForegroundWindow 里的内容被移除, 该窗口变成全透明
-    ///      (空间上仍占着原位, 所以第 2 步还是有意义的 —— 否则它会吞掉那块区域的鼠标输入);
-    ///   2. 反射把那个浮动窗口 Hide() 掉。属性是库的 private 成员, 拿不到就跳过,
-    ///      此时第 1 步已经保证了"看不见"。
+    /// 覆盖层仍是 LibVLCSharp 的 ForegroundWindow, 但已经被改造成 PlayerWindow 的
+    /// **子 HWND**。关闭时先退掉布局同步, 再清空内容并 Hide, 避免"秒关"后控制栏/弹幕
+    /// 作为残影留在桌面上。
     /// </summary>
     private void DetachVideoOverlay()
     {
+        UnhookVideoOverlayLayoutSync();
+        _videoOverlayIntegrated = false;
         try { VideoView.Content = null; } catch { }
+        try { _overlayKeyboardWindow?.Hide(); } catch { }
+    }
+
+    // ------------------------------------------------------------ 把浮层变成主窗口的子 HWND
+
+    private const int WS_CHILD = 0x40000000;
+    private const int WS_VISIBLE = 0x10000000;
+    private const int WS_CLIPCHILDREN = 0x02000000;
+    private const int WS_CLIPSIBLINGS = 0x04000000;
+    private const int GWL_STYLE = -16;
+    private const uint SwpNoCopyBits = 0x0100;
+    private const int WM_ENTERSIZEMOVE = 0x0231;
+    private const int WM_EXITSIZEMOVE = 0x0232;
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    private static extern IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr value);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SetParent(IntPtr child, IntPtr parent);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetParent(IntPtr hwnd);
+
+    private bool _videoOverlayIntegrated;
+    private bool _videoOverlayLayoutHooked;
+    private HwndSource? _videoOverlayModalGuardSource;
+    private bool _restoreOverlayAfterModal;
+
+    /// <summary>
+    /// 把 LibVLCSharp 的 ForegroundWindow 从独立顶层窗口改造成 PlayerWindow 的子 HWND。
+    ///
+    /// ★ 为什么必须改 HWND 层级, 而不是只在拖动时同步或隐藏:
+    ///   控制栏/弹幕在一个 AllowsTransparency 的 WPF Window 里。只要它还是顶层窗口,
+    ///   Windows 的贴靠布局预览就只合成主窗口, 浮层会以清晰的原始像素留在预览外面。
+    ///   改成子 HWND 后, 它会和视频 HWND 一起成为主窗口的一部分, 拖动、贴靠、任务栏
+    ///   缩略图都按同一个窗口矩形合成。
+    ///
+    /// ★ 实现: 保留库的 WPF 可视树与输入处理, 只把原生 HWND 的样式改为 WS_CHILD 并
+    ///   SetParent 到 PlayerWindow。Windows 8+ 支持 layered child window, 因此 WPF 的
+    ///   逐像素透明仍然有效(探针已验证透明区能透出下面的视频 HWND)。
+    /// </summary>
+    private void IntegrateVideoOverlayIntoWindow(Window fw)
+    {
+        if (_closing || _videoOverlayIntegrated) return;
+        try
+        {
+            var ownerHwnd = new WindowInteropHelper(this).Handle;
+            var overlayHwnd = new WindowInteropHelper(fw).Handle;
+            if (ownerHwnd == IntPtr.Zero) return;
+            if (overlayHwnd == IntPtr.Zero)
+            {
+                // OnLoaded 时库可能刚 new 出 ForegroundWindow, 还没 Show, 此时没有 HWND。
+                // 等它真正实体化后再集成; 只订阅一次, 成功后由 Integrate 内部摘掉。
+                fw.SourceInitialized -= OnVideoOverlaySourceInitialized;
+                fw.IsVisibleChanged -= OnVideoOverlayVisibilityChanged;
+                fw.SourceInitialized += OnVideoOverlaySourceInitialized;
+                fw.IsVisibleChanged += OnVideoOverlayVisibilityChanged;
+                return;
+            }
+
+            // owned window 语义会强制它保持顶层; 先解除, 再改样式/父窗口。
+            var originalOwner = fw.Owner;
+            var originalStyle = GetWindowLongPtr(overlayHwnd, GWL_STYLE);
+            fw.Owner = null;
+            var style = WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | (fw.IsVisible ? WS_VISIBLE : 0);
+            SetWindowLongPtr(overlayHwnd, GWL_STYLE, new IntPtr(style));
+            SetParent(overlayHwnd, ownerHwnd);
+            if (GetParent(overlayHwnd) != ownerHwnd)
+            {
+                // 极旧系统/异常窗口树上 SetParent 可能失败: 还原样式与 Owner, 不让浮层半残。
+                SetWindowLongPtr(overlayHwnd, GWL_STYLE, originalStyle);
+                if (originalOwner != null) fw.Owner = originalOwner;
+                return;
+            }
+
+            // 先置位再动后续事件, 避免 Owner/IsVisible 变化触发重入集成。
+            _videoOverlayIntegrated = true;
+            // 库仍按"顶层窗口"订阅 LocationChanged/LayoutUpdated, 会用它自己的屏幕坐标
+            // 覆盖子窗口位置。改成子窗口后必须摘掉这三条对齐路径, 由下面按客户区坐标同步。
+            DetachLibVlcOverlayAlignment(fw);
+            fw.SourceInitialized -= OnVideoOverlaySourceInitialized;
+            fw.IsVisibleChanged -= OnVideoOverlayVisibilityChanged;
+            HookVideoOverlayLayoutSync();
+            SyncVideoOverlayWithVideoView(bringToTop: true);
+        }
+        catch { /* 集成失败时保留库原来的顶层浮层, 播放与键盘处理仍可用 */ }
+    }
+
+    private void OnVideoOverlaySourceInitialized(object? sender, EventArgs e)
+    {
+        if (sender is Window fw) IntegrateVideoOverlayIntoWindow(fw);
+    }
+
+    private void OnVideoOverlayVisibilityChanged(object? sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (sender is Window { IsVisible: true } fw) IntegrateVideoOverlayIntoWindow(fw);
+    }
+
+    /// <summary>摘掉 LibVLCSharp 内部按顶层窗口坐标对齐的三个事件处理器。</summary>
+    private static void DetachLibVlcOverlayAlignment(Window fw)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var type = fw.GetType();
+        var host = type.GetField("_wndhost", flags)?.GetValue(fw) as Window;
+        var background = type.GetField("_bckgnd", flags)?.GetValue(fw) as FrameworkElement;
 
         try
         {
-            var prop = typeof(VideoView).GetProperty("ForegroundWindow",
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-            if (prop?.GetValue(VideoView) is Window fw) fw.Hide();
+            if (host != null && type.GetMethod("Wndhost_LocationChanged", flags) is { } moved)
+                host.LocationChanged -= (EventHandler)Delegate.CreateDelegate(typeof(EventHandler), fw, moved);
         }
-        catch { /* 拿不到就算了, 内容已清空, 顶多剩下一个全透明的空窗口 */ }
+        catch { /* 库内部实现变化时不影响已完成的子窗口集成 */ }
+
+        if (background == null) return;
+        try
+        {
+            if (type.GetMethod("Bckgnd_LayoutUpdated", flags) is { } layout)
+                background.LayoutUpdated -= (EventHandler)Delegate.CreateDelegate(typeof(EventHandler), fw, layout);
+        }
+        catch { }
+        try
+        {
+            if (type.GetMethod("Bckgnd_SizeChanged", flags) is { } size)
+                background.SizeChanged -= (SizeChangedEventHandler)Delegate.CreateDelegate(typeof(SizeChangedEventHandler), fw, size);
+        }
+        catch { }
+    }
+
+    private void HookVideoOverlayLayoutSync()
+    {
+        HookVideoOverlayModalGuard();
+        if (_videoOverlayLayoutHooked) return;
+        _videoOverlayLayoutHooked = true;
+        VideoView.LayoutUpdated += OnVideoOverlayLayoutChanged;
+        VideoView.SizeChanged += OnVideoOverlayLayoutChanged;
+        DpiChanged += OnVideoOverlayDpiChanged;
+    }
+
+    private void UnhookVideoOverlayLayoutSync()
+    {
+        UnhookVideoOverlayModalGuard();
+        if (!_videoOverlayLayoutHooked) return;
+        _videoOverlayLayoutHooked = false;
+        VideoView.LayoutUpdated -= OnVideoOverlayLayoutChanged;
+        VideoView.SizeChanged -= OnVideoOverlayLayoutChanged;
+        DpiChanged -= OnVideoOverlayDpiChanged;
+    }
+
+    /// <summary>
+    /// 拖动/缩放期间临时隐藏覆盖层。
+    ///
+    /// ★ 为什么不再逐帧 SetWindowPos: ForegroundWindow 本质仍是 WPF Window, reparent 后
+    ///   WPF 内部仍按顶层窗口管理 Left/Top。原生移动和 WPF 自身的位置更新会在模态拖动里
+    ///   互相覆盖, 探针实测出现"一帧跟上、一帧回退"的抽搐。隐藏到 WM_EXITSIZEMOVE 再恢复,
+    ///   可以彻底避开这场位置管理冲突; 静止时它仍是主窗口的子 HWND, 贴靠预览正常合成。
+    /// </summary>
+    private void HookVideoOverlayModalGuard()
+    {
+        try
+        {
+            var source = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
+            if (source == null || ReferenceEquals(source, _videoOverlayModalGuardSource)) return;
+            UnhookVideoOverlayModalGuard();
+            _videoOverlayModalGuardSource = source;
+            source.AddHook(OnVideoOverlayModalGuardWndProc);
+        }
+        catch { /* 钩子失败不影响播放, 布局/DPI 事件仍会同步 */ }
+    }
+
+    private void UnhookVideoOverlayModalGuard()
+    {
+        if (_videoOverlayModalGuardSource == null) return;
+        try { _videoOverlayModalGuardSource.RemoveHook(OnVideoOverlayModalGuardWndProc); }
+        catch { /* 句柄可能已经销毁 */ }
+        _videoOverlayModalGuardSource = null;
+    }
+
+    private IntPtr OnVideoOverlayModalGuardWndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WM_ENTERSIZEMOVE)
+        {
+            _restoreOverlayAfterModal = _overlayKeyboardWindow is { IsVisible: true };
+            try { _overlayKeyboardWindow?.Hide(); } catch { }
+        }
+        else if (msg == WM_EXITSIZEMOVE)
+        {
+            var restore = _restoreOverlayAfterModal;
+            _restoreOverlayAfterModal = false;
+            if (restore && !_closing && !_isInfoExpand)
+                ApplyVideoOverlayVisibility(false);
+            else
+                SyncVideoOverlayWithVideoView();
+        }
+        return IntPtr.Zero;
+    }
+
+    private void OnVideoOverlayLayoutChanged(object? sender, EventArgs e) => SyncVideoOverlayWithVideoView();
+
+    private void OnVideoOverlayDpiChanged(object? sender, DpiChangedEventArgs e) => SyncVideoOverlayWithVideoView();
+
+    /// <summary>
+    /// 按 VideoView 的实时屏幕矩形同步子浮层的位置与尺寸。
+    /// 坐标全部用物理像素, 并相对 PlayerWindow 客户区原点; 多屏负坐标、DPI、最大化内缩
+    /// 都由 PointToScreen 处理。拖动/缩放期间由 ModalGuard 隐藏, 只在静止和布局变化时同步。
+    /// </summary>
+    private void SyncVideoOverlayWithVideoView(bool bringToTop = false)
+    {
+        if (_closing || !_videoOverlayIntegrated || VideoView == null ||
+            _overlayKeyboardWindow is not { IsVisible: true } fw) return;
+
+        var width = VideoView.ActualWidth;
+        var height = VideoView.ActualHeight;
+        if (!double.IsFinite(width) || !double.IsFinite(height) || width <= 0 || height <= 0) return;
+
+        try
+        {
+            var ownerHwnd = new WindowInteropHelper(this).Handle;
+            var overlayHwnd = new WindowInteropHelper(fw).Handle;
+            if (ownerHwnd == IntPtr.Zero || overlayHwnd == IntPtr.Zero) return;
+
+            var start = VideoView.PointToScreen(new Point(0, 0));
+            var end = VideoView.PointToScreen(new Point(width, height));
+            var client = PointToScreen(new Point(0, 0));
+            var x = (int)Math.Round(Math.Min(start.X, end.X) - client.X);
+            var y = (int)Math.Round(Math.Min(start.Y, end.Y) - client.Y);
+            var w = (int)Math.Round(Math.Abs(end.X - start.X));
+            var h = (int)Math.Round(Math.Abs(end.Y - start.Y));
+            if (w <= 0 || h <= 0) return;
+
+            var flags = SwpNoActivate | SwpNoCopyBits | (bringToTop ? 0 : SwpNoZOrder);
+            SetWindowPos(overlayHwnd, IntPtr.Zero, x, y, w, h, flags);
+        }
+        catch { /* 可视树正在拆解或切换显示器时跳过, 下一次布局/DPI 事件会再同步 */ }
     }
 
     /// <summary>
     /// 把键盘与鼠标侧键处理也挂到 VideoView 的那个浮动覆盖层窗口上。
     ///
     /// 为什么必须这么做(用户报的"点一下视频后键盘就失灵"):
-    /// 弹幕层 + 播放控制栏是渲染在 **ForegroundWindow** 里的(见上面 airspace 的说明),
-    /// 那是一个独立的顶层窗口。鼠标点视频区/控制栏会把焦点交给它, 于是按键全部由它接收,
-    /// PlayerWindow 的 PreviewKeyDown 一次都不会触发 —— 快捷键(空格/方向键/F/D)全哑。
+    /// 弹幕层 + 播放控制栏是渲染在 **ForegroundWindow** 里的(见上面 airspace 的说明)。
+    /// 它现在是主窗口的子 HWND, 但仍是独立的 HwndSource; 鼠标点视频区/控制栏会把焦点
+    /// 交给它, 于是按键全部由它接收, PlayerWindow 的 PreviewKeyDown 一次都不会触发 ——
+    /// 快捷键(空格/方向键/F/D)全哑。
     /// 点一下右侧信息栏焦点才回到 PlayerWindow, 键盘"就恢复正常了", 正是这个原因。
     ///
     /// 鼠标侧键是同一个道理: 指针在视频区上时, 事件属于那个浮动窗口, 根本不会路由到
@@ -86,9 +306,10 @@ public partial class PlayerWindow : FluentWindow
             if (prop?.GetValue(VideoView) is not Window fw) return;
             if (ReferenceEquals(fw, _overlayKeyboardWindow)) return;
             _overlayKeyboardWindow = fw;
+            IntegrateVideoOverlayIntoWindow(fw);
             // ★★★ 覆盖层窗口不是 FluentWindow, 不会自动跟随 UiFont(2026-11-28 修
             //   "部分视频字幕弹层仍有空白选项"):
-            //   控制栏与它里面的弹层(Popup)都被搬进这层顶层窗口, 字体继承也跟着改到它身上 ——
+            //   控制栏与它里面的弹层(Popup)都被搬进这层覆盖窗口, 字体继承也跟着改到它身上 ——
             //   它的 FontFamily 是系统默认的 "Segoe UI" 栈, 既没有用户选的字体, 也没有
             //   UiFont.ScriptFallback(Tahoma)。阿拉伯/希伯来等脚本在 WPF 里**不会**自动回退,
             //   于是 lan_doc 为「العربية」的轨道只剩拼在后面的「 · AI」, 看着就是一个空白项。
@@ -408,11 +629,10 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 覆盖层窗口被"点击"激活时, 补一次被它吞掉的视频区手势。
     ///
-    /// ★★★ 根因(2026-11-12 实测, 用户报"第一次点击只是把窗口叫到前面, 第二次才暂停"):
-    ///   弹幕层 + 控制栏渲染在 LibVLCSharp 的 ForegroundWindow 里 —— 那是**独立的顶层窗口**
-    ///   (见 HookOverlayKeyboard)。它不是激活窗口时, 用户点视频区的**第一次点击只用于把它激活**,
-    ///   WPF 不会把这次点击报成 MouseDown/MouseUp(实测: 点击后 GetForegroundWindow 立刻变成
-    ///   "LibVLCSharp.WPF", 播放状态不变; 第二次点击才暂停)。
+    /// ★★★ 历史根因(2026-11-12 实测, 用户报"第一次点击只是把窗口叫到前面, 第二次才暂停"):
+    ///   集成前 ForegroundWindow 是独立顶层窗口, 它不是激活窗口时, 用户点视频区的第一次点击
+    ///   只用于把它激活, WPF 不会把这次点击报成 MouseDown/MouseUp。现在它已集成为子 HWND,
+    ///   通常不会再独立激活; 保留这条补偿作为库/模板重建时的兼容兜底。
     ///
     /// ★ 修法: 激活事件里若左键正按着、指针在视频区(且不在控制栏/跳过条/弹层上), 就起一个
     ///   40ms 的轮询:

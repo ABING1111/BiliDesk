@@ -51,7 +51,7 @@ public partial class PlayerWindow : FluentWindow
     /// 播放器**只让右侧信息栏参与**全局软件缩放(2026-10-06 用户决定): 视频画面与顶栏都保持原尺寸。
     ///
     /// ★ 为什么不能缩整窗: 本窗口的**视频区是原生 HWND**(HwndHost), 而 LibVLCSharp.WPF 还会把
-    ///   `VideoView.Content`(控制栏 + 弹幕层)**搬进一棵独立的顶层浮层可视树**。整窗加 LayoutTransform
+    ///   `VideoView.Content`(控制栏 + 弹幕层)**搬进一棵独立的覆盖层可视树(子 HWND)**。整窗加 LayoutTransform
     ///   时那棵浮层树跟不上, 实测会与视频区错位 195×186px(还正好差一个系统 DPI 的 1/1.25):
     ///   `.probes/bd-probe-uiscale-player`。视频 HWND 本身其实是**跟得上**变换的(实测 0px 偏差),
     ///   出问题的只有浮层 —— 但浮层里有控制栏, 错位不可接受。

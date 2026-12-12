@@ -18,7 +18,7 @@ namespace BiliDesk.Helpers;
 /// ## 播放器只缩右侧信息栏(2026-10-06)
 /// 视频区**不能**和周围 UI 一起缩 —— 但原因**不是**"原生 HWND 不受 WPF 变换影响"(这条实测是错的:
 /// 视频子 HWND 其实是跟着 LayoutTransform 走的, 偏差 0px)。真正的原因在 LibVLCSharp.WPF:
-/// 它把 `VideoView.Content`(控制栏 + 弹幕层)搬进一棵**独立的顶层浮层窗口**, 而该库 3.8.0 的
+/// 它把 `VideoView.Content`(控制栏 + 弹幕层)搬进一棵**独立的覆盖层窗口**(现已集成为主窗口子 HWND), 而该库 3.8.0 的
 /// `ForegroundWindow` 是按**局部坐标** `ActualWidth/Height` 定尺寸的, 不认祖先的缩放 ——
 /// 实测整窗缩到 125% 时那层浮层会小掉整整一个 1/1.25, 与视频区错开 195×186px(控制栏会跑偏)。
 /// 该库 3.8.1 才补上"识别缩放并同步放大浮层内容"(`AlignWithBackground`/`ScaleWindowContent`)。

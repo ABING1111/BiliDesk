@@ -542,8 +542,8 @@ public partial class PlayerWindow : FluentWindow
         if (InfoPanel != null)
             InfoPanel.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
         // ★★★ 展开态必须把视频的**浮层窗口**藏掉(2026-11-28 实测):
-        //   弹幕层/控制栏住在 LibVLCSharp 的 ForegroundWindow 里 —— 那是一个**独立的顶层窗口**,
-        //   不随 VideoView 的布局尺寸走。视频列收成 0 之后它仍然有约 2px 可见宽度,
+        //   弹幕层/控制栏住在 LibVLCSharp 的 ForegroundWindow 里 —— 现在是主窗口的子 HWND,
+        //   但仍有自己的窗口矩形, 不随 VideoView 的布局尺寸走。视频列收成 0 之后它仍可能有约 2px 宽,
         //   正好压在详情栏最左边那条边上; 弹幕在里面横向平移, 于是用户看到
         //   "左上角漏出播放器、边缘一闪一闪"。
         //   ★ 试过只折叠 VideoAreaRoot(浮层里的 WPF 内容): **无效** ——
@@ -612,8 +612,9 @@ public partial class PlayerWindow : FluentWindow
     /// 显示/隐藏视频区那层**浮层窗口**(LibVLCSharp 的 ForegroundWindow: 弹幕层 + 控制栏 + 各种遮罩)。
     ///
     /// ★★★ 为什么需要它(2026-11-28 用户报"展开详情栏后左上角漏出播放器, 边缘一闪一闪"):
-    ///   那层窗口是 LibVLCSharp 自己建的**独立顶层窗口**, 尺寸跟着 VideoView 的 ActualWidth/Height
-    ///   走, 但**不是** WPF 可视树里的一棵子树 —— 折叠 VideoAreaRoot 或把 InfoPanel 盖上去
+    ///   那层窗口是 LibVLCSharp 自己建的覆盖窗口(现已改造成主窗口的子 HWND), 尺寸跟着
+    ///   VideoView 的 ActualWidth/Height 走, 但**不是** 主窗口 WPF 可视树里的一棵子树 ——
+    ///   折叠 VideoAreaRoot 或把 InfoPanel 盖上去
     ///   都影响不到它。视频列收成 0 之后它仍有约 2px 宽, 正好压在详情栏最左边那条边上,
     ///   弹幕在里面横向平移 ⇒ 用户看到的就是"一条一闪一闪的播放器边缘"。
     ///   探针实测(`.probes/bd-probe-infoexpand`): 折叠 VideoAreaRoot 后 overlayVis 仍是 True;
@@ -650,6 +651,7 @@ public partial class PlayerWindow : FluentWindow
                 // ★ 只在"该显示但当前是隐藏的"时 Show(): 无脑 Show() 会把一个本来就正常的
                 //   窗口再显示一次, 在视频区上可能闪一下(与 AllocConsole 那类重复显示同款坑)。
                 if (!fw.IsVisible) fw.Show();
+                SyncVideoOverlayWithVideoView(bringToTop: true);
             }
         }
         catch { /* 外观修复失败不影响播放 */ }
@@ -1391,10 +1393,9 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 展开态下浮层窗口的**兜底重藏**。
     ///
-    /// ★ 为什么需要兜底(2026-11-28): LibVLCSharp 的 ForegroundWindow 是按 VideoView 的
-    ///   ActualWidth/Height 摆位的, 视频区尺寸一变(进出展开/窗口缩放/vout 重建)它就会
-    ///   重新 Show 一次自己 —— 我们 Hide 过的那一层会"又回来", 用户看到左上角那条边
-    ///   又开始闪。所以凡是"视频区尺寸刚变过"的时机都再藏一次。
+    /// ★ 为什么需要兜底(2026-11-28): 虽然我们已经摘掉库的顶层坐标对齐, 但模板重载时
+    ///   ForegroundWindow 的 Background_Loaded 仍可能把它 Show 回来 —— 我们 Hide 过的那一层
+    ///   会"又回来", 用户看到左上角那条边又开始闪。所以凡是"视频区尺寸刚变过"的时机都再藏一次。
     /// ★ 只在展开态做(其余状态它本来就该可见), 由 ApplyVideoOverlayVisibility 内部判定,
     ///   这里只负责"多调一次", 幂等。
     /// </summary>
