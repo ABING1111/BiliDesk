@@ -485,8 +485,8 @@
                 <!-- 收藏夹卡片: 走 CardWall(2026-11-27 用户要求"尽量让卡片铺满")。
                      ★ 原来固定 168 宽的 WrapPanel 只在最左边排满, 右侧会剩一截空白(尤其
                        新建/刷新按钮下方那一块)。
-                     ★ CardWall 按可用宽度算列宽, 卡片自动撑满整行; 它的 Gap=16 要求卡片
-                       左右外边距各 8(见 Helpers/CardWall.cs 的"与 VideoCard 的耦合")。
+                     ★ CardWall 按可用宽度算列宽, 卡片自动撑满整行; 它的 Gap=20 要求卡片
+                       左右外边距各 10(见 Helpers/CardWall.cs 的"与 VideoCard 的耦合")。
                      ★ 封面比例沿用原来的 168:104 ≈ 1.6, 封面圆角仍写在装图的那层 Border 自己身上。 -->
                 <ItemsControl ItemsSource="{Binding Folders}" Margin="0,16,0,0"
                               Visibility="{Binding FolderError, Converter={StaticResource InvStrToVis}}">
@@ -500,7 +500,7 @@
                         <DataTemplate>
                             <!-- 一个收藏夹卡片: 封面 + 标题 + "共N条视频 · 私密"。
                                  宽高都读卡片墙的继承属性, 不再写死 168x104。 -->
-                            <StackPanel Cursor="Hand" Margin="8,10" Background="Transparent"
+                            <StackPanel Cursor="Hand" Margin="10,12" Background="Transparent"
                                         MouseLeftButtonUp="OnFolderClick"
                                         Width="{Binding (helpers:CardWall.ItemWidth),
                                                         RelativeSource={RelativeSource Self}}">

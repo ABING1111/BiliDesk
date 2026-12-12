@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:helpers="clr-namespace:BiliDesk.Helpers"
              Width="{Binding (helpers:CardWall.ItemWidth), RelativeSource={RelativeSource Self}}"
-             Margin="8,10" Background="Transparent" Focusable="False"
+             Margin="10,12" Background="Transparent" Focusable="False"
              Cursor="Hand" MouseLeftButtonUp="OnClick">
     <!--
         UP 主主页「合集和系列」卡片。

@@ -23,16 +23,41 @@ namespace BiliDesk.Helpers;
 /// 所以列数带死区（<see cref="Dead"/>）：已经在 N 列的，得真的窄出去 24px 才降到 N-1 列。
 ///
 /// ## 与 VideoCard 的耦合（改一处要改两处）
-/// 卡片自己的外边距是 `Margin="8,10"`（左右各 8）。<see cref="Gap"/> 必须等于这个水平外边距之和，
+/// 卡片自己的外边距是 `Margin="10,12"`（左右各 10）。<see cref="Gap"/> 必须等于这个水平外边距之和，
 /// 否则"每行正好 N 张"就不成立。探针里有一条断言钉着这个关系。
 /// </summary>
 public static class CardWall
 {
-    /// <summary>每张卡片占的横向**额外**空档 = VideoCard 的左右外边距之和(8 + 8)</summary>
-    public const double Gap = 16;
+    /// <summary>
+    /// 每张卡片占的横向**额外**空档 = VideoCard 的左右外边距之和(10 + 10)。
+    /// 桌面端取 20: 与参考客户端的视频网格桌面间距(20px)一致, 卡片之间的留白更均匀。
+    /// </summary>
+    public const double Gap = 20;
 
-    /// <summary>一列至少这么宽。低于它就减一列 —— 这个值决定了"窗口多大时是几列"</summary>
-    public const double MinItemWidth = 220;
+    /// <summary>
+    /// 视频卡(横封面)一列至少这么宽。低于它就减一列 —— 这个值决定了"窗口多大时是几列"。
+    /// 取 260: 与参考客户端的响应式视频网格同一档(它的最小视频卡宽就是 260),
+    /// 效果是"卡片更大、每行更少", 标题两行也不至于被挤断。
+    /// </summary>
+    public const double MinItemWidth = 260;
+
+    /// <summary>
+    /// 海报卡(竖封面, 如番剧/合集, 墙上传了 <c>Aspect="0.75"</c>)一列的最小宽度。
+    /// ★ 故意比视频卡小: 竖封面按宽度算出来的高度本来就大(3:4), 用 260 会让每行只剩一两张、
+    ///   海报大得离谱。220 与改动前的海报密度基本一致, 只把间距换成新的 20。
+    /// </summary>
+    public const double PosterMinItemWidth = 220;
+
+    /// <summary>
+    /// 窄窗口下的"保底列数"阈值(与参考客户端一致): 可用宽度能放下两/三张最小卡时,
+    /// 不允许退化成一张卡撑满整行。数值是"卡片内容最小宽"(不含间隔)。
+    /// </summary>
+    private const double MinColumnsCardWidth = 140;
+    /// <inheritdoc cref="MinColumnsCardWidth"/>
+    private const double ThreeColumnsCardWidth = 160;
+
+    /// <summary>自动列数的上限。超宽屏也不无限加: 再多列, 卡片会窄到标题只剩几个字。</summary>
+    public const int MaxAutoColumns = 12;
 
     /// <summary>
     /// 用户指定的**固定列数**(0 = 自动, 按宽度算)。设置页"首页显示列数"写这里。
@@ -432,8 +457,18 @@ public static class CardWall
     /// </summary>
     private static void ApplyTo(FrameworkElement wall, double avail)
     {
-        var cols = ColumnsFor(avail, (int)wall.GetValue(ColumnsProperty));
+        // 内容宽高比要先取: 视频卡(16:9)与海报卡(3:4)的"最小列宽"不同 —— 竖封面用视频卡
+        // 的 260 会大得离谱, 所以海报墙用 <see cref="PosterMinItemWidth"/>。比值非法退回 16/9。
+        var aspect = GetAspect(wall);
+        if (double.IsNaN(aspect) || aspect <= 0.01) aspect = 16.0 / 9.0;
+        var wide = aspect >= 1.0;   // 16:9 / 1.6 这类横封面 = 视频卡; 0.75 这类竖封面 = 海报卡
+
+        var minItem = wide ? MinItemWidth : PosterMinItemWidth;
+        var cols = FixedColumns > 0
+            ? FixedColumns
+            : ColumnsForWidth(avail, (int)wall.GetValue(ColumnsProperty), minItem, Gap);
         wall.SetValue(ColumnsProperty, cols);
+
         // ★ 槽位宽必须**向下取整**, 而且还要留出**取整余量**。
         //
         // 两个都是"每行少一张"的直接原因, 实测踩过(用户截图: 窗口缩到最小宽度后只排 3 张,
@@ -446,10 +481,7 @@ public static class CardWall
         var slot = Math.Floor((avail - cols * RoundSlack) / cols);
         var item = Math.Max(80.0, slot - Gap);
 
-        // 封面高度 = 槽宽 ÷ 内容宽高比。默认 16/9 得到历史上的 132; 番剧海报墙传 0.75 得到 3:4。
-        // 比值非法(0 / 负数 / NaN)时退回 16/9 —— 封面高度 0 会让整排卡片塌成一条线。
-        var aspect = GetAspect(wall);
-        if (double.IsNaN(aspect) || aspect <= 0.01) aspect = 16.0 / 9.0;
+        // 封面高度 = 卡宽 ÷ 内容宽高比。默认 16/9; 番剧海报墙传 0.75 得到 3:4。
         var cover = Math.Round(item / aspect);
 
         // 值真的变了才写。拖动窗口时 SizeChanged 每帧都进来，而宽度大部分时候没变到"跨过整数像素"，
@@ -541,24 +573,52 @@ public static class CardWall
     }
 
     /// <summary>
-    /// 按可用宽度算列数。带迟滞：先按"当前列数"判，太挤才减、有富余才加，两边各留 <see cref="Dead"/>。
-    /// 纯逻辑、无副作用，探针可以直接拿它跑"窗口从最小拖到最大"的整条路径。
+    /// 按可用宽度算列数(视频卡口径)。用户指定了固定列数时直接返回它, 不参与迟滞。
+    /// 其余情况转 <see cref="ColumnsForWidth"/> —— 见那里对"响应式网格 + 保底列数 + 迟滞"的说明。
     ///
-    /// ★ 用户指定了固定列数时**直接返回它**, 不参与迟滞 —— 见 <see cref="FixedColumns"/>。
+    /// ★ 保留这个两参重载是为了兼容既有探针/调用点(它们只关心视频卡口径)。
     /// </summary>
     public static int ColumnsFor(double avail, int current)
+        => FixedColumns > 0 ? FixedColumns : ColumnsForWidth(avail, current, MinItemWidth, Gap);
+
+    /// <summary>
+    /// 纯逻辑(无副作用): 给定可用宽度 / 当前列数 / 最小卡宽 / 卡片间隔, 算列数。
+    ///
+    /// 口径对齐参考客户端的"响应式视频网格":
+    ///   · 列数 ≈ 可用宽度 ÷ (最小卡宽 + 间隔), 卡片再把剩余宽度**均分铺满**;
+    ///   · **保底列数**: 窄到只放得下一张时也至少给 2~3 列, 不让一张卡撑满整行(手机/小窗观感);
+    ///   · **迟滞**(<see cref="Dead"/>): 已是 N 列时, 要真的窄出 24px 才减、真的富余 24px 才加。
+    ///     这是为了吸收"竖向滚动条出现/消失约 18px"——否则刚滚动整墙就少一列、再滚又跳回来。
+    /// </summary>
+    public static int ColumnsForWidth(double avail, int current, double minItem, double gap)
     {
-        if (FixedColumns > 0) return FixedColumns;
+        if (double.IsNaN(avail) || avail <= 0) return 1;
 
-        var n = current > 0
-            ? current
-            : (int)Math.Floor((avail + Gap) / (MinItemWidth + Gap));
-        if (n < 1) n = 1;
+        // 保底列数(与参考客户端同档): 能放下三张最小卡就给 3 列, 两张给 2 列, 否则 1 列。
+        var minColumns = avail >= 3 * ThreeColumnsCardWidth + 2 * gap
+            ? 3
+            : avail >= 2 * MinColumnsCardWidth + gap
+                ? 2
+                : 1;
 
-        // 挤不下就逐列减
-        while (n > 1 && (avail + Gap) / n - Gap < MinItemWidth - Dead) n--;
-        // 还有富余就逐列加
-        while ((avail + Gap) / (n + 1) - Gap >= MinItemWidth + Dead) n++;
-        return n;
+        int n;
+        if (current > 0 && current <= MaxAutoColumns)
+        {
+            // 带迟滞: 从"当前列数"出发逐列增减, 而不是直接按公式重算 —— 公式重算没有记忆,
+            // 滚动条那 18px 会把整墙来回抖一列。
+            n = current;
+            while (n > 1 && avail / n - gap < minItem - Dead) n--;          // 挤不下就减
+            while (n < MaxAutoColumns && avail / (n + 1) - gap >= minItem + Dead) n++;  // 有富余就加
+        }
+        else
+        {
+            // 能放几张(与参考客户端同一公式): N 张卡 + (N-1) 个间隔 <= 可用宽度。
+            // 注意这里补一个 gap 再除, 而不是直接除 —— 卡片的外边距模型把"两端半间隔"也算进了
+            // 每张卡里, 直接除会在阈值附近少算一列(实测 1119px 本该 4 列却算成 3 列)。
+            n = (int)Math.Floor((avail + gap) / (minItem + gap));
+        }
+
+        if (n < minColumns) n = minColumns;   // 保底列数优先(窄窗口宁可卡片小一点)
+        return Math.Clamp(n, 1, MaxAutoColumns);
     }
 }
