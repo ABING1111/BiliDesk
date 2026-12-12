@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
@@ -487,7 +485,7 @@ public partial class PlayerWindow : FluentWindow
         _autoPlayPending = entry;
         _autoPlayCountdown = AutoPlayPolicy.CountdownSeconds;
 
-        // 播完页先保证可见, 再切到连播卡片(两态互斥, 见 PlayerWindow.EndPage.cs)。
+        // 播完页始终可见; 倒计时只是头部那一行右侧的胶囊(见 PlayerWindow.EndPage.cs 的版面说明)。
         ShowEndPage(refresh: false);
         SetEndAutoPanelVisible(true);
         ApplyAutoPlayCover(entry.Cover);
@@ -504,44 +502,50 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
-    /// 显示/收起连播卡片。
+    /// 显示/收起右上角固定的连播卡片。
     ///
-    /// ★ 普通态与连播态互斥: 显示卡片时收起「已播完」卡片, 收起时反之。
-    ///   背景模糊封面两层共用, 切换时不会闪。
-    /// ★ 卡片本身的可见性只由 <see cref="SetEndPanels"/> 改, 这里只表达连播态。
+    /// ★ 卡片是**覆盖层**(固定在右上角, 不参与内容流), 内容区始终保持固定居中。
+    /// ★ 收起卡片时同时恢复之前让位的互动按钮。
+    /// ★ 卡片宽度要等一帧布局后才更新(Visibility 改完 ActualWidth 还是旧值), 所以重算排在
+    ///   Loaded 优先级之后 —— 直接同步调会读到上一轮的宽度, 等于没重算。
     /// </summary>
     private void SetEndAutoPanelVisible(bool visible)
     {
         if (EndAutoPanel == null) return;
-        SetEndPanels(normal: !visible);
+        var was = EndAutoPanel.Visibility == Visibility.Visible;
+        EndAutoPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        if (!visible) SetEndInteractionActionsVisible(true);
+        if (was != visible) QueueEndHeaderRelayout();
+    }
+
+    /// <summary>
+    /// 等这一轮布局跑完再重算头部宽度。
+    /// ★ 用 Dispatcher 而不是直接调: 改了 Visibility 之后 ActualWidth 还是**旧值**,
+    ///   此刻重算等于拿错数据算一遍(而且看起来"改对了"、下次才翻车)。
+    ///   用 Background 优先级排在布局之后, 一次即可, 不需要节流计时器。
+    /// </summary>
+    private void QueueEndHeaderRelayout()
+    {
+        if (_closing) return;
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (_closing) return;
+            // ★ 留白也在这里重算: 倒计时路径走的是 ShowEndPage(refresh: false),
+            //   它不调 RefreshEndPage —— 只在 RefreshEndPage 里调 ApplyEndPagePadding 的话,
+            //   "播完直接进倒计时"这条路上留白永远是 XAML 里的 48, 最小窗口下右侧照样被裁。
+            ApplyEndPagePadding();
+            ApplyEndHeaderResponsive(VideoAreaRoot?.ActualWidth ?? 0);
+        }), DispatcherPriority.Background);
     }
 
     private void UpdateAutoPlayCountdownText()
     {
         if (EndAutoCountdownText == null) return;
         EndAutoCountdownText.Text = $"{_autoPlayCountdown} 秒后自动播放";
-        UpdateAutoPlayProgress();
     }
 
     /// <summary>
-    /// 倒计时进度条: 每过一秒向左收缩, 900ms 平滑补齐。
-    /// ★ 只动 ScaleTransform.ScaleX(纯渲染变换, 不触发布局), 每秒一次也很便宜。
-    /// ★ 总秒数取 <see cref="AutoPlayPolicy.CountdownSeconds"/>, 与倒计时本身同源。
-    /// </summary>
-    private void UpdateAutoPlayProgress()
-    {
-        if (EndAutoProgressScale == null) return;
-        var total = Math.Max(1, AutoPlayPolicy.CountdownSeconds);
-        var target = Math.Clamp(_autoPlayCountdown / (double)total, 0, 1);
-        EndAutoProgressScale.BeginAnimation(ScaleTransform.ScaleXProperty,
-            new DoubleAnimation(target, TimeSpan.FromMilliseconds(900))
-            {
-                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
-            });
-    }
-
-    /// <summary>
-    /// 给连播卡片贴封面。
+    /// 给倒计时胶囊贴封面。
     /// ★ 空封面**整张卡收掉**: 留一个灰底圆角块比不显示更像"加载坏了"。
     /// ★ 走 <see cref="Cover"/> 附加属性(而不是自己 LoadAsync + ImageBrush):
     ///   解码宽度按元素实时宽度算、缓存与离屏回收都由它统一管 ——
@@ -551,14 +555,11 @@ public partial class PlayerWindow : FluentWindow
     {
         if (EndAutoCover == null) return;
         var has = !string.IsNullOrWhiteSpace(cover);
-        // ★ 收的是 AspectRatioDecorator 这一层, 不是里面的 Border: 只藏 Border 的话,
-        //   装饰器仍会按 16:9 撑出一块空白。
-        if (EndAutoCoverHost != null)
-            EndAutoCoverHost.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
+        EndAutoCover.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
         Cover.SetSource(EndAutoCover, has ? cover : null);
     }
 
-    /// <summary>收掉倒计时(停表 + 清 pending), 不动卡片的可见性 —— 那块由调用方决定。</summary>
+    /// <summary>收掉倒计时(停表 + 清 pending), 不动胶囊的可见性 —— 那块由调用方决定。</summary>
     private void CancelAutoPlayCountdown()
     {
         _autoPlayCountdownTimer?.Stop();
@@ -567,8 +568,11 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
-    /// 回到「没有倒计时」的普通态: 播完页保持可见, 连播卡片换回「已播完」卡片。
-    /// ★ 本地文件也走这里(没有下一条)。
+    /// 回到「没有倒计时」的普通态: 播完页保持可见, 只把右上角胶囊收掉。
+    ///
+    /// ★ 语义与 2026-11-19 那版不同(那时是切两块互斥面板): 现在整页是**一块**内容,
+    ///   倒计时只是叠在上面的一条胶囊 —— 取消连播不该把推荐/UP 信息一起收走。
+    /// ★ 本地文件也走这里: ShowEndPage 会把完整态换成简易态。
     /// </summary>
     private void ShowEndNormalState()
     {

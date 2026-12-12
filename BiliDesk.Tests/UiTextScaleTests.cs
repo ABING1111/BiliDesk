@@ -406,52 +406,94 @@ public class UiTextScaleTests
     }
 
     /// <summary>
-    /// ★ 契约: 播完页回归简约版(2026-12-11) —— 只保留「已播完 + 重播」与「下一条」两态,
-    /// 不再有相关推荐 / UP 信息 / 互动按钮。
+    /// ★ 契约: 播完页头部是单行组(UP 信息 + 动作栏), 连播卡片**固定在右上角**。
+    ///
+    /// 卡片一旦回到头部那一行里, 窄窗下它要么把动作栏顶掉、要么整组掉到第二行 ——
+    /// 位置随内容宽度乱跳, 正是用户报的"有的时候跑到下方"。
     /// </summary>
     [Fact]
-    public void 播完页回归简约版()
+    public void 动作栏单行成组且连播卡片固定在右上角()
     {
-        var xamlPath = Path.Combine(RepoRoot, "BiliDesk", "Views", "Windows", "PlayerWindow.xaml");
-        var xaml = File.ReadAllText(xamlPath);
+        var path = Path.Combine(RepoRoot, "BiliDesk", "Views", "Windows", "PlayerWindow.xaml");
+        var xaml = File.ReadAllText(path);
 
-        Assert.Contains("x:Name=\"EndNormalPanel\"", xaml);
-        Assert.Contains("x:Name=\"EndVideoTitleText\"", xaml);
-        Assert.Contains("x:Name=\"EndAutoPanel\"", xaml);
-        Assert.Contains("x:Name=\"EndAutoCover\"", xaml);
-        Assert.Contains("x:Name=\"EndAutoTitleText\"", xaml);
-        Assert.Contains("x:Name=\"EndAutoCountdownText\"", xaml);
+        var groupMatch = Regex.Match(xaml, @"<StackPanel x:Name=""EndRightGroup""[^>]*>");
+        Assert.True(groupMatch.Success,
+            "找不到 <StackPanel x:Name=\"EndRightGroup\"> —— 动作栏必须包成单行组");
+        Assert.Single(Regex.Matches(xaml, @"x:Name=""EndActionBar"""));
 
-        // 旧版整页推荐/头部/互动按钮的命名元素必须全部消失。
-        foreach (var gone in new[]
-                 {
-                     "EndFullPanel", "EndSimplePanel", "EndRelatedPanel", "EndRelatedList",
-                     "EndUpPanel", "EndRightGroup", "EndActionBar", "EndInteractionActions",
-                     "EndBtnLike", "EndBtnCoin", "EndBtnFavorite", "EndBtnShare",
-                 })
-        {
-            Assert.DoesNotContain($"x:Name=\"{gone}\"", xaml);
-        }
+        // 低优先级互动按钮必须能整组收起, 且组内包含三颗互动按钮。
+        Assert.Contains("x:Name=\"EndInteractionActions\"", xaml);
+        Assert.Contains("x:Name=\"EndBtnLike\"", xaml);
+        Assert.Contains("x:Name=\"EndBtnCoin\"", xaml);
+        Assert.Contains("x:Name=\"EndBtnFavorite\"", xaml);
+
+        // ★ 卡片必须是覆盖层: 贴右上角, 且**不在**头部那一行里。
+        var cardMatch = Regex.Match(xaml, @"<Border x:Name=""EndAutoPanel""[^>]*>");
+        Assert.True(cardMatch.Success, "找不到 <Border x:Name=\"EndAutoPanel\">");
+        Assert.Contains("HorizontalAlignment=\"Right\"", cardMatch.Value);
+        Assert.Contains("VerticalAlignment=\"Top\"", cardMatch.Value);
+
+        var actionIdx = xaml.IndexOf("x:Name=\"EndActionBar\"", StringComparison.Ordinal);
+        Assert.True(actionIdx > groupMatch.Index, "EndActionBar 应该在 EndRightGroup 内部");
+
+        var groupEnd = xaml.IndexOf("</WrapPanel>", groupMatch.Index, StringComparison.Ordinal);
+        Assert.True(groupEnd > 0, "头部外层应是 WrapPanel");
+        Assert.True(cardMatch.Index > groupEnd,
+            "EndAutoPanel 必须在头部 WrapPanel 之外(固定在右上角), 不能回到内容流里");
     }
 
     /// <summary>
-    /// ★ 契约: 普通态与连播态互斥, 可见性只走 EndPage.cs 的 SetEndPanels。
+    /// ★ 契约: 头部宽度自适应必须**实测**宽度, 不能写死常量; 卡片让位必须走专用方法。
+    ///
+    /// 旧实现 `reserved = 44 + 12 + 14 + 92 + 16 + 310` 是按 12px 基准字号手算的。
+    /// 字号设置上线后(默认 110%)关注按钮与动作栏标签都变宽了, 常量失准 ⇒ 留给 UP 名的
+    /// 宽度算多了 ⇒ 名字撑大 ⇒ 整行挤不下。这正是用户报的 bug 的成因。
     /// </summary>
     [Fact]
-    public void 播完页两态互斥()
+    public void 头部宽度按实测组宽预留()
+    {
+        var path = Path.Combine(RepoRoot, "BiliDesk", "Views", "Windows", "PlayerWindow.EndPage.cs");
+        var src = File.ReadAllText(path);
+
+        Assert.Contains("EndRightGroup", src);
+        // 必须读 ActualWidth(实测), 而不是只用常量
+        Assert.Contains("ActualWidth", src);
+        Assert.Contains("CanShowInteractionActions", src);
+        Assert.Contains("SetEndInteractionActionsVisible", src);
+        // 窄窗留白: 必须跟着视频区宽度变, 否则最小窗口下右侧被截断。
+        Assert.Contains("ApplyEndPagePadding", src);
+        // 旧的那条硬编码预留串不能再出现
+        Assert.DoesNotContain("double reserved = 44 + 12 + 14 + 92 + 16 + 310", src);
+    }
+
+    /// <summary>
+    /// ★ 契约: 播完页固定居中、禁止滚动；高度不足时减少推荐行数，不缩放控件。
+    /// </summary>
+    [Fact]
+    public void 播完页内容固定居中且禁止滚动()
     {
         var xamlPath = Path.Combine(RepoRoot, "BiliDesk", "Views", "Windows", "PlayerWindow.xaml");
         var xaml = File.ReadAllText(xamlPath);
-        Assert.Contains("x:Name=\"EndNormalPanel\"", xaml);
-        Assert.Contains("x:Name=\"EndAutoPanel\"", xaml);
 
-        var endPage = File.ReadAllText(Path.Combine(RepoRoot, "BiliDesk", "Views", "Windows", "PlayerWindow.EndPage.cs"));
-        Assert.Contains("SetEndPanels", endPage);
-        Assert.DoesNotContain("RefreshEndRelated", endPage);
-        Assert.DoesNotContain("EndPagePolicy", endPage);
+        var panelMatch = Regex.Match(xaml, @"<ScrollViewer x:Name=""EndFullPanel""[^>]*>");
+        Assert.True(panelMatch.Success, "找不到 EndFullPanel");
+        Assert.Contains("VerticalScrollBarVisibility=\"Disabled\"", panelMatch.Value);
+        Assert.Contains("HorizontalScrollBarVisibility=\"Disabled\"", panelMatch.Value);
+        Assert.Contains("MinHeight=\"{Binding ViewportHeight", xaml);
+        Assert.Contains("x:Name=\"EndContentColumn\"", xaml);
+        var colMatch = Regex.Match(xaml, @"<StackPanel x:Name=""EndContentColumn""[^>]*>");
+        Assert.True(colMatch.Success, "找不到 EndContentColumn");
+        Assert.Contains("VerticalAlignment=\"Center\"", colMatch.Value);
+        Assert.DoesNotContain("x:Name=\"EndContentViewbox\"", xaml);
 
-        var autoplay = File.ReadAllText(Path.Combine(RepoRoot, "BiliDesk", "Views", "Windows", "PlayerWindow.Autoplay.cs"));
-        Assert.Contains("SetEndPanels(normal: !visible)", autoplay);
+        var csPath = Path.Combine(RepoRoot, "BiliDesk", "Views", "Windows", "PlayerWindow.EndPage.cs");
+        var src = File.ReadAllText(csPath);
+        Assert.DoesNotContain("EndContentColumn.Margin =", src);
+        Assert.DoesNotContain("ApplyEndCardPlacement", src);
+        Assert.Contains("EndContentColumn.Width", src);
+        Assert.Contains("EndPagePolicy.RowsFor", src);
+        Assert.Contains("OnEndFullPanelSizeChanged", src);
     }
 
     /// <summary>

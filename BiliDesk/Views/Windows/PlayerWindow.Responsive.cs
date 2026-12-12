@@ -201,6 +201,8 @@ public partial class PlayerWindow : FluentWindow
         if (BtnDanmakuArea == null || VolumeSlider == null) return;
         var width = e.NewSize.Width;
         ApplyControlBarTiers(width);
+        // 播完页推荐网格按视频区宽度分档(4/3/2 列), 尺寸一变要重算(见 PlayerWindow.EndPage.cs)。
+        QueueEndPageRelayout();
         // 字幕的字号/最大宽跟着视频区尺寸走(全屏/铺满/窄窗都要重算)(2026-11-15)
         ApplySubtitleStyle();
         // 章节胶囊(2026-11-21): 窄窗收成图标按钮。

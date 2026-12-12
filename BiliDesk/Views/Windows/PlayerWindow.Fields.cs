@@ -778,6 +778,13 @@ public partial class PlayerWindow : FluentWindow
     private string _coverUrl = "";
 
     /// <summary>
+    /// 当前 UP 头像已解码的位图(<see cref="LoadUpAvatarAsync"/> 回填)。
+    /// 用途: 播完页那枚 44px 圆框要贴同一张头像 —— 不复用就得为它再下载/解码一次。
+    /// ★ 引用类型, 自检本来不审; 换片时由新的加载覆盖, 不需要单独清。
+    /// </summary>
+    private System.Windows.Media.Imaging.BitmapSource? _upAvatarBitmap;
+
+    /// <summary>
     /// UP 主头像加载的代次(每次发起加载 / 换片源 +1)。
     ///
     /// ★★ 不能拿 <see cref="_mediaEpoch"/> 当这道闸(2026-12-10 用户报"有些 UP 主头像不显示"):
