@@ -426,7 +426,7 @@
             <Border Style="{StaticResource SettingsCardStyle}">
                 <StackPanel>
                     <!-- 滚轮速度(2026-11-07 新增): 一格滚轮滑多远。
-                         ★ 滚动是"按这个距离 + 缓动曲线滑过去"(见 Helpers/WheelScroll), 不是瞬移。
+                         ★ 滚动是"按这个距离 + 弹簧物理滑过去"(见 Helpers/WheelScroll), 不是瞬移。
                          ★ 条目滚动的虚拟化列表(动态页动态流、会话列表等)保持引擎原生的"一格 3 条",
                            不跟着加速 —— 再乘倍数会一笔跳过好几张整卡。 -->
                     <Grid Style="{StaticResource SettingsRowStyle}">

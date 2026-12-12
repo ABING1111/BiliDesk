@@ -152,7 +152,7 @@ public partial class App : Application
         // 全局中键自动滚动(浏览器同款): 注册 ScrollViewer 类处理器, 一次装好全应用生效
         MiddleClickAutoscroll.Install();
 
-        // 全局滚轮: "按设置的距离 + 缓动曲线滑过去" —— 引擎原生是逐格瞬移,
+        // 全局滚轮: "按设置的距离 + 弹簧物理滑过去" —— 引擎原生是逐格瞬移,
         // 观感一顿一顿的(2026-11-07 用户要求改成有滑动的曲线)。
         WheelScroll.Install();
 

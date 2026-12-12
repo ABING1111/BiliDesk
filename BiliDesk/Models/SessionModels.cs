@@ -343,7 +343,7 @@ public class AppSettings
 
     /// <summary>
     /// 鼠标滚轮速度百分比(100 = 与系统默认一格的距离相同, 默认 250 = 2.5 倍)。
-    /// 只放大"一格滑多远", 缓动曲线由 Helpers/WheelScroll 统一施加。
+    /// 只放大"一格滑多远", 弹簧平滑由 Helpers/WheelScroll 统一施加。
     /// 范围见 Helpers/WheelScroll.MinPercent/MaxPercent。
     /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
     /// </summary>

@@ -233,7 +233,7 @@
 
                         <!-- ★ 2026-11-28 用户要求"左栏会话列表滚轮平滑":
                              默认 ScrollUnit=Item 时偏移单位是"条", 全局 WheelScroll 的按像素
-                             两级低通会主动跳过(见 WheelScroll.IsItemScrolling), 一格滚轮 = 瞬移 3 行。
+                             弹簧平滑会主动跳过(见 WheelScroll.IsItemScrolling), 一格滚轮 = 瞬移 3 行。
                              与 FollowPage 的 FollowUserListStyle 同款改成 Pixel 后, 偏移是像素,
                              左栏同样走全局平滑滚轮, 距离由设置页「滚轮速度」统一控制。 -->
                         <ListBox x:Name="SessionList" ItemsSource="{Binding Sessions}"
