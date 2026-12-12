@@ -274,7 +274,7 @@ public partial class PlayerWindow : FluentWindow
         if (EndRelatedPanel == null || EndRelatedList == null) return;
         if (_isLocalPlayback || _isLive || !Svc.Settings.ShowRelatedVideos)
         {
-            EndRelatedPanel.Visibility = Visibility.Collapsed;
+            SetEndRelatedPanelVisible(false);
             EndRelatedList.ItemsSource = null;
             return;
         }
@@ -299,12 +299,12 @@ public partial class PlayerWindow : FluentWindow
         if (count == 0)
         {
             // 还没回来 / 加载失败: 整块收起, 不留空标题(看着像功能坏了)。
-            EndRelatedPanel.Visibility = Visibility.Collapsed;
+            SetEndRelatedPanelVisible(false);
             EndRelatedList.ItemsSource = null;
             return;
         }
 
-        EndRelatedPanel.Visibility = Visibility.Visible;
+        SetEndRelatedPanelVisible(true);
         // ★ 只在"条数或首条"真的变了时换 ItemsSource: 尺寸每变一次就重挂会重建全部卡片
         //   (容器、模板、封面异步加载全重跑), 拖窗口时肉眼可见地闪。
         //   ★ 列数/行数变化时条数也会跟着变，所以这里不必单独判列数 ——
@@ -312,6 +312,25 @@ public partial class PlayerWindow : FluentWindow
         var shown = EndRelatedList.ItemsSource as IReadOnlyList<VideoItem>;
         if (shown == null || shown.Count != count || !ReferenceEquals(shown[0], all[0]))
             EndRelatedList.ItemsSource = all.Take(count).ToList();
+    }
+
+    /// <summary>
+    /// 显示/收起「相关推荐」区块, 并同步头部对齐方式。
+    ///
+    /// ★ 为什么头部对齐要跟着推荐区一起切(2026-12-12): 内容列 <c>EndContentColumn</c> 是
+    ///   固定宽度、居中的一条"带子", 头部 <c>WrapPanel</c>(UP 信息 + 动作栏)默认铺满它。
+    ///   有相关推荐时铺满是**对的** —— 头部与下方网格左缘对齐; 但关掉「显示相关视频」后网格
+    ///   整块收起, 页面上只剩头部这一行, 铺满会让它在内容列里贴左, 视觉上明显偏左。
+    ///   所以: 有网格 → 铺满(Stretch); 没网格 → 整行居中(Center)。
+    /// </summary>
+    private void SetEndRelatedPanelVisible(bool visible)
+    {
+        if (EndRelatedPanel != null)
+            EndRelatedPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        if (EndHeaderPanel != null)
+            EndHeaderPanel.HorizontalAlignment = visible
+                ? HorizontalAlignment.Stretch
+                : HorizontalAlignment.Center;
     }
 
     /// <summary>

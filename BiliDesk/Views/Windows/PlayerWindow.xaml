@@ -1777,7 +1777,7 @@
                                                    第二行 —— 任何宽度都不会重叠、也不会裁掉按钮。
                                                  ★ 名字用省略号收尾, 且 MaxWidth 由代码按视频区宽度算
                                                    (见 ApplyEndHeaderResponsive); 不设上限时长名字会把动作栏永远顶到下一行。 -->
-                                            <WrapPanel Orientation="Horizontal">
+                                            <WrapPanel x:Name="EndHeaderPanel" Orientation="Horizontal">
                                                 <!-- 左: 头像 + 名字 + 关注 -->
                                                 <StackPanel x:Name="EndUpPanel" Orientation="Horizontal"
                                                             VerticalAlignment="Center" Margin="0,0,16,0">
