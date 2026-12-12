@@ -948,4 +948,28 @@ public partial class PlayerWindow : FluentWindow
         if (_isFastForwarding) StopFastForward();
         HideSpeedOsd();
     }
+
+    // --- SponsorBlock(跳过社区标注的赞助 / 片头片尾片段) ---
+    // 原始数据(未过滤, 含所有类别)与"按当前设置挑出来的"分开存:
+    // 用户在设置页改类别时, 用原始数据就能立刻重算, 不必再问一次第三方服务。
+    private IReadOnlyList<SponsorSegment> _sponsorRaw = Array.Empty<SponsorSegment>();
+    private IReadOnlyList<SponsorSegment> _sponsorActive = Array.Empty<SponsorSegment>();
+
+    /// <summary>
+    /// 已经处理过的片段 UUID(自动跳过过的, 以及被用户「撤回」的)。
+    /// 处理过就不再自动跳 —— 否则用户一点撤回就又被跳走, 撤回等于无效。
+    /// </summary>
+    private readonly HashSet<string> _sponsorHandled = new(StringComparer.Ordinal);
+
+    /// <summary>最近一次自动跳过的片段(「撤回」要用它算回到哪一秒)</summary>
+    private SponsorSegment? _lastSkipSeg;
+    private DispatcherTimer? _skipNoticeTimer;
+
+    /// <summary>
+    /// 本次取片段请求的取消源: 换片 / 关窗要能立刻掐掉, 别让上一个视频的查询继续跑。
+    /// </summary>
+    private CancellationTokenSource? _sponsorCts;
+
+    /// <summary>片段剩余不足这么多毫秒时不跳: 跳到片段末尾只前进一点点, 反而像画面抽了一下</summary>
+    private const long SponsorMinRemainMs = 500;
 }

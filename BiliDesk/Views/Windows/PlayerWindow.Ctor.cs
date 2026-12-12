@@ -177,8 +177,13 @@ public partial class PlayerWindow : FluentWindow
         // (Loaded 时 ActualWidth 可能仍是 0)。SizeChanged 才是可靠信号。
         DescText.SizeChanged += (_, _) => UpdateDescFold();
 
+        // 跳过赞助片段: 开关/类别一变就重算(关掉要立刻停, 改类别要立刻生效)
+        Svc.Settings.SponsorBlockChanged += OnSponsorSettingsChanged;
         // 字幕设置(2026-11-15): 字号/开关在设置页改了要立刻反映到播放中的窗口
         Svc.Settings.SubtitleSettingsChanged += OnSubtitleSettingsChanged;
+        // 进度条色块是按像素摆的, 控件一改宽度就得重画(窗口缩放、切全屏、控制栏重排都会触发)。
+        // 重画成本只有几个 Rectangle, 不必做节流。
+        SponsorMarks.SizeChanged += (_, _) => RenderSponsorMarks();
         // 章节刻度是按像素摆的, 控件一改宽度就得重画(窗口缩放、切全屏、控制栏重排都会触发)。
         // 一章一个 Rectangle, 成本可忽略, 不做节流。
         ChapterMarks.SizeChanged += (_, _) => RenderChapterMarks();
@@ -465,6 +470,10 @@ public partial class PlayerWindow : FluentWindow
         _progressTimer.Tick += (_, _) =>
         {
             UpdateProgressUi();
+            // 跳过判定挂在同一个心跳上, 不另开定时器: 100ms/500ms 两种间隔它都会跟着走。
+            // 必须在 UpdateProgressUi 之后 —— 后者在"跳转等待期"会提前 return, 而这里的
+            // 判据(_pendingSeekMs)本来就要求"上一次跳转已经确认", 顺序正好对得上。
+            MaybeSkipSponsorSegment();
             // 当前章节(胶囊文案)也挂在同一条心跳上(2026-11-21): 章节是"跟着播放位置走"的
             // 纯显示, 独立定时器没有任何收益, 反而多一个要清理的计时器。
             UpdateChapterUi();

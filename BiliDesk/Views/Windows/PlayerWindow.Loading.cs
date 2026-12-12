@@ -958,6 +958,17 @@ public partial class PlayerWindow : FluentWindow
         // 异步请求回来 —— 那中间几百毫秒里, 界面上挂着的还是**上一条**的推荐,
         // 用户一点就跳到一个跟当前标题完全对不上的视频。
         ClearRelatedPanel();
+        // SponsorBlock: 上一片的片段数据与"已处理"记录全部作废。
+        // 掐掉那个查询同样重要 —— 否则上一个视频的响应回来了会写进新视频的状态。
+        CancelSponsorFetch();
+        _sponsorRaw = Array.Empty<SponsorSegment>();
+        _sponsorActive = Array.Empty<SponsorSegment>();
+        _sponsorHandled.Clear();
+        _lastSkipSeg = null;
+        HideSkipNotice();
+        // 进度条上的旧色块也要立刻清掉: 本地文件/直播这两条路根本不会去取片段,
+        // 不主动刷新的话上一条视频的色块会一直挂在进度条上。
+        RenderSponsorMarks();
         _totalMs = 0;
         // 新的直播/视频都从服务端默认清晰度开始; 同一直播的重连/重播不经过这里, 会沿用上次选的档。
         _liveQn = 0;
@@ -1828,7 +1839,7 @@ public partial class PlayerWindow : FluentWindow
             if (tab != null) tab.IsChecked = true;
         }
         var sw = Stopwatch.StartNew();
-        long tDetail = 0, tPlayUrl = 0, tRemux = 0;
+        long tDetail = 0, tPlayUrl = 0, tRemux = 0, tSponsor = 0;
 
         ShowLoading("正在获取视频信息…");
         FailOverlay.Visibility = Visibility.Collapsed;
@@ -1902,6 +1913,11 @@ public partial class PlayerWindow : FluentWindow
             {
                 _ = LoadCommentsAsync();
             }
+
+            // ★ 片段查询**立刻发起, 与下面"取播放地址 / 合流下载"并行** ——
+            // 起播**不等它**(服务端首包可能很慢); 回来得早才做开场空降,
+            // 否则由 500ms 心跳补跳(见 BeforePlayApplySponsorAsync)。
+            var sponsorTask = FetchSponsorSegmentsAsync();
 
             // ★ 播放器信息(字幕轨 + 章节)**并行发起**(2026-11-15 / 2026-11-21):
             //   用的是刚定下来的 cid, 且**不 await** —— 轨道列表/章节晚几秒到完全没关系
@@ -2016,7 +2032,7 @@ public partial class PlayerWindow : FluentWindow
             WriteLibVLCDebug(
                 $"\n[Timing] bvid={_currentBvid} detail={tDetail}ms " +
                 $"playurl={tPlayUrl - tDetail}ms remux={tRemux - tPlayUrl}ms " +
-                $"toPlay={sw.ElapsedMilliseconds}ms " +
+                $"sponsor={tSponsor - tRemux}ms toPlay={sw.ElapsedMilliseconds}ms " +
                 $"source={(local != null ? "local" : "remote")} qn={actualQn} " +
                 $"cdnWait=0\n");
 
@@ -2036,6 +2052,13 @@ public partial class PlayerWindow : FluentWindow
             var resumeValid = resumePlan != null && resumeMs > 0 &&
                               ResumePolicy.IsResumable(resumeMs, durMs);
             _resumeAfterSwitchMs = resumeValid ? resumeMs : 0;
+
+            // 片段数据: 只落地"已经回来"的结果 —— 绝不为它推迟起播(见 BeforePlayApplySponsorAsync)。
+            // 放在续播赋值之后: 开场空降(片段盖住 0 秒)与"续播计划"互斥, 续播优先。
+            await BeforePlayApplySponsorAsync(sponsorTask);
+            tSponsor = sw.ElapsedMilliseconds;
+            if (_closing || gen != _loadGen) return;
+
             if (resumePlan != null)
                 WriteLibVLCDebug(
                     $"[Resume] plan pos={resumeMs}ms source={resumePlan.Source} dur={durMs}ms " +

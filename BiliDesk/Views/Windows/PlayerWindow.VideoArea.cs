@@ -455,6 +455,7 @@ public partial class PlayerWindow : FluentWindow
         if (Mouse.LeftButton != MouseButtonState.Pressed) return;
         // 控制栏按钮 / 弹层上的点击有各自的处理, 不能补成"暂停"
         if (ControlBar != null && ControlBar.IsMouseOver) return;
+        if (SkipNoticeBorder != null && SkipNoticeBorder.IsMouseOver) return;
         if (AnyPlayerPopupOpen) return;
         if (VideoAreaRoot != null && !VideoAreaRoot.IsMouseOver) return;
 

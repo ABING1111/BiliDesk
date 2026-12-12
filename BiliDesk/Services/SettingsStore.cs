@@ -254,6 +254,12 @@ public class SettingsStore
     /// </summary>
     public RecommendSource RecommendSource { get; set; } = RecommendSource.Web;
 
+    /// <summary>是否启用"跳过赞助片段"(默认关, 原因见 AppSettings.SponsorBlockEnabled)</summary>
+    public bool SponsorBlockEnabled { get; set; }
+
+    /// <summary>要跳过的片段类别(逗号分隔的服务端 category 原值)</summary>
+    public string SponsorBlockCategories { get; set; } = SponsorCategories.Sponsor;
+
     /// <summary>
     /// 主题色(强调色)的 `#RRGGBB`。空 = 用默认的 B 站粉。
     /// 老配置没有这个字段 → 反序列化保持初始化值(空串) → 自动落到默认色。
@@ -849,6 +855,12 @@ public class SettingsStore
     /// </summary>
     public event Action? RecommendSourceChanged;
 
+    /// <summary>
+    /// SponsorBlock 开关 / 类别变更。播放器据此重算"当前该跳哪些片段" ——
+    /// 关掉要立刻停跳, 改类别要立刻生效, 否则用户会以为开关是坏的。
+    /// </summary>
+    public event Action? SponsorBlockChanged;
+
     /// <summary>全局亚克力开关变化。所有已打开的窗口据此重设背景(见 FluentWindow.ApplyChrome)</summary>
     public event Action? AcrylicChanged;
 
@@ -1013,6 +1025,11 @@ public class SettingsStore
         RecommendSource = Enum.IsDefined(typeof(RecommendSource), s.RecommendSource)
             ? s.RecommendSource
             : RecommendSource.Web;
+
+        // 类别串要 Sanitize: 配置里可能留着本应用不做的旧类别, 或被手改坏 ——
+        // 不清掉就会出现"界面上一个都没勾、后台却还在按旧类别跳"的矛盾。
+        SponsorBlockEnabled = s.SponsorBlockEnabled;
+        SponsorBlockCategories = SponsorCategories.Sanitize(s.SponsorBlockCategories);
 
         // 主题色: 老配置没有这个字段(空串) → 保持默认的 B 站粉
         AccentColor = s.AccentColor ?? "";
@@ -1335,6 +1352,8 @@ public class SettingsStore
         FilterBlockedTitles = FilterBlockedTitles,
         PreferredQualityQn = PreferredQualityQn,
         RecommendSource = RecommendSource,
+        SponsorBlockEnabled = SponsorBlockEnabled,
+        SponsorBlockCategories = SponsorBlockCategories,
         AccentColor = AccentColor,
         UiFontFamily = UiFontFamily,
         Shortcuts = new Dictionary<string, string>(Shortcuts),
@@ -1560,6 +1579,21 @@ public class SettingsStore
     /// ★ 2026-11-07 收敛到 Helpers.AtomicFile: 仓库里同一惯用法已有四份, 只留一份。
     /// </summary>
     private static void WriteAtomic(string json) => AtomicFile.WriteAllText(FilePath, json);
+
+    /// <summary>
+    /// 改"跳过赞助片段"的开关与类别并落盘。
+    /// 两个值放在同一个方法里: 它们总是被同一个界面动, 分开写迟早出现"改了类别却把开关重置"。
+    /// </summary>
+    public void SetSponsorBlock(bool enabled, string categories)
+    {
+        var next = categories ?? "";
+        if (SponsorBlockEnabled == enabled &&
+            string.Equals(SponsorBlockCategories, next, StringComparison.Ordinal)) return;
+        SponsorBlockEnabled = enabled;
+        SponsorBlockCategories = next;
+        Save();
+        SponsorBlockChanged?.Invoke();
+    }
 
     /// <summary>改"关闭时最小化到托盘"并落盘</summary>
     public void SetCloseToTray(bool value)

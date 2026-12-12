@@ -133,6 +133,10 @@ public static class SettingsSearchCatalog
                 "托盘 最小化 后台 隐藏"),
 
             // ==================== 播放 ====================
+            new(TabPlayback, TabTitles[TabPlayback], "跳过赞助片段", "自动跳过赞助片段",
+                "赞助 广告 恰饭 sponsorblock 跳过 片段 空降"),
+            new(TabPlayback, TabTitles[TabPlayback], "跳过赞助片段", "跳过的类别",
+                "类别 片段 类型 赞助 广告 跳过 片头 片尾"),
             new(TabPlayback, TabTitles[TabPlayback], "画质", "记住播放器窗口大小和位置",
                 "播放器 窗口 大小 位置 记忆 尺寸"),
             new(TabPlayback, TabTitles[TabPlayback], "画质", "记住主界面窗口大小和位置",

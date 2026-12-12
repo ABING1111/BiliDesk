@@ -24,6 +24,8 @@ public static class Svc
     public static PassportService Passport => PassportService.Instance;
     public static WebView2Service WebView2 { get; } = new();
     public static PlayerService Player { get; } = new();
+    /// <summary>赞助片段标注数据源(SponsorBlock 兼容服务端, 社区接手的 BiliFlashDrop)</summary>
+    public static SponsorBlockService SponsorBlock => SponsorBlockService.Instance;
     /// <summary>视频线路(CDN)测速与选择, 设置页可配</summary>
     public static CdnService Cdn => CdnService.Instance;
     public static HistorySyncService HistorySync => HistorySyncService.Instance;
