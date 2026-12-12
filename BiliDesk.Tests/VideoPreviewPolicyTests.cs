@@ -82,11 +82,25 @@ public class VideoPreviewPolicyTests
     public void Cache_FutureTimestampTreatedAsStale()
         => Assert.False(VideoPreviewPolicy.IsCacheFresh(500, 1_000, 10_000));
 
-    [Fact]
-    public void FrameSize_Is16By9()
+    [Theory]
+    [InlineData(1920, 1080, 480, 270)]   // 横屏 16:9: 宽边贴满
+    [InlineData(360, 640, 270, 480)]     // 竖屏 9:16: 高边贴满, 不再被拉成横屏
+    [InlineData(640, 360, 480, 270)]     // 横屏
+    [InlineData(500, 500, 480, 480)]     // 正方形
+    [InlineData(100, 400, 120, 480)]     // 细长竖屏
+    public void FitFrame_PreservesAspectWithinMaxBox(int sw, int sh, int expectedW, int expectedH)
     {
-        // 卡片封面按 16:9 排版, 预览帧也必须是 16:9, 否则 Image 的 Stretch=Fill 会拉伸变形
-        Assert.Equal(16, VideoPreviewPolicy.FrameWidth / 30);
-        Assert.Equal(9, VideoPreviewPolicy.FrameHeight / 30);
+        var (w, h) = VideoPreviewPolicy.FitFrame(sw, sh);
+        Assert.Equal(expectedW, w);
+        Assert.Equal(expectedH, h);
+        Assert.True(w <= VideoPreviewPolicy.FrameMaxWidth);
+        Assert.True(h <= VideoPreviewPolicy.FrameMaxHeight);
     }
+
+    [Theory]
+    [InlineData(0, 100)]
+    [InlineData(100, 0)]
+    [InlineData(-1, -1)]
+    public void FitFrame_InvalidSource_ReturnsZero(int sw, int sh)
+        => Assert.Equal((0, 0), VideoPreviewPolicy.FitFrame(sw, sh));
 }

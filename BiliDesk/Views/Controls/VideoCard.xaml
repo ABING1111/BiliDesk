@@ -38,14 +38,24 @@
                      ★ 默认 Collapsed + IsHitTestVisible=False: 不参与命中测试, 点/拖/悬停都与"没有它"完全一致;
                        真正显示/隐藏由 VideoCard 实现 IVideoPreviewTarget 的 OnPreviewStarted/Ended 控制。
                      ★ 放在 CoverBox **之后**、角标/阴影**之前**: 盖住封面, 又不会把"稍后再看"按钮、
-                       底部阴影盖掉。Stretch=Fill: 预览帧就是按卡片封面的 16:9 比例生成的(RV32 480×270)。 -->
+                       底部阴影盖掉。
+                     ★ 2026-12-12 修"竖屏视频预览被拉成横屏": 预览帧现在按源宽高比生成,
+                       这里必须用 Stretch=Uniform 等比显示 —— 用 Fill 会把竖屏帧重新拉回 16:9。
+                       等比缩放后两侧(竖屏)或上下(超宽)留空, 由外面这层近黑底兜住。 -->
                 <Border x:Name="PreviewBox" CornerRadius="8"
+                        Background="#010101"
                         IsHitTestVisible="False" Visibility="Collapsed"
                         RenderOptions.BitmapScalingMode="LowQuality"
                         SnapsToDevicePixels="True">
-                    <Border.Background>
-                        <ImageBrush x:Name="PreviewBrush" Stretch="Fill" />
-                    </Border.Background>
+                    <!-- 内层 Border 只负责把 ImageBrush 画在圆角里:
+                         外层 Border 的 CornerRadius 不裁子元素, 位图直接当外层 Background
+                         又没法同时铺一层黑底。 -->
+                    <Border CornerRadius="8">
+                        <Border.Background>
+                            <ImageBrush x:Name="PreviewBrush" Stretch="Uniform"
+                                        AlignmentX="Center" AlignmentY="Center" />
+                        </Border.Background>
+                    </Border>
                 </Border>
 
                 <!-- 底部阴影(2026-11-28): 角标改成 B 站式纯白文字/图标后不再各自带黑底,

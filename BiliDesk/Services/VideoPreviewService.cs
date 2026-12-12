@@ -173,8 +173,7 @@ public sealed class VideoPreviewService
         try
         {
             var lib = VlcCore.Get();
-            session = new PreviewSession(target, lib, VideoPreviewPolicy.FrameWidth,
-                VideoPreviewPolicy.FrameHeight, _dispatcher);
+            session = new PreviewSession(target, lib, _dispatcher);
 
             var media = BuildMedia(lib, url);
             bool ok;
@@ -204,7 +203,6 @@ public sealed class VideoPreviewService
         }
 
         _session = session;
-        target.OnPreviewStarted(session.Frame);
         StartLoopTimer();
     }
 
@@ -346,7 +344,6 @@ public sealed class VideoPreviewService
     {
         public IVideoPreviewTarget Target { get; }
         public VlcMediaPlayer Player { get; }
-        public WriteableBitmap Frame { get; }
         /// <summary>会话创建时刻(TickCount64), 供"最长存活时间"兜底。</summary>
         public long StartedAt { get; } = Environment.TickCount64;
 
@@ -354,37 +351,38 @@ public sealed class VideoPreviewService
         public bool HasFrame => Volatile.Read(ref _framesSeen) > 0;
         private int _framesSeen;
 
-        private readonly IntPtr _buffer;
-        private readonly int _width;
-        private readonly int _height;
-        private readonly int _pitch;
-        private readonly int _length;
+        /// <summary>帧缓冲尺寸/地址由 libvlc 的 format 回调按源宽高比决定(见 OnFormat)。</summary>
+        private readonly object _bufferLock = new();
+        private IntPtr _buffer;
+        private int _width;
+        private int _height;
+        private int _pitch;
+        private int _length;
+
         private readonly Dispatcher _dispatcher;
 
-        // 这两个委托必须用字段钉住: LibVLCSharp 只把委托的 native thunk 交给 libvlc,
+        // 这些委托必须用字段钉住: LibVLCSharp 只把委托的 native thunk 交给 libvlc,
         // 托管侧一旦被 GC 回收, 回调就会落空 —— 表现为"偶尔一进来就崩"。
+        private readonly VlcMediaPlayer.LibVLCVideoFormatCb _formatCb;
+        private readonly VlcMediaPlayer.LibVLCVideoCleanupCb _cleanupCb;
         private readonly VlcMediaPlayer.LibVLCVideoLockCb _lockCb;
         private readonly VlcMediaPlayer.LibVLCVideoDisplayCb _displayCb;
         // 帧像素的借用池: 解码线程拷出一帧, UI 线程贴完再还回来。最多 2~3 块, 不产生每帧新数组。
         private readonly ConcurrentQueue<byte[]> _pool = new();
         private readonly object _pendingLock = new();
-        private byte[]? _pending;
+        private (byte[] Data, int Width, int Height, int Pitch)? _pending;
         private int _uiScheduled;
+
+        /// <summary>UI 线程上创建的预览位图; 尺寸要等 format 回调报出源宽高比后才能定。</summary>
+        private WriteableBitmap? _frame;
 
         private volatile bool _disposed;
         private bool _registered;
 
-        public PreviewSession(IVideoPreviewTarget target, LibVLC lib, int width, int height, Dispatcher dispatcher)
+        public PreviewSession(IVideoPreviewTarget target, LibVLC lib, Dispatcher dispatcher)
         {
             Target = target;
-            _width = width;
-            _height = height;
-            _pitch = width * 4;
-            _length = _pitch * height;
             _dispatcher = dispatcher;
-
-            _buffer = Marshal.AllocHGlobal(_length);
-            Frame = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
 
             // ★★★ 不要设 `Mute = true`(2026-12-03 修"debug 版 BiliDesk 每次都被系统静音"):
             //   LibVLC 的 Mute 是**共享 LibVLC 实例级**的状态, 不是单个 MediaPlayer 的私有开关。
@@ -393,62 +391,155 @@ public sealed class VideoPreviewService
             //   结果就是 Windows 音量合成器里整个 BiliDesk 被静音, 用户每次都得去设置里手动取消。
             //   预览媒体本来就带 `:no-audio`(见 BuildMedia), 根本没有声音, 不需要也不允许碰 Mute。
             Player = new VlcMediaPlayer(lib);
-            // RV32 = libvlc 的 32 位 RGB(little-endian 字节序 B,G,R,A), 正好对上 WPF 的 Bgra32。
-            // 指定固定 480×270: libvlc 的转换链会把源帧缩放/转到这个格式, 我们不必关心源分辨率。
-            Player.SetVideoFormat("RV32", (uint)width, (uint)height, (uint)_pitch);
 
+            // ★ 不再 SetVideoFormat(固定 480×270): 那个 API 会把**任何源**拉伸到指定尺寸,
+            //   libvlc 的 vmem 输出不认源宽高比。改用 format 回调, 在 libvlc 报出源宽高后
+            //   按比例算输出尺寸(见 OnFormat) —— 竖屏源不会再被拉成横屏。
+            //   RV32 = libvlc 的 32 位 RGB(little-endian 字节序 B,G,R,A), 正好对上 WPF 的 Bgra32。
+            _formatCb = OnFormat;
+            _cleanupCb = OnCleanup;
             _lockCb = OnLock;
             _displayCb = OnDisplay;
+            Player.SetVideoFormatCallbacks(_formatCb, _cleanupCb);
             Player.SetVideoCallbacks(_lockCb, null, _displayCb);
 
             VlcCore.RegisterPlayer();
             _registered = true;
         }
 
+        /// <summary>
+        /// libvlc 建立/重建 vout 时调用: 给出源宽高, 由我们决定输出缓冲的尺寸与像素格式。
+        ///
+        /// ★ 这是阻止"竖屏被拉成横屏"的关键入口(2026-12-12): 固定 SetVideoFormat 只接受
+        ///   一个尺寸, libvlc 会把源画面**拉伸**进去; format 回调让我们按源宽高比
+        ///   把画面装进 480×480 的框(见 VideoPreviewPolicy.FitFrame), 画面本身不变形。
+        ///   返回 1 = 一个平面(RV32 是紧凑打包格式)。
+        /// </summary>
+        private uint OnFormat(ref IntPtr opaque, IntPtr chroma, ref uint width, ref uint height,
+            ref uint pitches, ref uint lines)
+        {
+            if (_disposed) return 0;
+
+            var (w, h) = VideoPreviewPolicy.FitFrame((int)width, (int)height);
+            if (w <= 0 || h <= 0) return 0;
+
+            var pitch = w * 4;
+            var length = pitch * h;
+            lock (_bufferLock)
+            {
+                // 同一尺寸(vout 反复协商)复用缓冲; 尺寸变了换新的, 旧的立刻释放。
+                if (_buffer == IntPtr.Zero || _width != w || _height != h)
+                {
+                    FreeBufferLocked();
+                    _buffer = Marshal.AllocHGlobal(length);
+                }
+                _width = w;
+                _height = h;
+                _pitch = pitch;
+                _length = length;
+            }
+
+            var fourcc = new byte[] { (byte)'R', (byte)'V', (byte)'3', (byte)'2', 0 };
+            Marshal.Copy(fourcc, 0, chroma, fourcc.Length);
+            width = (uint)w;
+            height = (uint)h;
+            pitches = (uint)pitch;
+            lines = (uint)h;
+            return 1;
+        }
+
+        /// <summary>vout 关闭时 libvlc 会调这里: 释放当前缓冲。</summary>
+        private void OnCleanup(ref IntPtr opaque)
+        {
+            lock (_bufferLock) FreeBufferLocked();
+        }
+
+        private void FreeBufferLocked()
+        {
+            if (_buffer == IntPtr.Zero) return;
+            var old = _buffer;
+            _buffer = IntPtr.Zero;
+            _length = 0;
+            try { Marshal.FreeHGlobal(old); } catch { }
+        }
+
         private IntPtr OnLock(IntPtr opaque, IntPtr planes)
         {
-            // 告诉 libvlc 把这一帧写到这里。返回的也是同一块地址。
-            Marshal.WriteIntPtr(planes, 0, _buffer);
-            return _buffer;
+            lock (_bufferLock)
+            {
+                if (_buffer == IntPtr.Zero) return IntPtr.Zero;
+                // 告诉 libvlc 把这一帧写到这里。返回的也是同一块地址。
+                Marshal.WriteIntPtr(planes, 0, _buffer);
+                return _buffer;
+            }
         }
 
         private void OnDisplay(IntPtr opaque, IntPtr picture)
         {
             if (_disposed) return;
 
-            if (!_pool.TryDequeue(out var arr) || arr.Length != _length)
-                arr = new byte[_length];
+            byte[] arr;
+            int width, height, pitch;
+            // 拷贝期间一直持锁: vout 重建时 OnFormat/OnCleanup 可能释放旧缓冲,
+            // 不能让它们在半拷贝的状态下把内存还掉。
+            lock (_bufferLock)
+            {
+                if (_buffer == IntPtr.Zero || _length <= 0) return;
+                width = _width;
+                height = _height;
+                pitch = _pitch;
 
-            try { Marshal.Copy(_buffer, arr, 0, _length); }
-            catch { _pool.Enqueue(arr); return; }
+                if (!_pool.TryDequeue(out arr!) || arr.Length != _length)
+                    arr = new byte[_length];
+
+                try { Marshal.Copy(_buffer, arr, 0, _length); }
+                catch { _pool.Enqueue(arr); return; }
+            }
 
             Interlocked.Exchange(ref _framesSeen, 1);
 
             lock (_pendingLock)
             {
-                if (_pending != null) _pool.Enqueue(_pending);   // 上一帧还没被贴就丢掉(总是显示最新帧)
-                _pending = arr;
+                if (_pending is { } stale) _pool.Enqueue(stale.Data);   // 上一帧还没被贴就丢掉(总是显示最新帧)
+                _pending = (arr, width, height, pitch);
             }
 
             if (Interlocked.Exchange(ref _uiScheduled, 1) == 0)
                 _dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(PumpFrame));
         }
 
-        /// <summary>UI 线程: 把最新一帧写进 WriteableBitmap。位图更新后 WPF 会自动重绘。</summary>
+        /// <summary>
+        /// UI 线程: 把最新一帧写进 WriteableBitmap。位图在**第一帧到达时**才按实际尺寸创建,
+        /// 因为输出尺寸要等 libvlc 的 format 回调报出源宽高比后才能定(见 OnFormat)。
+        /// ★ 预览画面的显示也由这里触发: 没有赶在起播时贴一张空位图, 用户不会看到"先空白再出帧"。
+        /// </summary>
         private void PumpFrame()
         {
             Interlocked.Exchange(ref _uiScheduled, 0);
 
-            byte[]? arr;
-            lock (_pendingLock) { arr = _pending; _pending = null; }
-            if (arr == null) return;
+            (byte[] Data, int Width, int Height, int Pitch)? pending;
+            lock (_pendingLock) { pending = _pending; _pending = null; }
+            if (pending is not { } frame) return;
 
             if (!_disposed)
             {
-                try { Frame.WritePixels(new Int32Rect(0, 0, _width, _height), arr, _pitch, 0); }
+                var recreate = _frame == null ||
+                               _frame.PixelWidth != frame.Width ||
+                               _frame.PixelHeight != frame.Height;
+                if (recreate)
+                    _frame = new WriteableBitmap(frame.Width, frame.Height, 96, 96, PixelFormats.Bgra32, null);
+
+                try { _frame!.WritePixels(new Int32Rect(0, 0, frame.Width, frame.Height), frame.Data, frame.Pitch, 0); }
                 catch { /* 拆解/换尺寸瞬间忽略 */ }
+
+                // 第一帧或尺寸变化: 把位图交给卡片; 之后原地更新即可, 不必每帧通知。
+                if (recreate)
+                {
+                    try { Target.OnPreviewStarted(_frame!); }
+                    catch (Exception ex) { App.ReportError(ex); }
+                }
             }
-            _pool.Enqueue(arr);
+            _pool.Enqueue(frame.Data);
         }
 
         /// <summary>后台拆解: Stop/Dispose 会阻塞等待解码与 vout 线程, 不能占着 UI 线程。</summary>
@@ -456,12 +547,12 @@ public sealed class VideoPreviewService
         {
             _disposed = true;
             var mp = Player;
-            var buffer = _buffer;
             _ = Task.Run(() =>
             {
                 try { mp.Stop(); } catch { }
                 try { mp.Dispose(); } catch { }
-                try { Marshal.FreeHGlobal(buffer); } catch { }
+                // Stop 通常会触发 OnCleanup 释放缓冲; 这里兜底(幂等), 防止 vout 没走到 cleanup。
+                lock (_bufferLock) FreeBufferLocked();
                 Unregister();
             });
         }

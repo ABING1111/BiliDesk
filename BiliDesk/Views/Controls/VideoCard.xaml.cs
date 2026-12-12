@@ -411,12 +411,16 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
     /// 贴预览画面并淡入(与卡片其它淡入保持同一节奏)。
     /// ★ 位图交给 Border 的 ImageBrush 显示(而不是 Image.Source): 这样预览画面跟着封面的圆角一起裁,
     ///   不会在四角露出方角。WriteableBitmap 原地更新时 ImageBrush 会自动重绘, 不必每帧换 Source。
+    /// ★ 已经可见时不再重播淡入: vout 中途重建会让服务换一张新位图并再通知一次,
+    ///   从 0 再淡入会闪一下。
     /// </summary>
     private void ShowPreview(WriteableBitmap frame)
     {
         if (PreviewBox == null || PreviewBrush == null) return;
+        var wasVisible = PreviewBox.Visibility == Visibility.Visible;
         PreviewBrush.ImageSource = frame;
         PreviewBox.Visibility = Visibility.Visible;
+        if (wasVisible) return;
         PreviewBox.BeginAnimation(UIElement.OpacityProperty,
             new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160))
             {

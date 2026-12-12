@@ -53,11 +53,34 @@ public static class VideoPreviewPolicy
     public const int FirstFrameTimeoutMs = 8_000;
 
     /// <summary>
-    /// 软件渲染的预览帧尺寸(16:9)。桌面端卡片封面本身就是 16:9, 480×270 缩放到最宽的卡片
-    /// 仍清晰, 同时把"每帧 memcpy + WPF 上传"的开销压到很小(约 0.5MB/帧)。
+    /// 软件渲染的预览帧最长边(像素)。
+    ///
+    /// ★ 为什么不是固定的 480×270(2026-12-12 修"竖屏视频预览被拉成横屏"):
+    ///   libvlc 的 vmem 输出会把解码画面**拉伸**到我们指定的缓冲尺寸, 不认源宽高比。
+    ///   以前固定给 16:9, 竖屏源(如 9:16)就被横向拉宽了一倍。现在缓冲尺寸按源宽高比
+    ///   放进 <see cref="FrameMaxWidth"/>×<see cref="FrameMaxHeight"/> 的框里算, 画面不变形;
+    ///   卡片再用 Stretch=Uniform 等比显示, 竖屏就是竖屏。
+    /// ★ 480 对最宽的卡片仍清晰, 最坏一帧 480×480×4 ≈ 0.9MB, 与原来的 0.5MB 同量级。
     /// </summary>
-    public const int FrameWidth = 480;
-    public const int FrameHeight = 270;
+    public const int FrameMaxWidth = 480;
+    public const int FrameMaxHeight = 480;
+
+    /// <summary>
+    /// 把源画面按宽高比缩放进预览框, 返回 vmem 缓冲的尺寸。
+    /// 边长取偶数(RV32 每像素 4 字节, 偶数宽让行宽自然对齐); 源尺寸非法时返回 (0,0)。
+    /// 纯函数, 直接单测。
+    /// </summary>
+    public static (int Width, int Height) FitFrame(int sourceWidth, int sourceHeight)
+    {
+        if (sourceWidth <= 0 || sourceHeight <= 0) return (0, 0);
+
+        var scale = Math.Min(
+            (double)FrameMaxWidth / sourceWidth,
+            (double)FrameMaxHeight / sourceHeight);
+        var width = Math.Max(2, (int)Math.Round(sourceWidth * scale)) & ~1;
+        var height = Math.Max(2, (int)Math.Round(sourceHeight * scale)) & ~1;
+        return (width, height);
+    }
 
     /// <summary>
     /// 这条卡片值不值得做预览。
