@@ -251,7 +251,9 @@ public partial class FavoritesPage : UserControl
     {
         if (!_textWidthCache.TryGetValue(text, out var w))
         {
-            var typeface = new Typeface(FontFamily.Source);
+            // ★ 用 FontFamily 对象而不是它的 Source 字符串: 内置默认字体的 Source 是带目录/族名的
+            //   相对写法(见 UiFont.DefaultFamilyList), 单独用 new FontFamily(Source) 解析不到真正的字体。
+            var typeface = new Typeface(FontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
             var ft = new FormattedText(
                 text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
                 typeface, ChipFontSize, Brushes.Black,

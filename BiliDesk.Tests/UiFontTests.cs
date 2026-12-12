@@ -73,18 +73,21 @@ public class UiFontTests
     }
 
     [Fact]
-    public void BuildSystemSource_默认栈常量未被改动()
+    public void 默认字体栈_内置字体在前_系统字体兜底()
     {
-        // 默认字体栈是 FluentWindow 搬过来的单一来源, 改动它等于改全应用默认观感 —— 用测试钉住
-        Assert.Equal("Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI, Microsoft YaHei, Tahoma",
-            UiFont.DefaultSource);
+        // 默认字体栈是 FluentWindow 与设置页「默认」项共用的单一来源, 改动它等于改全应用默认观感 —— 用测试钉住。
+        // 首选内置的西文/常用字族与内置中文回退, 之后才是系统中文回退。
+        Assert.Equal(
+            "./DouyinSans/#DouyinSans, ./HarmonyOS/#HarmonyOS Sans SC, Microsoft YaHei UI, Microsoft YaHei, Tahoma",
+            UiFont.DefaultFamilyList);
+        Assert.StartsWith("./DouyinSans/#DouyinSans, ./HarmonyOS/#HarmonyOS Sans SC, ", UiFont.DefaultFamilyList);
     }
 
     [Fact]
     public void 回退栈必须带文字回退()
     {
         // 2026-11-25: WPF 自动回退不覆盖阿拉伯/希伯来等文字, 删掉这层会让字幕弹层再出现空白选项
-        Assert.EndsWith(", " + UiFont.ScriptFallback, UiFont.DefaultSource);
+        Assert.EndsWith(", " + UiFont.ScriptFallback, UiFont.DefaultFamilyList);
         Assert.EndsWith(", " + UiFont.ScriptFallback, UiFont.CjkFallback);
         Assert.EndsWith(", " + UiFont.ScriptFallback, UiFont.BuildSystemSource("Arial"));
     }

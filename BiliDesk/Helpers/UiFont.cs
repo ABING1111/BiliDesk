@@ -20,7 +20,7 @@ namespace BiliDesk.Helpers;
 ///   显式设字体, 并订阅 Changed 走 ApplyDanmakuLook 清屏重建(字宽变了, 泳道/追尾校验失效)。
 ///
 /// ## 存储语义(单字段 + 哨兵, 与 ThemeService.AccentSystem 的 "system" 同构)
-///   空串          = 默认字体栈(<see cref="DefaultSource"/>);
+///   空串          = 内置默认字体(<see cref="DefaultFamily"/>);
 ///   普通字体名    = 系统已安装字体(存 FontFamily.Source, 如 "Microsoft YaHei UI");
 ///   "file:目录名" = 导入的字体文件(存在 AppPaths.FontDir 下的独立子目录里)。
 ///   ★ 为什么不用两个字段(字体名 + 文件路径): 两个字段迟早出现"名说是系统字体、路径却指着文件"
@@ -33,6 +33,7 @@ namespace BiliDesk.Helpers;
 ///   (删不掉就留到下次启动 —— 那时字体还没被加载, 一定删得掉)。
 ///
 /// ## 中文回退
+///   默认字体栈本身已内置全量中文字族(见 <see cref="DefaultFamily"/>), 无需依赖系统。
 ///   选系统字体时拼回退栈 "<所选>, Microsoft YaHei UI, Microsoft YaHei": 纯西文字体(如 Arial)
 ///   下中文仍可读。导入字体无法与系统字体拼进同一个 FontFamily(位置 URI 不同), 靠 WPF 的
 ///   逐字形自动回退(GlobalUserInterface 复合字体)兜底 CJK —— 这正是"只写 Segoe UI 也能显示中文"的机制。
@@ -48,13 +49,6 @@ public static class UiFont
 
     /// <summary>导入字体的存储前缀(后跟 fonts 下的子目录名)</summary>
     public const string FilePrefix = "file:";
-
-    /// <summary>
-    /// 默认字体栈。★ 原写死在 Views/FluentWindow 构造函数里, 2026-11-14 搬到这里作单一来源 ——
-    /// FluentWindow 与设置页「默认」项的预览都引用它, 别在别处再抄一份。
-    /// </summary>
-    public const string DefaultSource =
-        "Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI, Microsoft YaHei, " + ScriptFallback;
 
     /// <summary>系统字体的中文/文字回退栈(拼在用户所选字体之后, 见类注释"中文回退"/"文字回退")</summary>
     public const string CjkFallback = "Microsoft YaHei UI, Microsoft YaHei, " + ScriptFallback;
@@ -72,6 +66,54 @@ public static class UiFont
     /// ★ 同一个栈也用于字幕浮层与弹幕(UiFont.Current): RTL 字幕内容同样受益。
     /// </summary>
     public const string ScriptFallback = "Tahoma";
+
+    // ------------------------------------------------------------ 内置默认字体
+
+    /// <summary>
+    /// 内置字体资源目录的 pack 基址。字体随程序集以 Resource 形式嵌入
+    /// (见 BiliDesk.csproj 的 Assets\Fonts), 运行时由 WPF 直接从资源流按族名解析。
+    /// </summary>
+    private const string DefaultFontBase =
+        "pack://application:,,,/BiliDesk;component/Assets/Fonts/";
+
+    /// <summary>
+    /// 默认字体栈(相对 <see cref="DefaultFontBase"/> 的族名列表):
+    ///   首选内置西文/常用字族 → 内置全量中文回退 → 系统中文回退 → 文字回退。
+    /// ★ 用「子目录 + #族名」写法, WPF 会把同一子目录下的多个字重文件聚合成一个族;
+    ///   单个文件的族名必须与字体内部的族名一致(不能只写文件里没有的别名)。
+    /// </summary>
+    public const string DefaultFamilyList =
+        "./DouyinSans/#DouyinSans, ./HarmonyOS/#HarmonyOS Sans SC, Microsoft YaHei UI, Microsoft YaHei, "
+        + ScriptFallback;
+
+    /// <summary>
+    /// 纯系统字体回退栈: 内置字体不可用(例如没有 WPF Application 的测试宿主解析不了 pack URI)时的兜底。
+    /// </summary>
+    public const string SystemFallbackStack =
+        "Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI, Microsoft YaHei, " + ScriptFallback;
+
+    /// <summary>
+    /// 默认字体(所有窗口与弹幕的兜底)。★ 单一来源: FluentWindow 与设置页「默认」项的预览都引用它。
+    /// ★ 惰性构造并缓存: 没有 WPF Application 的宿主(单元测试)解析不了 pack URI, 此时回落系统栈;
+    ///   等真正有了 Application 再访问, 仍能拿到内置字体 —— 不把"早期失败"永久钉死。
+    /// </summary>
+    public static FontFamily DefaultFamily
+    {
+        get
+        {
+            if (_defaultFamily is not null) return _defaultFamily;
+            try
+            {
+                return _defaultFamily = new FontFamily(new Uri(DefaultFontBase), DefaultFamilyList);
+            }
+            catch
+            {
+                return new FontFamily(SystemFallbackStack);
+            }
+        }
+    }
+
+    private static FontFamily? _defaultFamily;
 
     /// <summary>存储值的三种形态</summary>
     public enum StoredKind { Default, System, File }
@@ -114,11 +156,11 @@ public static class UiFont
 
     // ------------------------------------------------------------ 当前生效值
 
-    private static FontFamily _current = new(DefaultSource);
+    private static FontFamily? _current;
     private static string _currentStored = "";
 
-    /// <summary>当前生效的界面字体(所有窗口与弹幕读它)</summary>
-    public static FontFamily Current => _current;
+    /// <summary>当前生效的界面字体(所有窗口与弹幕读它); 未设置时即内置默认字体</summary>
+    public static FontFamily Current => _current ??= DefaultFamily;
 
     /// <summary>当前字体的显示名(设置页说明行用; 默认档显示"默认")</summary>
     public static string CurrentDisplay { get; private set; } = "默认";
@@ -198,7 +240,7 @@ public static class UiFont
             return (new FontFamily(BuildSystemSource(name)),
                     string.IsNullOrEmpty(display) ? name : display);
         }
-        return (new FontFamily(DefaultSource), "默认");
+        return (DefaultFamily, "默认");
     }
 
     // ------------------------------------------------------------ 导入字体文件
@@ -272,7 +314,7 @@ public static class UiFont
         var r = TryResolveImport(dirName);
         if (r == null)
         {
-            family = new FontFamily(DefaultSource);
+            family = DefaultFamily;
             display = "";
             return false;
         }

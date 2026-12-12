@@ -665,7 +665,7 @@ public class SettingsViewModel : ObservableObject
         _allFontOptionsLoaded = false;
 
         _fontOptions.Clear();
-        _fontOptions.Add(new FontOption("默认", "", new FontFamily(UiFont.DefaultSource)));
+        _fontOptions.Add(new FontOption("默认", "", UiFont.DefaultFamily));
 
         var stored = Svc.Settings.UiFontFamily;
         var (kind, name) = UiFont.ParseStored(stored);
@@ -719,7 +719,7 @@ public class SettingsViewModel : ObservableObject
 
     /// <summary>字体行说明: 当前生效的字体名 + 作用范围(弹幕跟随、图标不受影响)</summary>
     public string FontHint => IsDefaultFont
-        ? "默认字体（Segoe UI Variable / 微软雅黑）；弹幕跟随同一字体，图标不受影响"
+        ? "默认字体（抖音美好体 / HarmonyOS Sans）；弹幕跟随同一字体，图标不受影响"
         : $"当前：{UiFont.CurrentDisplay}；弹幕跟随同一字体，图标不受影响";
 
     /// <summary>导入字体文件(.ttf / .otf / .ttc): 复制到数据目录, 无需安装到系统</summary>

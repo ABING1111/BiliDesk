@@ -72,6 +72,13 @@
     <Resource Include="Assets\app.png" />
   </ItemGroup>
 
+  <!-- 内置界面字体: 随程序集打包为资源, 运行时经 pack URI 解析(见 Helpers/UiFont.cs)。
+       字体文件与授权文本一并嵌入, 无需在用户机器上安装。 -->
+  <ItemGroup>
+    <Resource Include="Assets\Fonts\**\*.ttf" />
+    <Resource Include="Assets\Fonts\**\*.txt" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="LibVLCSharp" Version="3.8.0" />
     <PackageReference Include="LibVLCSharp.WPF" Version="3.8.0" />
