@@ -134,6 +134,59 @@ public class CommentText : RichTextBox
         set => SetValue(MentionForegroundProperty, value);
     }
 
+    /// <summary>
+    /// 正文里的「空降时间点」是否渲染成可点击的跳转文字(2026-12-12)。
+    ///
+    /// ★ 默认 true(播放器评论区开箱即用), 在**没有播放器上下文**的地方必须关掉:
+    ///   动态详情页的评论(<see cref="CommentSection"/>)与消息页的评论卡片 —— 那里的
+    ///   "03:45" 不属于任何正在播放的视频, 画成链接只会点了没反应。
+    /// ★ 做成**可继承的附加属性**: 这些正文控件大量出现在 DataTemplate 里, 逐个实例写属性
+    ///   既写不完也容易漏; 在页面根部写一次
+    ///   <c>controls:CommentText.ShowTimestamps="False"</c> 就能覆盖整棵子树
+    ///   (含模板生成的实例)。
+    /// </summary>
+    public static readonly DependencyProperty ShowTimestampsProperty =
+        DependencyProperty.RegisterAttached("ShowTimestamps", typeof(bool), typeof(CommentText),
+            new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.Inherits));
+
+    public static bool GetShowTimestamps(DependencyObject element)
+        => (bool)element.GetValue(ShowTimestampsProperty);
+
+    public static void SetShowTimestamps(DependencyObject element, bool value)
+        => element.SetValue(ShowTimestampsProperty, value);
+
+    public bool ShowTimestamps
+    {
+        get => GetShowTimestamps(this);
+        set => SetShowTimestamps(this, value);
+    }
+
+    /// <summary>
+    /// 用户点了正文里的空降时间点。**冒泡路由事件** —— 播放器窗口 / 评论卡片窗在窗口级
+    /// 挂一次 <see cref="UIElement.AddHandler(RoutedEvent,Delegate)"/> 就能覆盖所有模板实例,
+    /// 不必逐处给 XAML 挂事件(右栏列表、详情、楼中楼、卡片共七处)。
+    /// </summary>
+    public static readonly RoutedEvent TimestampJumpEvent = EventManager.RegisterRoutedEvent(
+        "TimestampJump", RoutingStrategy.Bubble,
+        typeof(EventHandler<TimestampJumpEventArgs>), typeof(CommentText));
+
+    public event EventHandler<TimestampJumpEventArgs> TimestampJump
+    {
+        add => AddHandler(TimestampJumpEvent, value);
+        remove => RemoveHandler(TimestampJumpEvent, value);
+    }
+
+    /// <summary>空降时间点的强调色(不传则走链接的默认强调色, 见 RichTextBuilder.LinkBrushKey)。</summary>
+    public static readonly DependencyProperty TimestampForegroundProperty = DependencyProperty.Register(
+        nameof(TimestampForeground), typeof(Brush), typeof(CommentText),
+        new PropertyMetadata(null, OnCommentChanged));
+
+    public Brush? TimestampForeground
+    {
+        get => (Brush?)GetValue(TimestampForegroundProperty);
+        set => SetValue(TimestampForegroundProperty, value);
+    }
+
     public CommentText()
     {
         IsReadOnly = true;
@@ -149,6 +202,11 @@ public class CommentText : RichTextBox
         // ★ 只读 RichTextBox 默认 IsDocumentEnabled=false, 里面的 Hyperlink **点不动**
         //   (鼠标压上去连手型都不给)。正文里的链接要能点开, 必须显式打开。
         IsDocumentEnabled = true;
+        // ★ 空降时间点(2026-12-12): 用**普通 Run** 渲染, 在控件自己身上判定点击 ——
+        //   不走 Hyperlink(它在只读文本框里会留下鼠标捕获, 导致"点一次之后点哪都跳")。
+        //   Preview 阶段先拿到按下位置, 松开时再判定是不是同一次点击。
+        PreviewMouseLeftButtonDown += OnTimestampMouseDown;
+        PreviewMouseLeftButtonUp += OnTimestampMouseUp;
         Document = new FlowDocument
         {
             // ★★ 从一开始就写成文档视图排版时用的值(见 DocumentPagePadding 的崩溃说明)。
@@ -200,6 +258,9 @@ public class CommentText : RichTextBox
     {
         base.OnPropertyChanged(e);
         if (e.Property == TextElement.FontSizeProperty) SyncLineHeight();
+        // 可继承的 ShowTimestamps 变化(宿主在挂上后才知道支不支持跳转)时重建一次正文:
+        // 已加载的控件必须排到渲染前, 不能当场改文本树(#155 的 FailFast)。
+        else if (e.Property == ShowTimestampsProperty && IsLoaded) ScheduleRebuild();
     }
 
     /// <summary>把 Document 的行距绑到"当前设计字号"对应的行高令牌上(幂等)。</summary>
@@ -273,6 +334,7 @@ public class CommentText : RichTextBox
     {
         if (_contentReleased) return;
         _contentReleased = true;
+        _hasTimestamps = false;
         Document.Blocks.Clear();
     }
 
@@ -298,6 +360,8 @@ public class CommentText : RichTextBox
     {
         // 数据变了 / 恢复内容时都算"已加载": 之后可以被再次离屏释放
         _contentReleased = false;
+        // 这一份文档有没有时间点, 由下面的分段决定(见 _hasTimestamps 的说明)
+        _hasTimestamps = false;
 
         // ★ PagePadding 由文档视图固定为 5,0,5,0(见 DocumentPagePadding); 这里不再用
         //   负边距之类的技巧去"抢"回那 5px —— Block.Margin 不接受负值, 而任何在排版中
@@ -345,9 +409,11 @@ public class CommentText : RichTextBox
         // ★ 链接同理: 绝大多数评论没有链接, 先做一次便宜的"可能含链接"判断,
         //   免得每条评论都白跑一遍切分(评论区是无限加载的)。
         var hasLinks = LinkParser.MightContainLink(text);
+        // ★ 空降时间点(2026-12-12)同理: 先看有没有冒号, 没有就完全跳过。
+        var hasTimestamps = ShowTimestamps && TimestampParser.MightContainTimestamp(text);
 
-        // 最常见的情况: 既没有表情、没有 @、也没有链接 ⇒ 整段一次加完
-        if (!hasEmotes && !hasMentions && !hasLinks)
+        // 最常见的情况: 既没有表情、没有 @、也没有链接/时间点 ⇒ 整段一次加完
+        if (!hasEmotes && !hasMentions && !hasLinks && !hasTimestamps)
         {
             RichTextBuilder.AppendText(p, text);
             return;
@@ -392,7 +458,7 @@ public class CommentText : RichTextBox
                     }
                     else
                     {
-                        AppendTextWithEmotes(this, p, segText, emotes, hasEmotes, item);
+                        AppendPlainSegment(p, segText, emotes, hasEmotes, item);
                     }
                 }
                 continue;
@@ -413,10 +479,170 @@ public class CommentText : RichTextBox
                     continue;
                 }
 
-                AppendTextWithEmotes(this, p, segText, emotes, hasEmotes, item);
+                AppendPlainSegment(p, segText, emotes, hasEmotes, item);
             }
         }
     }
+
+    /// <summary>
+    /// 写入一段**普通正文**: 先把「空降时间点」切成可点击文字, 剩下的文字再走表情切分。
+    ///
+    /// ★ 顺序必须是 时间点 → 表情: 表情短代码 <c>[xx]</c> 里不会出现合法时间点格式,
+    ///   反过来 "03:45" 里也不可能出现短代码, 两条互不干扰, 但时间点先切能省掉
+    ///   对时间点段的表情扫描。
+    /// ★ 关闭 <see cref="ShowTimestamps"/> 时完全走旧路径(不扫、不建链接)。
+    /// </summary>
+    private void AppendPlainSegment(Paragraph p, string text,
+        IReadOnlyDictionary<string, CommentEmote> emotes, bool hasEmotes, CommentItem? item)
+    {
+        if (!ShowTimestamps || !TimestampParser.MightContainTimestamp(text))
+        {
+            AppendTextWithEmotes(this, p, text, emotes, hasEmotes, item);
+            return;
+        }
+
+        foreach (var segment in TimestampParser.Split(text))
+        {
+            if (segment.Milliseconds is { } milliseconds)
+            {
+                p.Inlines.Add(BuildTimestampRun(segment.Text, milliseconds));
+                _hasTimestamps = true;
+            }
+            else
+                AppendTextWithEmotes(this, p, segment.Text, emotes, hasEmotes, item);
+        }
+    }
+
+    /// <summary>
+    /// 把 "03:45" 做成**可点击的普通 Run**(不是 Hyperlink), 点击冒泡给宿主
+    /// (播放器窗口 / 评论卡片窗)。
+    ///
+    /// ★★★ 为什么不用 Hyperlink(2026-12-12 用户实测"点一次之后点哪都跳转"):
+    ///   只读 RichTextBox 里, Hyperlink 的按下会被文本框捕获, 而松开不一定送到链接;
+    ///   一旦捕获留在链接上, Win32 的进程级捕获会把**之后所有点击**都重定向回它
+    ///   ⇒ 表现为"点过一次时间点, 之后随便点哪都在跳"。项目里的网页链接同样踩过
+    ///   (见 RichTextBuilder.CreateLink 的长注释), 那边靠延时释放捕获兜住。
+    ///   时间点是我们自己的 UI 元素, 没必要跟这条链路缠斗: 改成普通 Run + 在
+    ///   **宿主 RichTextBox 自己身上**判定"按下的位置是不是时间点", 完全不依赖
+    ///   Hyperlink 的内建点击与捕获。
+    /// </summary>
+    private Run BuildTimestampRun(string text, long milliseconds)
+    {
+        var run = new Run(text)
+        {
+            Cursor = Cursors.Hand,
+            TextDecorations = TextDecorations.Underline,
+            ToolTip = $"跳转到 {TimestampParser.Format(milliseconds)}",
+        };
+        // 颜色走主题强调色(与链接一致); 显式传 TimestampForeground 时以它为准。
+        if (TimestampForeground != null) run.Foreground = TimestampForeground;
+        else run.SetResourceReference(TextElement.ForegroundProperty, RichTextBuilder.LinkBrushKey);
+        SetTimestampMilliseconds(run, milliseconds);
+        return run;
+    }
+
+    /// <summary>
+    /// 时间点标记(毫秒, -1 = 不是时间点)。
+    /// ★ 挂在 Run 上而不是维护一份"Run → 毫秒"的字典: 文档每次重建都会换一批 Run,
+    ///   字典要跟着清、还容易漏; 挂在元素上生命周期天然一致。
+    /// </summary>
+    public static readonly DependencyProperty TimestampMillisecondsProperty =
+        DependencyProperty.RegisterAttached("TimestampMilliseconds", typeof(long), typeof(CommentText),
+            new PropertyMetadata(-1L));
+
+    public static long GetTimestampMilliseconds(DependencyObject element)
+        => (long)element.GetValue(TimestampMillisecondsProperty);
+
+    public static void SetTimestampMilliseconds(DependencyObject element, long value)
+        => element.SetValue(TimestampMillisecondsProperty, value);
+
+    /// <summary>这个元素(或它的祖先 Run)是不是评论里的空降时间点 —— 楼中楼预览框据此让路。</summary>
+    public static bool IsTimestampElement(DependencyObject? element)
+        => VisualTreeUtil.FindAncestor<Run>(element, r => GetTimestampMilliseconds(r) >= 0) != null;
+
+    /// <summary>"按下 → 松开"位移超过它就算拖选, 不当点击(与楼中楼预览框同一阈值)。</summary>
+    private const double TimestampClickTolerance = 4;
+
+    /// <summary>按下时命中的时间点(没命中为 null)。松开时靠它判断"同一次点击"。</summary>
+    private Run? _timestampPressRun;
+
+    /// <summary>
+    /// 当前文档里有没有时间点(没时间点就不做文本命中测试 —— 绝大多数评论都没有,
+    /// 点击时白跑一次 GetPositionFromPoint 不值得)。
+    /// </summary>
+    private bool _hasTimestamps;
+
+    /// <summary>按下时命中的时间点毫秒。</summary>
+    private long _timestampPressMs;
+
+    /// <summary>按下的位置(相对本控件)。</summary>
+    private Point _timestampPressPoint;
+
+    private void OnTimestampMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        _timestampPressRun = null;
+        if (e.ChangedButton != MouseButton.Left || !ShowTimestamps || !_hasTimestamps) return;
+
+        var run = TimestampRunAt(e.GetPosition(this));
+        if (run == null) return;
+        _timestampPressRun = run;
+        _timestampPressMs = GetTimestampMilliseconds(run);
+        _timestampPressPoint = e.GetPosition(this);
+    }
+
+    private void OnTimestampMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        var run = _timestampPressRun;
+        _timestampPressRun = null;
+        if (run == null || e.ChangedButton != MouseButton.Left) return;
+
+        var up = e.GetPosition(this);
+        // 拖选(移开再松手 / 正文里已有选中内容)不算点击 —— 与楼中楼预览框同一条判据。
+        if (Math.Abs(up.X - _timestampPressPoint.X) > TimestampClickTolerance
+            || Math.Abs(up.Y - _timestampPressPoint.Y) > TimestampClickTolerance) return;
+        if (!ReferenceEquals(TimestampRunAt(up), run)) return;
+        if (!Selection.IsEmpty) return;
+
+        // ★ 不设 e.Handled: 让只读 RichTextBox 自己把这次 Up 走完(它要在 Up 里释放鼠标捕获),
+        //   吞掉反而可能把捕获留在文本框身上 —— 那正是"点一次之后点哪都跳"的根源之一。
+        RaiseEvent(new TimestampJumpEventArgs(TimestampJumpEvent, this, _timestampPressMs, run.Text));
+        ReleaseCaptureAfterClick();
+    }
+
+    /// <summary>
+    /// 这一次点击已经判定完, 排到输入处理之后再兜一次鼠标捕获。
+    /// ★ 只读 RichTextBox 在按下时会 CaptureMouse, 正常由它自己在 Up 里释放;
+    ///   这里多一道"如果捕获还挂在正文/文本框上就收掉", 防的是历史坑:
+    ///   捕获留在文本框上会让**之后所有点击**都被重定向给它
+    ///   (网页链接那边表现为连环弹窗, 时间点这边就是"点哪都跳转")。
+    /// </summary>
+    private void ReleaseCaptureAfterClick()
+    {
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(() =>
+        {
+            try
+            {
+                if (Mouse.Captured is not DependencyObject d) return;
+                if (ReferenceEquals(d, this) || VisualTreeUtil.FindAncestor<CommentText>(d) == this)
+                    Mouse.Capture(null);
+            }
+            catch
+            {
+                // 释放失败不影响功能, 下一次点击会重新判定
+            }
+        }));
+    }
+
+    /// <summary>取这个位置下面的时间点 Run; 不在时间点上返回 null。</summary>
+    private Run? TimestampRunAt(Point pointInControl)
+    {
+        if (!ShowTimestamps || !_hasTimestamps) return null;
+        // GetPositionFromPoint 在文字之外返回 null; 命中文字时 Parent 才是 Run
+        // (行首/行尾的边界位置可能落在 Paragraph 上, 那不算命中, 可接受)。
+        if (GetPositionFromPoint(pointInControl, snapToText: true)?.Parent is not Run run) return null;
+        return GetTimestampMilliseconds(run) >= 0 ? run : null;
+    }
+
 
     /// <summary>
     /// 点正文里的 @提及 → 打开对方 UP 主主页(与头像点击同一套导航)。
@@ -565,5 +791,23 @@ public class CommentText : RichTextBox
         // 控件可能已经被复用到另一条评论上(列表虚拟化), 那就丢弃这次结果
         if (!ReferenceEquals(Comment, owner)) return;
         image.Source = bmp;
+    }
+}
+
+/// <summary>
+/// 「点了评论正文里的空降时间点」(2026-12-12)。
+/// ★ 带毫秒与原始文字: 播放器只需要毫秒, 原始文字留给"跳转失败/超出时长"之类的提示文案。
+/// </summary>
+public sealed class TimestampJumpEventArgs : RoutedEventArgs
+{
+    public long Milliseconds { get; }
+
+    public string Text { get; }
+
+    public TimestampJumpEventArgs(RoutedEvent routedEvent, object source, long milliseconds, string text)
+        : base(routedEvent, source)
+    {
+        Milliseconds = milliseconds;
+        Text = text ?? "";
     }
 }

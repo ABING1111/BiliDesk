@@ -1611,6 +1611,9 @@ public partial class PlayerWindow : FluentWindow
         // 填充章节弹层时抑制 SelectionChanged: 与 _fillingSpeedMenu 同款纯 UI 瞬时闸,
         //   由 FillChapterMenu 的 finally 收尾, 与片源无关。
         nameof(_fillingChapterMenu),
+        // 点弹幕空降时间点的时刻(TickCount64, 2026-12-12): 只用于"600ms 内别让激活点击补偿
+        //   再补一次播放/暂停"。跨片保留无害 —— 它自带 600ms 时间窗, 换片时早就过期了。
+        nameof(_danmakuSeekHandledAt),
     };
 
     /// <summary>

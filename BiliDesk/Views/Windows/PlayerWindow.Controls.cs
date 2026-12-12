@@ -1225,6 +1225,18 @@ public partial class PlayerWindow : FluentWindow
     private bool _videoGestureActive;
 
     /// <summary>
+    /// 最近一次"点弹幕空降时间点"的时刻(<c>Environment.TickCount64</c>, -1 = 还没有)。
+    ///
+    /// ★ 为什么需要(2026-12-12 探针实测): 从别的程序切回来时, 覆盖层窗口会因为这次点击
+    ///   被激活, <see cref="OnOverlayActivated"/> 的"激活点击补偿"会在按下之后才起跑;
+    ///   等它的 40ms 轮询看到左键已松开, 就补一次播放/暂停 —— 表现为
+    ///   "点了弹幕时间点, 视频跳过去又立刻暂停"。在按下里调 StopActivationClickCompensation
+    ///   只能撤掉**已经起跑**的那一份, 挡不住之后才被激活的那一份。
+    ///   因此补偿的两处入口都再看一眼这个时间窗(见 <see cref="JustHandledDanmakuSeek"/>)。
+    /// </summary>
+    private long _danmakuSeekHandledAt = -1;
+
+    /// <summary>
     /// 视频区**右键**手势是否已由一次 Down 正式起步(右键那条线的 <see cref="_videoGestureActive"/>)。
     ///
     /// ★ 为什么右键要单独一份而不是复用上面那个: 两者是**并行的两条手势**,

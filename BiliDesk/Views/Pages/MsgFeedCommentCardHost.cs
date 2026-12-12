@@ -210,6 +210,11 @@ internal sealed class MsgFeedCommentCardHost : ICommentCardHost
 
     bool ICommentCardHost.SupportsOpenSource => true;
 
+    /// <summary>消息页没有正在播放的视频: 评论里的时间点保持普通文字(2026-12-12)。</summary>
+    bool ICommentCardHost.SupportsTimestampSeek => false;
+
+    void ICommentCardHost.SeekToTimestamp(long milliseconds) { /* 没有播放上下文, 不跳 */ }
+
     /// <summary>
     /// 卡片内直接发表回复: root = 线程根(没有就用被回复的这条), parent = 被回复的这条。
     /// ★ 与右栏发回复用的是同一个接口 /x/v2/reply/add(root+parent 缺一不可)。

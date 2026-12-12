@@ -38,6 +38,8 @@ public partial class PlayerWindow : FluentWindow
         using var _ctorScope = DiagnosticsState.BeginUiOperation("打开播放器窗口");
 
         InitializeComponent();
+        // 评论正文里的「空降时间点」点击 → 跳到视频对应位置(见 PlayerWindow.Comments.cs)
+        HookCommentTimestampJump();
         // ★ 软件缩放(issue #161): 信息栏列宽与窗口下限都要先按当前倍率落一次,
         //   而且必须在 ApplyRememberedPlayerWindowPlacement **之前** —— 否则 150% 缩放下
         //   XAML 的 MinWidth=840 会先把记忆尺寸夹在 840, 面板 600 + 视频 320 放不下,

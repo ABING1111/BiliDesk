@@ -1583,6 +1583,41 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
+    /// 跳到评论 / 弹幕里的一个「空降时间点」(2026-12-12)。
+    ///
+    /// ★ 统一入口: 评论区的可点时间点与弹幕点击都走这里 —— 否则"直播不能跳"、
+    ///   "还没拿到时长"这些闸门会在两处各写一遍, 迟早分叉。
+    /// ★ 直播没有"按时间点跳转"这回事(时间轴不是从 0 开始、也不可 seek), 直接提示。
+    /// ★ 超出视频长度的时间点不夹到结尾: 那会让用户莫名其妙看到"已播完"页面,
+    ///   不如明说这个时间点不存在(评论区里写错时间/写的是别的视频的时间并不少见)。
+    /// </summary>
+    public void SeekToTimestamp(long milliseconds)
+    {
+        if (_closing || _mp == null || milliseconds < 0) return;
+
+        if (_isLive)
+        {
+            Svc.Toast.Show("直播中不能按时间点跳转");
+            return;
+        }
+
+        var length = _mp.Length;
+        if (length <= 0)
+        {
+            // 时长还没回来(详情/起播未完成): seek 发出去也只会被丢弃, 给个提示更诚实
+            Svc.Toast.Show("视频还没准备好, 请稍后再试");
+            return;
+        }
+        if (milliseconds >= length)
+        {
+            Svc.Toast.Show("这个时间点超出了视频长度");
+            return;
+        }
+
+        SeekTo(milliseconds);
+    }
+
+    /// <summary>
     /// 统一的 seek 发起入口 —— **所有跳转都必须走这里**(拖进度条 / 方向键 / 快进快退 /
     /// 点击轨道 / 跳过推广片段)。
     ///

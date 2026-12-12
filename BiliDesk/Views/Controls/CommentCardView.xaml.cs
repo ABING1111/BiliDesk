@@ -36,6 +36,16 @@ public interface ICommentCardHost
     /// <summary>是否显示「打开出处」按钮(消息页卡片 = true; 播放器卡片不显示)。</summary>
     bool SupportsOpenSource { get; }
 
+    /// <summary>
+    /// 是否支持"点击评论正文里的空降时间点跳转"(2026-12-12)。
+    /// · 播放器卡片 = true: 卡片盖在播放器上, 点了直接 seek;
+    /// · 消息页卡片 = false: 那里没有正在播放的视频, 时间点保持普通文字。
+    /// </summary>
+    bool SupportsTimestampSeek { get; }
+
+    /// <summary>跳到视频的指定位置(卡片里点空降时间点时用)。</summary>
+    void SeekToTimestamp(long milliseconds);
+
     /// <summary>在卡片里直接发表一条回复。返回成功/失败原因。</summary>
     Task<(bool ok, string? err)> PostReplyAsync(CommentItem target, string text);
 
@@ -82,6 +92,10 @@ public partial class CommentCardView : UserControl
                 ? Visibility.Visible : Visibility.Collapsed;
         if (ReplyComposer != null && _host?.SupportsInlineReply != true)
             ReplyComposer.Visibility = Visibility.Collapsed;
+
+        // ★ 空降时间点(2026-12-12): 只有宿主能跳转时才画成链接。这里是**可继承**属性,
+        //   设一次就覆盖卡片正文与楼中楼里由模板生成的全部 CommentText。
+        CommentText.SetShowTimestamps(this, _host?.SupportsTimestampSeek == true);
     }
 
     /// <summary>绑定一条评论并把图片网格填好。</summary>

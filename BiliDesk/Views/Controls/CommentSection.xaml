@@ -3,7 +3,13 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:helpers="clr-namespace:BiliDesk.Helpers"
              xmlns:controls="clr-namespace:BiliDesk.Views.Controls"
-             Background="Transparent" Focusable="False">
+             Background="Transparent" Focusable="False"
+             controls:CommentText.ShowTimestamps="False">
+    <!--
+        ★ 这里关掉评论里的「空降时间点」跳转(2026-12-12): 本控件是**动态详情**的评论区,
+          评论里的 "03:45" 不属于任何正在播放的视频, 画成可点的链接只会点了没反应。
+          这个属性是可继承的, 设在这里就覆盖了下方所有(含模板生成的)CommentText。
+    -->
     <UserControl.Resources>
         <Style x:Key="SortChipStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />

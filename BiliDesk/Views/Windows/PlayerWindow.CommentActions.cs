@@ -1030,6 +1030,10 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
     bool ICommentCardHost.SupportsInlineReply => false;
     bool ICommentCardHost.SupportsOpenSource => false;
 
+    // 卡片盖在播放器上: 点评论里的空降时间点直接seek(2026-12-12)
+    bool ICommentCardHost.SupportsTimestampSeek => true;
+    void ICommentCardHost.SeekToTimestamp(long milliseconds) => SeekToTimestamp(milliseconds);
+
     Task<(bool ok, string? err)> ICommentCardHost.PostReplyAsync(CommentItem target, string text)
         => Task.FromResult<(bool, string?)>((false, "请在右侧评论详情里回复"));
 

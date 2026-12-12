@@ -29,6 +29,28 @@ namespace BiliDesk.Views;
 
 public partial class PlayerWindow : FluentWindow
 {
+    // ------------------------------------------------------------ 评论区的空降时间点
+
+    /// <summary>
+    /// 挂上"点了评论正文里的空降时间点 → 跳到对应位置"(2026-12-12)。
+    ///
+    /// ★ 路由事件在**窗口级**挂一次就覆盖了右栏列表 / 评论详情 / 楼中楼 / 卡片模板里的
+    ///   全部 <see cref="CommentText"/> —— 逐处给 XAML 挂事件共七处, 必漏。
+    /// ★ 由构造函数调用(见 PlayerWindow.Ctor.cs), 与其它 AddHandler 同一时机。
+    /// </summary>
+    private void HookCommentTimestampJump()
+    {
+        AddHandler(CommentText.TimestampJumpEvent,
+            new EventHandler<TimestampJumpEventArgs>(OnCommentTimestampJump));
+    }
+
+    private void OnCommentTimestampJump(object? sender, TimestampJumpEventArgs e)
+    {
+        if (e.Handled || _closing) return;
+        e.Handled = true;
+        SeekToTimestamp(e.Milliseconds);
+    }
+
     // ------------------------------------------------------------ Tab
 
     private void TabIntro_Checked(object sender, RoutedEventArgs e)
@@ -1494,6 +1516,9 @@ public partial class PlayerWindow : FluentWindow
         if (VisualTreeUtil.FindAncestor<System.Windows.Documents.Hyperlink>(
                 e.OriginalSource as DependencyObject) != null)
             return;
+        // ★ 点在楼中楼预览的**空降时间点**上(2026-12-12): 那是"跳转", 同理让路。
+        //   时间点是普通 Run(不是 Hyperlink), 只能按标记认。
+        if (CommentText.IsTimestampElement(e.OriginalSource as DependencyObject)) return;
         // ★ 拖选正文后松手不算"点框"(预览里的 CommentText 是可拖选的 RichTextBox)。
         if (_replyBoxPressPoint is { } down && e.GetPosition(this) is var up
             && (Math.Abs(up.X - down.X) > ReplyBoxClickTolerance

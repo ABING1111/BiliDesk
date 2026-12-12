@@ -644,6 +644,9 @@ public partial class PlayerWindow : FluentWindow
     private void OnOverlayActivated(object? sender, EventArgs e)
     {
         if (_closing || _mp == null) return;
+        // ★★ 刚点过弹幕里的空降时间点(2026-12-12): 这一下点击已经被"跳转"消费掉了,
+        //   绝不能再补一次播放/暂停(探针实测: 不挡的话视频跳过去又立刻暂停)。
+        if (JustHandledDanmakuSeek()) return;
         // ★ 小窗的窗口控件(2026-11-25, issue #127; 2026-11-28 拖动入口改成上边缘):
         //   它们的点击不走下面"补一次暂停"那套, 各有各的处理; 而且**必须排在 Mouse.LeftButton
         //   判定之前** —— 激活那一下 WPF 不派发鼠标消息, 它记录的按键状态可能还停在"松开"
@@ -691,6 +694,8 @@ public partial class PlayerWindow : FluentWindow
     private void OnActivationClickTick(object? sender, EventArgs e)
     {
         if (!_activationClickPending) { StopActivationClickCompensation(); return; }
+        // ★★ 这一下按下其实已经变成了"跳到弹幕时间点"(2026-12-12): 撤掉补偿, 别补暂停。
+        if (JustHandledDanmakuSeek()) { StopActivationClickCompensation(); return; }
         // 正常手势已经起步(第二下点击会置 _videoGestureActive / _suppressSingleClick) ⇒ 让位
         if (_videoGestureActive || _suppressSingleClick) { StopActivationClickCompensation(); return; }
 

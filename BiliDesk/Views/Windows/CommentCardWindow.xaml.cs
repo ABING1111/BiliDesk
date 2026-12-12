@@ -47,6 +47,11 @@ public partial class CommentCardWindow : Window
         CardView.Host = host;
         CardView.SetComment(comment);
 
+        // 卡片正文里的「空降时间点」点击 → 交给宿主(播放器)跳转(2026-12-12)。
+        // ★ 挂在本窗: 卡片内容与楼中楼回复里的 CommentText 都以冒泡路由事件上到这里。
+        AddHandler(CommentText.TimestampJumpEvent,
+            new EventHandler<TimestampJumpEventArgs>(OnTimestampJump));
+
         Loaded += OnLoaded;
         PreviewKeyDown += OnPreviewKeyDown;
         Closed += OnClosed;
@@ -183,6 +188,21 @@ public partial class CommentCardWindow : Window
     }
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Dismiss();
+
+    /// <summary>
+    /// 卡片里点了空降时间点: 交给宿主跳转(2026-12-12)。
+    /// ★ 宿主不支持(消息页卡片)时时间点根本不会被画成链接(见 CommentCardView 的
+    ///   SetShowTimestamps), 这里的判据只是兜底。
+    /// </summary>
+    private void OnTimestampJump(object? sender, TimestampJumpEventArgs e)
+    {
+        var host = CardView?.Host;
+        if (e.Handled || host == null || !host.SupportsTimestampSeek) return;
+        e.Handled = true;
+        host.SeekToTimestamp(e.Milliseconds);
+        // ★ 卡片是铺满播放器的遮罩: 跳完就收起, 否则用户只听到声音、看不到跳过去的画面。
+        host.CloseCard();
+    }
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
