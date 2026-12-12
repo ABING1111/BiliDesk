@@ -25,7 +25,7 @@ public class CommentEmote
 /// </summary>
 public class CommentPicture
 {
-    /// <summary>图片地址(img_src)。点击看大图也用它(ImagePreviewWindow 会按 4096 解码)</summary>
+    /// <summary>图片地址(img_src)。点击看大图也用它(查看器先取 1280 预览, 再按体积升级原图)</summary>
     public string Url { get; set; } = "";
 
     /// <summary>原始宽高(像素)。布局用它算缩放比, 缺了按方形兜底</summary>

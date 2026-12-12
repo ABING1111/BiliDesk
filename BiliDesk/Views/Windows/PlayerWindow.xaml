@@ -826,7 +826,7 @@
                   原始尺寸缺失时按 160x160 方形兜底, 不然 NaN 会让图直接消失。
                 ★ 竖图(手机截图 1170x2532 那种)会变成 74px 宽的窄条 —— 网页版就是这样,
                   一排窄条排开反而整齐; 横图(2666x1500)占 160px 宽。两种都是"高 160"基准。
-                ★ 点击整张图 → MediaActions.ShowImage 看大图(4096 解码), Image 的 Tag 带原始地址。
+                ★ 点击整张图 → MediaActions.ShowImage 看大图(先 1280 预览, 再按体积升级原图), Image 的 Tag 带原始地址。
                 ★ Stretch=UniformToFill + 固定框: 比起 Stretch=Uniform 能避免"加载完突然改变宽度"
                   把整排图挤一下; 裁掉的部分点开大图都能看到。
             -->
@@ -954,10 +954,10 @@
                                      MentionForeground="{DynamicResource AccentTextBrush}" />
                 <!-- ===== 评论图片(2026-10-31 新增) =====
                      带图评论在正文下面挂一排缩略图(照 B 站网页版: 最高 160px, 按原始宽高比)。
-                     ★ 点击看大图: 复用 MediaActions.ShowImage(ImagePreviewWindow 按 4096 解码),
+                     ★ 点击看大图: 复用 MediaActions.ShowImage(查看器先取 1280 预览、再按体积升级原图),
                        与"封面另存为"那套入口一致, 不为评论图片另造一个预览窗。
                      ★ 缩略图加载走 CoverLoader(磁盘缓存共用, 解码宽 480 档 —— 缩略图最高
-                       160px@150%缩放 = 240px, 取上一档 320; 点开大图才按 4096 重新请求)。
+                       160px@150%缩放 = 240px, 取上一档 320; 点开大图才取 1280 预览/原图)。
                      ★ ContentTemplate 走 CommentPicturesTemplate(本文件下方定义),
                        详情页与楼中楼也各引一份, 模板只有一份。 -->
                 <ContentControl Content="{Binding}" Margin="0,6,0,0" HorizontalAlignment="Left"

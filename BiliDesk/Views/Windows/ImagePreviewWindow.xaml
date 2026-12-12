@@ -2,86 +2,83 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vw="clr-namespace:BiliDesk.Views"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="图片预览"
-        Width="980" Height="700"
-        MinWidth="360" MinHeight="280"
+        Width="1120" Height="760"
+        MinWidth="480" MinHeight="340"
         WindowStartupLocation="CenterOwner"
+        WindowState="Maximized"
         WindowStyle="None" ResizeMode="CanResize"
-        Background="{DynamicResource WindowSolidDarkBrush}"
+        Background="#0B0B0B"
         UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Display">
 
+    <!--
+        图片查看器(2026-12-12 重写)。
+
+        窗口形态: WindowStyle=None + WindowChrome。顶栏 44px 既能拖动/双击还原, 又不占一行
+        系统标题栏; 关闭键是自绘的(系统按钮全关掉了)。仍保持"独立非模态窗"——
+        调用方(MediaActions.ShowImage)一行都不用改。
+
+        ★ 为什么用 WindowChrome 而不是保留系统标题栏: 查看器要的是"画面占满窗口"。
+          没有 WindowChrome 时 FluentWindow 会补回 WS_CAPTION, 顶上就多一条系统标题栏,
+          与浮在画面上的关闭键叠成两个 ✕(旧版踩过一次)。WindowChrome 把非客户区压成 0,
+          自绘顶栏接管拖动与双击最大化。
+
+        ★ 画面外的深色底与"当前图的模糊铺底"都在 ImageHost 里: 仅当有图时显示, 不额外下载,
+          由代码把当前位图缩到 ~96px 再套 BlurEffect(与动态单图的模糊铺底同一个套路)。
+    -->
+
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="44" ResizeBorderThickness="6"
+                            CornerRadius="0" GlassFrameThickness="0"
+                            UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
+
     <vw:FluentWindow.Resources>
         <!--
-            图片左右切换按钮(浮在图片两侧的圆钮)。
-
-            ★ 为什么不直接用 IconButtonStyle: 那个样式常态是 4% 浅灰(给纯色页面底用的),
-              浮在照片上等于没有底 —— 浅色照片里箭头会糊进画面, 与 HistoryPage/FavoritesPage
-              里"浮在封面上"那批按钮是同一个坑。这里三种状态都是**不透明深灰底**,
-              在任意亮度的照片上都读得出来。
-
-            ★★★ 2026-11-28 用户要求"调大箭头 + 修黑色背景下箭头不明显":
-              旧版是 40×40 圆钮 + 45% 半透明黑底(#73000000) + 14px 的 Segoe 字形 E76B/E76C。
-              两个毛病叠在一起:
-                1) 45% 黑压在本窗口的纯黑画面区(#0E0E0E)上等于没有底, 圆钮整个消失,
-                   只剩一根又细又小的浅灰箭头漂在那儿 —— 这就是"黑底时箭头不明显";
-                2) Segoe 的 chevron 笔画本身就细, 14px 下更像一道划痕;
-                   而且字形墨迹在 em 框里偏左上, 居中居的是行框不是墨迹(见 MEMORY 同名一节)。
-              改法: 56×56 圆钮 + **不透明**深灰底 + 1px 浅色描边(黑底上靠这条边把圆钮"框"出来)
-                    + 矢量箭头(ChevronLeft/RightIconGeometry, 墨迹严格对称于画布中心)。
-              别再把底色改回半透明: 那条边和这层不透明底就是黑底可见性的唯一来源。
-
-            ★ 投影挂在**独立的空 ShadowBd** 上, 不挂在装箭头的 Bd 上: Effect 会把整棵子树
-              栅格化再往上画, 挂在 Bd 上箭头会发糊(FloatingIconButtonStyle 里踩过的同一个坑)。
+            查看器专用按钮: 固定深色画面上的白字/白图标, 不跟主题走。
+            ★ Focusable=False: 点完按钮之后 ←→ 仍要落到窗口的 OnKey 上,
+              否则按钮会抢走方向键做焦点导航。
+            ★ ContentPresenter.Resources 里那段 Style 补丁**必须保留**: 全局隐式 TextBlock 样式
+              带 Foreground setter, 会压过 TextElement.Foreground 的继承, 字符串内容会变成深色
+              (项目里 IconButtonStyle 的同款坑)。这里把它按 BasedOn=Null 摘掉, 内容只继承按钮前景色。
         -->
-        <Style x:Key="PreviewNavButtonStyle" TargetType="Button">
-            <Setter Property="Width" Value="56" />
-            <Setter Property="Height" Value="56" />
-            <!-- 深灰 #D6 而不是纯黑: 压在纯黑照片上还能看出"这里有一颗按钮" -->
-            <Setter Property="Background" Value="#D61C1C1C" />
-            <!-- 黑底可见性靠这一圈浅色描边; 亮照片上则靠底色+投影 -->
-            <Setter Property="BorderBrush" Value="#40FFFFFF" />
-            <Setter Property="BorderThickness" Value="1" />
+        <Style x:Key="ViewerButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="#F2F2F2" />
-            <Setter Property="Padding" Value="0" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="MinWidth" Value="30" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="FontSize" Value="{DynamicResource Fs120}" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <!-- 不抢键盘焦点: 点完箭头后 ←→ 仍要能被窗口的 OnKey 收到(而不是被按钮当成焦点导航) -->
             <Setter Property="Focusable" Value="False" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Grid>
-                            <!-- 投影层: 空底 + 柔和影子, 只负责让圆钮从亮照片上"浮起来" -->
-                            <Border x:Name="ShadowBd" Background="{TemplateBinding Background}"
-                                    CornerRadius="28">
-                                <Border.Effect>
-                                    <DropShadowEffect BlurRadius="12" ShadowDepth="2" Direction="270"
-                                                      Opacity="0.45" Color="Black" />
-                                </Border.Effect>
-                            </Border>
-                            <!-- 内容层: 透明底, 悬停/按下底色打在它身上(ShadowBd 被盖住, 只出影子) -->
-                            <Border x:Name="Bd" Background="Transparent" CornerRadius="28"
-                                    BorderBrush="{TemplateBinding BorderBrush}"
-                                    BorderThickness="{TemplateBinding BorderThickness}">
-                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
-                            </Border>
-                        </Grid>
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              TextElement.Foreground="{TemplateBinding Foreground}">
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock" BasedOn="{x:Null}" />
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
+                        </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#F02A2A2A" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#66FFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="#33FFFFFF" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#FF383838" />
+                                <Setter TargetName="Bd" Property="Background" Value="#4DFFFFFF" />
                             </Trigger>
-                            <!-- 首/尾禁用态: 淡出即可, 位置留着(否则箭头会跳一格)。
-                                 0.32 而不是原来的 0.3: 大号箭头淡下去之后仍要能看出"到头了"。 -->
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.32" />
+                                <Setter Property="Opacity" Value="0.35" />
                                 <Setter Property="Cursor" Value="Arrow" />
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -89,116 +86,244 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- 图标按钮: 正方形, 不铺常态底色 -->
+        <Style x:Key="ViewerIconButtonStyle" TargetType="Button" BasedOn="{StaticResource ViewerButtonStyle}">
+            <Setter Property="Width" Value="34" />
+            <Setter Property="MinWidth" Value="34" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+
+        <!-- 文字按钮: 稍宽一点, "查看原图"不至于挤 -->
+        <Style x:Key="ViewerTextButtonStyle" TargetType="Button" BasedOn="{StaticResource ViewerButtonStyle}">
+            <Setter Property="Padding" Value="10,4" />
+        </Style>
+
+        <!-- 工具条分组: 深色不透明底, 压在任意亮度的照片上都读得出来 -->
+        <Style x:Key="ViewerGroupStyle" TargetType="Border">
+            <Setter Property="Background" Value="#CC1B1B1B" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="3,1" />
+            <Setter Property="Margin" Value="5,2" />
+        </Style>
     </vw:FluentWindow.Resources>
 
-    <Border CornerRadius="8" ClipToBounds="True">
-        <Border.Effect>
-            <DropShadowEffect BlurRadius="14" ShadowDepth="0" Opacity="0.45" Color="Black" />
-        </Border.Effect>
-        <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
+    <Grid>
+        <!-- 画面层: 铺满整窗; 图片区自己留出顶栏与底部工具条的位置 -->
+        <Grid x:Name="ImageHost" Background="#0B0B0B" ClipToBounds="True"
+              MouseLeftButtonDown="OnImageHostMouseDown"
+              MouseMove="OnImageHostMouseMove"
+              MouseLeftButtonUp="OnImageHostMouseUp"
+              MouseRightButtonUp="OnImageHostRightButtonUp"
+              MouseWheel="OnImageWheel"
+              SizeChanged="OnImageHostSizeChanged">
 
-            <!--
-                标题行: 图片查看器用纯黑底, 让画面成为唯一焦点。
+            <!-- 模糊铺底: 与主图共用同一份位图的缩略版, 不额外下载 -->
+            <Image x:Name="BackdropImage"
+                   Stretch="UniformToFill" Opacity="0.14"
+                   IsHitTestVisible="False"
+                   RenderOptions.BitmapScalingMode="LowQuality">
+                <Image.Effect>
+                    <BlurEffect Radius="28" KernelType="Gaussian" RenderingBias="Performance" />
+                </Image.Effect>
+            </Image>
 
-                ★★ 这里**不再放自绘关闭按钮**(2026-11-14 用户报"右上角有两个 X"):
-                  本窗口是 WindowStyle=None, 但**没有声明 WindowChrome**(主窗口/播放器都有),
-                  而 FluentWindow 会给所有窗口补回 WS_CAPTION(为了让 DWM 播最小化/最大化动画)。
-                  有 WindowChrome 的窗口非客户区被压成 0, 补样式位什么都不会多出来;
-                  这个窗口没有, 系统就老老实实按"真标题栏"算非客户区 —— 于是上面多出一条
-                  系统标题栏(含它自己的 — □ ✕), 与自绘的 ✕ 叠成了两个。
-                  ⇒ 保留系统那条(它自带最小化/最大化/关闭, 且随系统主题走),
-                    删掉自绘的这个。关闭途径仍有: 系统 ✕ / Esc / 右键图片 / Alt+F4。
-            -->
-            <Border Grid.Row="0" Background="#CC000000" MouseLeftButtonDown="OnTitleBarMouseDown">
-                <TextBlock x:Name="TitleText" Text="图片预览"
-                           Margin="14,10" Foreground="#F0F0F0" FontSize="{DynamicResource Fs130}"
-                           TextTrimming="CharacterEllipsis" />
-            </Border>
+            <!-- 滑动层: 拖动翻页时整层平移, 邻图在左右两侧就位 -->
+            <Grid x:Name="ImageArea" Margin="24,56,24,112"
+                  RenderTransformOrigin="0,0">
+                <Grid.RenderTransform>
+                    <TranslateTransform x:Name="SlideShift" />
+                </Grid.RenderTransform>
 
-            <!-- 图片区: 滚轮缩放 / 拖动平移 / 双击切换 适配/1:1
-                 ★ Stretch=Uniform(2026-10-31 重写): 完整显示由布局保证 —— WPF 在测量/排列时
-                   就把图像按比例缩进容器, 结构上不可能裁剪, 窗口缩放自动重适配;
-                   旧版 Stretch=None + 手算 RenderTransform 缩放比依赖容器尺寸时序,
-                   真机上算错就会"图比容器大 → 被裁成中间一块"。
-                   小图不被放大靠 MaxWidth/MaxHeight(加载时钉到自然 DIP 尺寸)。 -->
-            <Grid x:Name="ImageHost" Grid.Row="1" Background="#0E0E0E" ClipToBounds="True">
-                <Image x:Name="PreviewImage" Cursor="Hand"
+                <Image x:Name="NeighborImage"
                        Stretch="Uniform"
                        HorizontalAlignment="Center" VerticalAlignment="Center"
-                       RenderOptions.BitmapScalingMode="HighQuality" />
-                <TextBlock x:Name="HintText" Text="正在加载图片…"
-                           Foreground="#909090" FontSize="{DynamicResource Fs130}"
-                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                       Visibility="Collapsed"
+                       IsHitTestVisible="False"
+                       RenderOptions.BitmapScalingMode="HighQuality">
+                    <Image.RenderTransform>
+                        <TranslateTransform x:Name="NeighborShift" />
+                    </Image.RenderTransform>
+                </Image>
 
-                <!-- 左右切换: 只在**多图**时出现(单图由 UpdateNavState 收成 Collapsed)。
-                     ★ 压在图片上层(Panel.ZIndex), 不然会被 Image 挡住点不到;
-                       不循环 —— 首张禁用"上一张", 末张禁用"下一张", 位置固定不跳动。
-                     ★ 箭头用矢量(不是 Segoe 字形 E76B/E76C): 字形在 em 框里偏左上、
-                       且笔画偏细, 放大后更明显 —— 见 PreviewNavButtonStyle 上方注释。
-                       写法与 MainWindow 动态详情的关闭按钮一致: Viewbox 30 包 20×20 的画布。 -->
-                <Button x:Name="PrevButton" Style="{StaticResource PreviewNavButtonStyle}"
-                        Panel.ZIndex="1"
-                        HorizontalAlignment="Left" VerticalAlignment="Center"
-                        Margin="16,0,0,0" Visibility="Collapsed"
-                        Click="OnPrevClick" ToolTip="上一张 (←)">
-                    <Viewbox Width="30" Height="30" Stretch="Uniform">
-                        <Path Data="{StaticResource ChevronLeftIconGeometry}"
-                              Width="20" Height="20" Stretch="None"
-                              StrokeThickness="1.6"
-                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                              StrokeLineJoin="Round"
-                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                    </Viewbox>
-                </Button>
-                <Button x:Name="NextButton" Style="{StaticResource PreviewNavButtonStyle}"
-                        Panel.ZIndex="1"
-                        HorizontalAlignment="Right" VerticalAlignment="Center"
-                        Margin="0,0,16,0" Visibility="Collapsed"
-                        Click="OnNextClick" ToolTip="下一张 (→)">
-                    <Viewbox Width="30" Height="30" Stretch="Uniform">
-                        <Path Data="{StaticResource ChevronRightIconGeometry}"
-                              Width="20" Height="20" Stretch="None"
-                              StrokeThickness="1.6"
-                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                              StrokeLineJoin="Round"
-                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                    </Viewbox>
-                </Button>
+                <Image x:Name="PreviewImage"
+                       Stretch="Uniform"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Cursor="Hand"
+                       RenderOptions.BitmapScalingMode="HighQuality">
+                    <Image.RenderTransformOrigin>0.5,0.5</Image.RenderTransformOrigin>
+                    <Image.RenderTransform>
+                        <TransformGroup>
+                            <ScaleTransform x:Name="ImageScale" />
+                            <TranslateTransform x:Name="ImageShift" />
+                        </TransformGroup>
+                    </Image.RenderTransform>
+                </Image>
             </Grid>
 
-            <!-- 底部工具条 -->
-            <Border Grid.Row="2" Background="#CC000000">
-                <Grid Margin="16,8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <!-- 文案由 UpdateNavState 按"单图/多图"切换(多图时多一句 ← → 提示) -->
-                    <TextBlock x:Name="HintBarText"
-                               Text="滚轮缩放 · 拖动平移 · 双击 1:1/适配 · 右键/Esc 关闭"
-                               Foreground="#9A9A9A" FontSize="{DynamicResource Fs110}"
-                               VerticalAlignment="Center" />
-
-                    <StackPanel Grid.Column="1" Orientation="Horizontal">
-                        <!-- 页码: 单图时为空(整块不占位) -->
-                        <TextBlock x:Name="IndexText" Text=""
-                                   Foreground="#C8C8C8" FontSize="{DynamicResource Fs110}"
-                                   VerticalAlignment="Center" Margin="0,0,14,0" />
-                        <TextBlock x:Name="ZoomText" Text="100%"
-                                   Foreground="#C8C8C8" FontSize="{DynamicResource Fs110}"
-                                   VerticalAlignment="Center" Margin="0,0,14,0" />
-                        <Button x:Name="SaveButton" Style="{StaticResource AccentButtonStyle}"
-                                Content="保存到本地" Padding="16,6" FontSize="{DynamicResource Fs120}"
-                                Click="OnSaveClick" />
-                    </StackPanel>
-                </Grid>
-            </Border>
+            <!-- 加载/失败提示: 居中; 失败时带重试 -->
+            <StackPanel x:Name="MessagePanel"
+                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Visibility="Collapsed">
+                <TextBlock x:Name="MessageText"
+                           Foreground="#D0D0D0"
+                           FontSize="{DynamicResource Fs130}"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
+                           LineHeight="{DynamicResource Lh200}" />
+                <Button x:Name="RetryButton"
+                        Style="{StaticResource ViewerTextButtonStyle}"
+                        Content="重试"
+                        Margin="0,14,0,0"
+                        HorizontalAlignment="Center"
+                        Visibility="Collapsed"
+                        Click="OnRetryClick" />
+            </StackPanel>
         </Grid>
-    </Border>
+
+        <!-- 左上状态行: 保存/复制结果、原图超限与失败说明; 不挡鼠标 -->
+        <Border x:Name="StatusBorder"
+                VerticalAlignment="Top" HorizontalAlignment="Left"
+                Margin="16,50,16,0" Padding="10,6"
+                CornerRadius="6" Background="#B31A1A1A"
+                Visibility="Collapsed"
+                IsHitTestVisible="False">
+            <TextBlock x:Name="StatusText"
+                       Foreground="#E6E6E6"
+                       FontSize="{DynamicResource Fs110}"
+                       TextWrapping="Wrap"
+                       LineHeight="{DynamicResource Lh170}" />
+        </Border>
+
+        <!-- 顶栏: 标题 + 关闭; 空白处由 WindowChrome 接管拖动/双击最大化 -->
+        <Grid VerticalAlignment="Top" Height="44">
+            <Border IsHitTestVisible="False">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#B3000000" Offset="0" />
+                        <GradientStop Color="#00000000" Offset="1" />
+                    </LinearGradientBrush>
+                </Border.Background>
+            </Border>
+
+            <TextBlock x:Name="TitleText"
+                       Text="图片预览"
+                       Margin="16,0,64,0" VerticalAlignment="Center"
+                       Foreground="#F0F0F0"
+                       FontSize="{DynamicResource Fs130}"
+                       TextTrimming="CharacterEllipsis" />
+
+            <Button x:Name="CloseButton"
+                    Style="{StaticResource ViewerIconButtonStyle}"
+                    Width="44" Height="44"
+                    HorizontalAlignment="Right" VerticalAlignment="Top"
+                    shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                    Click="OnCloseClick" ToolTip="关闭 (Esc)">
+                <TextBlock Text="&#xE711;"
+                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                           FontSize="14" Foreground="#F2F2F2" />
+            </Button>
+        </Grid>
+
+        <!-- 底部工具条: 四组; 窄窗自动折行 -->
+        <Border VerticalAlignment="Bottom" Background="#A6000000" Padding="10,8,10,10">
+            <WrapPanel HorizontalAlignment="Center" Orientation="Horizontal">
+
+                <!-- 原图 -->
+                <Border x:Name="OriginalGroup" Style="{StaticResource ViewerGroupStyle}">
+                    <Button x:Name="OriginalButton"
+                            Style="{StaticResource ViewerTextButtonStyle}"
+                            Content="查看原图"
+                            Click="OnOriginalClick"
+                            ToolTip="加载不受预览限制的原图" />
+                </Border>
+
+                <!-- 保存 / 复制 -->
+                <Border Style="{StaticResource ViewerGroupStyle}">
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="SaveButton"
+                                Style="{StaticResource ViewerIconButtonStyle}"
+                                Click="OnSaveClick" ToolTip="保存图片">
+                            <TextBlock Text="&#xE74E;"
+                                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                       FontSize="16" Foreground="#F2F2F2" />
+                        </Button>
+                        <Button x:Name="CopyButton"
+                                Style="{StaticResource ViewerIconButtonStyle}"
+                                Click="OnCopyClick" ToolTip="复制图片">
+                            <TextBlock Text="&#xE8C8;"
+                                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                       FontSize="16" Foreground="#F2F2F2" />
+                        </Button>
+                    </StackPanel>
+                </Border>
+
+                <!-- 缩放 -->
+                <Border Style="{StaticResource ViewerGroupStyle}">
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="FitButton"
+                                Style="{StaticResource ViewerTextButtonStyle}"
+                                Content="适应"
+                                Click="OnFitClick" ToolTip="适应窗口" />
+                        <Button x:Name="ActualSizeButton"
+                                Style="{StaticResource ViewerTextButtonStyle}"
+                                Content="1:1"
+                                Click="OnActualSizeClick" ToolTip="实际大小 (0)" />
+                        <Button x:Name="ZoomOutButton"
+                                Style="{StaticResource ViewerIconButtonStyle}"
+                                Content="−"
+                                Click="OnZoomOutClick" ToolTip="缩小 (-)" />
+                        <TextBlock x:Name="ZoomText"
+                                   Text="100%"
+                                   Width="52"
+                                   Foreground="#E0E0E0"
+                                   FontSize="{DynamicResource Fs110}"
+                                   TextAlignment="Center"
+                                   VerticalAlignment="Center" />
+                        <Button x:Name="ZoomInButton"
+                                Style="{StaticResource ViewerIconButtonStyle}"
+                                Content="+"
+                                Click="OnZoomInClick" ToolTip="放大 (+)" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 翻页: 单图时整组收起 -->
+                <Border x:Name="NavGroup" Style="{StaticResource ViewerGroupStyle}">
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="PrevButton"
+                                Style="{StaticResource ViewerIconButtonStyle}"
+                                Click="OnPrevClick" ToolTip="上一张 (←)">
+                            <Viewbox Width="20" Height="20">
+                                <Path Data="{StaticResource ChevronLeftIconGeometry}"
+                                      Width="20" Height="20" Stretch="None"
+                                      StrokeThickness="1.6"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"
+                                      Stroke="#F2F2F2" />
+                            </Viewbox>
+                        </Button>
+                        <TextBlock x:Name="IndexText"
+                                   Text=""
+                                   MinWidth="58"
+                                   Foreground="#E0E0E0"
+                                   FontSize="{DynamicResource Fs110}"
+                                   TextAlignment="Center"
+                                   VerticalAlignment="Center" />
+                        <Button x:Name="NextButton"
+                                Style="{StaticResource ViewerIconButtonStyle}"
+                                Click="OnNextClick" ToolTip="下一张 (→)">
+                            <Viewbox Width="20" Height="20">
+                                <Path Data="{StaticResource ChevronRightIconGeometry}"
+                                      Width="20" Height="20" Stretch="None"
+                                      StrokeThickness="1.6"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"
+                                      Stroke="#F2F2F2" />
+                            </Viewbox>
+                        </Button>
+                    </StackPanel>
+                </Border>
+            </WrapPanel>
+        </Border>
+    </Grid>
 </vw:FluentWindow>
