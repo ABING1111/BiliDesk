@@ -80,8 +80,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="LibVLCSharp" Version="3.8.0" />
-    <PackageReference Include="LibVLCSharp.WPF" Version="3.8.0" />
+    <PackageReference Include="LibVLCSharp" Version="3.10.2" />
+    <PackageReference Include="LibVLCSharp.WPF" Version="3.10.2" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4191.47" />
     <!-- ★ 3.0.20 → 3.0.24(2026-10-31 修"所有视频破音/爆音"): 3.0.21~3.0.24 累积了一整批
          Windows 音频输出(mmdevice/WASAPI)修复 —— 线程模型重写、nonblocking play 重写、
