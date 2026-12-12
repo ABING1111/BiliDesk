@@ -116,6 +116,22 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- ============ 离屏消息占位模板(2026-12-12 渲染压力优化) ============
+             与评论区的 CommentPlaceholderTemplate(见 PlayerWindow.xaml)完全同构:
+             离视口足够远的消息把 ContentTemplate 临时换成这个空模板,
+             直接销毁整棵气泡视觉树(RichTextBox/FlowDocument/头像/图片),
+             只保留外层容器与**冻结的高度** —— 滚动位置与版式完全不变。
+             回到视野附近再换回原模板。
+
+             ★ 为什么私信页需要它: 私信列表是**非虚拟化**的 ItemsControl(外层还套着 StackPanel),
+               每个消息容器都一直活着; 而每条正文是 MessageText(继承 RichTextBox),
+               自带文本引擎 + FlowDocument。长会话(几百条)时这就是几百个富文本引擎常驻,
+               内存与布局成本随会话长度线性上涨。
+             ★ 高度必须冻结: 私信页"查看更早的消息"的前插锚点补偿(OnLoadOlderClick)
+               依赖 ExtentHeight 的增量; 高度一变补偿量就失真, 用户会看到消息跳位。 -->
+        <DataTemplate x:Key="MessagePlaceholderTemplate">
+            <Border Background="Transparent" />
+        </DataTemplate>
     </UserControl.Resources>
 
     <Grid>
@@ -391,7 +407,8 @@
                         </TextBlock>
 
                         <ScrollViewer x:Name="MsgScroll" VerticalScrollBarVisibility="Auto"
-                                      Padding="20,14,20,14">
+                                      Padding="20,14,20,14"
+                                      ScrollChanged="OnMsgScrollChanged">
                             <StackPanel>
                                 <!-- 往上翻历史的入口: 放在滚动流**最上面**, 而不是浮在列表上。
                                      ★ 浮着会压住第一条消息(用户往上滚时正好挡住头像和昵称),
@@ -402,7 +419,7 @@
                                         Click="OnLoadOlderClick"
                                         Visibility="{Binding HasMoreHistory, Converter={StaticResource BoolToVis}}" />
 
-                                <ItemsControl ItemsSource="{Binding Messages}">
+                                <ItemsControl x:Name="MsgList" ItemsSource="{Binding Messages}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <!--

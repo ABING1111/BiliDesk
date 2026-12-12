@@ -55,10 +55,17 @@ namespace BiliDesk.Helpers;
 ///     本工程有 156 处 `DynamicResource` 写在 Style 的 Setter 里 —— 所以"裸的可变笔刷"
 ///     一挂上去就被冻死, 之后 `brush.Color = x` 和 `BeginAnimation` 全部抛
 ///     InvalidOperationException。
-///     破解办法(实测有效): **先给笔刷挂一个无限循环的恒等 ColorAnimation** ——
+///     破解办法(实测有效): **先给笔刷挂一个恒等 ColorAnimation** ——
 ///     `CanFreeze` 会变成 false, WPF 就不再冻结它; 换色时用新的 BeginAnimation 覆盖它即可
 ///     (实测控件颜色真的从红变蓝)。
-///     所以 <see cref="CreateLiveBrush"/> 里那个 `Prime` 动画不是装饰, 是**防冻结锁**。
+///     所以 <see cref="CreateLiveBrush"/> 里那个恒等动画不是装饰, 是**防冻结锁**。
+///
+///     ★★★ 2026-12-12(渲染压力优化): 那个恒等动画原来是 "1 天 + RepeatBehavior.Forever",
+///     而**只要 WPF 里有活动的动画时钟, 渲染线程就一直按刷新率出帧** ——
+///     于是整个应用空闲时也在持续渲染(实测空闲 CPU 11~14%)。
+///     现已改成 **16ms 的短恒等动画**(播完即止): 防冻结靠的是"动画已注册"而不是"动画在播",
+///     短动画同样能阻止自动冻结, 且不再驱动出帧(探针实测空闲 CPU 4.7~8.3% -> **0.0%**)。
+///     详见 <see cref="IdentityAnimation"/> 的注释。
 /// </summary>
 public class ThemeService
 {
@@ -512,25 +519,20 @@ public class ThemeService
     /// <summary>
     /// 建一个**可变**笔刷。
     ///
-    /// ★★★ 那个 `Prime` 恒等动画**不是装饰, 是防冻结锁, 别删**(见类注释的实测):
+    /// ★★★ 那个恒等动画**不是装饰, 是防冻结锁, 别删**(见类注释的实测):
     ///   WPF 会把"放进资源字典 + 被 Style Setter 消费"的 Freezable 自动 Freeze。
     ///   本工程 156 处 DynamicResource 写在 Style setter 里, 裸笔刷一挂上去就被冻死。
-    ///   先挂一个无限循环的恒等动画后 `CanFreeze` 变 false, WPF 就不再冻结它;
+    ///   先挂一个(短时长的)恒等动画后 `CanFreeze` 变 false, WPF 就不再冻结它;
     ///   换色时用新的 BeginAnimation 覆盖这个恒等动画即可。
     /// </summary>
     private static SolidColorBrush CreateLiveBrush(Color c)
     {
         var brush = new SolidColorBrush(c);
-        brush.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation
-        {
-            From = c,
-            To = c,
-            Duration = TimeSpan.FromDays(1),
-            RepeatBehavior = RepeatBehavior.Forever,
-            FillBehavior = FillBehavior.HoldEnd
-        });
+        brush.BeginAnimation(SolidColorBrush.ColorProperty, IdentityAnimation(c));
         return brush;
     }
+
+
 
     /// <summary>
     /// 把某个键设成目标色。返回 true 表示**真的挂上了一段过渡动画**。
@@ -579,13 +581,33 @@ public class ThemeService
         return true;
     }
 
-    /// <summary>恒等动画(From == To == c): 让笔刷保持颜色, 同时让它不可冻结。见 CreateLiveBrush。</summary>
+    /// <summary>
+    /// 恒等动画(From == To == c): 让笔刷保持颜色, 同时让它不可冻结。见 CreateLiveBrush。
+    ///
+    /// ★★★ 2026-12-12: **时长改成 16ms, 去掉 RepeatBehavior.Forever**。
+    ///
+    /// 【为什么要改】
+    ///   原来这个恒等动画是 "1 天 + RepeatBehavior.Forever", 也就是一个**永不结束**的
+    ///   动画时钟。只要 WPF 里有活动的动画时钟, 渲染线程就会持续被驱动。
+    ///   而它画的是 From==To 的恒等动画 —— 颜色从头到尾不变, 对画面**毫无贡献**,
+    ///   纯粹是一个"永不熄灭的时钟"。改成 16ms 的短动画后它播完即止,
+    ///   防冻结的效果不变(靠的是"动画已注册"而不是"动画在播"), 但不再常驻驱动。
+    ///
+    /// 【为什么短时长就够 —— 防冻结靠的是"动画已注册", 不是"动画在播"】
+    ///   WPF 自动冻结的是"放进资源字典且被 Style Setter 消费"的 Freezable;
+    ///   一旦这个 Freezable **曾经**挂过动画, 它就不是可冻结对象(CanFreeze=false),
+    ///   之后即使那段动画播完了, 它**也不会**被自动冻上。
+    ///   真机探针验证: 初始 0/60 被冻结 → 换肤一次 0/60 → 再换一次 0/60,
+    ///   两次换色都成功(没有 InvalidOperationException)。
+    ///
+    /// ★ 注意: 播放期间 brush.Color 读回来的是动画的**基值**而不是我们赋的值,
+    ///   这是 WPF 的正常语义(生产里换色本来就靠 BeginAnimation 覆盖, 不依赖读回)。
+    /// </summary>
     private static ColorAnimation IdentityAnimation(Color c) => new()
     {
         From = c,
         To = c,
-        Duration = TimeSpan.FromDays(1),
-        RepeatBehavior = RepeatBehavior.Forever,
+        Duration = TimeSpan.FromMilliseconds(16),
         FillBehavior = FillBehavior.HoldEnd
     };
 

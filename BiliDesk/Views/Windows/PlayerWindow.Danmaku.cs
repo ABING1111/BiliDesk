@@ -1716,6 +1716,10 @@ public partial class PlayerWindow : FluentWindow
             var elapsed = now - f.SpawnClock;
             if (elapsed < 0) elapsed = 0;   // 刚上屏/刚重建泳道时的取整误差, 不让它闪到画面外
 
+            // ★ 2026-12-12 渲染压力优化: **值没变就不写**。
+            //   一次依赖属性写入会让渲染线程重画那个元素 ⇒ 写没变的值就是白付一次重绘。
+            //   固定弹幕在淡出之前 FixedOpacity 恒为 1.0 ⇒ 乘完基线是常数 ⇒ 每帧都在白写。
+            //   判据见 Helpers/DanmakuFramePolicy(纯函数, 有单测)。
             if (f.IsFixed)
             {
                 // ★★★ 必须**乘**基线不透明度, 不能直接赋值(2026-10-12 加不透明度时踩到):
@@ -1723,12 +1727,16 @@ public partial class PlayerWindow : FluentWindow
                 //   80%, 固定弹幕到了淡出阶段就会被这一行**覆盖回 100%** —— 表现为
                 //   "滑杆拖了没用, 只有滚动弹幕变淡, 顶/底的始终全不透明"。
                 //   现在 Opacity = 用户基线 × 淡出系数, 两个设置才真正叠加。
-                f.Element.Opacity = _danmakuOpacity
-                    * Helpers.DanmakuMotion.FixedOpacity(elapsed, f.TotalSeconds);
+                var opacity = Helpers.DanmakuFramePolicy.FixedOpacity(
+                    elapsed, f.TotalSeconds, _danmakuOpacity);
+                if (Helpers.DanmakuFramePolicy.ShouldWriteOpacity(f.Element.Opacity, opacity))
+                    f.Element.Opacity = opacity;
             }
             else
             {
-                f.Translate.X = Helpers.DanmakuMotion.RollingX(canvasWidth, f.Width, elapsed, f.TotalSeconds);
+                var x = Helpers.DanmakuMotion.RollingX(canvasWidth, f.Width, elapsed, f.TotalSeconds);
+                if (Helpers.DanmakuFramePolicy.ShouldWritePosition(f.Translate.X, x))
+                    f.Translate.X = x;
             }
 
             if (Helpers.DanmakuMotion.IsFinished(elapsed, f.TotalSeconds))

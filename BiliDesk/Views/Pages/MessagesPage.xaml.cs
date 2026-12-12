@@ -1,12 +1,17 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.Specialized;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
 using BiliDesk.Utils;
 using BiliDesk.ViewModels;
+using BiliDesk.Views.Controls;
 using BiliDesk.Views.Windows;
 
 namespace BiliDesk.Views.Pages;
@@ -77,6 +82,11 @@ public partial class MessagesPage : UserControl, IRefreshable
     {
         if (e.PropertyName != nameof(MessagesViewModel.Tab)) return;
         if (Vm != null) OnTabSwitched(Vm.Tab);
+        // ★ 切走聊天 Tab ⇒ 整个消息列表不可见, 但它的 RichTextBox 仍然常驻。
+        //   放掉离屏内容(容器与高度保留, 回来时按视口重建) —— 与评论区同一套做法。
+        //   切回来时排一次扫描补回来。
+        if (Vm is { IsChatTab: false }) ReleaseAllMessageContent();
+        else QueueMessageWindowUpdate();
     }
 
     /// <summary>把 VM 的 Tab 反映到四个 RadioButton 上(程序化切换时用)</summary>
@@ -90,9 +100,383 @@ public partial class MessagesPage : UserControl, IRefreshable
         LikeTabBtn.IsChecked = vm.Tab == MsgTab.Like;
     }
 
+    // ================================================================ 离屏降级(2026-12-12)
+    //
+    // 私信列表是**非虚拟化**的 ItemsControl(外层还套着 StackPanel), 每个消息容器都一直活着;
+    // 而每条正文是 MessageText(RichTextBox), 自带文本引擎 + FlowDocument。
+    // 长会话(几百条)时这就是几百个富文本引擎常驻 —— 内存与布局成本随会话长度线性上涨。
+    //
+    // ★ 做法与评论区完全同构(见 PlayerWindow.Comments.cs + Helpers/CommentWindow.cs):
+    //   离视口足够远 ⇒ 换空模板, 销毁整棵气泡视觉树, 只保留容器与**冻结的高度**;
+    //   回到视口附近 ⇒ 换回原模板重建。
+    //
+    // ★ 冻结高度是硬要求: 私信页"查看更早的消息"的前插锚点补偿(OnLoadOlderClick)依赖
+    //   ExtentHeight 的增量; 高度一变补偿量就失真, 用户会看到消息跳位。
+    //   区间口径与阈值见 Helpers/MessageWindow.cs(纯函数, 可单测)。
+
+    /// <summary>
+    /// 已降级的消息容器: 记着原模板, 恢复时换回去。
+    /// ★ 状态本体是公共的 OffscreenContent.State —— 降级/恢复这套机制只有一处实现,
+    ///   评论区与私信页共用, 真机探针也能直接驱动同一份代码验证。
+    /// </summary>
+    private sealed class MessageCardParts : OffscreenContent.State
+    {
+    }
+
+    /// <summary>消息容器 => 它的降级状态(弱引用语义由容器自身生命周期决定)。</summary>
+    private readonly Dictionary<ContentPresenter, MessageCardParts> _messageParts = new();
+
+    /// <summary>离屏降级用的空模板(见 MessagesPage.xaml 的 MessagePlaceholderTemplate)。</summary>
+    private DataTemplate? _messagePlaceholderTemplate;
+
+    private DataTemplate? MessagePlaceholderTemplate
+        => _messagePlaceholderTemplate ??=
+           TryFindResource("MessagePlaceholderTemplate") as DataTemplate;
+
+    /// <summary>正在跑一轮离屏扫描(防重入)。</summary>
+    private bool _messageWindowUpdating;
+
+    /// <summary>最近一次滚动方向(+1 向下 / -1 向上 / 0 未知), 用来偏置预取带。</summary>
+    private int _messageScrollDirection;
+
+    /// <summary>消息列表容器(私信正文那一份 ItemsControl)。</summary>
+    private ItemsControl? MessageList => this.FindName("MsgList") as ItemsControl;
+
+    /// <summary>
+    /// 私信正文区滚动了 ⇒ 更新离屏降级窗口。
+    /// ★ 只在**聊天 Tab** 下做: 其它三个 Tab 是互动卡片流(不是消息气泡)。
+    /// </summary>
+    private void OnMsgScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.VerticalChange != 0) _messageScrollDirection = e.VerticalChange > 0 ? 1 : -1;
+        if (e.VerticalChange == 0 && e.ViewportHeightChange == 0 && e.ExtentHeightChange == 0) return;
+        QueueMessageWindowUpdate();
+    }
+
+    /// <summary>
+    /// 排一次离屏扫描(合并窗口)。
+    /// ★ 优先级分两层(2026-12-12 修"滚动后可见气泡是空白"):
+    ///   · **视口内恢复**走 <see cref="DispatcherPriority.Loaded"/>(布局之后、渲染之前)
+    ///     ⇒ 用户看得见的那一屏在这一帧就有内容, 不会先看到占位再补上;
+    ///   · **离屏预取/释放**走 Background(输入与渲染先走, 重活插在空闲间隙里)。
+    /// ★ 之前把整轮扫描都放在 Background, 于是"拖到哪一帧、那一屏就得有内容"这条
+    ///   要求被破坏了 —— 滚动后可见气泡会短暂是空模板。
+    /// </summary>
+    private bool _messageWindowQueued;
+
+    private void QueueMessageWindowUpdate()
+    {
+        if (_messageWindowQueued) return;
+        _messageWindowQueued = true;
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            _messageWindowQueued = false;
+            RestoreVisibleMessagesNow();
+            // 预取/释放是重活, 单独排到 Background, 不挤占这一帧的渲染。
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(PruneMessageContent));
+        }));
+    }
+
+    /// <summary>
+    /// 同步恢复视口内的消息(拖到哪一帧, 那一屏就得有内容)。
+    /// ★ 只恢复, 不释放 —— 释放是重活, 留给后台那一拍。
+    /// </summary>
+    private void RestoreVisibleMessagesNow()
+    {
+        var list = MessageList;
+        var sv = MsgScroll;
+        if (list == null || sv == null) return;
+        if (!IsVisible || sv.ViewportHeight <= 0) return;
+        if (Vm is { IsChatTab: false }) return;
+
+        var viewport = sv.ViewportHeight;
+        RestoreMessageBand(MessageWindow.RestoreNowTop(viewport),
+            MessageWindow.RestoreNowBottom(viewport), int.MaxValue);
+    }
+
+    /// <summary>
+    /// 按当前滚动位置更新消息的离屏降级状态。
+    /// </summary>
+    /// <remarks>
+    /// ★ 规则(区间见 Helpers/MessageWindow.cs):
+    ///   · 视口 + 一小截余量: 同步恢复(拖到哪一帧, 那一屏就得有内容);
+    ///   · 视口外预取: 按滚动方向偏置, 每轮按**时间预算**切片(重建一条富文本气泡要几毫秒);
+    ///   · 超出 ±1 屏: 释放(只释放**内容**, 容器与高度保留 ⇒ 滚动位置不动)。
+    /// </remarks>
+    private void UpdateMessageWindow()
+    {
+        RestoreVisibleMessagesNow();
+        PruneMessageContent();
+    }
+
+    /// <summary>
+    /// 视口外的预取与释放(重活, 跑在 Background 优先级)。
+    /// </summary>
+    private void PruneMessageContent()
+    {
+        if (_messageWindowUpdating) return;
+        var list = MessageList;
+        var sv = MsgScroll;
+        if (list == null || sv == null) return;
+        if (!IsVisible || sv.ViewportHeight <= 0) return;
+        // 不是聊天 Tab ⇒ 列表里不是消息气泡, 什么都不做。
+        if (Vm is { IsChatTab: false }) return;
+
+        _messageWindowUpdating = true;
+        try
+        {
+            var viewport = sv.ViewportHeight;
+
+            // ① 视口外预取: 按时间预算切片, 超预算就排下一帧继续。
+            PrefetchMessageBand(
+                MessageWindow.DirectionalPrefetchTop(viewport, _messageScrollDirection),
+                MessageWindow.DirectionalPrefetchBottom(viewport, _messageScrollDirection));
+
+            // ② 超出释放带: 放掉内容(容器与高度保留)。
+            ReleaseMessageBand(
+                MessageWindow.ReleaseTop(viewport),
+                MessageWindow.ReleaseBottom(viewport));
+        }
+        finally
+        {
+            _messageWindowUpdating = false;
+        }
+    }
+
+    /// <summary>
+    /// 恢复 [bandTop, bandBottom] 区间内**已被释放**的消息。
+    /// ★ 用二分定位边界, 只扫带内那段 —— 每次滚动都从第 0 条扫到最后一条,
+    ///   在几百条消息的长会话里是实打实的卡顿源(评论区同款教训)。
+    /// </summary>
+    private int RestoreMessageBand(double bandTop, double bandBottom, int maxRestores)
+    {
+        if (maxRestores <= 0) return 0;
+        var list = MessageList;
+        var sv = MsgScroll;
+        if (list == null || sv == null) return 0;
+        var count = list.Items.Count;
+        if (count == 0) return 0;
+
+        var restored = 0;
+        var first = FindFirstMessageIndexAt(sv, bandTop);
+
+        // 先往回扫: first 前面那几条可能已经压到带上沿
+        for (var i = Math.Min(first, count) - 1; i >= 0 && restored < maxRestores; i--)
+        {
+            if (list.ItemContainerGenerator.ContainerFromIndex(i) is not ContentPresenter card) break;
+            if (!TryGetMessageBounds(card, sv, out _, out var bottom)) break;
+            if (bottom < bandTop) break;
+            if (TryRestoreMessageCard(card)) restored++;
+        }
+
+        for (var i = Math.Max(first, 0); i < count && restored < maxRestores; i++)
+        {
+            if (list.ItemContainerGenerator.ContainerFromIndex(i) is not ContentPresenter card) break;
+            if (!TryGetMessageBounds(card, sv, out var top, out _)) break;
+            if (top > bandBottom) break;
+            if (TryRestoreMessageCard(card)) restored++;
+        }
+        return restored;
+    }
+
+    /// <summary>
+    /// 二分查找第一条"下边缘 >= y"的消息(视口坐标, y 单调递增)。
+    /// ★ 消息在 StackPanel 里从上往下排, y 单调 ⇒ 可以二分。
+    /// </summary>
+    private int FindFirstMessageIndexAt(ScrollViewer sv, double y)
+    {
+        var list = MessageList;
+        if (list == null) return 0;
+        var count = list.Items.Count;
+        if (count == 0) return 0;
+
+        var lo = 0;
+        var hi = count - 1;
+        var result = count;
+        while (lo <= hi)
+        {
+            var mid = lo + ((hi - lo) >> 1);
+            if (list.ItemContainerGenerator.ContainerFromIndex(mid) is not ContentPresenter card)
+            {
+                // 容器还没生成: 保守地把区间左移, 下一轮再来。
+                hi = mid - 1;
+                continue;
+            }
+            if (!TryGetMessageBounds(card, sv, out _, out var bottom))
+            {
+                hi = mid - 1;
+                continue;
+            }
+            if (bottom >= y)
+            {
+                result = mid;
+                hi = mid - 1;
+            }
+            else
+            {
+                lo = mid + 1;
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// 预取带里按**时间预算**重建离屏消息; 超预算就停, 剩下的下一帧继续。
+    /// </summary>
+    private void PrefetchMessageBand(double bandTop, double bandBottom)
+    {
+        var list = MessageList;
+        var sv = MsgScroll;
+        if (list == null || sv == null) return;
+        var count = list.Items.Count;
+        if (count == 0) return;
+
+        var sw = Stopwatch.StartNew();
+        var restored = 0;
+        var first = FindFirstMessageIndexAt(sv, bandTop);
+        for (var i = Math.Max(first, 0); i < count; i++)
+        {
+            if (list.ItemContainerGenerator.ContainerFromIndex(i) is not ContentPresenter card) break;
+            if (!TryGetMessageBounds(card, sv, out var top, out _)) break;
+            if (top > bandBottom) break;
+            if (TryRestoreMessageCard(card)) restored++;
+            if (restored >= MessageWindow.PrefetchBurst ||
+                sw.Elapsed.TotalMilliseconds >= MessageWindow.PrefetchBudgetMs)
+                return;
+        }
+    }
+
+    /// <summary>
+    /// 释放超出释放带的消息内容(容器与高度保留)。
+    /// ★ 只扫**带外**的两段(上方/下方), 带内完全不看 ——
+    ///   每条都要一次 TransformToAncestor, 全表扫在长会话里就是每帧几十毫秒。
+    /// </summary>
+    private void ReleaseMessageBand(double bandTop, double bandBottom)
+    {
+        var list = MessageList;
+        var sv = MsgScroll;
+        if (list == null || sv == null) return;
+        var count = list.Items.Count;
+        if (count == 0) return;
+
+        // 上方: [0, firstBelowBand)
+        var firstInBand = FindFirstMessageIndexAt(sv, bandTop);
+        ReleaseMessageRange(0, firstInBand, sv);
+
+        // 下方: [lastAboveBand, count)
+        // 用二分找"第一条完全在带下沿之上"的起点: 从带下沿往回找。
+        var lastInBand = FindFirstMessageIndexAt(sv, bandBottom) - 1;
+        var start = Math.Max(lastInBand + 1, 0);
+        ReleaseMessageRange(start, count, sv);
+    }
+
+    /// <summary>释放 [from, to) 里离视口足够远的消息内容。</summary>
+    private void ReleaseMessageRange(int from, int to, ScrollViewer sv)
+    {
+        var list = MessageList;
+        if (list == null) return;
+        var count = list.Items.Count;
+        for (var i = Math.Max(0, from); i < Math.Min(to, count); i++)
+        {
+            if (list.ItemContainerGenerator.ContainerFromIndex(i) is not ContentPresenter card) continue;
+            if (!TryGetMessageBounds(card, sv, out var top, out var bottom)) continue;
+            if (!MessageWindow.ShouldRelease(top, bottom, sv.ViewportHeight)) continue;
+            if (!TryGetMessageParts(card, out var parts)) continue;
+            if (parts.Released) continue;
+            ReleaseMessageCard(card, parts);
+        }
+    }
+
+    /// <summary>取(或建)这条消息的降级状态。</summary>
+    private bool TryGetMessageParts(ContentPresenter card, out MessageCardParts parts)
+    {
+        if (_messageParts.TryGetValue(card, out var found))
+        {
+            parts = found;
+            return true;
+        }
+        parts = new MessageCardParts();
+        var original = card.ContentTemplate;
+        // 退化路径要用到正文控件: 一并收集(每张只 BFS 一次)。
+        var texts = OffscreenContent.Collect<MessageText>(card);
+        parts.ClearContent = () => { foreach (var t in texts) t.ReleaseContent(); };
+        parts.RestoreContent = () => { foreach (var t in texts) t.RestoreContent(); };
+        if (original == null) return false;   // 模板还没应用: 下一轮再收
+        parts.OriginalTemplate = original;
+        _messageParts[card] = parts;
+        return true;
+    }
+
+    /// <summary>
+    /// 释放一条离屏消息: 换空模板 ⇒ 销毁整棵气泡视觉树, 并**冻结高度**。
+    /// </summary>
+    /// <remarks>
+    /// ★ 冻结高度是硬要求: 前插锚点补偿(OnLoadOlderClick)用 ExtentHeight 增量算补偿量,
+    ///   高度一变补偿量就失真 —— 用户会看到消息跳位。
+    /// ★ 模板不可用时**不降级**(宁可不省内存, 也不能让高度/版式出问题)。
+    /// </remarks>
+    private void ReleaseMessageCard(ContentPresenter card, MessageCardParts parts)
+    {
+        // ★ 机制本体在 OffscreenContent(与评论区共用的那一份实现):
+        //   换空模板 => 销毁整棵气泡视觉树; 退化路径 => 只清正文。
+        var h = MessageWindow.FrozenHeight(card.ActualHeight);
+        OffscreenContent.Release(card, MessagePlaceholderTemplate, parts, h);
+    }
+
+    /// <summary>把一条离屏消息的内容重建回来(换回原模板)。</summary>
+    private bool TryRestoreMessageCard(ContentPresenter card)
+    {
+        if (!_messageParts.TryGetValue(card, out var parts)) return false;
+        return OffscreenContent.Restore(card, parts);
+    }
+
+    /// <summary>取一条消息在滚动区里的上下边界(视口坐标)。</summary>
+    private static bool TryGetMessageBounds(ContentPresenter card, ScrollViewer sv,
+        out double top, out double bottom)
+        => OffscreenContent.TryGetBounds(card, sv, out top, out bottom);
+
+    /// <summary>
+    /// 释放**所有**消息气泡的正文(切走聊天 Tab 时用)。
+    /// ★ 与评论区 ReleaseAllCommentContent 同款: 列表整块被隐藏, 但每条消息的
+    ///   RichTextBox/FlowDocument 仍然常驻 —— 长会话时那是一大块内存。
+    /// ★ 高度拿不到的(还没排版)跳过, 它本来也没有可放的内容。
+    /// </summary>
+    private void ReleaseAllMessageContent()
+    {
+        var list = MessageList;
+        if (list == null) return;
+        var count = list.Items.Count;
+        if (count == 0) return;
+
+        var released = 0;
+        for (var i = 0; i < count; i++)
+        {
+            if (list.ItemContainerGenerator.ContainerFromIndex(i) is not ContentPresenter card) continue;
+            if (!TryGetMessageParts(card, out var parts)) continue;
+            if (parts.Released) continue;
+            ReleaseMessageCard(card, parts);
+            if (parts.Released) released++;
+        }
+    }
+
+    /// <summary>
+    /// 消息列表整个换掉(切会话)时: 把冻结的高度与占位模板**就地解除**, 再丢掉缓存。
+    /// ★ 这里**不要**把原模板设回去: 列表马上要清空, 设回原模板会一次性重建所有离屏消息的
+    ///   视觉树(RichTextBox/图片), 造成一次巨大的内存与 CPU 尖峰。
+    /// ★ 但冻结高度与本地占位模板必须清掉: 它们挂在容器上是本地值, 容器若被复用会带过去。
+    /// </summary>
+    private void ResetMessageParts()
+    {
+        foreach (var kv in _messageParts)
+            OffscreenContent.Reset(kv.Key, kv.Value);
+        _messageParts.Clear();
+    }
     /// <summary>消息有增删就滚到底部, 否则发完消息看不到自己的气泡</summary>
     private void OnMessagesChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        // ★ 列表被整体换掉(切会话 => Messages.Clear())时, 把冻结的高度与占位模板就地解除,
+        //   再丢掉缓存 —— 否则容器被复用时会带着上一条会话的冻结高度/占位模板。
+        if (e.Action == NotifyCollectionChangedAction.Reset) ResetMessageParts();
         // 只有"追加"才滚到底; 往上翻历史(Insert 到头部)时绝不能滚, 否则用户刚翻到的位置会跳走
         if (e.Action == NotifyCollectionChangedAction.Add && e.NewStartingIndex >= 0)
         {
@@ -401,8 +785,10 @@ public partial class MessagesPage : UserControl, IRefreshable
             try
             {
                 if (MsgScroll == null) return;
-                var delta = MsgScroll.ExtentHeight - beforeExtent;
-                if (delta > 0) MsgScroll.ScrollToVerticalOffset(before + delta);
+                // ★ 补偿公式走纯函数(MessageWindow.AnchorCompensation), 便于单测钉住
+                //   "离屏降级冻结了高度 ⇒ ExtentHeight 增量只反映真正插入的内容"这条性质。
+                var target = MessageWindow.AnchorCompensation(before, beforeExtent, MsgScroll.ExtentHeight);
+                if (Math.Abs(target - before) > 0.5) MsgScroll.ScrollToVerticalOffset(target);
             }
             catch { /* 页面已卸载 */ }
         }), System.Windows.Threading.DispatcherPriority.Loaded);

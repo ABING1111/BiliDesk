@@ -307,6 +307,30 @@ public class MessageText : RichTextBox
         }
     }
 
+    /// <summary>
+    /// 离屏时清掉正文(只清文档, 不动布局)。
+    /// ★ 与 CommentText.ReleaseContent 同款: 私信列表是**非虚拟化**的,
+    ///   容器一直在, 所以离屏时能省的只有正文那棵富文本树。
+    /// ★ 高度由调用方冻结(见 MessageWindow.FrozenHeight), 这里不动布局。
+    /// </summary>
+    public void ReleaseContent()
+    {
+        if (_contentReleased) return;
+        _contentReleased = true;
+        Document.Blocks.Clear();
+    }
+
+    /// <summary>把离屏释放掉的正文重建回来(从 Content/Emotes 重新排版)。</summary>
+    public void RestoreContent()
+    {
+        if (!_contentReleased) return;
+        _contentReleased = false;
+        Rebuild();
+    }
+
+    /// <summary>是否已经处于"离屏已释放"状态。</summary>
+    private bool _contentReleased;
+
     private void Rebuild()
     {
         // PagePadding 由文档视图固定为 5,0,5,0(见 CommentText.DocumentPagePadding),
