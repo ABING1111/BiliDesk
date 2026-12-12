@@ -120,6 +120,10 @@ public partial class PlayerWindow : FluentWindow
             if (ProgressSlider != null && ProgressSlider.IsMouseCaptured)
                 ProgressSlider.ReleaseMouseCapture();
 
+            _listenSeeking = false;
+            if (ListenProgressSlider != null && ListenProgressSlider.IsMouseCaptured)
+                ListenProgressSlider.ReleaseMouseCapture();
+
             // ★ 2026-12-09: 评论正文里的 @链接会留下鼠标捕获。窗口 Hide() 之后捕获仍在
             //   这段隐藏期(后台拆解约 1 秒)里有效, 用户此时去点主窗口(比如 UP 主页的返回键),
             //   点击会被重定向回播放器里那条链接 —— 表现为"返回点不动/又跳一次主页"。
@@ -211,6 +215,8 @@ public partial class PlayerWindow : FluentWindow
         CancelRemuxPrefetch();
         // ★ 全部定时器在这里统一停 —— 漏掉任何一个都会让整个窗口漏掉(见 StopAllTimers 的说明)
         StopAllTimers();
+        // 睡眠定时是"本次播放"的截止时间, 窗口关闭即取消(不跨应用重启)。
+        _sleepTimer.Cancel();
         StopVolumeOsd();
         StopSpeedOsd();
         HideProgressDragHint();

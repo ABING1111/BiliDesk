@@ -28,6 +28,43 @@ namespace BiliDesk.Helpers;
 public static class UiThread
 {
     /// <summary>
+    /// 当前是否在 UI 线程上(没有 Application 的宿主视为"是")。
+    /// 供"改绑定集合之前先确认线程"这类判据使用。
+    /// </summary>
+    public static bool IsOnUiThread
+    {
+        get
+        {
+            var dispatcher = Application.Current?.Dispatcher;
+            return dispatcher == null || dispatcher.CheckAccess();
+        }
+    }
+
+    /// <summary>
+    /// 在 UI 线程上**同步**执行(不在 UI 线程时阻塞等它做完)。
+    ///
+    /// ★ 与 <see cref="Run"/> 的差别: Run 是"排队去做", 这里要求"做完了才往下走"。
+    ///   改绑定集合(<c>ObservableCollection</c>)、以及"改完立刻要被读"的状态必须用这个 ——
+    ///   排队的话调用方紧接着读集合长度会读到旧值, 而且异常会被吞进 Dispatcher 里看不见。
+    /// ★ 为什么阻塞是安全的: 调用点都是 fire-and-forget 的加载续体, UI 线程并不在等它们,
+    ///   不会形成"后台等 UI、UI 等后台"的死锁。
+    /// </summary>
+    public static void Invoke(Action action)
+    {
+        if (action == null) return;
+
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher == null || dispatcher.CheckAccess())
+        {
+            action();
+            return;
+        }
+
+        try { dispatcher.Invoke(action); }
+        catch { /* Dispatcher 已停(进程正在退出): 丢掉这一次更新 */ }
+    }
+
+    /// <summary>
     /// 把 <paramref name="action"/> 排到 UI 线程执行(不阻塞当前线程)。
     /// 已经在 UI 线程时**直接同步执行** —— 这与 <see cref="Dispatcher.Invoke(Action)"/> 的
     /// 快路径一致, 保证"UI 线程里调用"这条常见路径没有任何时序变化。

@@ -1,0 +1,68 @@
+<views:FluentWindow x:Class="BiliDesk.Views.Windows.SleepTimerWindow"
+                    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:views="clr-namespace:BiliDesk.Views"
+                    Title="定时关闭" Width="430" SizeToContent="Height"
+                    ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <Grid Background="{DynamicResource AppBackgroundBrush}">
+        <StackPanel Margin="26,22,26,20">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE823;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                           FontSize="20" VerticalAlignment="Center"
+                           Foreground="{DynamicResource AccentTextBrush}" />
+                <TextBlock Text="定时关闭" FontSize="{DynamicResource Fs180}" FontWeight="SemiBold"
+                           Margin="10,0,0,0" VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextPrimaryBrush}" />
+            </StackPanel>
+
+            <TextBlock x:Name="CurrentText" FontSize="{DynamicResource Fs125}" Margin="0,10,0,0"
+                       TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}"
+                       Foreground="{DynamicResource TextSecondaryBrush}" />
+
+            <WrapPanel Margin="0,16,0,0">
+                <RadioButton x:Name="Preset15" Content="15 分钟" Tag="15" GroupName="SleepMinutes"
+                             Margin="0,0,8,8" Style="{StaticResource SettingsSpeedChipStyle}" Checked="OnPresetChecked" />
+                <RadioButton x:Name="Preset30" Content="30 分钟" Tag="30" GroupName="SleepMinutes"
+                             Margin="0,0,8,8" Style="{StaticResource SettingsSpeedChipStyle}" Checked="OnPresetChecked" IsChecked="True" />
+                <RadioButton x:Name="Preset45" Content="45 分钟" Tag="45" GroupName="SleepMinutes"
+                             Margin="0,0,8,8" Style="{StaticResource SettingsSpeedChipStyle}" Checked="OnPresetChecked" />
+                <RadioButton x:Name="Preset60" Content="60 分钟" Tag="60" GroupName="SleepMinutes"
+                             Margin="0,0,8,8" Style="{StaticResource SettingsSpeedChipStyle}" Checked="OnPresetChecked" />
+                <RadioButton x:Name="Preset90" Content="90 分钟" Tag="90" GroupName="SleepMinutes"
+                             Margin="0,0,8,8" Style="{StaticResource SettingsSpeedChipStyle}" Checked="OnPresetChecked" />
+                <RadioButton x:Name="PresetCustom" Content="自定义" GroupName="SleepMinutes"
+                             Margin="0,0,8,8" Style="{StaticResource SettingsSpeedChipStyle}" Checked="OnCustomChecked" />
+            </WrapPanel>
+
+            <StackPanel x:Name="CustomPanel" Orientation="Horizontal" Margin="0,4,0,0"
+                        Visibility="Collapsed">
+                <TextBox x:Name="MinutesBox" Width="120" Height="34" Padding="10,0"
+                         Style="{StaticResource FluentTextBoxStyle}" MaxLength="4"
+                         VerticalContentAlignment="Center" />
+                <TextBlock Text="分钟（1–1440）" VerticalAlignment="Center" Margin="10,0,0,0"
+                           FontSize="{DynamicResource Fs120}"
+                           Foreground="{DynamicResource TextTertiaryBrush}" />
+            </StackPanel>
+
+            <TextBlock x:Name="ErrorText" FontSize="{DynamicResource Fs120}" Margin="0,8,0,0"
+                       Foreground="{DynamicResource DangerTextBrush}" Visibility="Collapsed" />
+
+            <TextBlock Text="到点后暂停播放。连续播放、暂停和缓冲都会继续计时；切换视频或听视频会保留定时。"
+                       FontSize="{DynamicResource Fs115}" Margin="0,14,0,0" TextWrapping="Wrap"
+                       LineHeight="{DynamicResource Lh190}"
+                       Foreground="{DynamicResource TextTertiaryBrush}" />
+
+            <Grid Margin="0,20,0,0">
+                <Button x:Name="BtnClear" Content="取消定时" Style="{StaticResource SubtleButtonStyle}"
+                        HorizontalAlignment="Left" Padding="16,7" Click="OnClearClick"
+                        Visibility="Collapsed" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="取消" Style="{StaticResource SubtleButtonStyle}"
+                            Padding="18,7" Click="OnCancelClick" IsCancel="True" />
+                    <Button Content="确定" Style="{StaticResource AccentButtonStyle}"
+                            Margin="10,0,0,0" Padding="18,7" Click="OnConfirmClick" IsDefault="True" />
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </Grid>
+</views:FluentWindow>

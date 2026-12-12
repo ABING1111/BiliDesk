@@ -610,6 +610,96 @@
             </Setter>
         </Style>
 
+        <Style x:Key="ListenProgressBarStyle" TargetType="ProgressBar">
+            <Setter Property="Background" Value="#26FFFFFF" />
+            <Setter Property="Foreground" Value="#F2FFFFFF" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Height" Value="3" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ProgressBar">
+                        <Grid>
+                            <Border x:Name="PART_Track" Background="{TemplateBinding Background}" />
+                            <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}"
+                                    HorizontalAlignment="Left" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="ListenProgressSlider" TargetType="Slider"
+               BasedOn="{StaticResource PlayerProgressSlider}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <Grid Height="14" Background="Transparent">
+                            <ProgressBar x:Name="ListenPlayedBar"
+                                         Style="{StaticResource ListenProgressBarStyle}"
+                                         Minimum="{TemplateBinding Minimum}"
+                                         Maximum="{TemplateBinding Maximum}"
+                                         Value="{Binding Value, RelativeSource={RelativeSource AncestorType=Slider}}" />
+                            <Track x:Name="PART_Track" IsHitTestVisible="False">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="{x:Static Slider.DecreaseLarge}"
+                                                   Focusable="False" IsHitTestVisible="False">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Grid Background="Transparent" />
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.DecreaseRepeatButton>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="{x:Static Slider.IncreaseLarge}"
+                                                   Focusable="False" IsHitTestVisible="False">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Grid Background="Transparent" />
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.IncreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Focusable="False" IsHitTestVisible="False">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Grid Width="1" Background="Transparent">
+                                                    <Ellipse x:Name="Dot" Width="10" Height="10"
+                                                             Fill="White" Opacity="0" />
+                                                </Grid>
+                                                <ControlTemplate.Triggers>
+                                                    <DataTrigger Value="True"
+                                                                 Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Slider}}">
+                                                        <Setter TargetName="Dot" Property="Opacity" Value="1" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Value="True"
+                                                                 Binding="{Binding IsMouseCaptureWithin, RelativeSource={RelativeSource AncestorType=Slider}}">
+                                                        <Setter TargetName="Dot" Property="Opacity" Value="1" />
+                                                    </DataTrigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ListenPlayedBar" Property="Height" Value="5" />
+                            </Trigger>
+                            <Trigger Property="IsMouseCaptureWithin" Value="True">
+                                <Setter TargetName="ListenPlayedBar" Property="Height" Value="5" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- 弹幕外观弹层里的两行文字(2026-10-12 新增): 标签左 / 数值右。
              ★ 颜色必须**写死**成白系而不是用主题刷子: 这块弹层永远浮在视频画面上,
                跟着主题走的话浅色主题下会变成深色字压在亮画面上, 直接看不见。
@@ -1651,7 +1741,8 @@
                                    垫在它下面。控制栏在它之后声明, 所以仍然压在它上面(可操作)。
                                  ★ 背景用深色渐变(不跟主题走): 它替代的是视频画面, 浅色主题下
                                    用浅底会看着像"画面坏了"。 -->
-                            <Grid x:Name="ListenOverlay" Visibility="Collapsed" IsHitTestVisible="False">
+                            <Grid x:Name="ListenOverlay" Visibility="Collapsed" IsHitTestVisible="False"
+                                  PreviewMouseLeftButtonDown="OnListenOverlayMouseDown">
                                 <Grid.Background>
                                     <LinearGradientBrush StartPoint="0,0" EndPoint="0.6,1">
                                         <GradientStop Color="#1A1A1F" Offset="0" />
@@ -1659,45 +1750,183 @@
                                         <GradientStop Color="#0B0B0D" Offset="1" />
                                     </LinearGradientBrush>
                                 </Grid.Background>
-                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
-                                            MaxWidth="520">
-                                    <!-- 封面: 圆角 + 投影。播封面图进来当视觉锚点, 一眼知道在听什么。
-                                         ★ 用 Image 而不是 Border.Background(ImageBrush): 后者要做
-                                           ImageBrush 的 Stretch 还要处理异步换图, Image 直接吃
-                                           Cover.ImageSource 附加属性(CoverLoader 那条异步链)。
-                                         ★★★ 圆角裁剪: Border.CornerRadius + ClipToBounds **不会**把
-                                           子元素裁成圆角(WPF 的 ClipToBounds 是矩形裁剪) ——
-                                           必须显式设 Image.Clip = RectangleGeometry(圆角矩形),
-                                           否则封面图四角是直角戳出 Border 外(2026-10-06 用户反馈)。 -->
-                                    <Border Width="260" Height="146" CornerRadius="12"
-                                            HorizontalAlignment="Center"
-                                            Background="#26FFFFFF">
-                                        <Image x:Name="ListenCover" Stretch="UniformToFill">
-                                            <Image.Clip>
-                                                <RectangleGeometry Rect="0,0,260,146" RadiusX="12" RadiusY="12" />
-                                            </Image.Clip>
-                                        </Image>
-                                    </Border>
-                                    <!-- 声波律动: 比顶栏那颗按钮上的大一号, 是这一屏的主角。 -->
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
-                                                Margin="0,30,0,0" Height="34">
-                                        <Border x:Name="BigWave1" Style="{StaticResource ListenBigWaveBar}" />
-                                        <Border x:Name="BigWave2" Style="{StaticResource ListenBigWaveBar}" />
-                                        <Border x:Name="BigWave3" Style="{StaticResource ListenBigWaveBar}" />
-                                        <Border x:Name="BigWave4" Style="{StaticResource ListenBigWaveBar}" />
-                                        <Border x:Name="BigWave5" Style="{StaticResource ListenBigWaveBar}" />
-                                        <Border x:Name="BigWave6" Style="{StaticResource ListenBigWaveBar}" />
-                                        <Border x:Name="BigWave7" Style="{StaticResource ListenBigWaveBar}" />
+                                <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled"
+                                              PanningMode="VerticalOnly">
+                                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                MaxWidth="660" Margin="24,20,24,28">
+                                        <!-- 封面: 完整显示(不再裁成正方形)
+                                             ★ 2026-12-12 用户要求"封面展示完全, 不要只展示正方形":
+                                               原来是 220×220 + UniformToFill, 16:9 的封面被裁掉左右两截。
+                                               现在宿主是 16:9 的框, 主图 Uniform(整张都在), 比例对不上时
+                                               由同一张图的模糊版铺底填满空档(与动态单图同一套做法)。
+                                             ★ 圆角必须靠宿主 ClipToBounds + 模糊底一起裁: Border 的 CornerRadius
+                                               只裁自己的背景, 不裁子元素(见 VideoCard 里同一个坑的说明)。 -->
+                                        <Viewbox Stretch="Uniform" StretchDirection="DownOnly"
+                                                 HorizontalAlignment="Center" MaxWidth="420">
+                                            <Border x:Name="ListenCoverHost" Width="360" Height="203"
+                                                    CornerRadius="18" ClipToBounds="True"
+                                                    Background="#1FFFFFFF">
+                                                <Grid>
+                                                    <Border x:Name="ListenCoverBackdrop" Opacity="0.55">
+                                                        <Border.Effect>
+                                                            <BlurEffect Radius="30" KernelType="Gaussian" />
+                                                        </Border.Effect>
+                                                    </Border>
+                                                    <Image x:Name="ListenCover" Stretch="Uniform" />
+                                                    <TextBlock x:Name="ListenCoverPlaceholder"
+                                                               Text="正在加载封面…" Foreground="#8F8F9A"
+                                                               FontSize="{DynamicResource Fs125}" Cursor="Hand"
+                                                               MouseLeftButtonDown="OnListenCoverClick"
+                                                               HorizontalAlignment="Center"
+                                                               VerticalAlignment="Center" />
+                                                </Grid>
+                                            </Border>
+                                        </Viewbox>
+
+                                        <TextBlock x:Name="ListenOverlayTitle" Text="" FontSize="{DynamicResource Fs190}"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#F2F2F4" HorizontalAlignment="Center"
+                                                   Margin="0,20,0,0" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                                   MaxHeight="{DynamicResource Mh26x2}" TextAlignment="Center" LineHeight="{DynamicResource Lh260}" />
+                                        <TextBlock x:Name="ListenOverlayAuthor" Text="" FontSize="{DynamicResource Fs125}"
+                                                   Foreground="#A9A9B4" HorizontalAlignment="Center"
+                                                   Margin="0,6,0,0" TextTrimming="CharacterEllipsis" MaxWidth="520" />
+                                        <TextBlock x:Name="ListenStatusText" Text="正在听 · 仅加载音频"
+                                                   FontSize="{DynamicResource Fs115}" Foreground="#7F7F8A"
+                                                   HorizontalAlignment="Center" Margin="0,6,0,0" />
+
+                                        <!-- 声波只作为低调的环境动效, 不再是这一屏的唯一视觉。 -->
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                                                    Margin="0,12,0,0" Height="24">
+                                            <Border x:Name="BigWave1" Style="{StaticResource ListenBigWaveBar}" />
+                                            <Border x:Name="BigWave2" Style="{StaticResource ListenBigWaveBar}" />
+                                            <Border x:Name="BigWave3" Style="{StaticResource ListenBigWaveBar}" />
+                                            <Border x:Name="BigWave4" Style="{StaticResource ListenBigWaveBar}" />
+                                            <Border x:Name="BigWave5" Style="{StaticResource ListenBigWaveBar}" />
+                                            <Border x:Name="BigWave6" Style="{StaticResource ListenBigWaveBar}" />
+                                            <Border x:Name="BigWave7" Style="{StaticResource ListenBigWaveBar}" />
+                                        </StackPanel>
+
+                                        <!-- 歌词/字幕 -->
+                                        <Border Margin="0,12,0,0" Padding="14,9" CornerRadius="10"
+                                                Background="#14FFFFFF" MinHeight="46">
+                                            <TextBlock x:Name="ListenLyricsText" Text="字幕已关闭"
+                                                       FontSize="{DynamicResource Fs140}" Foreground="#D8D8DE"
+                                                       TextWrapping="Wrap" TextAlignment="Center"
+                                                       LineHeight="{DynamicResource Lh220}" MaxHeight="92" />
+                                        </Border>
+
+                                        <!-- 进度 -->
+                                        <Grid Margin="0,14,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Name="ListenTimeText" Grid.Column="0" Text="00:00"
+                                                       FontFamily="Consolas, Segoe UI"
+                                                       FontSize="{DynamicResource Fs115}" Foreground="#A9A9B4"
+                                                       VerticalAlignment="Center" MinWidth="42" />
+                                            <Slider x:Name="ListenProgressSlider" Grid.Column="1"
+                                                    Style="{StaticResource ListenProgressSlider}"
+                                                    Margin="8,0" Minimum="0" Maximum="1000"
+                                                    Value="0"
+                                                    IsMoveToPointEnabled="False"
+                                                    PreviewMouseLeftButtonDown="OnListenProgressMouseDown"
+                                                    PreviewMouseLeftButtonUp="OnListenProgressMouseUp"
+                                                    LostMouseCapture="OnListenProgressLostMouseCapture"
+                                                    MouseMove="OnListenProgressMouseMove"
+                                                    ValueChanged="OnListenProgressValueChanged" />
+                                            <TextBlock x:Name="ListenTotalText" Grid.Column="2" Text="00:00"
+                                                       FontFamily="Consolas, Segoe UI"
+                                                       FontSize="{DynamicResource Fs115}" Foreground="#A9A9B4"
+                                                       VerticalAlignment="Center" MinWidth="42" TextAlignment="Right" />
+                                        </Grid>
+
+                                        <!-- 传输行 -->
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                                                    Margin="0,14,0,0">
+                                            <Button x:Name="ListenPrevButton" Style="{StaticResource PlayerGhostTextBtn}"
+                                                    Width="42" Height="42" Padding="0" ToolTip="上一个"
+                                                    Click="OnListenPrevClick">
+                                                <TextBlock Text="&#xE892;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                           FontSize="17" />
+                                            </Button>
+                                            <Button x:Name="ListenBack10Button" Style="{StaticResource PlayerGhostTextBtn}"
+                                                    Width="48" Height="42" Padding="0" Margin="4,0" ToolTip="后退 10 秒"
+                                                    Click="OnListenBack10Click">
+                                                <TextBlock Text="−10" FontSize="{DynamicResource Fs130}" />
+                                            </Button>
+                                            <Button x:Name="ListenPlayButton" Width="58" Height="58" Padding="0"
+                                                    Margin="8,0" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                                                    Click="OnListenPlayPauseClick" ToolTip="播放/暂停">
+                                                <Button.Template>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Border x:Name="Bd" CornerRadius="29"
+                                                                Background="{DynamicResource AccentBrush}">
+                                                            <ContentPresenter HorizontalAlignment="Center"
+                                                                              VerticalAlignment="Center" />
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="Bd" Property="Background"
+                                                                        Value="{DynamicResource AccentHoverBrush}" />
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Button.Template>
+                                            </Button>
+                                            <Button x:Name="ListenForward10Button" Style="{StaticResource PlayerGhostTextBtn}"
+                                                    Width="48" Height="42" Padding="0" Margin="4,0" ToolTip="前进 10 秒"
+                                                    Click="OnListenForward10Click">
+                                                <TextBlock Text="+10" FontSize="{DynamicResource Fs130}" />
+                                            </Button>
+                                            <Button x:Name="ListenNextButton" Style="{StaticResource PlayerGhostTextBtn}"
+                                                    Width="42" Height="42" Padding="0" ToolTip="下一个"
+                                                    Click="OnListenNextClick">
+                                                <TextBlock Text="&#xE893;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                           FontSize="17" />
+                                            </Button>
+                                        </StackPanel>
+
+                                        <!-- 次行: 倍速 / 音量 / 字幕 / 定时 / 返回 / 全屏 -->
+                                        <WrapPanel HorizontalAlignment="Center" Margin="0,14,0,0">
+                                            <Button x:Name="ListenSpeedButton" Style="{StaticResource PlayerGhostTextBtn}"
+                                                    MinWidth="52" ToolTip="播放速度" Click="OnListenSpeedClick"
+                                                    Content="1.0x" />
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0">
+                                                <Button x:Name="ListenVolumeButton"
+                                                        Style="{StaticResource PlayerGhostTextBtn}"
+                                                        Width="28" Height="28" Padding="0" Margin="0,0,-2,0"
+                                                        ToolTip="静音" Click="OnListenVolumeClick">
+                                                    <TextBlock x:Name="ListenVolumeIcon" Text="&#xE767;"
+                                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                               FontSize="14" Foreground="#A9A9B4"
+                                                               VerticalAlignment="Center" />
+                                                </Button>
+                                                <!-- ★ 2026-12-12 用户要求"音量调节组件要是播放器的样式":
+                                                     改用控制栏同一个 PlayerSlider(3px 细轨道 + 白色圆点),
+                                                     不再用系统默认 Slider 的"老样式"。
+                                                     ★ Focusable=False 已在样式里: 空格键继续管播放/暂停。 -->
+                                                <Slider x:Name="ListenVolumeSlider" Width="86" Margin="8,0,0,0"
+                                                        Style="{StaticResource PlayerSlider}"
+                                                        Minimum="0" Maximum="100" VerticalAlignment="Center"
+                                                        ValueChanged="OnListenVolumeChanged" />
+                                            </StackPanel>
+                                            <Button x:Name="ListenSubtitleButton" Style="{StaticResource PlayerGhostTextBtn}"
+                                                    Content="字幕" ToolTip="开关字幕" Click="OnListenSubtitleClick" />
+                                            <Button x:Name="ListenSleepButton" Style="{StaticResource PlayerGhostTextBtn}"
+                                                    Content="定时关闭" ToolTip="睡眠定时" Click="OnListenSleepClick" />
+                                            <Button x:Name="ListenReturnButton" Style="{StaticResource PlayerGhostTextBtn}"
+                                                    Content="返回视频" ToolTip="退出听视频" Click="OnListenReturnClick" />
+                                            <Button x:Name="ListenFullscreenButton" Style="{StaticResource PlayerGhostTextBtn}"
+                                                    Width="38" ToolTip="全屏" Click="OnFullscreenClick">
+                                                <TextBlock Text="&#xE740;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                           FontSize="15" />
+                                            </Button>
+                                        </WrapPanel>
                                     </StackPanel>
-                                    <TextBlock x:Name="ListenOverlayTitle" Text="" FontSize="{DynamicResource Fs150}"
-                                               Foreground="#E8E8EA" HorizontalAlignment="Center"
-                                               Margin="0,26,0,0" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
-                                               MaxHeight="{DynamicResource Mh23x2}" TextAlignment="Center" LineHeight="{DynamicResource Lh230}" />
-                                    <!-- 提示行: 明确"再点一次就能退出", 不留死路(设计稿第 05 节) -->
-                                    <TextBlock Text="正在聆听 · 点击右上角「听视频」可退出" FontSize="{DynamicResource Fs120}"
-                                               Foreground="#8A8A94" HorizontalAlignment="Center"
-                                               Margin="0,10,0,0" />
-                                </StackPanel>
+                                </ScrollViewer>
                             </Grid>
                             <!-- ===== 发弹幕输入面板(2026-12-12) =====
                                  ★★ 为什么不用 Popup: 输入框在独立 Popup HWND 里时, 中文输入法的

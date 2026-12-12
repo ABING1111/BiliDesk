@@ -215,6 +215,23 @@ public partial class PlayerWindow : FluentWindow
         //   排到布局之后(Loaded)再藏一次: 当场藏的话库的摆位可能紧接着又把它显示出来。
         if (_isInfoExpand)
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(RehideVideoOverlayIfExpanded));
+
+        // ★★ 聆听态(2026-12-12): 尺寸一变, 浮层子 HWND 会被重新摆位, 中间那几十毫秒露出
+        //   底下白底的视频 HWND —— 用户看到的就是"改大小时白屏不停闪"。
+        //   所以这里只**压黑底色**挡白底。
+        //   ★★★ 绝不要在这里调 SyncVideoOverlayWithVideoView: 模态拖动的每一帧都会走到
+        //     SizeChanged, 而那时 PointToScreen 读到的还是旧值, 对齐会把位移叠加两次 ——
+        //     正是用户报的"听视频组件越出播放器窗口、往哪边拖往哪边跑"。
+        //     子 HWND 本来就跟着父窗口走, 松手后由 EXITSIZEMOVE 对齐一次。
+        if (_isListenMode)
+        {
+            EnsureListenOverlayBackdropOpaque();
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                if (_closing || !_isListenMode) return;
+                EnsureListenOverlayBackdropOpaque();
+            }));
+        }
     }
 
     /// <summary>按视频区宽度把控制栏切到对应档位(窄窗逐级收起次要项)。</summary>

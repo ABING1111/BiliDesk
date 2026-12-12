@@ -492,7 +492,9 @@ public partial class PlayerWindow : FluentWindow
         var v = (int)VolumeSlider.Value;
         // 滑块是用户拖动时的入口, 程序化赋值(SetVolume)也会走到这 —— 同值回写, 无副作用。
         // 必须同步权威值: 否则拖完滑块再滚轮, 基数还是旧缓存(见 _volumeCache 的说明)。
+        if (v > 0) _lastNonZeroVolume = v;
         _volumeCache = v;
+        UpdateListenVolumeButton();
         // ★ 音量继承: 拖滑块这条路也要落盘(2026-11-12)。
         //   SetVolume 里已经存过一次, 这里是**直接拖滑块**的路径 —— 那条路不经过 SetVolume。
         //   两个入口都存, 才不会出现"滚轮调的继承了、拖滑块调的没继承"。
@@ -618,7 +620,9 @@ public partial class PlayerWindow : FluentWindow
         if (_closing || _mp == null) return;
         var v = Math.Max(0, Math.Min(100, volume));
         // 权威值先落账: 之后所有路径(滚轮/键盘)都以它为基数, 不依赖原生读回(见 _volumeCache 的说明)
+        if (v > 0) _lastNonZeroVolume = v;
         _volumeCache = v;
+        UpdateListenVolumeButton();
         // ★ 音量继承: 用户每调一次就落盘, 下一个视频/下一次打开都用它。
         //   放在这里而不是各处调用点 —— SetVolume 是滚轮/键盘/滑块的唯一入口。
         //   SetPlayerVolume 内部有"值没变就不写"的短路, 连滚到同一值不会反复写盘。
@@ -629,13 +633,47 @@ public partial class PlayerWindow : FluentWindow
         {
             _seekMuteSavedVolume = v;
             try { _mp.Volume = 0; } catch { }
-            if (VolumeSlider != null) VolumeSlider.Value = v;
+            SyncVolumeSliders(v);
             if (showHint) ShowVolumeHint(v);
             return;
         }
-        try { _mp.Volume = v; } catch { return; }
-        if (VolumeSlider != null) VolumeSlider.Value = v;
+        try { _mp.Volume = v; }
+        catch
+        {
+            SyncVolumeSliders(v);
+            if (showHint) ShowVolumeHint(v);
+            return;
+        }
+        SyncVolumeSliders(v);
         if (showHint) ShowVolumeHint(v);
+    }
+
+    private void ToggleMute()
+    {
+        if (_closing || _mp == null) return;
+        if (_lastNonZeroVolume is <= 0 or > 100) _lastNonZeroVolume = 80;
+        SetVolume(_volumeCache == 0 ? _lastNonZeroVolume : 0);
+    }
+
+    /// <summary>
+    /// 把两条音量滑杆都写到同一个值(控制栏那条 + 聆听面板那条)。
+    ///
+    /// ★★★ 2026-12-12 修"听视频时滚轮调音量, 面板里的滑条不动":
+    ///   `SetVolume` 原来只写 <see cref="VolumeSlider"/>(控制栏那条), 而聆听态下控制栏是
+    ///   **收起**的 —— 用户看到的只有面板里那条, 于是滚轮明明改了音量, 滑条纹丝不动,
+    ///   观感就是"滚轮没生效"。
+    /// ★ 聆听面板那条要压住 ValueChanged(否则会被当成用户拖动, 反过来再调一次音量)。
+    /// </summary>
+    private void SyncVolumeSliders(int v)
+    {
+        if (VolumeSlider != null && Math.Abs(VolumeSlider.Value - v) > 0.5)
+            VolumeSlider.Value = v;
+        if (ListenVolumeSlider != null && Math.Abs(ListenVolumeSlider.Value - v) > 0.5)
+        {
+            _listenVolumeUpdating = true;
+            try { ListenVolumeSlider.Value = v; }
+            finally { _listenVolumeUpdating = false; }
+        }
     }
 
     /// <summary>
@@ -977,6 +1015,7 @@ public partial class PlayerWindow : FluentWindow
         }
 
         UpdateSpeedText(rate);
+        if (ListenSpeedButton != null) ListenSpeedButton.Content = FormatRate(rate);
         if (SpeedCustomHint != null) SpeedCustomHint.Text = "";
         if (closePopup && SpeedPopup != null) SpeedPopup.IsOpen = false;
     }
@@ -987,6 +1026,7 @@ public partial class PlayerWindow : FluentWindow
         var r = rate ?? _mp?.Rate ?? 1.0f;
         if (r <= 0) r = 1.0f;
         if (SpeedText != null) SpeedText.Text = FormatRate(r);
+        if (ListenSpeedButton != null) ListenSpeedButton.Content = FormatRate(r);
     }
 
     /// <summary>带 x 后缀的显示文字, 如 1.0x / 1.25x / 4.0x。</summary>

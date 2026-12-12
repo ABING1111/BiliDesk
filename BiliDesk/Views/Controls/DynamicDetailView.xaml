@@ -138,6 +138,8 @@
             <TextBlock Text="{Binding Item.Title}" FontSize="{DynamicResource Fs150}" FontWeight="SemiBold"
                        Margin="0,12,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource Lh230}"
                        Foreground="{DynamicResource TextPrimaryBrush}"
+                       Cursor="Hand" MouseLeftButtonUp="OnArticleClick"
+                       ToolTip="打开专栏阅读页"
                        Visibility="{Binding Item.ShowArticleTitle, Converter={StaticResource BoolToVis}}" />
 
             <controls:DynamicImageGrid Margin="0,12,0,0" UseDetail="True" ShowAll="True"
@@ -353,10 +355,10 @@
                                    Visibility="{Binding DataContext.IsNotLoggedIn, ElementName=Comments,
                                                         Converter={StaticResource BoolToVis}}" />
                     </Grid>
-                    <TextBlock Text="{Binding DataContext.Error, ElementName=Comments}"
+                    <TextBlock Text="{Binding DataContext.PostError, ElementName=Comments}"
                                FontSize="{DynamicResource Fs120}" Margin="0,6,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}"
                                Foreground="{DynamicResource DangerBrush}"
-                               Visibility="{Binding DataContext.Error, ElementName=Comments,
+                               Visibility="{Binding DataContext.PostError, ElementName=Comments,
                                                     Converter={StaticResource StrToVis}}" />
                 </StackPanel>
             </Border>

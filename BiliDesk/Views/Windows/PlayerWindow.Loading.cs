@@ -946,7 +946,15 @@ public partial class PlayerWindow : FluentWindow
         _listenAudioUrl = null;
         _listenResumeMs = 0;
         _listenWaveTick = 0;
+        _listenSeeking = false;
+        _listenProgressStartValue = 0;
+        _listenProgressUpdating = false;
+        _listenLyricLastText = "";
+        if (ListenProgressSlider != null && ListenProgressSlider.IsMouseCaptured)
+            ListenProgressSlider.ReleaseMouseCapture();
         _coverUrl = "";
+        _loadedListenCoverUrl = "";
+        LoadListenCover("");
         // ★ 每个片源开始时都把"要请求的清晰度"快照成设置里的「默认画质」(2026-10-04)。
         //   放在这里而不是只放构造函数里, 是为了让"设置页改完 → 点开下一个视频"立刻生效,
         //   不必重启。
@@ -1305,6 +1313,8 @@ public partial class PlayerWindow : FluentWindow
         nameof(_coverUrl),           // 封面属于"这一片"(聆听态的画面锚点)
         // 「听视频」的音轨地址与恢复进度: 换片后要重新取, 留着上一条的会播错东西
         nameof(_listenAudioUrl), nameof(_listenResumeMs), nameof(_listenWaveTick),
+        nameof(_listenSeeking), nameof(_listenProgressStartValue), nameof(_listenProgressUpdating), nameof(_listenLyricLastText),
+        nameof(_listenCoverGen), nameof(_loadedListenCoverUrl),
         nameof(_lastPlayUrl), nameof(_lastAudioUrl),   // 出错诊断日志要打"当时正在播的地址"
         // 字幕(2026-11-15): 轨道/时间轴/开关态/延迟/加载标志全部属于"这一片" ——
         //   换片后必须重取, 留着上一条的时间轴会把 A 视频的字幕打在 B 视频画面上。
@@ -1468,6 +1478,7 @@ public partial class PlayerWindow : FluentWindow
     private static readonly string[] PersistentFields =
     {
         nameof(_volumeCache),        // 音量是用户偏好, 换片不该重置
+        nameof(_lastNonZeroVolume),
         nameof(_wheelAccum),         // 滚轮音量累计, 瞬时量
         nameof(_danmakuOn),          // 弹幕总开关是设置项
         nameof(_danmakuColorful),    // 彩色弹幕是设置项
@@ -1531,6 +1542,9 @@ public partial class PlayerWindow : FluentWindow
         nameof(_isInfoAutoCollapsed),
         nameof(_commentSort),        // 评论排序是用户看评论的习惯(同 _seasonOpen): 选过一次就一直是那个顺序
         nameof(_isListenMode),       // 「听视频」是窗口级的播放模式(同 _isFullscreen): 换片不该把它弹回视频
+        // 睡眠定时: 一次播放会话跨多条视频/分P, 换片必须继续计时; 关窗才取消。
+        nameof(_sleepTimer), nameof(_sleepUiTimer), nameof(_sleepPausing),
+        nameof(_listenVolumeUpdating),
         // hover 预览锁是"上一次操作的瞬时反馈"(750ms 自己过期, 与片源无关), 不属于任何一片
         nameof(_actionHoverLockUntil),
         // ---- 2026-10-12 补登记: 以下 8 个都是**窗口级**的瞬态/订阅标记, 换片不该清 ----
@@ -1604,6 +1618,9 @@ public partial class PlayerWindow : FluentWindow
         nameof(_backdropSuspendQueued), nameof(_backdropResizeArmed), nameof(_modalResizeInProgress),
         // 视频覆盖层已集成为主窗口子 HWND、布局/拖动守护已挂载: 都是窗口生命周期状态, 换片不该清。
         nameof(_videoOverlayIntegrated), nameof(_videoOverlayLayoutHooked), nameof(_restoreOverlayAfterModal),
+        // 模态拖动期间暂停浮层对齐(2026-12-12): 纯 UI 瞬时闸, 由 WM_ENTERSIZEMOVE/EXITSIZEMOVE
+        //   成对开关, 与片源无关 —— 换片时若正好在拖窗口, 清掉它会让面板在拖动中途被重新摆位。
+        nameof(_overlaySyncSuspended),
         // ---- 2026-11-21 章节 ----
         // 控制栏的窄窗形态: 挂在**视频区宽度**上, 与片源无关, 换片不该把它弹回宽窗形态
         //   (否则换一条视频的瞬间胶囊会先撑开再收起, 闪一下)。
@@ -1896,6 +1913,7 @@ public partial class PlayerWindow : FluentWindow
             _ownerMid = detail.OwnerMid;
             _ownerName = detail.Owner;
             UpdateUiFromDetail(detail);
+            if (_isListenMode) UpdateListenPlayerInfo();
             // 上/下一个视频(2026-11-25): 详情到手、cid 已确定 ⇒ 这一条**真的打开了**, 记进历史。
             // ★ 放在这里而不是方法开头: 详情取不到 / 视频已删这些失败分支不该进历史。
             NoteHistoryOpened(PlayerHistoryEntry.ForVideo(

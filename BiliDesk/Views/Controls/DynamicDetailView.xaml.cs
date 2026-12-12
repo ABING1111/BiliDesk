@@ -97,6 +97,14 @@ public partial class DynamicDetailView : UserControl
         new NavigationDispatcher(Window.GetWindow(this)).OpenUserSpace(_vm.Item.AuthorMid.ToString());
     }
 
+    private void OnArticleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (_vm == null || string.IsNullOrEmpty(_vm.Item.ArticleId)) return;
+        e.Handled = true;
+        new NavigationDispatcher(Window.GetWindow(this))
+            .OpenArticle(_vm.Item.ArticleId, _vm.Item.Title);
+    }
+
     private void OnVideoClick(object sender, MouseButtonEventArgs e)
     {
         if (_vm == null) return;

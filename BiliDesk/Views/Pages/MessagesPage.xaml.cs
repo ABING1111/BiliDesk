@@ -760,7 +760,16 @@ public partial class MessagesPage : UserControl, IRefreshable
             return;
         }
 
-        // 番剧 / 专栏 / 动态 / 直播等没有 BV 号的, 交给内置浏览器
+        // 专栏: 能抠出 cv/opus id 就进内置阅读页
+        var articleId = UrlParser.ExtractArticleId(share.Url) ?? "";
+        if (articleId.Length > 0)
+        {
+            new Services.NavigationDispatcher(Window.GetWindow(this)!)
+                .OpenArticle(articleId, share.Title);
+            return;
+        }
+
+        // 番剧 / 动态 / 直播等没有 BV 号的, 交给内置浏览器
         if (share.Url.Length > 0)
         {
             Services.LinkLauncher.OpenInBrowser(share.Url, Window.GetWindow(this));

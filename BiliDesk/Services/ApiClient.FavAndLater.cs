@@ -33,8 +33,13 @@ public partial class ApiClient
     /// </summary>
     public async Task<(bool ok, string? err)> DeleteHistoryAsync(long aid, ContentKind kind = ContentKind.Video)
     {
-        var prefix = kind == ContentKind.Live ? "live" : "archive";
-        if (aid <= 0) return (false, kind == ContentKind.Live ? "缺少直播间号" : "缺少视频 avid");
+        var prefix = kind switch
+        {
+            ContentKind.Live => "live",
+            ContentKind.Article => "article",
+            _ => "archive"
+        };
+        if (aid <= 0) return (false, kind == ContentKind.Live ? "缺少直播间号" : "缺少内容 id");
         if (!SessionManager.Instance.HasLogin) return (false, "云端历史需要登录");
 
         return await PostFormAsync(

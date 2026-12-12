@@ -253,10 +253,11 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
         _menu ??= BuildMenu();
 
         var isLive = DataContext is VideoItem { IsLive: true };
+        var isArticle = DataContext is VideoItem { IsArticle: true };
         if (_downloadVideoMenu != null)
-            _downloadVideoMenu.Visibility = isLive ? Visibility.Collapsed : Visibility.Visible;
+            _downloadVideoMenu.Visibility = isLive || isArticle ? Visibility.Collapsed : Visibility.Visible;
         if (_watchLaterMenu != null)
-            _watchLaterMenu.Visibility = isLive ? Visibility.Collapsed : Visibility.Visible;
+            _watchLaterMenu.Visibility = isLive || isArticle ? Visibility.Collapsed : Visibility.Visible;
 
         ContextMenu = _menu;
 
@@ -522,7 +523,7 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
     /// </summary>
     private void ShowLaterBar(bool show)
     {
-        if (show && DataContext is VideoItem { IsLive: true }) show = false;
+        if (show && DataContext is VideoItem { IsLive: true } or VideoItem { IsArticle: true }) show = false;
 
         LaterBar.IsHitTestVisible = show;
         LaterBar.BeginAnimation(UIElement.OpacityProperty,
@@ -568,6 +569,13 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
         if (Selectable)
         {
             v.IsSelected = !v.IsSelected;
+            return;
+        }
+
+        // 专栏条目(搜索/历史)走阅读页, 没有 bvid, 不能交给播放器。
+        if (v.IsArticle)
+        {
+            new NavigationDispatcher(Window.GetWindow(this)).OpenArticle(v.ArticleId, v.Title);
             return;
         }
 

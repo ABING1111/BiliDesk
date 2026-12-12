@@ -15,6 +15,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
@@ -60,6 +61,25 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>声波律动定时器(顶栏小 5 根 + 画面区大 7 根共用这一个)</summary>
     private DispatcherTimer? _listenWaveTimer;
     private int _listenWaveTick;
+
+    /// <summary>正在拖动听视频进度条(拖动期间不听 500ms 心跳回写)。</summary>
+    private bool _listenSeeking;
+
+    /// <summary>听视频进度条按下那一刻的值, 用于判断原地单击是否需要 seek。</summary>
+    private double _listenProgressStartValue;
+
+    /// <summary>程序化回写音量滑杆时压住 ValueChanged。</summary>
+    private bool _listenVolumeUpdating;
+
+    private int _lastNonZeroVolume = 80;
+    private int _listenCoverGen;
+    private string _loadedListenCoverUrl = "";
+
+    /// <summary>上一次写进歌词区的文本, 相同就不碰控件。</summary>
+    private string _listenLyricLastText = "";
+
+    /// <summary>程控回写进度条时压住 ValueChanged。</summary>
+    private bool _listenProgressUpdating;
 
     /// <summary>声波每根条的相位延迟(设计稿 .11s 一档), 单位是 tick</summary>
     private static readonly double[] ListenWavePhase = { 0, 0.11, 0.22, 0.33, 0.44, 0.55, 0.66 };
@@ -262,35 +282,39 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private void ApplyListenMode(bool on)
     {
+        if (!on) _listenCoverGen++;
         if (ListenOverlay != null)
-            ListenOverlay.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        // 字幕跟着藏/还(2026-11-15): 听视频只有声音, 字幕挂在聆听画面上是噪音;
-        // 退出聆听态时不在这里硬还原 —— RefreshSubtitleNow 的下一跳心跳(100ms 内)
-        // 会按 _subtitleOn 与当前文本自行决定显隐, 这里抢写会跟它打架。
-        // ★ 胶囊里原先那 5 根小波条已删除(2026-10-06 用户要求"胶囊里的音频波纹去掉,
-        //   只保留视频播放器的"), 所以这里不再有 ListenWavePanel 要切显隐。
-        //   聆听态画面里那组大波纹(BigWave1~7)照旧由 _listenWaveTimer 驱动, 不受影响。
-        // ★ 2026-10-07: 文案改成**一个 TextBlock**整体写入(见 XAML 的说明)——
-        //   原来这里是两个 TextBlock 叠放 + 切 Opacity, 那套既让待命态的文字被挤在一侧,
-        //   又会在切换瞬间改变胶囊宽度、把顶栏右对齐的按钮推着走。现在只改一个 Text 的值。
-        if (ListenLabelText != null)
         {
-            ListenLabelText.Text = on ? FormatListenLabel() : "听视频";
-            // 状态提示移进 ToolTip: 胶囊里只有"正在聆听 m:ss", 不再重复写一遍"正在聆听"
+            ListenOverlay.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            // 音乐播放器面板要能点按: 进入聆听态后视频区手势不再有意义。
+            ListenOverlay.IsHitTestVisible = on;
         }
+
+        // 聆听态由面板自己接管传输/音量/倍速/字幕/全屏; 底部视频控制栏收起,
+        // 否则两套控制同时存在既重复又容易让用户点到旧的清晰度/弹幕按钮。
+        if (ControlBar != null)
+            ControlBar.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+
+        // 字幕层在聆听态由歌词区代替; 退出时由 RefreshSubtitleNow 的下一跳心跳恢复。
+        if (ListenLabelText != null)
+            ListenLabelText.Text = on ? FormatListenLabel() : "听视频";
         if (BtnListen != null)
             BtnListen.ToolTip = on ? "退出听视频" : "听视频 (只播声音, 省流量)";
 
         if (on)
         {
-            // 封面 + 标题: 让"在听什么"一眼可读
-            if (ListenOverlayTitle != null) ListenOverlayTitle.Text = _videoTitle;
-            LoadListenCover(_coverUrl);
+            VideoAreaRoot.Cursor = System.Windows.Input.Cursors.Arrow;
+            // ★ 聆听态没有画面: 把视频区底色压成不透明近黑, 免得浮层窗口重摆位的那几十毫秒
+            //   露出底下白底的视频 HWND(用户报的"拖窗口/改大小变白、不停闪")。
+            EnsureListenOverlayBackdropOpaque();
+            UpdateListenPlayerInfo();
             StartListenWave();
         }
         else
         {
             StopListenWave();
+            RestoreListenOverlayBackdrop();
+            if (ControlBar != null) ShowControls();
             // 退出聆听态: 字幕开着的话立刻按当前时间刷一次(否则要等下一跳心跳才回来)
             if (_subtitleOn) RefreshSubtitleNow();
         }
@@ -323,22 +347,90 @@ public partial class PlayerWindow : FluentWindow
         ListenLabelText.Text = FormatListenLabel();
     }
 
-    /// <summary>封面图: 异步取一次(解码宽度按显示尺寸 260 的两倍, 够清晰又不浪费内存)</summary>
+    /// <summary>封面图: 异步取一次(解码宽度按显示尺寸的两倍, 够清晰又不浪费内存)</summary>
     private void LoadListenCover(string? url)
     {
-        if (string.IsNullOrEmpty(url) || ListenCover == null) return;
-        _ = LoadListenCoverAsync(url);
+        if (ListenCover == null) return;
+        url ??= "";
+        if (_loadedListenCoverUrl == url && ListenCover.Source != null) return;
+
+        var gen = ++_listenCoverGen;
+        ListenCover.Source = null;
+        if (ListenCoverBackdrop != null) ListenCoverBackdrop.Background = null;
+        if (ListenCoverHost != null)
+        {
+            ListenCoverHost.Width = 360;
+            ListenCoverHost.Height = 203;
+        }
+        if (ListenCoverPlaceholder != null)
+        {
+            ListenCoverPlaceholder.Text = string.IsNullOrWhiteSpace(url) ? "暂无封面" : "正在加载封面…";
+            ListenCoverPlaceholder.Visibility = Visibility.Visible;
+        }
+        if (string.IsNullOrWhiteSpace(url)) return;
+        _ = LoadListenCoverAsync(url, gen);
     }
 
-    private async Task LoadListenCoverAsync(string url)
+    private async Task LoadListenCoverAsync(string url, int gen)
     {
-        var img = await CoverLoader.LoadAsync(url, 520);
-        if (img == null || _closing) return;
+        BitmapImage? img = null;
+        try { img = await CoverLoader.LoadAsync(url, 720); }
+        catch (Exception ex)
+        {
+            WriteLibVLCDebug($"[Listen] cover failed: {ex.Message}\n");
+        }
         await Dispatcher.InvokeAsync(() =>
         {
-            if (_closing || ListenCover == null) return;
+            if (_closing || gen != _listenCoverGen ||
+                !string.Equals(url, _coverUrl, StringComparison.Ordinal) || ListenCover == null) return;
+            if (img == null)
+            {
+                if (ListenCoverPlaceholder != null)
+                    ListenCoverPlaceholder.Text = "封面加载失败，点击重试";
+                return;
+            }
+            _loadedListenCoverUrl = url;
             ListenCover.Source = img;
+            if (ListenCoverPlaceholder != null)
+                ListenCoverPlaceholder.Visibility = Visibility.Collapsed;
+            // 模糊铺底: 同一张位图(不额外解码), 只负责填 Uniform 留出的空档。
+            // 与动态单图同一个做法, 观感上像"唱片封面背后那层光晕"。
+            if (ListenCoverBackdrop != null)
+            {
+                var fill = new ImageBrush(img)
+                {
+                    Stretch = Stretch.UniformToFill,
+                    AlignmentX = AlignmentX.Center,
+                    AlignmentY = AlignmentY.Center
+                };
+                fill.Freeze();
+                ListenCoverBackdrop.SetValue(RenderOptions.BitmapScalingModeProperty,
+                    BitmapScalingMode.Linear);
+                ListenCoverBackdrop.Background = fill;
+            }
+
+            // ★ 封面框按**真实宽高比**调整(2026-12-12 用户要求"封面展示完全, 不要只展示正方形"):
+            //   16:9 用横框、竖图/方图用对应的框 —— 只把最大边限制住, 另一边按比例算。
+            //   图片本身 Stretch=Uniform, 所以永远不会被裁; 框跟着图变形是为了不留下大片空档。
+            if (ListenCoverHost != null && img.PixelWidth > 0 && img.PixelHeight > 0)
+            {
+                const double maxW = 360;
+                const double maxH = 260;
+                var aspect = (double)img.PixelWidth / img.PixelHeight;
+                var w = maxW;
+                var h = w / aspect;
+                if (h > maxH) { h = maxH; w = h * aspect; }
+                ListenCoverHost.Width = Math.Round(w);
+                ListenCoverHost.Height = Math.Round(h);
+            }
         });
+    }
+
+    private void OnListenCoverClick(object sender, MouseButtonEventArgs e)
+    {
+        if (_closing || ListenCover == null || ListenCover.Source != null) return;
+        LoadListenCover(_coverUrl);
+        e.Handled = true;
     }
 
     /// <summary>
@@ -398,4 +490,465 @@ public partial class PlayerWindow : FluentWindow
         bar.Height = min + (max - min) * k;
     }
 
+    // ------------------------------------------------------------ 音乐播放器面板
+
+    private void UpdateListenPlayerInfo()
+    {
+        if (ListenOverlayTitle != null) ListenOverlayTitle.Text = _videoTitle;
+        if (ListenOverlayAuthor != null)
+            ListenOverlayAuthor.Text = string.IsNullOrWhiteSpace(_ownerName) ? "" : _ownerName;
+
+        LoadListenCover(_coverUrl);
+        UpdateListenVolumeButton();
+
+        if (ListenVolumeSlider != null)
+        {
+            _listenVolumeUpdating = true;
+            try { ListenVolumeSlider.Value = _volumeCache; }
+            finally { _listenVolumeUpdating = false; }
+        }
+
+        if (ListenSpeedButton != null)
+            ListenSpeedButton.Content = FormatRate(_mp?.Rate ?? 1.0f);
+
+        UpdateListenSubtitleButton();
+        UpdateSleepTimerUi();
+        UpdateListenPlayButton();
+        UpdateListenProgressUi();
+        UpdateListenTransportState();
+        UpdateListenLyricsNow();
+    }
+
+    private void UpdateListenPlayButton()
+    {
+        if (ListenPlayButton == null) return;
+        var playing = _mp?.IsPlaying == true;
+        ListenPlayButton.Content = playing ? CreatePauseIcon() : CreatePlayIcon();
+        ListenPlayButton.ToolTip = playing ? "暂停" : "播放";
+        if (ListenStatusText != null)
+            ListenStatusText.Text = playing ? "正在听 · 仅加载音频" : "已暂停 · 仅加载音频";
+    }
+
+    private void UpdateListenProgressUi()
+    {
+        if (!_isListenMode || ListenProgressSlider == null || _listenSeeking) return;
+        TryReadPlayerLength(out var length);
+        if (length <= 0)
+        {
+            ListenTimeText.Text = "00:00";
+            ListenTotalText.Text = "00:00";
+            return;
+        }
+
+        // ★ 跳转在途: 显示目标而不是真实位置。聆听态播的是音轨单流, seek 受理后
+        //   `_mp.Time` 会先回旧值几十毫秒再跳过去 —— 不钉住的话滑杆会"弹回原位再跳过来"。
+        // ★★ 但必须**限时**: 音轨单流的 `_mp.Length` 有时读回 0, 那时 UpdateProgressUi 的
+        //   看门狗整段被跳过(它要求 Length > 0), `_pendingSeekMs` 就永远不会被清 ——
+        //   不设上限的话滑杆会永久冻在目标位置。8 秒足够任何一次 seek 落地。
+        var pinning = _pendingSeekMs >= 0 && !_ended &&
+                      Environment.TickCount64 - _seekIssuedAt < 8000;
+        if (pinning)
+        {
+            _listenProgressUpdating = true;
+            try { ListenProgressSlider.Value = _pendingSeekMs * 1000.0 / length; }
+            finally { _listenProgressUpdating = false; }
+            ListenTimeText.Text = FormatClock(TimeSpan.FromMilliseconds(_pendingSeekMs));
+            ListenTotalText.Text = FormatClock(TimeSpan.FromMilliseconds(length));
+            return;
+        }
+
+        var ms = _ended ? length : Math.Clamp(GetDisplayedTimeMs(length), 0, length);
+        if (!_listenSeeking)
+        {
+            _listenProgressUpdating = true;
+            try { ListenProgressSlider.Value = ms * 1000.0 / length; }
+            finally { _listenProgressUpdating = false; }
+            ListenTimeText.Text = FormatClock(TimeSpan.FromMilliseconds(ms));
+        }
+        ListenTotalText.Text = FormatClock(TimeSpan.FromMilliseconds(length));
+    }
+
+    private void UpdateListenTransportState()
+    {
+        if (ListenPrevButton != null)
+        {
+            ListenPrevButton.IsEnabled = CanPlayAdjacent(-1);
+            var prev = PeekAdjacentTitle(-1);
+            ListenPrevButton.ToolTip = string.IsNullOrWhiteSpace(prev) ? "上一个" : "上一个：" + prev;
+        }
+        if (ListenNextButton != null)
+        {
+            ListenNextButton.IsEnabled = CanPlayAdjacent(1);
+            var next = PeekAdjacentTitle(1);
+            ListenNextButton.ToolTip = string.IsNullOrWhiteSpace(next) ? "下一个" : "下一个：" + next;
+        }
+    }
+
+    private void UpdateListenLyricsNow()
+    {
+        if (ListenLyricsText == null) return;
+
+        string text;
+        if (_ended)
+        {
+            text = "已播完";
+        }
+        else if (!_subtitleOn)
+        {
+            text = _subtitleTracks.Count > 0
+                ? "字幕已关闭，可点「字幕」开启"
+                : "暂无字幕";
+        }
+        else if (_subtitleLoadingCues)
+        {
+            text = "正在加载字幕…";
+        }
+        else if (_subtitleCues.Count == 0)
+        {
+            text = "暂无字幕";
+        }
+        else
+        {
+            text = SubtitleParser.VisibleText(_subtitleCues, CurrentPlaybackMs() + _subtitleDelayMs);
+            if (string.IsNullOrWhiteSpace(text)) text = "♪";
+        }
+
+        if (text == _listenLyricLastText) return;
+        _listenLyricLastText = text;
+        ListenLyricsText.Text = text;
+    }
+
+    private void UpdateListenSubtitleButton()
+    {
+        if (ListenSubtitleButton != null)
+            ListenSubtitleButton.Content = _subtitleOn ? "字幕开" : "字幕";
+    }
+
+    private void OnListenPlayPauseClick(object sender, RoutedEventArgs e)
+    {
+        OnPlayPauseClick(this, new RoutedEventArgs());
+        UpdateListenPlayButton();
+    }
+
+    private void OnListenBack10Click(object sender, RoutedEventArgs e)
+    {
+        SeekListenTo(CurrentPlaybackMs() - 10_000);
+        UpdateListenProgressUi();
+    }
+
+    private void OnListenForward10Click(object sender, RoutedEventArgs e)
+    {
+        SeekListenTo(CurrentPlaybackMs() + 10_000);
+        UpdateListenProgressUi();
+    }
+
+    private void OnListenPrevClick(object sender, RoutedEventArgs e) => _ = PlayAdjacentAsync(-1);
+    private void OnListenNextClick(object sender, RoutedEventArgs e) => _ = PlayAdjacentAsync(1);
+
+    private void OnListenReturnClick(object sender, RoutedEventArgs e) => _ = ExitListenModeAsync();
+
+    /// <summary>
+    /// 聆听态面板的鼠标按下。
+    ///
+    /// ★★★ 2026-12-12 用户要求「听视频页取消点击暂停, 保留双击全屏」:
+    ///   单击不再当成播放/暂停 —— 面板空白处单击什么也不做(按钮/滑杆各有各的 Click),
+    ///   只有双击才切全屏。播放/暂停只认面板中间那颗大圆按钮与空格键。
+    /// ★★ 必须挂 **PreviewMouseLeftButtonDown** 而不是 Up:
+    ///   WPF 只在 MouseDown 时可靠地填 `ClickCount`, 到 Up 时它常常已经回到 1 ——
+    ///   挂在 Up 上的双击判断会时灵时不灵。
+    /// ★ 只认**面板空白处**: 落在按钮/滑杆上的双击属于控件自己(见 IsInsideInteractive)。
+    /// ★ 为什么挂在面板上而不是视频区: 聆听态下 VideoAreaRoot 的 Down/Up 都让路了
+    ///   (见 PlayerWindow.Danmaku.cs 里那段说明), 手势必须由面板自己接。
+    /// </summary>
+    private void OnListenOverlayMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_closing || e.Handled || !_isListenMode) return;
+        if (e.ClickCount < 2) return;
+        if (IsInsideInteractive(e.OriginalSource as DependencyObject)) return;
+        e.Handled = true;
+        ToggleFullscreen();
+    }
+
+    /// <summary>这个元素是不是(或位于)按钮 / 滑杆 / 滚动条里 —— 那些地方的点击各有各的语义。</summary>
+    private static bool IsInsideInteractive(DependencyObject? node)
+    {
+        while (node != null)
+        {
+            if (node is ButtonBase or Slider or ScrollBar) return true;
+            node = node is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(node)
+                : LogicalTreeHelper.GetParent(node);
+        }
+        return false;
+    }
+
+    private void OnListenSubtitleClick(object sender, RoutedEventArgs e)
+    {
+        ToggleSubtitleByKey();
+        UpdateListenSubtitleButton();
+        UpdateListenLyricsNow();
+    }
+
+    private void OnListenSpeedClick(object sender, RoutedEventArgs e)
+    {
+        if (ListenSpeedButton == null || _mp == null) return;
+        var current = _mp.Rate;
+        var menu = new ContextMenu { PlacementTarget = ListenSpeedButton };
+        foreach (var rate in SpeedPresets)
+        {
+            var item = new MenuItem
+            {
+                Header = FormatRate(rate),
+                IsCheckable = true,
+                IsChecked = Math.Abs(current - rate) < 0.005f
+            };
+            item.Click += (_, _) => ApplyPlaybackRate(rate, closePopup: false);
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
+    private void OnListenVolumeChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_listenVolumeUpdating || !_isListenMode) return;
+        // ★ 两条滑杆的同步统一由 SetVolume → SyncVolumeSliders 负责(2026-12-12):
+        //   这里再写一遍会变成两处各管一半, 滚轮那条路就漏了(用户报"滚轮调音量滑条不动")。
+        SetVolume((int)Math.Round(e.NewValue), showHint: false);
+    }
+
+    private void OnListenVolumeClick(object sender, RoutedEventArgs e) => ToggleMute();
+
+    private void UpdateListenVolumeButton()
+    {
+        if (_volumeCache > 0) _lastNonZeroVolume = _volumeCache;
+        if (ListenVolumeButton == null || ListenVolumeIcon == null) return;
+        var muted = _volumeCache == 0;
+        ListenVolumeIcon.Text = muted ? "\uE74F" : "\uE767";
+        ListenVolumeButton.ToolTip = muted ? "取消静音" : "静音";
+    }
+
+    private void OnListenProgressMouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (_closing || _mp == null || ListenProgressSlider == null) return;
+        if (e.ChangedButton != MouseButton.Left || !ListenProgressSlider.IsEnabled) return;
+
+        _listenSeeking = true;
+        _listenProgressStartValue = ListenProgressSlider.Value;
+        TrackListenProgressFromPointer(e.GetPosition(ListenProgressSlider));
+        ListenProgressSlider.CaptureMouse();
+        // ★ 必须吃掉这一次按下: 否则 Slider 自己的 Track/RepeatButton 会再处理一遍,
+        //   把刚算好的目标值覆盖掉(这正是"单击不跳、长按才跳"的根因)。
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// 把指针位置换算成听视频进度条的值并立即显示, 松手时再统一 seek。
+    /// 聆听态用整轨宽度映射, 已播段也按同一比例绘制。
+    /// </summary>
+    private void TrackListenProgressFromPointer(Point p)
+    {
+        if (_closing || ListenProgressSlider == null) return;
+        var (offset, usable) = ListenTrackMetrics();
+        if (usable <= 0) return;
+
+        var value = ProgressScrub.ValueFromPointer(
+            p.X, offset, usable, ListenProgressSlider.Minimum, ListenProgressSlider.Maximum);
+        _listenProgressUpdating = true;
+        try { ListenProgressSlider.Value = value; }
+        finally { _listenProgressUpdating = false; }
+
+        TryReadPlayerLength(out var length);
+        if (length > 0 && ListenTimeText != null)
+            ListenTimeText.Text = FormatClock(TimeSpan.FromMilliseconds(value / 1000.0 * length));
+    }
+
+    private (double offset, double usable) ListenTrackMetrics()
+    {
+        try
+        {
+            if (ListenProgressSlider?.Template?.FindName("ListenPlayedBar", ListenProgressSlider) is ProgressBar bar &&
+                bar.ActualWidth > 0)
+                return (0, bar.ActualWidth);
+        }
+        catch { /* 模板未应用时退回控件宽度 */ }
+        return (0, Math.Max(1, ListenProgressSlider?.ActualWidth ?? 0));
+    }
+
+    private void OnListenProgressMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (_listenSeeking) TrackListenProgressFromPointer(e.GetPosition(ListenProgressSlider));
+    }
+
+    private void OnListenProgressMouseUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (!_listenSeeking) return;
+        _listenSeeking = false;
+        // 吃掉这一下, 避免冒泡到面板后触发额外手势。
+        e.Handled = true;
+        if (ListenProgressSlider.IsMouseCaptured) ListenProgressSlider.ReleaseMouseCapture();
+
+        // 原地单击(值没变)不重复 seek, 避免打断正在播放的解复用器。
+        if (!ProgressScrub.ShouldSeek(_listenProgressStartValue, ListenProgressSlider.Value)) return;
+        TryReadPlayerLength(out var length);
+        if (length <= 0) return;
+        var target = (long)(ListenProgressSlider.Value / 1000.0 * length);
+        SeekListenTo(target);
+    }
+
+    private void OnListenProgressLostMouseCapture(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (!_listenSeeking) return;
+        _listenSeeking = false;
+        if (!ProgressScrub.ShouldSeek(_listenProgressStartValue, ListenProgressSlider.Value)) return;
+        TryReadPlayerLength(out var length);
+        if (length <= 0) return;
+        var target = (long)(ListenProgressSlider.Value / 1000.0 * length);
+        SeekListenTo(target);
+    }
+
+    /// <summary>
+    /// 聆听态的跳转入口(与 <see cref="SeekTo"/> 分开一层的原因)。
+    ///
+    /// ★★★ 2026-12-12 修"听视频拖进度条会被强制拉回原位":
+    ///   <see cref="SeekTo"/> 的第一道闸是 `_mp.Length <= 0` 就**直接返回**。聆听态播的是
+    ///   纯音轨单流, LibVLC 对它的 Length 在某些线路上会长期返回 0(要等整个容器解析完),
+    ///   于是拖完松手什么也没发生, 下一拍心跳又把滑杆写回真实位置 —— 用户看到的就是"拉回去"。
+    ///   这里改用 <see cref="TryReadPlayerLength"/> 的兜底值(详情接口给的 _totalMs)做夹取。
+    ///
+    /// ★ 另外把目标**钉住**: 起播后到落地前 `_mp.Time` 会先回旧值几十毫秒,
+    ///   不钉的话滑杆会先弹回去再跳过来(闪一下)。见 UpdateListenProgressUi 的 _pendingSeekMs 分支。
+    /// </summary>
+    private void SeekListenTo(long targetMs)
+    {
+        if (_closing || _mp == null) return;
+        TryReadPlayerLength(out var length);
+        if (length <= 0) return;
+
+        targetMs = Math.Clamp(targetMs, 0, Math.Max(0, length - 500));
+
+        // 已播完: 那条 input 已经 Ended, 对它发 seek 会被 libvlc 直接丢掉 ——
+        // 必须重建 Media(与主进度条"播完后拖动"同一条路, 见 SeekTo 的 _ended 分支)。
+        if (_ended)
+        {
+            RebuildMediaAndSeek(targetMs);
+            return;
+        }
+
+        try { _mp.Time = targetMs; } catch { return; }
+        MarkSeekIssued(targetMs);
+        // 立即把滑杆/时间写到目标: 不等下一拍心跳, 松手那一下就有反馈
+        _listenProgressUpdating = true;
+        try { ListenProgressSlider.Value = targetMs * 1000.0 / length; }
+        finally { _listenProgressUpdating = false; }
+        if (ListenTimeText != null)
+            ListenTimeText.Text = FormatClock(TimeSpan.FromMilliseconds(targetMs));
+    }
+
+    private void OnListenProgressValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_listenProgressUpdating || !_isListenMode || ListenTimeText == null) return;
+        TryReadPlayerLength(out var length);
+        if (length <= 0) return;
+        var ms = (long)(e.NewValue / 1000.0 * length);
+        ListenTimeText.Text = FormatClock(TimeSpan.FromMilliseconds(ms));
+    }
+
+    private void TryReadPlayerLength(out long length)
+    {
+        length = 0;
+        try { length = _mp?.Length ?? 0; } catch { length = 0; }
+        if (length <= 0) length = _totalMs;
+    }
+
+    /// <summary>
+    /// 「上一个 / 下一个」按钮是否可用。
+    ///
+    /// ★★★ 2026-12-12 修"没有合集时下一集按钮一直是灰的":
+    ///   原来最后一个兜底分支只认 <see cref="PlayerHistoryStack"/> 的前进/后退。
+    ///   但历史栈的 **Next** 只在"用户先退回去过"之后才有内容 —— 正常从头看到尾时它永远是空的,
+    ///   于是每一集都显示成灰色, 而实际上播放器**明明有下一条可播**(自动连播队列里的相关视频)。
+    ///   现在按"真正会播什么"来判: 先看分P / 合集 / 播放全部, 再看连播队列
+    ///   (<see cref="PeekNextAutoPlay"/>, 与播完后自动连播同一套优先级), 最后才轮到历史。
+    /// </summary>
+    private bool CanPlayAdjacent(int direction)
+    {
+        if (_closing || _isLive) return false;
+        if (_hasPages)
+        {
+            var idx = _pages.FindIndex(p => p.Cid == _currentCid);
+            return idx >= 0 && idx + direction >= 0 && idx + direction < _pages.Count;
+        }
+        if (_season is { } season && _currentSeasonEpisode != null)
+        {
+            var idx = IndexOfEpisode(season.Episodes, _currentSeasonEpisode);
+            return idx >= 0 && idx + direction >= 0 && idx + direction < season.Episodes.Count;
+        }
+        if (IsPlayOrderSession && _playOrderItems != null)
+        {
+            var idx = _autoPlayVideoCursor;
+            return idx >= 0 && idx + direction >= 0 && idx + direction < _playOrderItems.Count;
+        }
+        // 「下一个」: 连播队列里还有下一条(相关视频 / 播放全部剩余项)就可用。
+        if (direction > 0 && PeekNextAutoPlay(out _)) return true;
+        return direction < 0
+            ? PlayerHistoryStack.Shared.Previous != null
+            : PlayerHistoryStack.Shared.Next != null;
+    }
+
+    /// <summary>
+    /// 取「下一条」的展示信息(不消费队列) —— 供聆听面板的下一集按钮做 ToolTip。
+    /// 没有下一条时返回 null。
+    /// </summary>
+    private string? PeekAdjacentTitle(int direction)
+    {
+        if (_closing || _isLive) return null;
+        if (_hasPages)
+        {
+            var idx = _pages.FindIndex(p => p.Cid == _currentCid);
+            var t = idx + direction;
+            return idx >= 0 && t >= 0 && t < _pages.Count ? _pages[t].DisplayTitle : null;
+        }
+        if (_season is { } season && _currentSeasonEpisode != null)
+        {
+            var idx = IndexOfEpisode(season.Episodes, _currentSeasonEpisode);
+            var t = idx + direction;
+            return idx >= 0 && t >= 0 && t < season.Episodes.Count ? season.Episodes[t].Title : null;
+        }
+        if (direction > 0 && PeekNextAutoPlay(out var entry) && entry != null) return entry.Title;
+        if (direction < 0 && PlayerHistoryStack.Shared.Previous != null)
+            return PlayerHistoryStack.Shared.Previous.Title;
+        if (direction > 0 && PlayerHistoryStack.Shared.Next != null)
+            return PlayerHistoryStack.Shared.Next.Title;
+        return null;
+    }
+
+    private async Task PlayAdjacentAsync(int direction)
+    {
+        if (!CanPlayAdjacent(direction)) return;
+
+        if (_hasPages)
+        {
+            var idx = _pages.FindIndex(p => p.Cid == _currentCid);
+            if (idx >= 0) await SwitchToPageAsync(_pages[idx + direction]);
+            return;
+        }
+        if (_season is { } season && _currentSeasonEpisode != null)
+        {
+            var idx = IndexOfEpisode(season.Episodes, _currentSeasonEpisode);
+            if (idx >= 0) await SwitchToSeasonEpisodeAsync(season.Episodes[idx + direction]);
+            return;
+        }
+        if (IsPlayOrderSession && _playOrderItems != null)
+        {
+            await SwitchToPlayOrderItemAsync(_autoPlayVideoCursor + direction);
+            return;
+        }
+        // 「下一个」回落到连播队列(相关视频): 与播完后自动连播走同一条换片路。
+        if (direction > 0 && PeekNextAutoPlay(out var next) && next != null)
+        {
+            await SwitchToAutoPlayEntryAsync(next);
+            return;
+        }
+        await GoHistoryAsync(back: direction < 0);
+    }
 }

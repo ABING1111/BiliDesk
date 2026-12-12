@@ -132,11 +132,110 @@ public partial class ApiClient
     private long _liveCursorViewAt;
     private long _liveCursorMax;
 
+    /// <summary>专栏历史的游标(与直播同一个 cursor 接口, 只是 type=article)。</summary>
+    private long _articleCursorViewAt;
+    private long _articleCursorMax;
+
     /// <summary>重置直播历史游标(重新从头拉之前调, 否则第 2 页会接着上次的位置)</summary>
     public void ResetLiveHistoryCursor()
     {
         _liveCursorViewAt = 0;
         _liveCursorMax = 0;
+    }
+
+    /// <summary>重置专栏历史游标。</summary>
+    public void ResetArticleHistoryCursor()
+    {
+        _articleCursorViewAt = 0;
+        _articleCursorMax = 0;
+    }
+
+    /// <summary>
+    /// 获取登录用户的**专栏**阅读历史。
+    /// 与直播历史同一个 cursor 接口, 只是 <c>type=article</c>; 条目没有 bvid,
+    /// 复用 VideoItem 并填 <see cref="VideoItem.ArticleId"/> 交给卡片分流。
+    /// </summary>
+    public async Task<(bool ok, string? err, List<VideoItem>? items)> GetArticleHistoryAsync(int pn = 1)
+    {
+        try
+        {
+            if (!SessionManager.Instance.HasLogin) return (false, "专栏历史需要登录", null);
+            await EnsureBuvidAsync();
+
+            var ps = new Dictionary<string, string>
+            {
+                ["type"] = "article",
+                ["ps"] = "20"
+            };
+            if (pn > 1 && _articleCursorViewAt > 0)
+            {
+                ps["view_at"] = _articleCursorViewAt.ToString();
+                ps["max"] = _articleCursorMax.ToString();
+            }
+
+            var (code, msg, data) = await GetJsonAsync(
+                "https://api.bilibili.com/x/web-interface/history/cursor", ps,
+                referer: "https://www.bilibili.com/account/history");
+            if (code != 0 || data == null)
+                return (false, msg ?? $"请求失败 (code {code})", null);
+
+            var items = new List<VideoItem>();
+            if (data.Value.TryGetProperty("list", out var list) && list.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var h in list.EnumerateArray())
+                {
+                    if (h.ValueKind != JsonValueKind.Object) continue;
+
+                    // 专栏 id: 顶层 kid(删除记录用的就是 article_{kid}); history.oid 兜底。
+                    var articleId = GetLong(h, "kid");
+                    if (articleId <= 0 && h.TryGetProperty("history", out var hist))
+                        articleId = GetLong(hist, "oid");
+                    if (articleId <= 0) continue;
+
+                    var cover = GetStr(h, "cover");
+                    if (cover.Length == 0 && h.TryGetProperty("covers", out var covers) &&
+                        covers.ValueKind == JsonValueKind.Array && covers.GetArrayLength() > 0)
+                        cover = covers[0].GetString() ?? "";
+
+                    var author = GetStr(h, "author_name");
+                    var ownerMid = GetLong(h, "author_mid");
+                    if (h.TryGetProperty("owner", out var owner))
+                    {
+                        if (author.Length == 0) author = GetStr(owner, "name");
+                        if (ownerMid <= 0) ownerMid = GetLong(owner, "mid");
+                    }
+
+                    var viewAt = GetLong(h, "view_at");
+                    items.Add(new VideoItem
+                    {
+                        ArticleId = articleId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        Title = GetStr(h, "title").StripHtml(),
+                        Cover = UrlUtil.Normalize(cover),
+                        Author = author,
+                        OwnerMid = ownerMid,
+                        Pubdate = viewAt,
+                        ViewTimeText = VideoItem.FormatViewTime(viewAt),
+                    });
+                }
+            }
+
+            if (data.Value.TryGetProperty("cursor", out var cur))
+            {
+                _articleCursorViewAt = GetLong(cur, "view_at");
+                _articleCursorMax = GetLong(cur, "max");
+            }
+            else
+            {
+                _articleCursorViewAt = 0;
+                _articleCursorMax = 0;
+            }
+
+            return (true, null, items);
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.Message, null);
+        }
     }
 
     /// <summary>获取登录用户的云端观看历史(x/v2/history, 分页)。

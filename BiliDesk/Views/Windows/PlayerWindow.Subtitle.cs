@@ -586,10 +586,15 @@ public partial class PlayerWindow : FluentWindow
     private void RefreshSubtitleNow()
     {
         if (_closing) return;
-        // 聆听态/已播完: 字幕层被 ListenOverlay / EndOverlay 盖着, 但心跳若照常刷,
-        // 会把 Visibility 拉回 Visible —— 退出聆听态/重播时就会闪出旧文本。
-        // 这里统一按状态藏, 让"恢复"只由这两个标志翻转驱动。
-        if (_isListenMode || _ended)
+        // 聆听态: 字幕不画在视频层上, 而是作为“歌词”写进听视频面板。
+        // 已播完: 字幕层被 EndOverlay 盖着, 不刷可见性。
+        if (_isListenMode)
+        {
+            UpdateListenLyricsNow();
+            HideSubtitleLayer();
+            return;
+        }
+        if (_ended)
         {
             HideSubtitleLayer();
             return;
@@ -620,6 +625,7 @@ public partial class PlayerWindow : FluentWindow
         _subtitleError = "";
         _subtitleDelayMs = 0;
         _subtitleLastText = "";
+        _listenLyricLastText = "";
         StopSubtitleTimer();
         HideSubtitleLayer();
         UpdateSubtitleButton();

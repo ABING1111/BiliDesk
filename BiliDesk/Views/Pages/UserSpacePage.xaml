@@ -297,6 +297,8 @@
                         Click="OnVideosTabClick" />
                 <Button x:Name="TabImages" Content="图文" Style="{StaticResource SpaceTabStyle}"
                         Margin="18,0,0,0" Click="OnImagesTabClick" />
+                <Button x:Name="TabArticles" Content="专栏" Style="{StaticResource SpaceTabStyle}"
+                        Margin="18,0,0,0" Click="OnArticlesTabClick" />
                 <Button x:Name="TabCollections" Content="合集和系列" Style="{StaticResource SpaceTabStyle}"
                         Margin="18,0,0,0" Click="OnCollectionsTabClick" />
             </StackPanel>
@@ -492,6 +494,103 @@
                 <controls:LoadingRing Width="16" Height="16" HorizontalAlignment="Center"
                                       VerticalAlignment="Bottom" Margin="0,0,0,14"
                                       Visibility="{Binding ImagesLoadingMore, Converter={StaticResource BoolToVis}}" />
+            </Grid>
+        </Grid>
+
+        <!-- ======== 专栏 Tab: 该 UP 发布的专栏文章 ========
+             独立于「图文」: 图文是动态流(混着视频/纯文字), 专栏是独立内容形态,
+             有总数、有页码、点开是阅读页(见 ArticlePage)。
+             ★ 接口 /x/space/article 不支持关键词, 所以 Tab 行右侧的搜索/排序整组收起
+               (ShowTabTools 已按 Tab 判断)。 -->
+        <Grid Grid.Row="1" Visibility="{Binding IsArticlesTab, Converter={StaticResource BoolToVis}}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <TextBlock Grid.Row="0" Margin="36,16,36,8"
+                       Text="{Binding ArticlesSummary}" FontSize="{DynamicResource Fs150}" FontWeight="SemiBold"
+                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+
+            <Grid Grid.Row="1">
+                <ScrollViewer x:Name="ArticleScroll" VerticalScrollBarVisibility="Auto"
+                              ScrollChanged="OnArticlesScrollChanged">
+                    <StackPanel Margin="36,4,36,24">
+                        <ItemsControl ItemsSource="{Binding Articles}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <helpers:CardWallPanel helpers:CardWall.Enable="True" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <controls:VideoCard />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- 专栏页码栏: 与投稿同一套 PagerBar, 但绑的是专栏自己的分页属性
+                             (DataContext 指到宿主 VM 上, 用 x:Reference 拿不到 UserControl 的 DataContext,
+                              这里直接把控件放进来并显式绑 DataContext 上的 Articles* 属性)。 -->
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,6"
+                                    Visibility="{Binding ArticlesShowPager, Converter={StaticResource BoolToVis}}">
+                            <Button Content="上一页" Style="{StaticResource PageNavButtonStyle}"
+                                    Command="{Binding ArticlesPrevPageCommand}"
+                                    IsEnabled="{Binding ArticlesCanGoPrev}" Margin="0,0,6,0" />
+                            <ItemsControl ItemsSource="{Binding ArticlePageItems}" VerticalAlignment="Center">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid>
+                                            <TextBlock Text="…" Style="{StaticResource MetaTextStyle}"
+                                                       FontSize="{DynamicResource Fs140}" Margin="8,0"
+                                                       VerticalAlignment="Center"
+                                                       Visibility="{Binding IsEllipsis, Converter={StaticResource BoolToVis}}" />
+                                            <Button Content="{Binding Display}"
+                                                    Style="{StaticResource PageNumberButtonStyle}"
+                                                    Command="{Binding DataContext.ArticlesGoToPageCommand,
+                                                              RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding Page}"
+                                                    IsEnabled="{Binding DataContext.ArticlesPaging,
+                                                                RelativeSource={RelativeSource AncestorType=UserControl},
+                                                                Converter={StaticResource InvBool}}"
+                                                    ToolTip="{Binding Display, StringFormat=跳转到第 {0} 页}"
+                                                    Visibility="{Binding IsEllipsis, Converter={StaticResource InvBoolToVis}}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Button Content="下一页" Style="{StaticResource PageNavButtonStyle}"
+                                    Command="{Binding ArticlesNextPageCommand}"
+                                    IsEnabled="{Binding ArticlesCanGoNext}" Margin="6,0,0,0" />
+                            <controls:LoadingRing Width="16" Height="16" Margin="10,0,0,0"
+                                                  VerticalAlignment="Center"
+                                                  Visibility="{Binding ArticlesPaging, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Visibility="{Binding ArticlesLoading, Converter={StaticResource BoolToVis}}">
+                    <controls:LoadingRing Width="28" Height="28" HorizontalAlignment="Center" />
+                    <TextBlock Text="加载专栏…" Style="{StaticResource MetaTextStyle}"
+                               Margin="0,10,0,0" HorizontalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Visibility="{Binding ShowArticlesErrorOverlay, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{Binding ArticlesError}" FontSize="{DynamicResource Fs130}" TextWrapping="Wrap"
+                               LineHeight="{DynamicResource Lh200}"
+                               MaxWidth="420" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <Button Content="重试" Style="{StaticResource AccentButtonStyle}"
+                            HorizontalAlignment="Center" Margin="0,14,0,0" Padding="22,7"
+                            Click="OnArticlesRetryClick" />
+                </StackPanel>
             </Grid>
         </Grid>
 

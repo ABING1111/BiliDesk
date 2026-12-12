@@ -375,6 +375,14 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private void OnVideoAreaMouseLeftDown(object sender, MouseButtonEventArgs e)
     {
+        // ★★★ 聆听态: 整块画面被 ListenOverlay(音乐播放器面板)接管, 面板里全是可点控件
+        //   (播放/暂停、±10 秒、进度条、倍速、音量…)。这层是**隧道**事件, 比面板里的按钮
+        //   先跑 —— 不在这里让路的话, 每一次点面板都会先被记成"点了一下画面",
+        //   松手 220ms 后再补一次播放/暂停:
+        //     · 点播放键 = 暂停后又被自己播回来 ⇒ 用户看到的"点不动/无法暂停";
+        //     · 点 +10 秒 = 跳转后 220ms 莫名暂停 ⇒ "快进会触发暂停"。
+        //   面板自己的按钮有各自的 Click, 不需要视频区再解释一次。
+        if (_isListenMode) return;
         // 小窗的上边缘是它的"标题栏"(2026-11-28): 按住即拖动窗口。
         // ★ 必须排在 TryBeginEdgeResize 之前 —— 否则最上面 6px 会先被判成"拖上边缘改大小"。
         // ★ 左上/右上角与左右边缘仍让给缩放(用户反馈角上拖不动大小): 只有上边缘中部才是拖动区,
@@ -506,6 +514,8 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>视频区左键松开: 若是长按 → 恢复 1x; 否则延迟触发播放/暂停(给双击留窗口)</summary>
     private void OnVideoAreaMouseLeftUp(object sender, MouseButtonEventArgs e)
     {
+        // ★ 聆听态: 这一下属于音乐播放器面板(见 Down 侧同一段说明), 原样放行给面板控件。
+        if (_isListenMode) return;
         // ★★ 进度条拖动中(2026-11-20): 这次 Up 属于进度条, 必须原样放行。
         //   进度条捕获了鼠标, 而这里是**隧道**阶段的祖先 —— 比 Slider 自己的
         //   PreviewMouseLeftButtonUp 先跑。用户把指针拖出控制栏再松手时,
@@ -752,6 +762,8 @@ public partial class PlayerWindow : FluentWindow
 
     private void HideControls()
     {
+        // 聆听态由 ListenOverlay 接管鼠标; 控制栏已收起, 再走自动隐藏会把光标藏掉。
+        if (_isListenMode) return;
         if (_controlsHidden || _closing) return;
         _controlsHidden = true;
         _controlsHideTimer?.Stop();
@@ -780,6 +792,7 @@ public partial class PlayerWindow : FluentWindow
 
     private void ShowControls()
     {
+        if (_isListenMode) return;
         _controlsHideTimer?.Stop();
         if (!_controlsHidden)
         {

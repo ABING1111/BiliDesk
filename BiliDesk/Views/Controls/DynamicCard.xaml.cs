@@ -171,19 +171,26 @@ public partial class DynamicCard : UserControl
         if (e.ChangedButton != MouseButton.Left) return;
         if (!TakePress()) return;
         if (Current is not { } item) return;
-        RequestDetail(item);
+        OpenArticle(item);
         e.Handled = true;
     }
 
     /// <summary>
-    /// 专栏封面点击: 直接进详情, 详情里会把文章正文的几十张图全部补出来。
+    /// 专栏封面点击: 直接进专栏阅读页。
     /// (图文动态仍然保持"点图 → 大图预览", 见 DynamicImageGrid.ClickOpensDetail。)
     /// </summary>
     private void OnImageDetailRequested(object? sender, EventArgs e)
     {
         if (!TakePress()) return;
         if (Current is not { } item) return;
-        RequestDetail(item);
+        if (item.IsArticle) OpenArticle(item);
+        else RequestDetail(item);
+    }
+
+    private void OpenArticle(DynamicItem item)
+    {
+        if (string.IsNullOrEmpty(item.ArticleId)) return;
+        new NavigationDispatcher(Window.GetWindow(this)).OpenArticle(item.ArticleId, item.Title);
     }
 
     private void OnLiveClick(object sender, MouseButtonEventArgs e)

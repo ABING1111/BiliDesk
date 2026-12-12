@@ -259,6 +259,69 @@ public class NavigationDispatcher
     }
 
     /// <summary>
+    /// 打开专栏阅读页。
+    ///
+    /// 与 UP 主页/番剧详情同款: 在主窗口内容区里内嵌打开, 返回时回到来源页。
+    /// 专栏 id 同时兼容 cv 号与 opus id(两种都走 /x/article/view)。
+    /// </summary>
+    public void OpenArticle(string articleId, string? title = null)
+    {
+        if (string.IsNullOrWhiteSpace(articleId)) return;
+        UiThread.Run(() =>
+        {
+            var page = new ArticlePage(articleId);
+            var caption = string.IsNullOrWhiteSpace(title) ? "专栏" : title;
+
+            var main = SvcWindow.Main;
+            if (main != null && main.IsLoaded)
+            {
+                main.ShowEmbeddedPage(page, caption);
+                return;
+            }
+
+            var host = new Window
+            {
+                Title = caption,
+                Width = 1100,
+                Height = 760,
+                Background = ThemeBackground(),
+                Content = page
+            };
+            host.Owner = _owner;
+            host.Show();
+        });
+    }
+
+    /// <summary>打开文集页(专栏合集)。</summary>
+    public void OpenArticleCollection(long collectionId, string? title = null)
+    {
+        if (collectionId <= 0) return;
+        UiThread.Run(() =>
+        {
+            var page = new ArticleCollectionPage(collectionId);
+            var caption = string.IsNullOrWhiteSpace(title) ? "文集" : title;
+
+            var main = SvcWindow.Main;
+            if (main != null && main.IsLoaded)
+            {
+                main.ShowEmbeddedPage(page, caption);
+                return;
+            }
+
+            var host = new Window
+            {
+                Title = caption,
+                Width = 1000,
+                Height = 740,
+                Background = ThemeBackground(),
+                Content = page
+            };
+            host.Owner = _owner;
+            host.Show();
+        });
+    }
+
+    /// <summary>
     /// 取当前主题对应的窗口底色。
     /// 这两个宿主窗口原先写死 WindowSolidLightBrush, 深色模式下会闪出一块白色底。
     /// </summary>

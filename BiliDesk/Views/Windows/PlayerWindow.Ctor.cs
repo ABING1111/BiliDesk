@@ -479,6 +479,9 @@ public partial class PlayerWindow : FluentWindow
             // 当前章节(胶囊文案)也挂在同一条心跳上(2026-11-21): 章节是"跟着播放位置走"的
             // 纯显示, 独立定时器没有任何收益, 反而多一个要清理的计时器。
             UpdateChapterUi();
+            // 听视频面板的进度/时间/上一集按钮挂在同一条心跳上(聆听态才执行)。
+            UpdateListenProgressUi();
+            UpdateListenTransportState();
             // 播放地址保鲜(2026-11-14, issue #81): B 站 playurl 签名只有约 2 小时,
             // 长播放必须在到期前后台换一条新地址, 否则断流后重建会直接 403。
             MaybeRefreshPlayUrl();

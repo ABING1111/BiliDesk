@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using BiliDesk.Helpers;
 using BiliDesk.Models;
 
 namespace BiliDesk.Services;
@@ -435,151 +436,8 @@ public static class DynamicParser
     /// </summary>
     public static DynamicArticle? ParseArticleContent(JsonElement data)
     {
-        if (data.ValueKind != JsonValueKind.Object) return null;
-
-        var article = new DynamicArticle();
-        var text = new StringBuilder();
-
-        // ① 新版: opus.content.paragraphs
-        if (data.TryGetProperty("opus", out var opus) && opus.ValueKind == JsonValueKind.Object &&
-            opus.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Object &&
-            content.TryGetProperty("paragraphs", out var paragraphs) &&
-            paragraphs.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var p in paragraphs.EnumerateArray())
-            {
-                if (p.ValueKind != JsonValueKind.Object) continue;
-                switch (GetIntSafe(p, "para_type"))
-                {
-                    case 1:
-                        AppendArticleText(text, ReadArticleText(p));
-                        break;
-
-                    case 2:
-                        if (!p.TryGetProperty("pic", out var pic) || pic.ValueKind != JsonValueKind.Object)
-                            break;
-                        if (!pic.TryGetProperty("pics", out var pics) || pics.ValueKind != JsonValueKind.Array)
-                            break;
-                        ReadImages(pics, article.Images);
-                        break;
-
-                    // 段落里嵌入的站内卡片(通常是"我的其他文章"): 至少把标题保留下来
-                    case 7:
-                        if (p.TryGetProperty("link_card", out var linkCard) &&
-                            linkCard.ValueKind == JsonValueKind.Object &&
-                            linkCard.TryGetProperty("card", out var card) &&
-                            card.ValueKind == JsonValueKind.Object)
-                        {
-                            var title = GetStr(card, "show_text");
-                            if (title.Length == 0) title = GetStr(linkCard, "default_text");
-                            AppendArticleText(text, title);
-                        }
-                        break;
-                }
-            }
-        }
-
-        // ② 旧版: content 是 HTML。新版也可能只给 content 文字(图片在 opus 里),
-        //    所以这里按缺什么补什么, 避免把同一段文字拼两遍。
-        if (data.TryGetProperty("content", out var html) && html.ValueKind == JsonValueKind.String)
-        {
-            var raw = html.GetString() ?? "";
-            if (raw.Length > 0)
-            {
-                if (text.Length == 0) AppendArticleText(text, StripHtml(raw));
-                if (article.Images.Count == 0)
-                {
-                    foreach (Match m in ImgSrcRegex.Matches(raw))
-                    {
-                        var url = UrlUtil.Normalize(m.Groups[1].Value);
-                        if (url.Length > 0) AddArticleImage(url, 0, 0, article.Images);
-                    }
-                }
-            }
-        }
-
-        // ③ 兜底: 至少把 image_urls 收进来
-        if (article.Images.Count == 0 &&
-            data.TryGetProperty("image_urls", out var urls) && urls.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var u in urls.EnumerateArray())
-            {
-                if (u.ValueKind != JsonValueKind.String) continue;
-                var url = UrlUtil.Normalize(u.GetString());
-                if (url.Length > 0) AddArticleImage(url, 0, 0, article.Images);
-            }
-        }
-
-        article.Text = text.ToString().Trim();
-        return article.Images.Count > 0 || article.HasText ? article : null;
-    }
-
-    /// <summary>读一段专栏正文: `text.nodes[].word.words`(旧形态直接给 `text.text`)。</summary>
-    private static string ReadArticleText(JsonElement paragraph)
-    {
-        if (!paragraph.TryGetProperty("text", out var text) || text.ValueKind != JsonValueKind.Object)
-            return "";
-
-        if (text.TryGetProperty("nodes", out var nodes) && nodes.ValueKind == JsonValueKind.Array)
-        {
-            var sb = new StringBuilder();
-            foreach (var n in nodes.EnumerateArray())
-            {
-                if (n.ValueKind != JsonValueKind.Object) continue;
-                if (n.TryGetProperty("word", out var word) && word.ValueKind == JsonValueKind.Object)
-                {
-                    var w = GetStr(word, "words");
-                    if (w.Length == 0) w = GetStr(word, "text");
-                    sb.Append(w);
-                }
-                else
-                {
-                    sb.Append(GetStr(n, "text"));
-                }
-            }
-            return sb.ToString().Trim();
-        }
-
-        return GetStr(text, "text").Trim();
-    }
-
-    private static void AppendArticleText(StringBuilder sb, string text)
-    {
-        text = text.Trim();
-        if (text.Length == 0) return;
-        if (sb.Length > 0) sb.Append('\n');
-        sb.Append(text);
-    }
-
-    private static void AddArticleImage(string url, int width, int height, List<DynamicImage> images)
-    {
-        images.Add(new DynamicImage
-        {
-            Url = url,
-            ThumbUrl = MakeThumb(url, 480),
-            DetailUrl = MakeThumb(url, 720),
-            Width = width,
-            Height = height,
-        });
-    }
-
-    private static readonly Regex ImgSrcRegex = new(
-        "(?is)<img[^>]+src\\s*=\\s*[\"']([^\"']+)", RegexOptions.Compiled);
-
-    /// <summary>旧版专栏 content 是 HTML: 去标签只留文字, 图片由 <see cref="ImgSrcRegex"/> 单独抽。</summary>
-    private static string StripHtml(string html)
-    {
-        var s = Regex.Replace(html, "(?i)<br\\s*/?>", "\n");
-        s = Regex.Replace(s, "(?i)</p\\s*>", "\n");
-        s = Regex.Replace(s, "<[^>]+>", "");
-        s = s.Replace("&nbsp;", " ", StringComparison.Ordinal)
-             .Replace("&amp;", "&", StringComparison.Ordinal)
-             .Replace("&lt;", "<", StringComparison.Ordinal)
-             .Replace("&gt;", ">", StringComparison.Ordinal)
-             .Replace("&quot;", "\"", StringComparison.Ordinal)
-             .Replace("&#39;", "'", StringComparison.Ordinal);
-        s = Regex.Replace(s, "\\n{3,}", "\n\n");
-        return s.Trim();
+        var doc = ArticleParser.ParseDocument(data);
+        return doc == null ? null : ArticleParser.ToDynamicArticle(doc);
     }
 
     /// <summary>

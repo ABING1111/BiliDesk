@@ -56,9 +56,10 @@ public partial class ApiClient
             ContentKind.Live => "live_room",
             ContentKind.Bangumi => "media_bangumi",
             ContentKind.User => "bili_user",   // issue #47: 用户 / UP 主
+            ContentKind.Article => "article",
             _ => "video"
         };
-        // 视频/番剧/用户每页 20 条、直播每页 40 条(实测; 用户搜索 2026-11-06 实测 pagesize=20)。
+        // 视频/番剧/用户/专栏每页 20 条、直播每页 40 条(实测; 用户搜索 2026-11-06 实测 pagesize=20)。
         // 这个数只用来推"下一页还有没有", 不参与请求参数。
         var pageSize = kind == ContentKind.Live ? 40 : 20;
         try
@@ -395,10 +396,11 @@ public partial class ApiClient
         ContentKind.Live => "没有找到相关直播间",
         ContentKind.Bangumi => "没有找到相关番剧",
         ContentKind.User => "没有找到相关 UP 主",
+        ContentKind.Article => "没有找到相关专栏",
         _ => "没有找到相关视频"
     };
 
-    /// <summary>把一段 result 数组按 kind 解析进结果集(视频/直播/番剧/用户四套字段)</summary>
+    /// <summary>把一段 result 数组按 kind 解析进结果集(视频/直播/番剧/用户/专栏五套字段)</summary>
     private static void AppendSearchItems(SearchData result, JsonElement list, ContentKind kind)
     {
         foreach (var e in list.EnumerateArray())
@@ -418,9 +420,43 @@ public partial class ApiClient
                 if (u != null) result.UserItems.Add(u);
                 continue;
             }
-            var item = kind == ContentKind.Live ? ParseLiveSearchItem(e) : ParseSearchItem(e);
+            var item = kind switch
+            {
+                ContentKind.Live => ParseLiveSearchItem(e),
+                ContentKind.Article => ParseArticleSearchItem(e),
+                _ => ParseSearchItem(e)
+            };
             if (item != null) result.Items.Add(item);
         }
+    }
+
+    /// <summary>
+    /// 搜索结果里的一条专栏(search_type=article)。
+    /// 字段实测: id / title / author / mid / image_urls[0] / desc / view / like / reply / pub_time。
+    /// 复用 VideoItem 是为了直接拿到卡片墙、全局屏蔽与点击分流; ArticleId 非空即专栏。
+    /// </summary>
+    private static VideoItem? ParseArticleSearchItem(JsonElement e)
+    {
+        var id = GetStr(e, "id");
+        if (id.Length == 0) return null;
+
+        var cover = "";
+        if (e.TryGetProperty("image_urls", out var images) &&
+            images.ValueKind == JsonValueKind.Array && images.GetArrayLength() > 0)
+            cover = images[0].GetString() ?? "";
+
+        return new VideoItem
+        {
+            ArticleId = id,
+            Title = GetStr(e, "title").StripHtml(),
+            Cover = UrlUtil.Normalize(cover),
+            Author = GetStr(e, "author"),
+            OwnerMid = GetLong(e, "mid"),
+            ViewCount = GetLong(e, "view"),
+            LikeCount = GetLong(e, "like"),
+            Pubdate = GetLong(e, "pubdate"),
+            PubTimeLabel = GetStr(e, "pub_time")
+        };
     }
 
     /// <summary>

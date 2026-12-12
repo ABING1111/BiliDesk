@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Windows.Threading;
 using BiliDesk.Models;
 using BiliDesk.Services;
 
@@ -12,23 +13,37 @@ namespace BiliDesk.ViewModels;
 /// 动态详情里的评论区(逻辑与视频评论区一致):
 /// 列表态(排序/分页/点赞/点踩/回复) + 评论详情态(根评论 + 全部楼中楼)。
 ///
-/// ★ 为什么单独一个 VM 而不是塞进 DynamicDetailViewModel:
-///   评论的目标是 basic.comment_id_str / comment_type(视频动态是 aid+type1,
-///   图文动态是动态/相簿 id), 与动态本身的生命周期/点赞是两件事。
-///   分开后 DynamicDetailView 只负责内容, 评论控件自己管分页与线程详情。
+/// 所有公开操作先在创建 VM 的 Dispatcher 上执行, 异步结果也显式回到该线程再改绑定集合。
+/// 这样即使调用方来自后台线程或没有 SynchronizationContext, 也不会跨线程修改 CollectionView。
 /// </summary>
 public class CommentSectionViewModel : ObservableObject
 {
+    private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
+
     public CommentSectionViewModel()
     {
-        // 面板打开期间用户去登录/退出, 输入框可用状态要跟着变
         Svc.Session.Changed += OnSessionChanged;
     }
 
+    private void Run(Action action)
+    {
+        if (_dispatcher.CheckAccess()) { action(); return; }
+        _dispatcher.Invoke(action);
+    }
+
+    private Task RunAsync(Func<Task> action)
+        => _dispatcher.CheckAccess() ? action() : _dispatcher.InvokeAsync(action).Task.Unwrap();
+
+    private Task<T> RunAsync<T>(Func<Task<T>> action)
+        => _dispatcher.CheckAccess() ? action() : _dispatcher.InvokeAsync(action).Task.Unwrap();
+
     private void OnSessionChanged()
     {
-        OnPropertyChanged(nameof(IsNotLoggedIn));
-        OnPropertyChanged(nameof(CanPost));
+        Run(() =>
+        {
+            OnPropertyChanged(nameof(IsNotLoggedIn));
+            OnPropertyChanged(nameof(CanPost));
+        });
     }
 
     private long _oid;
@@ -65,6 +80,13 @@ public class CommentSectionViewModel : ObservableObject
     {
         get => _error;
         private set => SetProperty(ref _error, value);
+    }
+
+    private string _postError = "";
+    public string PostError
+    {
+        get => _postError;
+        private set => SetProperty(ref _postError, value);
     }
 
     private long _total;
@@ -184,6 +206,9 @@ public class CommentSectionViewModel : ObservableObject
     // ------------------------------------------------------------ 目标
 
     public void SetTarget(long oid, int commentType, long upperMid)
+        => Run(() => SetTargetCore(oid, commentType, upperMid));
+
+    private void SetTargetCore(long oid, int commentType, long upperMid)
     {
         _oid = oid;
         _commentType = commentType > 0 ? commentType : 17;
@@ -192,19 +217,38 @@ public class CommentSectionViewModel : ObservableObject
         _nextCursor = 0;
         HasMore = false;
         Error = "";
+        PostError = "";
         Total = 0;
         Comments.Clear();
         ComposerText = "";
-        CloseThread();
+        CloseThreadCore();
         OnPropertyChanged(nameof(CanPost));
         OnPropertyChanged(nameof(IsNotLoggedIn));
     }
 
+    /// <summary>正文加载后只补作者 mid, 不清空已加载的评论。</summary>
+    public void UpdateUpperMid(long upperMid)
+    {
+        Run(() =>
+        {
+            if (upperMid <= 0 || upperMid == _upperMid) return;
+            _upperMid = upperMid;
+            foreach (var c in Comments)
+            {
+                c.IsUp = c.Mid > 0 && c.Mid == upperMid;
+                foreach (var r in c.Replies)
+                    r.IsUp = r.Mid > 0 && r.Mid == upperMid;
+            }
+        });
+    }
+
     // ------------------------------------------------------------ 列表加载
 
-    public async Task ReloadAsync() => await LoadCommentsAsync(true);
+    public Task ReloadAsync() => RunAsync(() => LoadCommentsAsyncCore(true));
 
-    public async Task LoadCommentsAsync(bool reset)
+    public Task LoadCommentsAsync(bool reset) => RunAsync(() => LoadCommentsAsyncCore(reset));
+
+    private async Task LoadCommentsAsyncCore(bool reset)
     {
         if (_oid <= 0)
         {
@@ -230,52 +274,68 @@ public class CommentSectionViewModel : ObservableObject
         }
 
         var gen = _generation;
+        var oid = _oid;
+        var type = _commentType;
+        var upperMid = _upperMid;
+        var sort = SortMode;
+        var cursor = reset ? 0 : _nextCursor;
         try
         {
             var (ok, err, items, total, next, isEnd) = await Svc.Api.GetCommentsAsync(
-                _oid, 20, SortMode, reset ? 0 : _nextCursor,
-                type: _commentType, upperMid: _upperMid);
+                oid, 20, sort, cursor, type: type, upperMid: upperMid).ConfigureAwait(false);
 
-            if (gen != _generation) return;
-            LoadingComments = false;
-            LoadingMore = false;
-
-            if (!ok)
-            {
-                Error = err ?? "评论加载失败";
-                if (reset) HasMore = false;
-                return;
-            }
-
-            Error = "";
-            if (total > 0) Total = total;
-            foreach (var c in items) Comments.Add(c);
-            _nextCursor = next;
-            HasMore = !isEnd && next > 0;
-            if (Total <= 0) Total = Comments.Count;
+            await _dispatcher.InvokeAsync(() =>
+                ApplyLoaded(gen, oid, type, ok, err, items, total, next, isEnd, reset));
         }
         catch (Exception ex)
         {
-            if (gen != _generation) return;
-            LoadingComments = false;
-            LoadingMore = false;
-            Error = ex.Message;
+            await _dispatcher.InvokeAsync(() =>
+            {
+                if (gen != _generation || oid != _oid || type != _commentType) return;
+                LoadingComments = false;
+                LoadingMore = false;
+                Error = ex.Message;
+            });
         }
     }
 
-    public async Task LoadMoreAsync() => await LoadCommentsAsync(false);
+    private void ApplyLoaded(int gen, long oid, int type, bool ok, string? err,
+        List<CommentItem> items, long total, long next, bool isEnd, bool reset)
+    {
+        if (gen != _generation || oid != _oid || type != _commentType) return;
+        LoadingComments = false;
+        LoadingMore = false;
 
-    public async Task SwitchSortAsync(int mode)
+        if (!ok)
+        {
+            Error = err ?? "评论加载失败";
+            if (reset) HasMore = false;
+            return;
+        }
+
+        Error = "";
+        if (total > 0) Total = total;
+        foreach (var c in items) Comments.Add(c);
+        _nextCursor = next;
+        HasMore = !isEnd && next > 0;
+        if (Total <= 0) Total = Comments.Count;
+    }
+
+    public Task LoadMoreAsync() => LoadCommentsAsync(false);
+
+    public Task SwitchSortAsync(int mode) => RunAsync(async () =>
     {
         if (SortMode == mode) return;
         SortMode = mode;
         if (IsDetailMode) SortRepliesInPlace(DetailRoot!);
-        else await LoadCommentsAsync(true);
-    }
+        else await LoadCommentsAsyncCore(true);
+    });
 
     // ------------------------------------------------------------ 评论详情(楼中楼)
 
-    public async Task OpenThreadAsync(CommentItem root)
+    public Task OpenThreadAsync(CommentItem root) => RunAsync(() => OpenThreadAsyncCore(root));
+
+    private async Task OpenThreadAsyncCore(CommentItem root)
     {
         if (root == null || root.Rpid <= 0) return;
         DetailRoot = root;
@@ -283,35 +343,37 @@ public class CommentSectionViewModel : ObservableObject
         SortRepliesInPlace(root);
         OnPropertyChanged(nameof(DetailHeaderText));
 
-        // 视频评论区进入详情时会自动补全这条线程(最多 3 页), 这里保持一致
         if (root.HasMoreReplies)
         {
             LoadingReplies = true;
-            try { await AutoCompleteThreadRepliesAsync(root, reset: false); }
-            finally { LoadingReplies = false; }
+            try { await AutoCompleteThreadRepliesAsync(root, reset: false).ConfigureAwait(false); }
+            finally { await _dispatcher.InvokeAsync(() => LoadingReplies = false); }
         }
 
-        SortRepliesInPlace(root);
-        root.NotifyRepliesChanged();
-        OnPropertyChanged(nameof(HasMoreReplies));
-        OnPropertyChanged(nameof(DetailHeaderText));
+        await _dispatcher.InvokeAsync(() =>
+        {
+            SortRepliesInPlace(root);
+            root.NotifyRepliesChanged();
+            OnPropertyChanged(nameof(HasMoreReplies));
+            OnPropertyChanged(nameof(DetailHeaderText));
+        });
     }
 
-    /// <summary>点某条评论的"回复": 在线程根不是它时先切到对应线程, 再把输入框指向它。</summary>
-    public async Task ReplyToAsync(CommentItem target)
+    public Task ReplyToAsync(CommentItem target) => RunAsync(async () =>
     {
         if (target == null) return;
-        // 先同步切到"回复 @目标", 外层浮动输入面板会立刻拿到正确的提示文案
         ReplyTarget = target;
         var root = DetailRoot != null && DetailRoot.Replies.Contains(target)
             ? DetailRoot
             : target;
         if (!ReferenceEquals(root, DetailRoot))
-            await OpenThreadAsync(root);
+            await OpenThreadAsyncCore(root);
         ReplyTarget = target;
-    }
+    });
 
-    public void CloseThread()
+    public void CloseThread() => Run(CloseThreadCore);
+
+    private void CloseThreadCore()
     {
         if (DetailRoot == null) return;
         DetailRoot.TrimRepliesToPreview();
@@ -327,41 +389,58 @@ public class CommentSectionViewModel : ObservableObject
             if (reset) root.RepliesNextPage = 1;
             var guard = 0;
             var firstPage = reset;
-            while ((firstPage || root.HasMoreReplies) && guard++ < 3)
+            var hasMore = true;
+            while ((firstPage || hasMore) && guard++ < 3)
             {
+                var oid = _oid;
+                var type = _commentType;
+                var upperMid = _upperMid;
+                var page = root.RepliesNextPage;
                 var (ok, _, more) = await Svc.Api.GetReplyRepliesAsync(
-                    _oid, root.Rpid, pn: root.RepliesNextPage, ps: 20,
-                    type: _commentType, upperMid: _upperMid);
-                if (!ok) break;
-                if (!ReferenceEquals(DetailRoot, root)) return;
+                    oid, root.Rpid, pn: page, ps: 20,
+                    type: type, upperMid: upperMid).ConfigureAwait(false);
 
-                if (more.Count == 0)
+                var (proceed, stop) = await _dispatcher.InvokeAsync(() =>
                 {
-                    root.ReplyCount = root.Replies.Count;
-                    break;
-                }
+                    if (!ok || oid != _oid || type != _commentType ||
+                        !ReferenceEquals(DetailRoot, root))
+                        return (false, true);
 
-                // 发帖后的刷新: 先拿到非空的第一页再清掉旧列表, 网络失败/服务端延迟时不会把已有回复清空
-                if (firstPage)
-                {
-                    root.Replies.Clear();
-                    firstPage = false;
-                }
+                    if (more.Count == 0)
+                    {
+                        root.ReplyCount = root.Replies.Count;
+                        return (false, true);
+                    }
 
-                root.RepliesNextPage++;
-                var seen = new HashSet<long>(root.Replies.Select(x => x.Rpid));
-                var added = 0;
-                foreach (var r in more)
-                    if (r.Rpid > 0 && seen.Add(r.Rpid)) { root.Replies.Add(r); added++; }
-                if (added == 0) break;
+                    if (firstPage)
+                    {
+                        root.Replies.Clear();
+                        firstPage = false;
+                    }
 
-                // 让出一帧: 20 条评论模板的实例化/排版会占满 UI 线程
-                await System.Windows.Threading.Dispatcher.Yield(
-                    System.Windows.Threading.DispatcherPriority.Background);
+                    root.RepliesNextPage++;
+                    var seen = new HashSet<long>(root.Replies.Select(x => x.Rpid));
+                    var added = 0;
+                    foreach (var r in more)
+                    {
+                        if (r.Rpid <= 0 || !seen.Add(r.Rpid)) continue;
+                        root.Replies.Add(r);
+                        added++;
+                    }
+                    hasMore = root.HasMoreReplies;
+                    return (added > 0, false);
+                });
+
+                if (!proceed || stop) return;
+                await _dispatcher.InvokeAsync(() => { });
             }
-            if (root.ReplyCount < root.Replies.Count) root.ReplyCount = root.Replies.Count;
-            root.SyncPreviewReplies();
-            root.NotifyRepliesChanged();
+
+            await _dispatcher.InvokeAsync(() =>
+            {
+                if (root.ReplyCount < root.Replies.Count) root.ReplyCount = root.Replies.Count;
+                if (ReferenceEquals(DetailRoot, root)) root.SyncPreviewReplies();
+                root.NotifyRepliesChanged();
+            });
         }
         catch (Exception ex)
         {
@@ -369,43 +448,56 @@ public class CommentSectionViewModel : ObservableObject
         }
     }
 
-    public async Task LoadMoreRepliesAsync()
+    public Task LoadMoreRepliesAsync() => RunAsync(() => LoadMoreRepliesAsyncCore());
+
+    private async Task LoadMoreRepliesAsyncCore()
     {
         var root = DetailRoot;
         if (root == null || LoadingReplies) return;
         LoadingReplies = true;
+        var oid = _oid;
+        var type = _commentType;
+        var upperMid = _upperMid;
+        var page = root.RepliesNextPage;
         try
         {
             var (ok, err, more) = await Svc.Api.GetReplyRepliesAsync(
-                _oid, root.Rpid, pn: root.RepliesNextPage, ps: 20,
-                type: _commentType, upperMid: _upperMid);
-            if (!ReferenceEquals(DetailRoot, root)) return;
-            if (!ok)
+                oid, root.Rpid, pn: page, ps: 20,
+                type: type, upperMid: upperMid).ConfigureAwait(false);
+
+            await _dispatcher.InvokeAsync(() =>
             {
-                if (!string.IsNullOrEmpty(err)) Svc.Toast.Show(err);
-                return;
-            }
-            if (more.Count == 0)
-            {
-                root.ReplyCount = root.Replies.Count;
+                if (!ReferenceEquals(DetailRoot, root) || oid != _oid || type != _commentType) return;
+                if (!ok)
+                {
+                    if (!string.IsNullOrEmpty(err)) Svc.Toast.Show(err);
+                    return;
+                }
+                if (more.Count == 0)
+                {
+                    root.ReplyCount = root.Replies.Count;
+                    root.NotifyRepliesChanged();
+                    OnPropertyChanged(nameof(HasMoreReplies));
+                    OnPropertyChanged(nameof(DetailHeaderText));
+                    return;
+                }
+                var seen = new HashSet<long>(root.Replies.Select(x => x.Rpid));
+                foreach (var r in more)
+                {
+                    if (r.Rpid <= 0 || !seen.Add(r.Rpid)) continue;
+                    root.Replies.Add(r);
+                }
+                root.RepliesNextPage++;
+                if (root.ReplyCount < root.Replies.Count) root.ReplyCount = root.Replies.Count;
+                SortRepliesInPlace(root);
                 root.NotifyRepliesChanged();
                 OnPropertyChanged(nameof(HasMoreReplies));
                 OnPropertyChanged(nameof(DetailHeaderText));
-                return;
-            }
-            var seen = new HashSet<long>(root.Replies.Select(x => x.Rpid));
-            foreach (var r in more)
-                if (r.Rpid > 0 && seen.Add(r.Rpid)) root.Replies.Add(r);
-            root.RepliesNextPage++;
-            if (root.ReplyCount < root.Replies.Count) root.ReplyCount = root.Replies.Count;
-            SortRepliesInPlace(root);
-            root.NotifyRepliesChanged();
-            OnPropertyChanged(nameof(HasMoreReplies));
-            OnPropertyChanged(nameof(DetailHeaderText));
+            });
         }
         finally
         {
-            LoadingReplies = false;
+            await _dispatcher.InvokeAsync(() => LoadingReplies = false);
         }
     }
 
@@ -423,55 +515,48 @@ public class CommentSectionViewModel : ObservableObject
 
     // ------------------------------------------------------------ 删除评论(2026-11-28)
 
-    /// <summary>
-    /// 删除一条评论(顶层评论或楼中楼回复)。
-    ///
-    /// 权限判定与视频评论区完全一致(见 <see cref="CommentItem.CanDelete"/>):
-    /// 自己的评论可以删; 当前用户是这条动态的作者时, 可以删动态下的他人评论。
-    /// 服务端才是最终权威, 这里只做入口显隐与本地同步。
-    ///
-    /// 成功后从本地集合摘掉, **不整页重拉**: 删除只是少一条, 重拉会让滚动位置跳回顶部。
-    /// </summary>
-    public async Task<(bool ok, string? err)> DeleteAsync(CommentItem item)
+    public Task<(bool ok, string? err)> DeleteAsync(CommentItem item)
+        => RunAsync(() => DeleteAsyncCore(item));
+
+    private async Task<(bool ok, string? err)> DeleteAsyncCore(CommentItem item)
     {
         if (item == null || item.Rpid <= 0 || !item.CanDelete || item.DeleteBusy)
             return (false, null);
         if (_oid <= 0) return (false, "没拿到评论区 id, 暂时不能删除");
 
-        // 记下发起时的目标: 删除期间用户可能切到别的动态
         var oidAtStart = _oid;
         var typeAtStart = _commentType;
-
         item.DeleteBusy = true;
         try
         {
-            var (ok, err) = await Svc.Api.DeleteCommentAsync(oidAtStart, item.Rpid, typeAtStart);
+            var (ok, err) = await Svc.Api.DeleteCommentAsync(
+                oidAtStart, item.Rpid, typeAtStart).ConfigureAwait(false);
             if (!ok) return (false, err ?? "删除评论失败");
-            // 已经切走了: 请求删的是旧动态的内容, 不要动新动态的列表
-            if (oidAtStart != _oid || typeAtStart != _commentType) return (true, null);
 
-            var root = DetailRoot;
-            // ① 楼中楼回复(详情态): 从线程根里摘掉, 同步预览/回复数/详情标题
-            if (root != null && !ReferenceEquals(root, item) && root.Replies.Remove(item))
+            return await _dispatcher.InvokeAsync(() =>
             {
-                if (root.ReplyCount > 0) root.ReplyCount--;
-                root.SyncPreviewReplies();
-                root.NotifyRepliesChanged();
-                if (ReferenceEquals(ReplyTarget, item)) ReplyTarget = root;
-                OnPropertyChanged(nameof(DetailHeaderText));
-                OnPropertyChanged(nameof(HasMoreReplies));
-                return (true, null);
-            }
+                if (oidAtStart != _oid || typeAtStart != _commentType) return (true, (string?)null);
 
-            // ② 顶层评论: 正在看它的详情时先退回列表
-            if (root != null && ReferenceEquals(root, item)) CloseThread();
-            if (Comments.Remove(item))
-            {
-                if (Total > 0) Total--;
-                // 删空时把计数归零, 避免界面还挂着"评论 1"却一条都没有
-                if (Comments.Count == 0) Total = 0;
-            }
-            return (true, null);
+                var root = DetailRoot;
+                if (root != null && !ReferenceEquals(root, item) && root.Replies.Remove(item))
+                {
+                    if (root.ReplyCount > 0) root.ReplyCount--;
+                    root.SyncPreviewReplies();
+                    root.NotifyRepliesChanged();
+                    if (ReferenceEquals(ReplyTarget, item)) ReplyTarget = root;
+                    OnPropertyChanged(nameof(DetailHeaderText));
+                    OnPropertyChanged(nameof(HasMoreReplies));
+                    return (true, (string?)null);
+                }
+
+                if (root != null && ReferenceEquals(root, item)) CloseThreadCore();
+                if (Comments.Remove(item))
+                {
+                    if (Total > 0) Total--;
+                    if (Comments.Count == 0) Total = 0;
+                }
+                return (true, (string?)null);
+            });
         }
         catch (Exception ex)
         {
@@ -480,13 +565,15 @@ public class CommentSectionViewModel : ObservableObject
         }
         finally
         {
-            item.DeleteBusy = false;
+            await _dispatcher.InvokeAsync(() => item.DeleteBusy = false);
         }
     }
 
     // ------------------------------------------------------------ 发评论 / 回复
 
-    public async Task PostAsync()
+    public Task PostAsync() => RunAsync(PostAsyncCore);
+
+    private async Task PostAsyncCore()
     {
         if (!CanPost) return;
         var text = ComposerText.Trim();
@@ -504,45 +591,60 @@ public class CommentSectionViewModel : ObservableObject
             parent = ReplyTarget.Rpid;
         }
 
+        var oid = _oid;
+        var type = _commentType;
         IsPosting = true;
+        PostError = "";
         try
         {
             var (ok, err) = await Svc.Api.PostCommentAsync(
-                _oid, text, root, parent, type: _commentType,
-                referer: _commentType == 1 ? "https://www.bilibili.com/" : "https://t.bilibili.com/");
-            if (!ok)
-            {
-                Error = err ?? "评论发布失败";
-                Svc.Toast.Show(err ?? "评论发布失败");
-                return;
-            }
+                oid, text, root, parent, type: type,
+                referer: type == 1 ? "https://www.bilibili.com/" : "https://t.bilibili.com/").ConfigureAwait(false);
 
-            ComposerText = "";
-            Error = "";
-            Svc.Toast.Show("评论已发布");
-
-            if (DetailRoot != null)
+            var (succeeded, threadRoot) = await _dispatcher.InvokeAsync(() =>
             {
-                await AutoCompleteThreadRepliesAsync(DetailRoot, reset: true);
-                SortRepliesInPlace(DetailRoot);
-                OnPropertyChanged(nameof(HasMoreReplies));
-                OnPropertyChanged(nameof(DetailHeaderText));
+                if (oid != _oid || type != _commentType) return (false, (CommentItem?)null);
+                if (!ok)
+                {
+                    PostError = err ?? "评论发布失败";
+                    Svc.Toast.Show(PostError);
+                    return (false, (CommentItem?)null);
+                }
+
+                ComposerText = "";
+                PostError = "";
+                Svc.Toast.Show("评论已发布");
+                return (true, DetailRoot);
+            });
+            if (!succeeded) return;
+
+            if (threadRoot != null)
+            {
+                await AutoCompleteThreadRepliesAsync(threadRoot, reset: true).ConfigureAwait(false);
+                await _dispatcher.InvokeAsync(() =>
+                {
+                    if (!ReferenceEquals(DetailRoot, threadRoot)) return;
+                    SortRepliesInPlace(threadRoot);
+                    OnPropertyChanged(nameof(HasMoreReplies));
+                    OnPropertyChanged(nameof(DetailHeaderText));
+                });
             }
             else
             {
-                ReplyTarget = null;
-                await LoadCommentsAsync(true);
+                await LoadCommentsAsync(true).ConfigureAwait(false);
             }
         }
         finally
         {
-            IsPosting = false;
+            await _dispatcher.InvokeAsync(() => IsPosting = false);
         }
     }
 
     // ------------------------------------------------------------ 评论点赞 / 点踩
 
-    public async Task LikeCommentAsync(CommentItem c, bool like)
+    public Task LikeCommentAsync(CommentItem c, bool like) => RunAsync(() => LikeCommentAsyncCore(c, like));
+
+    private async Task LikeCommentAsyncCore(CommentItem c, bool like)
     {
         if (c == null || c.Rpid <= 0 || c.LikeBusy) return;
         if (!Svc.Session.HasLogin)
@@ -558,25 +660,33 @@ public class CommentSectionViewModel : ObservableObject
         c.IsLiked = like;
         c.LikeCount = Math.Max(0, oldCount + (like ? 1 : -1));
         if (like) c.IsDisliked = false;
+        var oid = _oid;
+        var type = _commentType;
         try
         {
             var (ok, err) = await Svc.Api.CommentLikeAsync(
-                _oid, c.Rpid, like, type: _commentType);
-            if (!ok)
+                oid, c.Rpid, like, type: type).ConfigureAwait(false);
+            await _dispatcher.InvokeAsync(() =>
             {
-                c.IsLiked = oldLiked;
-                c.IsDisliked = oldDisliked;
-                c.LikeCount = oldCount;
-                Svc.Toast.Show(err ?? "点赞失败");
-            }
+                if (!ok && oid == _oid && type == _commentType)
+                {
+                    c.IsLiked = oldLiked;
+                    c.IsDisliked = oldDisliked;
+                    c.LikeCount = oldCount;
+                    Svc.Toast.Show(err ?? "点赞失败");
+                }
+            });
         }
         finally
         {
-            c.LikeBusy = false;
+            await _dispatcher.InvokeAsync(() => c.LikeBusy = false);
         }
     }
 
-    public async Task DislikeCommentAsync(CommentItem c, bool dislike)
+    public Task DislikeCommentAsync(CommentItem c, bool dislike)
+        => RunAsync(() => DislikeCommentAsyncCore(c, dislike));
+
+    private async Task DislikeCommentAsyncCore(CommentItem c, bool dislike)
     {
         if (c == null || c.Rpid <= 0 || c.LikeBusy) return;
         if (!Svc.Session.HasLogin)
@@ -587,31 +697,35 @@ public class CommentSectionViewModel : ObservableObject
 
         var wasLiked = c.IsLiked;
         var oldCount = c.LikeCount;
-        c.LikeBusy = true;
         c.IsDisliked = dislike;
         if (dislike && wasLiked)
         {
             c.IsLiked = false;
             c.LikeCount = Math.Max(0, oldCount - 1);
         }
+        var oid = _oid;
+        var type = _commentType;
         try
         {
             var (ok, err) = await Svc.Api.CommentDislikeAsync(
-                _oid, c.Rpid, dislike, type: _commentType);
-            if (!ok)
+                oid, c.Rpid, dislike, type: type).ConfigureAwait(false);
+            await _dispatcher.InvokeAsync(() =>
             {
-                c.IsDisliked = !dislike;
-                if (dislike && wasLiked)
+                if (!ok && oid == _oid && type == _commentType)
                 {
-                    c.IsLiked = true;
-                    c.LikeCount = oldCount;
+                    c.IsDisliked = !dislike;
+                    if (dislike && wasLiked)
+                    {
+                        c.IsLiked = true;
+                        c.LikeCount = oldCount;
+                    }
+                    Svc.Toast.Show(err ?? "点踩失败");
                 }
-                Svc.Toast.Show(err ?? "点踩失败");
-            }
+            });
         }
         finally
         {
-            c.LikeBusy = false;
+            await _dispatcher.InvokeAsync(() => c.LikeBusy = false);
         }
     }
 }

@@ -61,6 +61,13 @@ public partial class CommentSection : UserControl
         _ = _vm.ReloadAsync();
     }
 
+    /// <summary>
+    /// 只更新作者 mid(评论区要它才认得出 UP 本人), **不**清空列表、不重新加载。
+    /// ★ 正文加载完成后调: 那时评论往往已经按 articleId 加载好了, 再走一遍 SetTarget
+    ///   会把列表清空重载(用户看到"评论闪一下又没了")。
+    /// </summary>
+    public void UpdateUpperMid(long upperMid) => _vm.UpdateUpperMid(upperMid);
+
     /// <summary>用户点了"评论"入口: 滚到评论区(输入由右下角 FAB 负责)。</summary>
     public void ScrollToComments() => this.BringIntoView();
 

@@ -134,12 +134,19 @@ public class VideoItem : System.ComponentModel.INotifyPropertyChanged
     public long RoomId { get; set; }
 
     /// <summary>
+    /// 专栏 id(搜索/历史里的专栏条目会填)。非空 = 这条不是视频稿件, 点开走阅读页。
+    /// 与 <see cref="RoomId"/> 同款: 复用 VideoItem 拿现成卡片/网格/屏蔽, 点开时按类型分流。
+    /// </summary>
+    public string ArticleId { get; set; } = "";
+
+    /// <summary>
     /// 直播间所属分区名(只有直播列表会填, 如「英雄联盟」「三角洲行动」)。
     /// 卡片底部显示成 "UP 名 · 分区名"; 视频稿件为空, 界面自动隐藏。
     /// </summary>
     public string AreaName { get; set; } = "";
 
     public bool IsLive => RoomId > 0;
+    public bool IsArticle => !string.IsNullOrEmpty(ArticleId);
 
     private bool _isSelected;
 

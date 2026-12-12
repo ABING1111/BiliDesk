@@ -311,6 +311,104 @@ public partial class ApiClient
         catch (Exception ex) { return (false, ex.Message, null); }
     }
 
+    // ---------------------------------------------------------------- 专栏
+
+    /// <summary>
+    /// UP 主空间「专栏」列表(<c>/x/space/article</c>)。
+    ///
+    /// ★ 实测(2026-12-12): 这个接口**不需要 WBI 签名**, 带普通 UA + Referer 就能过;
+    ///   换成 <c>/x/space/wbi/article</c> 反而直接 -403。所以这里走裸端点。
+    /// ★ 返回的每条是一个完整 article 对象, 字段与 /x/article/view 的 data 同源
+    ///   (stats.like / stats.favorite / stats.reply / banner_url / publish_time),
+    ///   但没有正文 —— 正文由阅读页单独拉。
+    /// ★ <c>count</c> 是该 UP 的专栏总数, 可用于页码。
+    /// </summary>
+    public async Task<(bool ok, string? err, List<VideoItem>? items, int total)>
+        GetSpaceArticlesAsync(long mid, int pn = 1, int ps = 30)
+    {
+        if (mid <= 0) return (false, "UP 主 ID 无效", null, 0);
+        try
+        {
+            await EnsureBuvidAsync();
+            var (code, msg, data) = await GetJsonAsync(
+                "https://api.bilibili.com/x/space/article",
+                new Dictionary<string, string>
+                {
+                    ["mid"] = mid.ToString(),
+                    ["pn"] = pn.ToString(),
+                    ["ps"] = Math.Min(Math.Max(ps, 1), 30).ToString()
+                },
+                referer: $"https://space.bilibili.com/{mid}/article");
+            if (code != 0 || data == null)
+                return (false, msg ?? $"请求失败 (code {code})", null, 0);
+
+            var items = new List<VideoItem>();
+            if (data.Value.TryGetProperty("articles", out var arr) && arr.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var e in arr.EnumerateArray())
+                {
+                    var item = ParseSpaceArticleItem(e, mid);
+                    if (item != null) items.Add(item);
+                }
+            }
+            var total = GetInt(data.Value, "count");
+            return (true, null, items, total);
+        }
+        catch (Exception ex) { return (false, ex.Message, null, 0); }
+    }
+
+    /// <summary>
+    /// 空间专栏列表里的一条 → <see cref="VideoItem"/>。
+    /// ★ 复用 VideoItem 是为了直接进卡片墙(封面/标题/时长角标/全局屏蔽全套现成),
+    ///   <see cref="VideoItem.ArticleId"/> 非空即专栏 —— 点击由 VideoCard 分流到阅读页。
+    /// ★ 计数取 <c>stats.like</c> / <c>stats.favorite</c>; 阅读数在 <c>stats.view</c>。
+    /// </summary>
+    private static VideoItem? ParseSpaceArticleItem(JsonElement e, long mid)
+    {
+        var id = GetStr(e, "id");
+        if (id.Length == 0) return null;
+
+        var cover = "";
+        if (e.TryGetProperty("image_urls", out var images) && images.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var u in images.EnumerateArray())
+            {
+                if (u.ValueKind != JsonValueKind.String) continue;
+                cover = u.GetString() ?? "";
+                if (cover.Length > 0) break;
+            }
+        }
+        if (cover.Length == 0) cover = GetStr(e, "banner_url");
+
+        long likes = 0, views = 0;
+        if (e.TryGetProperty("stats", out var stats) && stats.ValueKind == JsonValueKind.Object)
+        {
+            likes = GetLong(stats, "like");
+            views = GetLong(stats, "view");
+        }
+
+        var author = "";
+        var ownerMid = mid;
+        if (e.TryGetProperty("author", out var a) && a.ValueKind == JsonValueKind.Object)
+        {
+            author = GetStr(a, "name");
+            var am = GetLong(a, "mid");
+            if (am > 0) ownerMid = am;
+        }
+
+        return new VideoItem
+        {
+            ArticleId = id,
+            Title = GetStr(e, "title").StripHtml(),
+            Cover = UrlUtil.Normalize(cover),
+            Author = author,
+            OwnerMid = ownerMid,
+            ViewCount = views,
+            LikeCount = likes,
+            Pubdate = GetLong(e, "publish_time"),
+        };
+    }
+
     // ---------------------------------------------------------------- 合集和系列
 
     /// <summary>

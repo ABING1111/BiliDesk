@@ -76,6 +76,9 @@ public partial class UserSpacePage : UserControl
         vm.ImageSearchChanged += OnImageSearchChanged;
         vm.PropertyChanged += OnVmPropertyChanged;
         FilterService.Instance.Attach(vm.Videos, isActive: () => IsVisible);
+        // 专栏 Tab 也纳入全局屏蔽: 它是一个独立的 VideoItem 列表(ArticleId 非空),
+        // 与投稿列表不是同一个集合, 不挂的话"屏蔽 UP/关键词"在专栏页不生效。
+        FilterService.Instance.Attach(vm.Articles, isActive: () => IsVisible);
         // 图文的搜索是页内筛选: 与全局屏蔽取"与", 谓词读的是 VM 里实时的词条
         FilterService.Instance.Attach(vm.ImageDynamics, extra: vm.MatchesImageSearch,
             isActive: () => IsVisible);
@@ -125,6 +128,7 @@ public partial class UserSpacePage : UserControl
     {
         TabVideos.Tag = vm.IsVideosTab ? "on" : "off";
         TabImages.Tag = vm.IsImagesTab ? "on" : "off";
+        TabArticles.Tag = vm.IsArticlesTab ? "on" : "off";
         TabCollections.Tag = vm.IsCollectionsTab ? "on" : "off";
         // ★ 投稿与图文共用同一个搜索框(现在挂在 Tab 行右侧), 切 Tab 时把空的收起来 ——
         //   在一边输入过词的话它保持展开, 因为 SearchText 是共用的。
@@ -183,6 +187,7 @@ public partial class UserSpacePage : UserControl
     private void MoveTabIndicator(bool animate)
     {
         var target = TabCollections.Tag as string == "on" ? TabCollections
+                   : TabArticles.Tag as string == "on" ? TabArticles
                    : TabImages.Tag as string == "on" ? TabImages
                    : TabVideos;
         if (target == null || target.ActualWidth <= 0 || TabRow.ActualWidth <= 0)
@@ -247,6 +252,33 @@ public partial class UserSpacePage : UserControl
         if (_vm == null) return;
         _ = ShowImagesAsync();
     }
+
+    // ------------------------------------------------------------ 专栏 Tab
+
+    private void OnArticlesTabClick(object sender, RoutedEventArgs e)
+    {
+        if (_vm == null) return;
+        ResetHeaderState();
+        _ = ShowArticlesAsync();
+    }
+
+    private async System.Threading.Tasks.Task ShowArticlesAsync()
+    {
+        if (_vm == null) return;
+        var task = _vm.ShowArticlesTabAsync();
+        UpdateTabs(_vm);
+        await task;
+        UpdateTabs(_vm);
+    }
+
+    private void OnArticlesRetryClick(object sender, RoutedEventArgs e)
+    {
+        if (_vm == null) return;
+        _ = ShowArticlesAsync();
+    }
+
+    private void OnArticlesScrollChanged(object sender, ScrollChangedEventArgs e)
+        => _headerAutoHide.HandleScroll(e.VerticalOffset, e.ExtentHeight, e.ViewportHeight);
 
     // ------------------------------------------------------------ 合集和系列 Tab
 

@@ -17,6 +17,7 @@ public enum SpaceTab
 {
     Videos,
     Images,
+    Articles,
     Collections
 }
 
@@ -57,8 +58,16 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
 
     public ObservableCollection<VideoItem> Videos { get; } = new();
 
-    /// <summary>UP 主页「图文」Tab: 该 UP 发的图文/专栏动态(视频动态不混进来)。</summary>
+    /// <summary>UP 主页「图文」Tab: 该 UP 发的图文动态(视频动态不混进来)。</summary>
     public ObservableCollection<DynamicItem> ImageDynamics { get; } = new();
+
+    /// <summary>
+    /// UP 主页「专栏」Tab: 该 UP 发布的专栏文章。
+    /// ★ 2026-12-12 从「图文」Tab 里独立出来: 图文是动态流(混着视频/纯文字/专栏),
+    ///   专栏是**独立内容形态**(有正文排版、有文集), 单独一页才能给页码、排序与总数。
+    ///   每条复用 <see cref="VideoItem"/>(ArticleId 非空), 卡片点击由 VideoCard 分流到阅读页。
+    /// </summary>
+    public ObservableCollection<VideoItem> Articles { get; } = new();
 
     // ---------------- Tab 切换 ----------------
     private SpaceTab _tab = SpaceTab.Videos;
@@ -71,6 +80,15 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     private string _imagesError = "";
     private string? _imagesOffset;
     private int _imagesGen;
+
+    // ---------------- 专栏 Tab 状态 ----------------
+    private bool _articlesLoaded;
+    private bool _articlesLoading;
+    private string _articlesError = "";
+    private int _articlesPage = 1;
+    private int _articlesTotalPages;
+    private long _articlesTotal;
+    private int _articlesGen;
 
     // ---------------- 合集和系列 Tab 状态 ----------------
     private bool _collectionsLoaded;
@@ -235,6 +253,7 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
 
     public bool IsVideosTab => _tab == SpaceTab.Videos;
     public bool IsImagesTab => _tab == SpaceTab.Images;
+    public bool IsArticlesTab => _tab == SpaceTab.Articles;
     public bool IsCollectionsTab => _tab == SpaceTab.Collections;
 
     /// <summary>
@@ -245,6 +264,7 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     public string SearchPlaceholder => _tab switch
     {
         SpaceTab.Images => "搜索 TA 的图文",
+        SpaceTab.Articles => "搜索 TA 的专栏",
         _ => "搜索 TA 的视频"
     };
 
@@ -255,7 +275,9 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     ///   搬回 Tab 行右侧, 于是又需要按 Tab 决定显隐 —— 合集和系列不支持搜索也不支持排序,
     ///   留在那儿会是一排点了没反应的按钮。
     /// </summary>
-    public bool ShowTabTools => !IsCollectionsTab;
+    /// ★ 2026-12-12: 专栏 Tab 也不给 —— <c>/x/space/article</c> 没有 keyword 参数,
+    ///   而专栏是**按页**拉取的, 本地筛选只能筛到当前这一页, 给出的结果会骗人。
+    public bool ShowTabTools => IsVideosTab || IsImagesTab;
 
     /// <summary>排序 chip 只对投稿有意义(图文 Tab 没有服务端排序), 单独给个开关。</summary>
     public bool ShowSortChips => IsVideosTab;
@@ -268,6 +290,7 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
         OnPropertyChanged(nameof(CurrentTab));
         OnPropertyChanged(nameof(IsVideosTab));
         OnPropertyChanged(nameof(IsImagesTab));
+        OnPropertyChanged(nameof(IsArticlesTab));
         OnPropertyChanged(nameof(IsCollectionsTab));
         OnPropertyChanged(nameof(SearchPlaceholder));
         OnPropertyChanged(nameof(ShowTabTools));
@@ -448,7 +471,7 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     private async Task ApplySearchAsync()
     {
         if (_mid <= 0) return;
-        if (IsCollectionsTab) return;
+        if (IsCollectionsTab || IsArticlesTab) return;
 
         if (IsImagesTab)
         {
@@ -604,7 +627,11 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     public ICommand ToggleSignCommand { get; }
     public ICommand ShowVideosTabCommand { get; }
     public ICommand ShowImagesTabCommand { get; }
+    public ICommand ShowArticlesTabCommand { get; }
     public ICommand ShowCollectionsTabCommand { get; }
+    public ICommand ArticlesGoToPageCommand { get; }
+    public ICommand ArticlesPrevPageCommand { get; }
+    public ICommand ArticlesNextPageCommand { get; }
     public ICommand LoadMoreImagesCommand { get; }
 
     public UserSpaceViewModel()
@@ -626,7 +653,20 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
         ToggleSignCommand = new RelayCommand(() => IsSignExpanded = !IsSignExpanded);
         ShowVideosTabCommand = new RelayCommand(ShowVideosTab);
         ShowImagesTabCommand = new AsyncRelayCommand(ShowImagesTabAsync);
+        ShowArticlesTabCommand = new AsyncRelayCommand(ShowArticlesTabAsync);
         ShowCollectionsTabCommand = new AsyncRelayCommand(ShowCollectionsTabAsync);
+        ArticlesPrevPageCommand = new AsyncRelayCommand(() => LoadArticlesPageCoreAsync(_articlesPage - 1));
+        ArticlesNextPageCommand = new AsyncRelayCommand(() => LoadArticlesPageCoreAsync(_articlesPage + 1));
+        ArticlesGoToPageCommand = new RelayCommand(p =>
+        {
+            var page = p switch
+            {
+                int i => i,
+                string s2 when int.TryParse(s2, out var n) => n,
+                _ => 0
+            };
+            if (page > 0) _ = LoadArticlesPageCoreAsync(page);
+        });
         LoadMoreImagesCommand = new AsyncRelayCommand(LoadMoreImagesAsync);
     }
 
@@ -651,6 +691,122 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
         }
         // 图文搜索是本地筛选: 切进来时按当前关键词重新过滤, 并让页面继续自动补页
         if (HasSearch && ImagesError.Length == 0) RefreshImageSearchView();
+    }
+
+    /// <summary>
+    /// 切到「专栏」Tab: 首次进入才拉第 1 页。
+    /// ★ 与投稿/图文一样是"懒加载": 绝大多数用户只看投稿, 不该为此多打一次接口。
+    /// </summary>
+    public async Task ShowArticlesTabAsync()
+    {
+        SetTab(SpaceTab.Articles);
+        if (!_articlesLoaded)
+        {
+            _articlesLoaded = true;
+            await LoadArticlesPageAsync(1);
+            if (Articles.Count == 0 && ArticlesError.Length > 0) _articlesLoaded = false;
+        }
+    }
+
+    public Task LoadArticlesPageAsync(int page) => LoadArticlesPageCoreAsync(page);
+
+    private async Task LoadArticlesPageCoreAsync(int page)
+    {
+        if (_mid <= 0) return;
+        if (page < 1) page = 1;
+        if (_articlesTotalPages > 0 && page > _articlesTotalPages) page = _articlesTotalPages;
+
+        var gen = ++_articlesGen;
+        ArticlesLoading = true;
+        ArticlesError = "";
+        try
+        {
+            var (ok, err, items, total) = await Svc.Api.GetSpaceArticlesAsync(_mid, page, ArticlePageSize);
+            if (gen != _articlesGen) return;
+            if (!ok || items == null)
+            {
+                ArticlesError = err ?? "专栏加载失败";
+                return;
+            }
+
+            Articles.Clear();
+            foreach (var it in items) Articles.Add(it);
+            _articlesPage = page;
+            _articlesTotal = total;
+            // ★ total 是权威总数; 拿不到时按"本页是否满页"推断, 不显示假的末页号
+            _articlesTotalPages = total > 0
+                ? (int)Math.Ceiling(total / (double)ArticlePageSize)
+                : (items.Count >= ArticlePageSize ? page + 1 : page);
+            if (Articles.Count == 0 && ArticlesError.Length == 0)
+                ArticlesError = "该 UP 主还没有发布过专栏";
+        }
+        catch (Exception ex)
+        {
+            if (gen == _articlesGen) ArticlesError = ex.Message;
+        }
+        finally
+        {
+            if (gen == _articlesGen)
+            {
+                ArticlesLoading = false;
+                OnPropertyChanged(nameof(ArticlesSummary));
+                OnPropertyChanged(nameof(ArticlesCurrentPage));
+                OnPropertyChanged(nameof(ArticlesTotalPages));
+                OnPropertyChanged(nameof(ArticlesCanGoPrev));
+                OnPropertyChanged(nameof(ArticlesCanGoNext));
+                OnPropertyChanged(nameof(ArticlesShowPager));
+                OnPropertyChanged(nameof(ArticlesPaging));
+                RecalcArticlesPages();
+            }
+        }
+    }
+
+    /// <summary>专栏每页条数(接口上限就是 30)。</summary>
+    private const int ArticlePageSize = 30;
+
+    /// <summary>专栏 Tab 的页码条目(与投稿的 PageItems 分开, 两个 Tab 各自一套)。</summary>
+    public ObservableCollection<PageItem> ArticlePageItems { get; } = new();
+
+    public bool ArticlesLoading
+    {
+        get => _articlesLoading;
+        private set => SetProperty(ref _articlesLoading, value);
+    }
+
+    public string ArticlesError
+    {
+        get => _articlesError;
+        private set
+        {
+            if (!SetProperty(ref _articlesError, value)) return;
+            OnPropertyChanged(nameof(ShowArticlesErrorOverlay));
+        }
+    }
+
+    public bool ShowArticlesErrorOverlay => _articlesError.Length > 0 && Articles.Count == 0;
+
+    public int ArticlesCurrentPage => _articlesPage;
+    public int ArticlesTotalPages => _articlesTotalPages;
+    public bool ArticlesCanGoPrev => !_articlesLoading && _articlesPage > 1;
+    public bool ArticlesCanGoNext => !_articlesLoading && _articlesTotalPages > 0 && _articlesPage < _articlesTotalPages;
+    public bool ArticlesPaging => _articlesLoading;
+    public bool ArticlesShowPager => _articlesTotalPages > 1 && Articles.Count > 0;
+
+    public string ArticlesSummary => _articlesTotal > 0
+        ? $"专栏 · 共 {VideoItem.FormatCount(_articlesTotal)} 篇"
+        : "专栏";
+
+    /// <summary>重算专栏页码条目(与投稿同一套窗口算法, 见 <see cref="RecalcPages"/>)</summary>
+    private void RecalcArticlesPages()
+    {
+        ArticlePageItems.Clear();
+        if (_articlesTotalPages <= 1) return;
+        foreach (var p in PageBar.Build(_articlesPage, _articlesTotalPages))
+        {
+            ArticlePageItems.Add(p == PageBar.Ellipsis
+                ? new PageItem { IsEllipsis = true, Display = "…" }
+                : new PageItem { Page = p, Display = p.ToString(), IsCurrent = p == _articlesPage });
+        }
     }
 
     /// <summary>切到「合集和系列」Tab: 首次进入才拉数据</summary>
@@ -923,6 +1079,16 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
         else
         {
             _imagesLoaded = false;
+        }
+
+        if (IsArticlesTab)
+        {
+            _articlesLoaded = true;
+            await LoadArticlesPageCoreAsync(_articlesPage > 0 ? _articlesPage : 1);
+        }
+        else
+        {
+            _articlesLoaded = false;
         }
 
         if (IsCollectionsTab)

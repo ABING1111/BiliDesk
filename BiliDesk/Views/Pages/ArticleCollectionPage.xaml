@@ -1,0 +1,95 @@
+<UserControl x:Class="BiliDesk.Views.Pages.ArticleCollectionPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:helpers="clr-namespace:BiliDesk.Helpers"
+             xmlns:controls="clr-namespace:BiliDesk.Views.Controls"
+             Background="{DynamicResource AppBackgroundBrush}">
+    <Grid>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                      Style="{StaticResource OverlayScrollViewerStyle}">
+            <Grid MaxWidth="920" HorizontalAlignment="Center">
+                <StackPanel Margin="44,28,44,64" Visibility="{Binding HasCollection, Converter={StaticResource BoolToVis}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Width="72" Height="96" CornerRadius="8"
+                                ClipToBounds="True" Background="{DynamicResource PlaceholderBrush}"
+                                helpers:Cover.Source="{Binding Collection.Cover}" />
+                        <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding TitleText}" FontSize="{DynamicResource Fs260}"
+                                       FontWeight="SemiBold" TextWrapping="Wrap"
+                                       LineHeight="{DynamicResource Lh400}"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock Text="{Binding AuthorText}" FontSize="{DynamicResource Fs140}"
+                                       Margin="0,6,0,0" Foreground="{DynamicResource AccentTextBrush}"
+                                       Cursor="Hand" MouseLeftButtonUp="OnAuthorClick" />
+                            <TextBlock Text="{Binding MetaText}" FontSize="{DynamicResource Fs120}"
+                                       Margin="0,4,0,0" Foreground="{DynamicResource TextTertiaryBrush}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Height="1" Margin="0,20,0,6" Background="{DynamicResource DividerBrush}" />
+
+                    <ItemsControl ItemsSource="{Binding Entries}" Margin="0,4,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Padding="10,10" Margin="0,0,0,2" CornerRadius="8" Cursor="Hand"
+                                        Background="Transparent" MouseLeftButtonUp="OnEntryClick">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0" Width="132" Height="82" CornerRadius="6"
+                                                ClipToBounds="True" Background="{DynamicResource PlaceholderBrush}"
+                                                helpers:Cover.Source="{Binding Cover}" />
+                                        <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Title}" FontSize="{DynamicResource Fs150}"
+                                                       FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                                       TextWrapping="NoWrap"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <TextBlock Text="{Binding Summary}" FontSize="{DynamicResource Fs120}"
+                                                       Margin="0,5,0,0" MaxHeight="38" TextWrapping="Wrap"
+                                                       LineHeight="{DynamicResource Lh190}"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBlock Text="{Binding ViewsText}" FontSize="{DynamicResource Fs110}"
+                                                       Margin="0,5,0,0"
+                                                       Foreground="{DynamicResource TextTertiaryBrush}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <TextBlock Text="这个文集还没有专栏" Style="{StaticResource MetaTextStyle}"
+                               HorizontalAlignment="Center" Margin="0,24,0,0"
+                               Visibility="{Binding HasEntries, Converter={StaticResource InvBoolToVis}}" />
+                </StackPanel>
+
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,120,0,0"
+                            Visibility="{Binding ShowLoading, Converter={StaticResource BoolToVis}}">
+                    <controls:LoadingRing HorizontalAlignment="Center" />
+                    <TextBlock Text="正在加载文集…" Style="{StaticResource MetaTextStyle}"
+                               Margin="0,10,0,0" HorizontalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,120,0,0"
+                            MaxWidth="420" Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="&#xE7BA;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                               FontSize="36" Foreground="{DynamicResource TextTertiaryBrush}"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="{Binding Error}" TextWrapping="Wrap" TextAlignment="Center"
+                               LineHeight="{DynamicResource Lh190}"
+                               Margin="0,12,0,0" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <Button Content="重试" Style="{StaticResource SubtleButtonStyle}"
+                            HorizontalAlignment="Center" Margin="0,14,0,0"
+                            Command="{Binding RetryCommand}" />
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

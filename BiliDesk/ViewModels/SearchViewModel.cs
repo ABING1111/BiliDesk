@@ -84,6 +84,7 @@ public class SearchViewModel : ObservableObject
             OnPropertyChanged(nameof(IsLiveKind));
             OnPropertyChanged(nameof(IsBangumiKind));
             OnPropertyChanged(nameof(IsUserKind));
+            OnPropertyChanged(nameof(IsArticleKind));
             // ★★★ IsBangumiSearch / IsUserSearch / IsVideoSearch **必须**一起通知
             //   (2026-11-12 用户截图报"番剧 tab 选中但结果一片空白"的真根因):
             //   三个结果列表的 Visibility 分别绑这三个只读投影, setter 里漏通知就永远是
@@ -140,6 +141,13 @@ public class SearchViewModel : ObservableObject
         set { if (value) Kind = ContentKind.User; }
     }
 
+    /// <summary>专栏类别(2026-12-12)。结果复用 VideoItem(带 ArticleId), 走视频卡模板。</summary>
+    public bool IsArticleKind
+    {
+        get => _kind == ContentKind.Article;
+        set { if (value) Kind = ContentKind.Article; }
+    }
+
     /// <summary>当前类别是不是"结果走另一个集合"的番剧 —— 页面据此切列表</summary>
     public bool IsBangumiSearch => _kind == ContentKind.Bangumi;
 
@@ -151,7 +159,7 @@ public class SearchViewModel : ObservableObject
     /// ★ 不能再像以前那样拿 IsBangumiSearch 取反来判断: 新增用户类别后,
     ///   取反会让「UP主」tab 下面也露出一个空的视频列表。
     /// </summary>
-    public bool IsVideoSearch => _kind is ContentKind.Video or ContentKind.Live;
+    public bool IsVideoSearch => _kind is ContentKind.Video or ContentKind.Live or ContentKind.Article;
 
     /// <summary>排序只在已提交关键词的视频搜索里显示(直播间虽然也用视频卡, 接口不同)。</summary>
     public bool ShowVideoSort => SearchVideoSort.ShouldShow(_kind, _lastKeyword);
@@ -188,6 +196,7 @@ public class SearchViewModel : ObservableObject
         ContentKind.Live => "输入关键词, 搜索你想看的直播间",
         ContentKind.Bangumi => "输入关键词, 搜索你想看的番剧",
         ContentKind.User => "输入关键词, 搜索你想找的 UP 主",
+        ContentKind.Article => "输入关键词, 搜索你想看的专栏",
         _ => "输入关键词, 搜索你想看的视频"
     };
 
@@ -292,6 +301,7 @@ public class SearchViewModel : ObservableObject
         OnPropertyChanged(nameof(IsLiveKind));
         OnPropertyChanged(nameof(IsBangumiKind));
         OnPropertyChanged(nameof(IsUserKind));
+        OnPropertyChanged(nameof(IsArticleKind));
         OnPropertyChanged(nameof(IsBangumiSearch));
         OnPropertyChanged(nameof(IsUserSearch));
         OnPropertyChanged(nameof(IsVideoSearch));
@@ -310,6 +320,7 @@ public class SearchViewModel : ObservableObject
                      ContentKind.Live => "https://search.bilibili.com/live?keyword=",
                      ContentKind.Bangumi => "https://search.bilibili.com/bangumi?keyword=",
                      ContentKind.User => "https://search.bilibili.com/upuser?keyword=",
+                     ContentKind.Article => "https://search.bilibili.com/article?keyword=",
                      _ => "https://search.bilibili.com/all?keyword="
                  }) + Uri.EscapeDataString(_lastKeyword ?? ""),
                 "搜索 - 网页版"));

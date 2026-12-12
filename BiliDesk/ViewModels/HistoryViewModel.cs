@@ -146,6 +146,7 @@ public class HistoryViewModel : VideoListSelectionViewModel
             if (!SetProperty(ref _kind, value)) return;
             OnPropertyChanged(nameof(IsVideoKind));
             OnPropertyChanged(nameof(IsLiveKind));
+            OnPropertyChanged(nameof(IsArticleKind));
             OnPropertyChanged(nameof(EmptyText));
             // 换类别 = 换一整套数据: 清掉旧类别的内容重新加载。
             // 编辑模式一并退出 —— 勾选状态属于"上一批记录", 留着会让"删除所选"删错东西。
@@ -175,8 +176,20 @@ public class HistoryViewModel : VideoListSelectionViewModel
         set { if (value) Kind = ContentKind.Live; }
     }
 
-    /// <summary>空列表时的提示语(两类内容说法不同)</summary>
-    public string EmptyText => _kind == ContentKind.Live ? "云端没有直播观看记录" : "云端没有观看记录";
+    /// <summary>专栏历史(2026-12-12)。与视频/直播同一个 cursor 接口的第三个 type。</summary>
+    public bool IsArticleKind
+    {
+        get => _kind == ContentKind.Article;
+        set { if (value) Kind = ContentKind.Article; }
+    }
+
+    /// <summary>空列表时的提示语(三类内容说法不同)</summary>
+    public string EmptyText => _kind switch
+    {
+        ContentKind.Live => "云端没有直播观看记录",
+        ContentKind.Article => "云端没有专栏阅读记录",
+        _ => "云端没有观看记录"
+    };
 
     /// <summary>
     /// 加载代次。**每次"从头加载"(切类别 / 点刷新) +1**, 请求回来时代次对不上就整包丢弃。
@@ -342,8 +355,10 @@ public class HistoryViewModel : VideoListSelectionViewModel
             // 清空列表 = 上一次搜索的"继续翻页找"也该作废(关键词保留, 新数据照样按它过滤)
             _searchGen++;
             SearchingDeeper = false;
-            // 直播历史是**游标式**接口: 重新从头拉之前必须把游标清掉, 否则第 2 页会接着上次的位置
+            // 直播/专栏历史都是**游标式**接口: 重新从头拉之前必须把游标清掉,
+            // 否则第 2 页会接着上次的位置。
             if (_kind == ContentKind.Live) Svc.Api.ResetLiveHistoryCursor();
+            else if (_kind == ContentKind.Article) Svc.Api.ResetArticleHistoryCursor();
             // "从头加载"开启新的一代(见 _generation)。翻页不换代 —— 它属于同一批数据。
             BumpGeneration();
         }
@@ -359,9 +374,12 @@ public class HistoryViewModel : VideoListSelectionViewModel
         var kind = _kind;
         var page = _pn;
 
-        var (ok, err, items) = kind == ContentKind.Live
-            ? await Svc.Api.GetLiveHistoryAsync(page)
-            : await Svc.Api.GetCloudHistoryAsync(page);
+        var (ok, err, items) = kind switch
+        {
+            ContentKind.Live => await Svc.Api.GetLiveHistoryAsync(page),
+            ContentKind.Article => await Svc.Api.GetArticleHistoryAsync(page),
+            _ => await Svc.Api.GetCloudHistoryAsync(page)
+        };
 
         // 这一代已经被更新的一次加载取代了: 整包丢弃(别动 Loading —— 那是新那次的状态)
         if (gen != _generation) return;
@@ -376,9 +394,12 @@ public class HistoryViewModel : VideoListSelectionViewModel
             //   搜索计数, 一页 30 条 = 30 遍全表扫描; 深翻 10 页叠加就是卡顿的主要来源。
             RunBulkSourceEdit(() =>
             {
-                foreach (var it in items.Where(x => kind == ContentKind.Live
-                                                        ? x.RoomId > 0
-                                                        : !string.IsNullOrEmpty(x.Bvid)))
+                foreach (var it in items.Where(x => kind switch
+                         {
+                             ContentKind.Live => x.RoomId > 0,
+                             ContentKind.Article => x.IsArticle,
+                             _ => !string.IsNullOrEmpty(x.Bvid)
+                         }))
                 {
                     // 搜索中追加进来的条目先标好命中态 —— 卡片容器一生成就是对的,
                     // 不会先"露一下再消失"。
@@ -388,7 +409,7 @@ public class HistoryViewModel : VideoListSelectionViewModel
             });
             // 视频一页 30 条、直播一页 20 条(见各自接口的 ps); 不满一页说明到底了。
             // ★ 直播还有个额外信号: 游标归零时接口会返回空列表, 上面的 items.Count==0 就涵盖了。
-            var pageSize = kind == ContentKind.Live ? 20 : 30;
+            var pageSize = kind == ContentKind.Video ? 30 : 20;
             HasMore = items.Count >= pageSize;
             if (Entries.Count == 0) Error = EmptyText;
         }
@@ -659,12 +680,16 @@ public class HistoryViewModel : VideoListSelectionViewModel
         {
             foreach (var it in targets)
             {
-                // 两类内容的目标 id 不同: 视频用 avid, 直播用房间号。
-                // kid 前缀也跟着变(archive_/live_), 见 ApiClient.DeleteHistoryAsync。
+                // 三类内容的目标 id 不同: 视频用 avid, 直播用房间号, 专栏用 ArticleId。
+                // kid 前缀也跟着变(archive_/live_/article_), 见 ApiClient.DeleteHistoryAsync。
                 // ★ 用**条目自己**的类型而不是当前 _kind: targets 是进循环前就抓下来的快照,
                 //   删除途中用户切了类别也不会删错类型(切类别时列表已清空, 这里是纯防御)。
-                var itemKind = it.IsLive ? ContentKind.Live : ContentKind.Video;
-                var targetId = it.IsLive ? it.RoomId : it.Aid;
+                var itemKind = it.IsLive ? ContentKind.Live
+                    : it.IsArticle ? ContentKind.Article
+                    : ContentKind.Video;
+                var targetId = it.IsLive ? it.RoomId
+                    : it.IsArticle && long.TryParse(it.ArticleId, out var articleId) ? articleId
+                    : it.Aid;
                 if (targetId <= 0)
                 {
                     // 缺 id 时列表接口给不出 kid, 只能跳过 —— 说清楚是哪一条, 不要静默略过
@@ -709,7 +734,7 @@ public class HistoryViewModel : VideoListSelectionViewModel
         //   没有按类型分的参数, 所以它会连视频带直播一起清掉。含糊其辞会让用户在直播类别下
         //   以为只清直播记录 —— 那是数据损失。
         if (!ConfirmDialog.Show(
-                "确定要清空全部云端观看历史吗?\n\n这会删除账号下所有观看记录(视频与直播都包含, 不只是当前已加载的), 且无法撤销。",
+                "确定要清空全部云端观看历史吗?\n\n这会删除账号下所有观看记录(视频、直播与专栏都包含, 不只是当前已加载的), 且无法撤销。",
                 "清空观看历史", "清空"))
             return;
 

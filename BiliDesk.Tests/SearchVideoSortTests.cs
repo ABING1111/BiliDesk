@@ -58,6 +58,13 @@ public class SearchVideoSortTests
     public void 其他类别一律不带order(ContentKind kind)
         => Assert.Null(SearchVideoSort.ToApiOrder(kind, SearchVideoOrder.Latest));
 
+    [Fact]
+    public void 专栏与视频一样支持最新发布排序()
+    {
+        Assert.Equal("pubdate", SearchVideoSort.ToApiOrder(ContentKind.Article, SearchVideoOrder.Latest));
+        Assert.True(SearchVideoSort.ShouldShow(ContentKind.Article, "专栏"));
+    }
+
     // ------------------------------------------------ 排序入口显隐
 
     [Fact]

@@ -33,6 +33,12 @@ public enum ContentKind
     ///   插到 Bangumi 前面会把老配置的 2(番剧)读成 User。
     /// </summary>
     User,
+
+    /// <summary>
+    /// 专栏(搜索 search_type=article / 历史 type=article)。
+    /// 同样必须追加在末尾 —— 旧配置的 LastSearchKind 是 int, 插队会读错类别。
+    /// </summary>
+    Article,
 }
 
 /// <summary>搜索 API 返回结构</summary>

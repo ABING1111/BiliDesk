@@ -1,0 +1,371 @@
+<UserControl x:Class="BiliDesk.Views.Pages.ArticlePage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:helpers="clr-namespace:BiliDesk.Helpers"
+             xmlns:controls="clr-namespace:BiliDesk.Views.Controls"
+             Background="{DynamicResource AppBackgroundBrush}">
+    <UserControl.Resources>
+        <!-- 操作按钮: 与播放器 PlayerActionBtn 同一套语义 —— 透明底、hover 浅染、
+             点亮后图标与数字一起变成该动作的固定色相(红=赞 / 蓝=藏)。
+             ★ 底色用 Foreground 低透明度推导, 与播放器同款: 不为每个按钮配一支浅色笔刷。 -->
+        <Style x:Key="ArticleActionButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="Tint" CornerRadius="8"
+                                    Background="{TemplateBinding Foreground}" Opacity="0" />
+                            <Border Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Tint" Property="Opacity" Value="0.10" />
+                            </Trigger>
+                            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="on">
+                                <Setter TargetName="Tint" Property="Opacity" Value="0.10" />
+                            </DataTrigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 计数文字: 必须显式绑按钮 Foreground(全局隐式 TextBlock 样式带 Foreground setter,
+             优先级高于继承, 不绑的话变色的只有图标)。MinWidth 兜住位数变化, 右侧按钮不被推走。 -->
+        <Style x:Key="ArticleActionCount" TargetType="TextBlock">
+            <Setter Property="Margin" Value="6,0,0,0" />
+            <Setter Property="MinWidth" Value="20" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+        </Style>
+
+        <!-- 次要动作(复制链接 / 浏览器打开 / 文集): 保持纯文字形态, 与上面两颗图标按钮区分开。 -->
+        <Style x:Key="ArticleTextButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="8" Padding="{TemplateBinding Padding}"
+                                Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              TextElement.Foreground="{TemplateBinding Foreground}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background"
+                                        Value="{DynamicResource ControlFillHoverBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 写评论 FAB: 与 DynamicDetailView 的 DetailCommentFabStyle 同款(强调色圆角方块 + 投影)。
+             ★ 复制一份而不是提到应用级: 那份只在动态详情里用, 两处各自独立更不容易被误改。 -->
+        <Style x:Key="ArticleCommentFabStyle" TargetType="Button">
+            <Setter Property="Width" Value="46" />
+            <Setter Property="Height" Value="46" />
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextOnAccentBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="14"
+                                Background="{TemplateBinding Background}">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.28"
+                                                  Direction="270" Color="#000000" />
+                            </Border.Effect>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              TextElement.Foreground="{TemplateBinding Foreground}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background"
+                                        Value="{DynamicResource AccentHoverBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" MinWidth="0" />
+            <ColumnDefinition x:Name="CommentsColumn" Width="380" MinWidth="0" MaxWidth="460" />
+        </Grid.ColumnDefinitions>
+
+        <!-- ===== 左侧阅读区 =====
+             ★ HorizontalScrollBarVisibility=Disabled: 正文按可用宽度换行, 永不出现横向滚动条。
+             ★ 正文宽度基准由 ArticleBodyView 自己按"内容区宽度"算, 图片高度不随页面抖动跳变。 -->
+        <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      Style="{StaticResource OverlayScrollViewerStyle}">
+            <!-- ★★ 2026-12-12 修"点赞后画幅被改变": 这里原本是 HorizontalAlignment="Center",
+                 而 Grid 在 Center 下会按**内容的期望宽度**收窄 —— 操作栏文字一变长("点赞 7781" →
+                 "已点赞 7782"), 整块 Grid 跟着变宽, 正文的可用宽度就变了, 图片按新宽度重算高度,
+                 观感就是"点个赞画面跳了一下"。
+                 Stretch + MaxWidth 是同一个居中效果, 但宽度恒等于 min(可用宽, 860) ——
+                 与子元素文字长短无关, 正文宽度永远稳定。 -->
+            <Grid MaxWidth="860" HorizontalAlignment="Stretch">
+                <StackPanel Margin="44,28,44,64" Visibility="{Binding HasDocument, Converter={StaticResource BoolToVis}}">
+                    <!-- 作者 / 时间 / 统计 -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Width="48" Height="48" CornerRadius="24"
+                                ClipToBounds="True" Cursor="Hand"
+                                Background="{DynamicResource AccentSoftFillBrush}"
+                                MouseLeftButtonUp="OnAuthorClick"
+                                helpers:Cover.Source="{Binding AuthorFace}">
+                            <TextBlock Text="&#xE77B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                       FontSize="19" Foreground="{DynamicResource AccentTextBrush}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding AuthorText}" FontSize="{DynamicResource Fs150}"
+                                       FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}"
+                                       Cursor="Hand" MouseLeftButtonUp="OnAuthorClick" />
+                            <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                                <TextBlock Text="{Binding PubText}" FontSize="{DynamicResource Fs120}"
+                                           Foreground="{DynamicResource TextTertiaryBrush}" />
+                                <TextBlock Text="·" Margin="7,0" FontSize="{DynamicResource Fs120}"
+                                           Foreground="{DynamicResource TextTertiaryBrush}"
+                                           Visibility="{Binding StatsText, Converter={StaticResource StrToVis}}" />
+                                <TextBlock Text="{Binding StatsText}" FontSize="{DynamicResource Fs120}"
+                                           Foreground="{DynamicResource TextTertiaryBrush}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock Text="{Binding TitleText}" FontSize="{DynamicResource Fs300}"
+                               FontWeight="SemiBold" TextWrapping="Wrap" LineHeight="{DynamicResource Lh400}"
+                               Margin="0,26,0,0" Foreground="{DynamicResource TextPrimaryBrush}" />
+
+                    <TextBlock Text="{Binding AccessMessage}" FontSize="{DynamicResource Fs140}"
+                               TextWrapping="Wrap" Margin="0,18,0,0"
+                               LineHeight="{DynamicResource Lh220}"
+                               Foreground="{DynamicResource DangerTextBrush}"
+                               Visibility="{Binding HasAccessMessage, Converter={StaticResource BoolToVis}}" />
+
+                    <!-- 正文: 段落 / 标题 / 引用 / 代码 / 图片 -->
+                    <controls:ArticleBodyView x:Name="Body" Document="{Binding Document}" Margin="0,22,0,0" />
+
+                    <!-- 操作栏(2026-12-12 改为播放器同款图标按钮)
+                         ★ 点赞/收藏: 官方 SVG 几何 + 纯数字计数, 点亮时图标与数字一起变色并弹跳。
+                         ★ 两个按钮的宽度只由数字位数决定(MinWidth 兜住两位数), 文案不再随
+                           "已点赞/点赞" 变长 —— 那会让操作栏在点下去的一瞬间重排, 观感像"页面跳了一下"。 -->
+                    <Border Margin="0,20,0,0" Padding="6" CornerRadius="10"
+                            Background="{DynamicResource ControlFillDefaultBrush}"
+                            BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1">
+                        <WrapPanel Orientation="Horizontal">
+                            <Button x:Name="BtnLike" Style="{StaticResource ArticleActionButton}"
+                                    Click="OnLikeClick" ToolTip="点赞 / 取消点赞"
+                                    IsEnabled="{Binding CanLike}">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Grid x:Name="LikeIconBox" Width="20" Height="20"
+                                          RenderTransformOrigin="0.5,0.5">
+                                        <Path Data="{StaticResource LikeIconGeometry}"
+                                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                              Width="20" Height="20" Stretch="Uniform"
+                                              VerticalAlignment="Center" />
+                                    </Grid>
+                                    <TextBlock Text="{Binding LikeCountText}"
+                                               Style="{StaticResource ArticleActionCount}" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="BtnFavorite" Style="{StaticResource ArticleActionButton}"
+                                    Click="OnFavoriteClick" ToolTip="收藏 / 取消收藏"
+                                    IsEnabled="{Binding CanFavorite}">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Grid x:Name="FavIconBox" Width="20" Height="20"
+                                          RenderTransformOrigin="0.5,0.5">
+                                        <Path Data="{StaticResource FavoriteIconGeometry}"
+                                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                              Width="20" Height="20" Stretch="Uniform"
+                                              VerticalAlignment="Center" />
+                                    </Grid>
+                                    <TextBlock Text="{Binding FavoriteCountText}"
+                                               Style="{StaticResource ArticleActionCount}" />
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource ArticleTextButton}" Click="OnCopyLinkClick" ToolTip="复制专栏链接">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE8C8;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                               FontSize="15" VerticalAlignment="Center" />
+                                    <TextBlock Text="复制链接" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource ArticleTextButton}" Click="OnOpenWebClick" ToolTip="在浏览器打开">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE774;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                               FontSize="15" VerticalAlignment="Center" />
+                                    <TextBlock Text="在浏览器打开" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource ArticleTextButton}" Click="OnCollectionClick"
+                                    Visibility="{Binding HasCollection, Converter={StaticResource BoolToVis}}"
+                                    ToolTip="查看所属文集">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE8FD;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                               FontSize="15" VerticalAlignment="Center" />
+                                    <TextBlock Text="文集" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </WrapPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- 加载 / 失败 -->
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,120,0,0"
+                            Visibility="{Binding ShowLoading, Converter={StaticResource BoolToVis}}">
+                    <controls:LoadingRing HorizontalAlignment="Center" />
+                    <TextBlock Text="正在加载专栏…" Style="{StaticResource MetaTextStyle}"
+                               Margin="0,10,0,0" HorizontalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,120,0,0"
+                            MaxWidth="420" Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="&#xE7BA;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                               FontSize="36" Foreground="{DynamicResource TextTertiaryBrush}"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="{Binding Error}" TextWrapping="Wrap" TextAlignment="Center"
+                               LineHeight="{DynamicResource Lh190}"
+                               Margin="0,12,0,0" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <Button Content="重试" Style="{StaticResource SubtleButtonStyle}"
+                            HorizontalAlignment="Center" Margin="0,14,0,0"
+                            Command="{Binding RetryCommand}" />
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+
+        <!-- ===== 右侧评论栏 =====
+             ★ 2026-12-12 删掉了原来那行「评论 | 909 点赞 · 281 收藏 · 10 评论」:
+               CommentSection 自己带「评论 N / 最热 / 最新」表头, 外层再来一行就是同一件事说两遍。
+             ★★ 2026-12-12 发评论改成**右下角 FAB + 浮出面板**, 与播放器/动态详情评论区同一套做法
+               (用户要求"把评论做成一个按钮, 参考现有评论区的做法"):
+                 常态: 只剩列表, 右下角一颗强调色圆形按钮;
+                 点按钮: 面板从下方浮出、按钮图标换成「收起」, 再点收起。
+               好处是列表能占满整栏高度 —— 原来输入框常驻在栏顶, 一进页面就占掉一百多像素。 -->
+        <Border x:Name="CommentsHost" Grid.Column="1" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0"
+                Background="{DynamicResource AppBackgroundBrush}" MinWidth="360"
+                HorizontalAlignment="Stretch">
+            <Grid>
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled"
+                              Style="{StaticResource OverlayScrollViewerStyle}">
+                    <controls:CommentSection x:Name="Comments" Margin="16,14,16,80" />
+                </ScrollViewer>
+
+                <!-- 浮动输入面板 + FAB(与 DynamicDetailView 的 ComposerLayer 同一套结构) -->
+                <Grid x:Name="ComposerLayer" Panel.ZIndex="20">
+                    <Border x:Name="CommentComposerPanel" Visibility="Collapsed" Opacity="0"
+                            HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Margin="12,0,12,72" Width="320"
+                            Background="{DynamicResource OverlaySurfaceBrush}"
+                            BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                            CornerRadius="10" Padding="12">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.25"
+                                              Direction="270" Color="#000000" />
+                        </Border.Effect>
+                        <StackPanel>
+                            <TextBlock Text="发表评论" FontSize="{DynamicResource Fs120}" FontWeight="SemiBold"
+                                       Margin="0,0,0,6"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <!-- 回复态提示条(点某条评论的「回复」后出现) -->
+                            <Border CornerRadius="4" Padding="8,3" Margin="0,0,0,6"
+                                    Background="{DynamicResource AccentSoftFillBrush}"
+                                    Visibility="{Binding DataContext.IsReplying, ElementName=Comments,
+                                                         Converter={StaticResource BoolToVis}}">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource LinkButtonStyle}"
+                                            Content="取消" FontSize="{DynamicResource Fs110}" Padding="4,0"
+                                            Click="OnCancelReplyClick"
+                                            ToolTip="取消回复, 改为发表评论" />
+                                    <TextBlock Text="{Binding DataContext.ComposerHint, ElementName=Comments}"
+                                               FontSize="{DynamicResource Fs110}" TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center"
+                                               Foreground="{DynamicResource AccentTextBrush}" />
+                                </DockPanel>
+                            </Border>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <!-- ★ 跟随内容自动长高: MinHeight 撑住静止态, 写长评时一行行长到 MaxHeight,
+                                     再多就在框内滚动(与播放器/动态详情的评论框同一套交互)。 -->
+                                <TextBox x:Name="CommentDraft" Grid.Column="0"
+                                         Style="{StaticResource FluentTextBoxStyle}"
+                                         MinHeight="72" MaxHeight="200" MaxLength="1000"
+                                         TextWrapping="Wrap" AcceptsReturn="True"
+                                         VerticalScrollBarVisibility="Auto"
+                                         Text="{Binding DataContext.ComposerText, ElementName=Comments,
+                                                        UpdateSourceTrigger=PropertyChanged}"
+                                         PreviewKeyDown="OnCommentDraftKeyDown"
+                                         ToolTip="Enter 发布 · Shift+Enter 换行" />
+                                <Button x:Name="PostCommentButton" Grid.Column="1"
+                                        Content="{Binding DataContext.PostButtonText, ElementName=Comments}"
+                                        Margin="8,0,0,0" Padding="14,7"
+                                        VerticalAlignment="Bottom"
+                                        Style="{StaticResource AccentButtonStyle}"
+                                        IsEnabled="{Binding DataContext.CanPost, ElementName=Comments}"
+                                        Click="OnPostCommentClick"
+                                        ToolTip="发表评论 (Enter)" />
+                            </Grid>
+                            <TextBlock Text="{Binding DataContext.PostError, ElementName=Comments}"
+                                       FontSize="{DynamicResource Fs120}" Margin="0,6,0,0" TextWrapping="Wrap"
+                                       LineHeight="{DynamicResource Lh190}"
+                                       Foreground="{DynamicResource DangerBrush}"
+                                        Visibility="{Binding DataContext.PostError, ElementName=Comments,
+                                                             Converter={StaticResource StrToVis}}" />
+                            <!-- 未登录提示: 与动态详情/播放器的评论框同一句, 避免"框能输入但点了没反应" -->
+                            <TextBlock Text="登录后才能评论" FontSize="{DynamicResource Fs110}" Margin="0,6,0,0"
+                                       Foreground="{DynamicResource TextTertiaryBrush}"
+                                       Visibility="{Binding DataContext.IsNotLoggedIn, ElementName=Comments,
+                                                            Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 写评论 FAB: 强调色圆角按钮, 点了从底部展开输入面板。 -->
+                    <Button x:Name="CommentFab" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Margin="0,0,14,14" Style="{StaticResource ArticleCommentFabStyle}"
+                            Click="OnCommentFabClick" ToolTip="写评论">
+                        <TextBlock x:Name="CommentFabIcon" Text="&#xE70F;"
+                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                   FontSize="18"
+                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                    </Button>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

@@ -212,6 +212,9 @@
                             <RadioButton GroupName="HistoryKind" Style="{StaticResource SettingsTabStyle}"
                                          Content="直播间" Margin="2,0,0,0"
                                          IsChecked="{Binding IsLiveKind, Mode=TwoWay}" />
+                            <RadioButton GroupName="HistoryKind" Style="{StaticResource SettingsTabStyle}"
+                                         Content="专栏" Margin="2,0,0,0"
+                                         IsChecked="{Binding IsArticleKind, Mode=TwoWay}" />
                         </StackPanel>
                     </Border>
 

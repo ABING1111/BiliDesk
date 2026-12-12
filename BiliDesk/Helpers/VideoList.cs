@@ -48,11 +48,14 @@ public static class VideoList
         return added;
     }
 
-    /// <summary>去重键: 视频用 bvid, 直播用房间号; 两者都没有则返回 null(表示"这条不该进列表")</summary>
+    /// <summary>去重键: 视频用 bvid, 直播用房间号, 专栏用文章 id; 都没有则返回 null(表示"这条不该进列表")</summary>
     private static string? KeyOf(VideoItem v)
     {
         if (!string.IsNullOrEmpty(v.Bvid)) return "b:" + v.Bvid;
         if (v.RoomId > 0) return "l:" + v.RoomId;
+        // ★ 专栏搜索/历史复用了 VideoItem, 但既没有 bvid 也没有 roomId ——
+        //   不认这一条的话会被整批丢掉, 界面就是"专栏 tab 选中、结果一片空白"。
+        if (v.IsArticle) return "a:" + v.ArticleId;
         return null;
     }
 }

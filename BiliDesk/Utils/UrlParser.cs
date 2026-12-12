@@ -10,6 +10,8 @@ public static class UrlParser
     private static readonly Regex BvidRegex = new(@"/(BV[0-9A-Za-z]{10})", RegexOptions.Compiled);
     // 老版空间地址: 路径里带 /space/{mid}(www.bilibili.com/space/12345 这类)
     private static readonly Regex UidRegex = new(@"/space/(\d+)", RegexOptions.Compiled);
+    // 专栏: /read/cv123 或 /opus/123(两者都走 /x/article/view)
+    private static readonly Regex ArticleRegex = new(@"/(?:read/cv|opus/)(\d+)", RegexOptions.Compiled);
 
     // ---------------------------------------------------------------- av ↔ bv
 
@@ -105,6 +107,14 @@ public static class UrlParser
         }
         // 老式地址: 路径里带 /space/{mid}(如 www.bilibili.com/space/12345)
         var m = UidRegex.Match(uri.AbsolutePath);
+        return m.Success ? m.Groups[1].Value : null;
+    }
+
+    /// <summary>提取专栏 id(cv 号或 opus id)。</summary>
+    public static string? ExtractArticleId(string urlOrUri)
+    {
+        if (!TryParseUri(urlOrUri, out var uri)) return null;
+        var m = ArticleRegex.Match(uri.AbsolutePath);
         return m.Success ? m.Groups[1].Value : null;
     }
 

@@ -105,7 +105,7 @@ public partial class PlayerWindow : FluentWindow
                 return true;
 
             case ShortcutAction.Mute:
-                SetVolume(_volumeCache == 0 ? 80 : 0);
+                ToggleMute();
                 return true;
 
             case ShortcutAction.Fullscreen:

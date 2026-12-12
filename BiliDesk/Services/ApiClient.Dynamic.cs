@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
+using BiliDesk.Helpers;
 using BiliDesk.Models;
 
 namespace BiliDesk.Services;
@@ -21,17 +22,6 @@ public partial class ApiClient
     /// <summary>feed/all 的功能开关: 让服务端按网页版形态返回 opus 图文/大封面/统计。</summary>
     private const string DynamicFeedFeatures =
         "itemOpusStyle,listOnlyfans,opusBigCover,onlyfansVote,decorationCard,onlyfansAssetsV2,forwardListHidden,ugcDelete";
-
-    /// <summary>
-    /// 专栏正文缓存(article id → 正文)。只存在内存里, 上限 <see cref="ArticleCacheMax"/> 条。
-    ///
-    /// ★ 为什么要缓存: 详情窗每次打开都会补一次专栏正文, 而 `x/article/view` 有频率限制
-    ///   (`-509`)。用户反复点开/关闭同一条专栏时不该重复打接口; 缓存对象只有文字和 URL,
-    ///   体积很小。
-    /// </summary>
-    private readonly Dictionary<string, DynamicArticle> _articleCache = new();
-    private readonly object _articleCacheLock = new();
-    private const int ArticleCacheMax = 20;
 
     /// <summary>
     /// 关注 UP 的综合动态时间线(「动态」页的"全部动态")。
@@ -248,47 +238,9 @@ public partial class ApiClient
     public async Task<(bool ok, string? err, DynamicArticle? article)>
         GetArticleContentAsync(string articleId)
     {
-        if (string.IsNullOrEmpty(articleId)) return (false, "缺少专栏 id", null);
-
-        lock (_articleCacheLock)
-        {
-            if (_articleCache.TryGetValue(articleId, out var cached))
-                return (true, null, cached);
-        }
-
-        try
-        {
-            await EnsureBuvidAsync();
-            var ps = new Dictionary<string, string> { ["id"] = articleId };
-            var (code, msg, data) = await GetJsonAsync(
-                "https://api.bilibili.com/x/article/view", ps,
-                referer: "https://www.bilibili.com/read/cv" + articleId + "/");
-
-            if (code != 0 || data == null)
-            {
-                var detail = code switch
-                {
-                    -509 => "专栏正文加载过于频繁, 请稍后再试",
-                    _ => msg ?? $"获取专栏正文失败 (code {code})",
-                };
-                return (false, detail, null);
-            }
-
-            var article = DynamicParser.ParseArticleContent(data.Value);
-            if (article == null) return (false, "专栏正文结构异常", null);
-
-            lock (_articleCacheLock)
-            {
-                if (_articleCache.Count >= ArticleCacheMax) _articleCache.Clear();
-                _articleCache[articleId] = article;
-            }
-            return (true, null, article);
-        }
-        catch (Exception ex)
-        {
-            App.ReportError(ex);
-            return (false, ex.Message, null);
-        }
+        var (ok, err, doc) = await GetArticleAsync(articleId);
+        if (!ok || doc == null) return (false, err, null);
+        return (true, null, ArticleParser.ToDynamicArticle(doc));
     }
 
     /// <summary>

@@ -53,7 +53,7 @@ public static class SearchVideoSort
     /// (直播间走 live_room 接口, 番剧/UP 主各有自己的接口, 乱传 order 可能被忽略或触发风控)。
     /// </summary>
     public static string? ToApiOrder(ContentKind kind, SearchVideoOrder order)
-        => kind == ContentKind.Video ? ToApiOrder(order) : null;
+        => kind is ContentKind.Video or ContentKind.Article ? ToApiOrder(order) : null;
 
     /// <summary>界面上的按钮文字。</summary>
     public static string Label(SearchVideoOrder order)
@@ -68,5 +68,5 @@ public static class SearchVideoSort
     /// 还没搜过时没有可排序的结果; 直播间/番剧/UP 主类别没有这个 order 语义。
     /// </summary>
     public static bool ShouldShow(ContentKind kind, string? lastKeyword)
-        => kind == ContentKind.Video && !string.IsNullOrEmpty(lastKeyword);
+        => kind is ContentKind.Video or ContentKind.Article && !string.IsNullOrEmpty(lastKeyword);
 }
