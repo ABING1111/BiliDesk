@@ -147,12 +147,20 @@ public readonly struct RawDanmaku
     /// </summary>
     public readonly uint Color;
 
-    public RawDanmaku(double time, string text, int mode, uint color = 0xFFFFFF)
+    /// <summary>
+    /// 是不是**本机用户自己发的**弹幕(2026-12-12)。
+    /// 只在上屏的瞬间用来决定"高亮描边 + 我 徽标", 不参与过滤与排序;
+    /// 服务端返回的弹幕永远是 false。
+    /// </summary>
+    public readonly bool IsMine;
+
+    public RawDanmaku(double time, string text, int mode, uint color = 0xFFFFFF, bool isMine = false)
     {
         Time = time;
         Text = text;
         Mode = mode;
         Color = color;
+        IsMine = isMine;
     }
 }
 

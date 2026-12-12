@@ -386,6 +386,26 @@
             </Style.Triggers>
         </Style>
 
+        <!-- 发弹幕面板里的「发送」按钮(Border 版, 2026-12-12)。
+             ★★ 不能用 Button: ButtonBase 在按下时会 CaptureMouse(), 与播放器的视频浮层
+                输入链冲突 —— 实测 Click 永远不触发(只有 Enter 能发), 捕获还会卡住整窗输入。
+                Border 不捕获鼠标; 发送只看"按下"这一个动作, 视觉照抄 AccentButtonStyle。 -->
+        <Style x:Key="DanmakuSendPostBorderStyle" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="16,5" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.45" />
+                    <Setter Property="Cursor" Value="Arrow" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
         <!-- ============ 详情栏展开把手(2026-11-28) ============
              贴在信息栏左缘正中的一条窄"拉手": 常态一层极淡的底, 悬停/按下加深。
              ★ 为什么常态要给底(而不是全透明): 全透明的话用户根本不知道这里有个入口 ——
@@ -1679,6 +1699,69 @@
                                                Margin="0,10,0,0" />
                                 </StackPanel>
                             </Grid>
+                            <!-- ===== 发弹幕输入面板(2026-12-12) =====
+                                 ★★ 为什么不用 Popup: 输入框在独立 Popup HWND 里时, 中文输入法的
+                                    组字/候选窗口拿不到正确的光标位置, 会跑到屏幕左上角(Pinyin 实测:
+                                    "拼音的时候字在左上角")。把输入框放回视频浮层本身 —— 与控制栏
+                                    同一个 HwndSource —— IME 才能正常跟随光标。
+                                 ★ 层级: 放在加载/失败/播完遮罩**之前**, 那些全屏遮罩会自然盖住它;
+                                    空间位置在控制栏上方(底边距 92 ≈ 控制栏高 + 外边距 + 呼吸位)。
+                                 ★ 显隐由代码开关: OpenDanmakuSendPanel / CloseDanmakuSendPanel。 -->
+                            <Border x:Name="DanmakuSendPanel"
+                                    HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                                    Margin="24,0,24,92" Width="360"
+                                    Style="{StaticResource PlayerGlassPopupStyle}"
+                                    Padding="12,10" Visibility="Collapsed">
+                                <StackPanel>
+                                    <TextBlock Text="发送弹幕" Foreground="#E6FFFFFF"
+                                               FontSize="{DynamicResource Fs120}" />
+                                    <Grid Margin="0,8,0,0">
+                                        <TextBox x:Name="DanmakuDraft"
+                                                 Style="{StaticResource FluentTextBoxStyle}"
+                                                 Height="34" Padding="10,0"
+                                                 FontSize="{DynamicResource Fs125}"
+                                                 VerticalContentAlignment="Center"
+                                                 MaxLength="100" TextWrapping="NoWrap"
+                                                 TextChanged="OnDanmakuDraftChanged"
+                                                 PreviewKeyDown="OnDanmakuDraftPreviewKeyDown"
+                                                 PreviewMouseLeftButtonDown="OnDanmakuDraftPreviewMouseLeftButtonDown" />
+                                        <TextBlock x:Name="DanmakuDraftPlaceholder"
+                                                   Text="发个弹幕吧…"
+                                                   Margin="11,0,0,0" VerticalAlignment="Center"
+                                                   FontSize="{DynamicResource Fs125}"
+                                                   IsHitTestVisible="False"
+                                                   Foreground="{DynamicResource TextTertiaryBrush}" />
+                                    </Grid>
+                                    <Grid Margin="0,8,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Orientation="Horizontal"
+                                                    VerticalAlignment="Center">
+                                            <TextBlock x:Name="DanmakuDraftCount" Text="0/100"
+                                                       Foreground="#80FFFFFF"
+                                                       FontSize="{DynamicResource Fs110}" />
+                                            <TextBlock Text=" · Enter 发送"
+                                                       Foreground="#66FFFFFF"
+                                                       FontSize="{DynamicResource Fs110}" />
+                                        </StackPanel>
+                                        <!-- ★ Border 而不是 Button: ButtonBase 按下会抢鼠标捕获,
+                                             与视频浮层输入链冲突(见 DanmakuSendPostBorderStyle)。 -->
+                                        <Border Grid.Column="1" x:Name="BtnDanmakuPost"
+                                                Style="{StaticResource DanmakuSendPostBorderStyle}"
+                                                VerticalAlignment="Center"
+                                                PreviewMouseLeftButtonDown="OnSendDanmakuPostPressed"
+                                                ToolTip="发送弹幕 (Enter)"
+                                                IsEnabled="False">
+                                            <TextBlock Text="发送" FontSize="{DynamicResource Fs125}"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextOnAccentBrush}" />
+                                        </Border>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
                             <!-- 加载遮罩: 转圈 + 轮换颜文字 + 文案(颜文字由后台定时器驱动, 见 ShowLoading) -->
                             <Border x:Name="LoadingOverlay" Background="Black"
                                     Visibility="Collapsed">
@@ -2559,6 +2642,21 @@
                                                     </Border>
                                                 </StackPanel>
                                             </Border>
+
+                                            <!-- 发弹幕(2026-12-12): 在线点播专用, 直播的发送区在右侧聊天面板。
+                                                 ★ 放在弹性空隙(第 3 列, Width="*")里右对齐, 紧贴弹幕开关 ——
+                                                   不占额外固定宽度, 也不会把右侧那一组按钮顶出去。
+                                                 ★ 图标 E724(纸飞机)比铅笔更像"发出去"; 输入面板是视频浮层里的一块
+                                                   普通 Border(不是 Popup), 见 DanmakuSendPanel 的说明。 -->
+                                            <Button Grid.Column="3" x:Name="BtnSendDanmaku"
+                                                    Style="{StaticResource PlayerIconBtn}"
+                                                    HorizontalAlignment="Right" Margin="0,0,2,0"
+                                                    Visibility="Collapsed"
+                                                    Click="OnDanmakuSendClick" ToolTip="发弹幕">
+                                                <TextBlock Text="&#xE724;"
+                                                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                           FontSize="15" Foreground="#F2FFFFFF" />
+                                            </Button>
 
                                             <!-- 弹幕开关。★ 图标态: 开=接近纯白, 关=压暗(0x99 白),
                                                  由 UpdateDanmakuButton 改图标颜色, 不再换文案。 -->

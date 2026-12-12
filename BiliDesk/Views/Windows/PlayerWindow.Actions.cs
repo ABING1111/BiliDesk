@@ -78,6 +78,8 @@ public partial class PlayerWindow : FluentWindow
         UpdateCommentComposer();
         // 直播弹幕发送区同理: 登录态变化时立即刷新输入框/按钮
         UpdateLiveDanmakuComposer();
+        // 点播发弹幕入口(2026-12-12): 登录态 / 片源类型变化时一起刷新
+        UpdateDanmakuSendComposer();
     }
 
     /// <summary>查询当前视频是否已点赞, 用于按钮状态切换</summary>

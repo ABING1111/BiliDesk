@@ -959,6 +959,11 @@ public partial class PlayerWindow : FluentWindow
         QualityList?.Items.Clear();
         _danmaku.Clear();
         _danmakuRaw.Clear();
+        // 本机发出去的弹幕属于"上一条视频": 不清的话, 新片的同一时间点会冒出上一片的"我"弹幕
+        // (它们还会在重新加载弹幕时被 MergeMyDanmaku 并回来)(2026-12-12)。
+        _myDanmaku.Clear();
+        CloseDanmakuSendPanel();
+        DanmakuDraft?.Clear();
         // 相关视频同属"上一条视频"的界面内容: 换片瞬间就必须清掉, 不能等新片的
         // 异步请求回来 —— 那中间几百毫秒里, 界面上挂着的还是**上一条**的推荐,
         // 用户一点就跳到一个跟当前标题完全对不上的视频。
@@ -1042,6 +1047,8 @@ public partial class PlayerWindow : FluentWindow
         // 上一间没发出去的话带过去, 也不能让新房间继承一个永远不释放的"发送中"状态。
         _sendingLiveDanmaku = false;
         LiveDanmakuDraft?.Clear();
+        // 点播弹幕发送闸同理(2026-12-12)
+        _sendingVideoDanmaku = false;
         // 进度上报的节流状态也要重置, 让新视频的第一条云端历史能立刻落地
         Svc.HistorySync.Reset();
         // 直播弹幕连接属于"上一条片源": 换片/换直播间必须立即停。
@@ -1196,6 +1203,8 @@ public partial class PlayerWindow : FluentWindow
         UpdateDanmakuButton();
         // 直播看聊天列表, 点播看信息面板 —— 切换点就是换片源(调用方已设好 _isLive)
         UpdateLiveLayout();
+        // 发弹幕入口跟着片源类型走(直播/本地文件隐藏)(2026-12-12)
+        UpdateDanmakuSendComposer();
         if (_isLive || _isLocalPlayback)
         {
             _infoTabBvid = "";
@@ -1369,6 +1378,8 @@ public partial class PlayerWindow : FluentWindow
         nameof(_listenUsable),
         // 直播弹幕发送的在途闸(2026-11-28): 换片必须放开, 否则新直播间会一直"发送中"。
         nameof(_sendingLiveDanmaku),
+        // 点播弹幕发送的在途闸(2026-12-12): 同理, 换片必须放开。
+        nameof(_sendingVideoDanmaku),
         // 直播弹幕的时钟模式与聊天批次计数(2026-11-17): 都属于"这一路片源"——
         //   _dmClockLive 不清的话切回点播后弹幕时钟不再校准(见 StopLiveDanmaku);
         //   _liveChatTickCounter 不清会让新直播间从一个随机的批次相位开始。

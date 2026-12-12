@@ -1207,6 +1207,9 @@ public partial class PlayerWindow : FluentWindow
         || (DanmakuAreaPopup != null && DanmakuAreaPopup.IsOpen)
         || (SpeedPopup != null && SpeedPopup.IsOpen)
         || (SubtitlePopup != null && SubtitlePopup.IsOpen)
+        // 发弹幕输入面板(2026-12-12)同样算"浮层开着": 面板就在视频浮层里,
+        // 点外部收起那一下由 OnPreviewMouseDown 吞掉; 这里兜住"漏进来的 Up"。
+        || IsDanmakuSendPanelOpen
         // 章节弹层(2026-11-21)同样算"浮层开着": 否则点弹层里的条目会被视频区当成
         // 一次单击 → 顺手把视频暂停(见上面那段手势判定的实测记录)。
         || (ChapterPopup != null && ChapterPopup.IsOpen);

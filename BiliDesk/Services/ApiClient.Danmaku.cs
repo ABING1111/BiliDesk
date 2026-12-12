@@ -110,6 +110,56 @@ public partial class ApiClient
         return result;
     }
 
+    /// <summary>
+    /// 发送一条点播视频弹幕(2026-12-12 新增)。
+    ///
+    /// 接口: <c>POST https://api.bilibili.com/x/v2/dm/post</c>(表单编码)
+    ///   · <c>type=1</c>(视频弹幕)、<c>oid=cid</c>、<c>bvid</c> 同时带上 —— web 端就是这么发的,
+    ///     只给 bvid 或只给 cid 都可能被判参数不全;
+    ///   · <c>progress</c> 是弹幕在时间轴上的落点(**毫秒**, 不是秒);
+    ///   · <c>mode</c> 1 = 滚动; 4/5 是底部/顶部, 基础版只用滚动;
+    ///   · <c>pool=0</c> 是普通弹幕池(字幕弹幕是另一个池, 不要混);
+    ///   · <c>csrf</c> 由 <see cref="PostFormCodeAsync"/> 自动加。
+    ///
+    /// ★ 为什么不本地插一条假弹幕当作成功回显:
+    ///   服务端会正常入库, 但**不会**把这条推回客户端(视频弹幕没有直播 WS 那种回推通道)。
+    ///   所以"上屏"必须由播放器在成功后自己补一条 —— 见 PlayerWindow.PublishOwnDanmaku。
+    ///
+    /// 失败不抛异常: 调用方只需要一句能看懂的提示。
+    /// </summary>
+    public async Task<(bool ok, string? err)> SendVideoDanmakuAsync(
+        string bvid, long cid, string message, long progressMs,
+        int mode = 1, uint color = 0xFFFFFF, int fontSize = 25)
+    {
+        var text = VideoDanmakuSendPolicy.NormalizeText(message);
+        if (text.Length == 0) return (false, "弹幕内容不能为空");
+        if (cid <= 0 || string.IsNullOrEmpty(bvid)) return (false, "缺少视频信息");
+        if (!SessionManager.Instance.HasLogin) return (false, "请先登录后再发送弹幕");
+
+        // mode 只接受 1/4/5(滚动/底部/顶部); 其它值一律按滚动处理, 避免用户点了没反应。
+        var safeMode = mode is 4 or 5 ? mode : 1;
+        var progress = Math.Max(0, progressMs);
+
+        var (code, err) = await PostFormCodeAsync(
+            "https://api.bilibili.com/x/v2/dm/post",
+            new Dictionary<string, string>
+            {
+                ["type"] = "1",
+                ["oid"] = cid.ToString(),
+                ["bvid"] = bvid,
+                ["msg"] = text,
+                ["progress"] = progress.ToString(),
+                ["mode"] = safeMode.ToString(),
+                ["fontsize"] = Math.Clamp(fontSize, 12, 64).ToString(),
+                ["color"] = Math.Clamp((int)color, 0, 0xFFFFFF).ToString(),
+                ["pool"] = "0",
+            },
+            referer: $"https://www.bilibili.com/video/{bvid}");
+
+        if (code == 0) return (true, null);
+        return (false, VideoDanmakuSendPolicy.DescribeError(code, err));
+    }
+
     /// <summary>拉取单个弹幕段并解析为 RawDanmaku 列表(失败返回 null)</summary>
     private async Task<List<RawDanmaku>?> FetchDanmakuSegmentAsync(
         long cid, int segmentIndex, CancellationToken ct)

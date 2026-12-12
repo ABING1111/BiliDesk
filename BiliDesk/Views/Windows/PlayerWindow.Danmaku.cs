@@ -639,6 +639,7 @@ public partial class PlayerWindow : FluentWindow
         if (DanmakuAreaPopup != null && DanmakuAreaPopup.IsOpen) return false;
         if (SpeedPopup != null && SpeedPopup.IsOpen) return false;
         if (SubtitlePopup != null && SubtitlePopup.IsOpen) return false;   // 字幕弹层开着别藏(2026-11-15)
+        if (IsDanmakuSendPanelOpen) return false; // 正在发弹幕别把入口/面板藏了(2026-12-12)
         if (ChapterPopup != null && ChapterPopup.IsOpen) return false;     // 章节弹层同理(2026-11-21)
         if (_isSeeking) return false;                       // 拖进度条时别藏
         if (ControlBar.IsMouseOver) return false;           // 鼠标停在控制栏上(即使不动)也别藏
@@ -1111,6 +1112,9 @@ public partial class PlayerWindow : FluentWindow
 
                 _danmaku.Clear();
                 _danmaku.AddRange(ApplyDanmakuFilter(_danmakuRaw));
+                // ★ 2026-12-12: 本机发送成功的弹幕不在接口返回里(视频弹幕没有回推通道),
+                //   重新加载/重算过滤后必须把它们并回时间轴, 否则"自己发的那条"会凭空消失。
+                MergeMyDanmaku();
                 _indexInLib = 0;
                 ResetLanes();
             });
@@ -1131,6 +1135,9 @@ public partial class PlayerWindow : FluentWindow
 
         _danmaku.Clear();
         _danmaku.AddRange(ApplyDanmakuFilter(_danmakuRaw));
+
+        // 本机发出去的那几条同样要并回来(见 LoadDanmakuAsync 里的说明)
+        MergeMyDanmaku();
 
         // 重算索引: 让游标落在"当前时间之后的第一条", 这样接下来的弹幕会正常滚出来,
         // 而不是把已经播过的部分再补一遍。
@@ -1262,7 +1269,7 @@ public partial class PlayerWindow : FluentWindow
                     burstScope = DiagnosticsState.BeginUiOperation("弹幕突发上屏");
 
                 var item = _danmaku[_indexInLib];
-                AddDanmaku(item.Text, item.Mode, item.Time, item.Color);
+                AddDanmaku(item.Text, item.Mode, item.Time, item.Color, mine: item.IsMine);
                 _indexInLib++;
                 sent++;
             }
@@ -1442,8 +1449,12 @@ public partial class PlayerWindow : FluentWindow
     /// ★ 直播的批量出队会传它: 一个 tick 里上屏的几条必须共用**同一个**基准时间,
     ///   再各自加一点偏移; 否则每条都自己读一次时钟, 它们的先后就变成"CPU 执行顺序"。
     /// </param>
+    /// <param name="mine">
+    /// 本机用户自己发的弹幕(2026-12-12): 加金色描边 + "我"徽标, 划过时一眼能认出来。
+    /// ★ 只影响外观, 不改变泳道/速度/位置计算 —— 它仍是一条普通滚动弹幕。
+    /// </param>
     private void AddDanmaku(string text, int mode, double time, uint color = 0xFFFFFF,
-        double? spawnClock = null)
+        double? spawnClock = null, bool mine = false)
     {
         if (DanmakuCanvas == null || string.IsNullOrEmpty(text)) return;
         if (DanmakuCanvas.ActualWidth <= 0 || DanmakuCanvas.ActualHeight <= 0) return;
@@ -1465,6 +1476,29 @@ public partial class PlayerWindow : FluentWindow
         //     泳道分配与"追尾校验"都拿这个宽度当"这条弹幕要占多宽"。
         //     去掉它会让相邻弹幕的横向间距归零, 密集时文字首尾相接糊成一片。
         //   ★ 绝不给它挂 DropShadowEffect: 违反上面第 1 条铁律(几十条同屏 = 几十次全像素合成)。
+        var content = new TextBlock
+        {
+            Foreground = DanmakuBrush(color),
+            FontSize = _danmakuFontSize,
+            // 跟随全局界面字体(2026-11-14): 弹幕层不跟窗口继承走, 必须显式设(见 _danmakuFont)
+            FontFamily = _danmakuFont
+        };
+        if (mine)
+        {
+            // "我"徽标: 金色加粗 + 一个空格, 与正文拉开距离。
+            // ★ 用 Inlines 而不是在正文前拼字符串: 徽标要独立着色, 拼进 Text 就只能跟着正文一个颜色。
+            content.Inlines.Add(new System.Windows.Documents.Run("我 ")
+            {
+                Foreground = DanmakuMineAccentBrush,
+                FontWeight = FontWeights.SemiBold
+            });
+            content.Inlines.Add(new System.Windows.Documents.Run(text));
+        }
+        else
+        {
+            content.Text = text;
+        }
+
         var border = new Border
         {
             Padding = _danmakuPill ? DanmakuPillPadding : DanmakuPlainPadding,
@@ -1476,17 +1510,21 @@ public partial class PlayerWindow : FluentWindow
             Opacity = _danmakuOpacity,
             // RenderTransform 在这里预置好, 滚动弹幕直接拿它做位移动画
             RenderTransform = new TranslateTransform(0, 0),
-            Child = new TextBlock
-            {
-                Text = text,
-                Foreground = DanmakuBrush(color),
-                FontSize = _danmakuFontSize,
-                // 跟随全局界面字体(2026-11-14): 弹幕层不跟窗口继承走, 必须显式设(见 _danmakuFont)
-                FontFamily = _danmakuFont
-            }
+            Child = content
         };
 
-        if (_danmakuPill)
+        if (mine)
+        {
+            // 自己的弹幕: 金色描边 + 深色底衬(不论胶囊开关)。
+            // ★ 不开 DropShadowEffect(见上面铁律 1): 描边与徽标已经足够醒目,
+            //   而一圈发光会让几十条同屏时多出几十次全像素合成。
+            border.BorderBrush = DanmakuMineBorderBrush;
+            border.BorderThickness = new Thickness(DanmakuMineBorderThickness);
+            border.Background = DanmakuMineFillBrush;
+            border.CornerRadius = new CornerRadius(_danmakuPill ? 0 : 6);
+        }
+
+        if (_danmakuPill && !mine)
         {
             // 胶囊底衬: 半透明黑 + 全圆角。
             // ★ 笔刷**只建一次**(静态冻结): 几千条弹幕各 new 一个笔刷就是几千个对象,
@@ -1537,6 +1575,23 @@ public partial class PlayerWindow : FluentWindow
     /// ★ 冻结 + 复用: 同 <see cref="DanmakuWhiteBrush"/> 的理由(几千条弹幕不该各 new 一个笔刷)。
     /// </summary>
     private static readonly Brush DanmakuPillBrush = MakeFrozen(Color.FromArgb(0x8C, 0, 0, 0));
+
+    // ------------------------------------------------------------ 自己的弹幕(2026-12-12)
+
+    /// <summary>自己的弹幕描边宽度。取 1.2 而不是 1: 高分屏缩放下 1px 线容易糊成灰边。</summary>
+    private const double DanmakuMineBorderThickness = 1.2;
+
+    /// <summary>金色描边: 压在任意视频画面上都能看清, 且不与"彩色弹幕"的任意颜色撞车。</summary>
+    private static readonly Brush DanmakuMineBorderBrush = MakeFrozen(Color.FromRgb(0xFF, 0xC5, 0x3D));
+
+    /// <summary>"我"徽标的颜色, 比描边亮一档, 便于在深色底衬上读出来。</summary>
+    private static readonly Brush DanmakuMineAccentBrush = MakeFrozen(Color.FromRgb(0xFF, 0xD5, 0x66));
+
+    /// <summary>
+    /// 自己的弹幕底衬: 深色(接近纯黑)而不是金色半透明 ——
+    /// 白字压在亮画面上必须靠深底衬保证可读, 金色只用来做描边与徽标。
+    /// </summary>
+    private static readonly Brush DanmakuMineFillBrush = MakeFrozen(Color.FromArgb(0xC0, 0x1A, 0x14, 0x00));
 
     // ------------------------------------------------------------ 彩色弹幕
 

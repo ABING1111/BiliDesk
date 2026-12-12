@@ -227,6 +227,18 @@ public partial class PlayerWindow : FluentWindow
     private void OnPreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
         if (_closing) return;
+
+        // ★ 2026-12-12: 发弹幕输入面板是视频浮层里的一块普通 WPF 元素(不是 Popup)。
+        //   它开着时, 按下点如果在面板外面就收起, 并吞掉这一下 ——
+        //   不吞的话同一次点击会继续落到视频区, 收起面板的同时把视频暂停。
+        if (IsDanmakuSendPanelOpen
+            && !IsInsideDanmakuSendPanel((e.OriginalSource ?? e.Source) as DependencyObject))
+        {
+            CloseDanmakuSendPanel();
+            e.Handled = true;
+            return;
+        }
+
         if (e.ChangedButton != MouseButton.XButton1 && e.ChangedButton != MouseButton.XButton2) return;
         e.Handled = true;
         HandleBackRequest();
