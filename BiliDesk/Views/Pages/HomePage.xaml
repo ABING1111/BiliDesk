@@ -625,6 +625,20 @@
                          空闲时才在「加载更多」与「已经到底啦」之间二选一。以前按钮只绑 PopularHasMore,
                          加载期间它还是 true, 于是加载提示和按钮会叠在一起。 -->
                     <StackPanel Margin="0,12,0,28" HorizontalAlignment="Center">
+                        <!-- ★ 列表为空时整块收起: 首屏骨架期间列表是空的, 这个「加载更多」按钮
+                             会因此贴到内容区顶部, 正好压在骨架占位块上面(用户报的"骨架屏上有个
+                             加载更多")。列表为空时本来也没有"更多"可加载。
+                             绑集合的 Count: ObservableCollection 的增删会自动通知 Count。 -->
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Visible" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding PopularItems.Count}" Value="0">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
                         <StackPanel Visibility="{Binding LoadingMore, Converter={StaticResource InvBoolToVis}}">
                             <Button x:Name="MoreBtn" Content="加载更多" Style="{StaticResource SubtleButtonStyle}"
                                     Visibility="{Binding PopularHasMore, Converter={StaticResource BoolToVis}}"
@@ -697,6 +711,18 @@
                            继续无脑翻页只会空转(列表不增长 → 立刻又判到底 → 再请求)。
                            这时把按钮换成一句说明 + 刷新入口, 用户知道该怎么办。 -->
                     <StackPanel Margin="0,12,0,28" HorizontalAlignment="Center">
+                        <!-- ★ 同「热门」: 列表为空时整块收起 —— 否则首屏骨架期间这个「加载更多」
+                             按钮会贴到内容区顶部压在骨架上(用户 2026-12 报的那张截图)。 -->
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Visible" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding RecommendItems.Count}" Value="0">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
                         <Button Content="加载更多" Command="{Binding LoadMoreCommand}">
                             <Button.Style>
                                 <Style TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
