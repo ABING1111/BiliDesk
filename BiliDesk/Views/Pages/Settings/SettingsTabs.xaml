@@ -1290,6 +1290,33 @@
                                       IsChecked="{Binding DanmakuPillBackground, Mode=TwoWay}" />
                         </Grid>
 
+                        <!-- ===== 弹幕描边(2026-12-14 新增) =====
+                             ★ 为什么放在「胶囊底衬」下面: 两者都是**文字怎么呈现**的样式选择,
+                               底衬管背景, 这一行管字本身的墨色效果; 下面的滑杆才是细调。
+                             ★ 四档语义: 描边(默认, 细外圈) / 重墨(明显加粗的深色外圈) /
+                               45°投影(右下硬阴影, 不加圈) / 关(纯文字)。
+                               重墨与描边必须是两档, 不是"描边开关" —— 用户要的就是粗细可选。
+                             ★ 用与「弹幕速度」同款的胶囊单选组: 四档互斥, 看得到当前选中项。 -->
+                        <StackPanel Margin="0,14,0,0">
+                            <TextBlock Text="弹幕描边" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="描边为默认, 重墨更醒目; 45°投影只压一道右下阴影, 选「关」恢复纯文字"
+                                       Style="{StaticResource SettingsRowDescStyle}" />
+                            <WrapPanel Margin="0,10,0,0">
+                                <RadioButton Style="{StaticResource SettingsSpeedChipStyle}" GroupName="DanmakuTextEffect"
+                                             Content="重墨" Cursor="Hand"
+                                             IsChecked="{Binding DanmakuTextEffectIsHeavyInk, Mode=TwoWay}" />
+                                <RadioButton Style="{StaticResource SettingsSpeedChipStyle}" GroupName="DanmakuTextEffect"
+                                             Content="描边" Cursor="Hand" Margin="8,0,0,0"
+                                             IsChecked="{Binding DanmakuTextEffectIsOutline, Mode=TwoWay}" />
+                                <RadioButton Style="{StaticResource SettingsSpeedChipStyle}" GroupName="DanmakuTextEffect"
+                                             Content="45°投影" Cursor="Hand" Margin="8,0,0,0"
+                                             IsChecked="{Binding DanmakuTextEffectIsShadow45, Mode=TwoWay}" />
+                                <RadioButton Style="{StaticResource SettingsSpeedChipStyle}" GroupName="DanmakuTextEffect"
+                                             Content="关" Cursor="Hand" Margin="8,0,0,0"
+                                             IsChecked="{Binding DanmakuTextEffectIsOff, Mode=TwoWay}" />
+                            </WrapPanel>
+                        </StackPanel>
+
                         <!-- 不透明度 -->
                         <Grid Margin="0,14,0,0">
                             <Grid.ColumnDefinitions>

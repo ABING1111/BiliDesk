@@ -1601,6 +1601,9 @@ public partial class PlayerWindow : FluentWindow
         // 胶囊底衬开关(2026-11-05)同理是**用户偏好**: 换片必须保持,
         // 清了就等于"换个视频弹幕又变回纯文字" —— 那是用户马上会报上来的 bug。
         nameof(_danmakuPill),
+        // 弹幕文字效果(2026-12-14)同理是**用户偏好**: 换片必须保持,
+        // 清了就等于"换个视频弹幕又变回默认的描边"。
+        nameof(_danmakuTextEffect),
         nameof(_teardownDone),       // 拆解只做一次
         nameof(_playerRegistered),   // 注册计数, 生命周期是窗口而非片源
         // 倍速弹层/窗口几何记忆(2026-11-03 未提交改动, 位置 2026-11-07)的窗口级状态

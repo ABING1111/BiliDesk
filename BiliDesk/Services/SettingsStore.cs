@@ -244,6 +244,15 @@ public class SettingsStore
     /// </summary>
     public bool DanmakuPillBackground { get; set; } = true;
 
+    /// <summary>
+    /// 弹幕文字的墨色效果(2026-12-14 新增): 重墨 / 描边 / 45°投影 / 关。
+    ///
+    /// ★ 默认「描边」: 初始化值引用 DanmakuTextEffects.Default ⇒ 老配置缺字段时反序列化
+    ///   保留初始化值, 自动落到默认, 不需要版本兼容代码。
+    /// ★ 与 AppSettings.DanmakuTextEffect 是**读写契约**, 两处必须一致。
+    /// </summary>
+    public DanmakuTextEffect DanmakuTextEffect { get; set; } = DanmakuTextEffects.Default;
+
     // ------------------------------------------------------------ 列表屏蔽(FilterService)
 
     /// <summary>按标题屏蔽的关键词(包含匹配, 空格/逗号分隔)。与 AppSettings 同名属性是读写契约。</summary>
@@ -1203,6 +1212,8 @@ public class SettingsStore
             Helpers.DanmakuMotion.MinSpeedLevel, Helpers.DanmakuMotion.MaxSpeedLevel);
         // 胶囊底衬(2026-11-05): 纯 bool, 只需防止配置被手改成非布尔 —— 那一律当"开"。
         DanmakuPillBackground = s.DanmakuPillBackground;
+        // 文字效果(2026-12-14): 手改配置可能塞进未定义枚举值, 统一回落默认「描边」。
+        DanmakuTextEffect = Helpers.DanmakuTextEffects.Normalize(s.DanmakuTextEffect);
 
         // 列表屏蔽: 老配置没有这些字段 ⇒ 空串 / 空列表 = 不屏蔽, 正是期望的默认。
         // ★ 仍要清洗: 配置可能被手改坏(空项、重复、超长、负 mid),
@@ -1568,6 +1579,7 @@ public class SettingsStore
         DanmakuFontScalePercent = DanmakuFontScalePercent,
         DanmakuSpeedLevel = DanmakuSpeedLevel,
         DanmakuPillBackground = DanmakuPillBackground,
+        DanmakuTextEffect = DanmakuTextEffect,
         FilterTitleKeyword = FilterTitleKeyword,
         FilterUpKeyword = FilterUpKeyword,
         FilterBlockedUps = FilterBlockedUps,
@@ -2314,7 +2326,7 @@ public class SettingsStore
         bool? filterScroll = null, bool? filterFixed = null,
         bool? filterColorful = null, bool? filterAdvanced = null,
         int? opacityPercent = null, int? fontScalePercent = null, int? speedLevel = null,
-        bool? pillBackground = null)
+        bool? pillBackground = null, DanmakuTextEffect? textEffect = null)
     {
         var nextColorful = colorful ?? DanmakuColorful;
         var nextFScroll = filterScroll ?? DanmakuFilterScroll;
@@ -2329,6 +2341,8 @@ public class SettingsStore
             Helpers.DanmakuMotion.MinSpeedLevel, Helpers.DanmakuMotion.MaxSpeedLevel);
         // 胶囊底衬(2026-11-05): 同样走"传 null 表示不改"。
         var nextPill = pillBackground ?? DanmakuPillBackground;
+        // 文字效果(2026-12-14): 传 null = 不改; 传进来的值先收拢到合法档位。
+        var nextTextEffect = Helpers.DanmakuTextEffects.Normalize(textEffect ?? DanmakuTextEffect);
         var changed = enabled != DanmakuEnabled
             || areaPercent != DanmakuAreaPercent
             || smartFilter != DanmakuSmartFilter
@@ -2340,7 +2354,8 @@ public class SettingsStore
             || nextOpacity != DanmakuOpacityPercent
             || nextFont != DanmakuFontScalePercent
             || nextSpeed != DanmakuSpeedLevel
-            || nextPill != DanmakuPillBackground;
+            || nextPill != DanmakuPillBackground
+            || nextTextEffect != DanmakuTextEffect;
         DanmakuEnabled = enabled;
         DanmakuAreaPercent = Math.Clamp(areaPercent, 25, 100);
         DanmakuSmartFilter = smartFilter;
@@ -2353,6 +2368,7 @@ public class SettingsStore
         DanmakuFontScalePercent = nextFont;
         DanmakuSpeedLevel = nextSpeed;
         DanmakuPillBackground = nextPill;
+        DanmakuTextEffect = nextTextEffect;
         Save();
         if (changed) DanmakuSettingsChanged?.Invoke();
     }

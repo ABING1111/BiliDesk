@@ -2429,6 +2429,53 @@ public class SettingsViewModel : ObservableObject
         }
     }
 
+    // ---- 弹幕文字效果(2026-12-14): 重墨 / 描边 / 45°投影 / 关 ----
+    //
+    // ★ 写法与下面的"速度五档"完全一致: RadioButton 的 IsChecked 是 bool, 枚举是四档,
+    //   中间没有现成转换器, 所以每个档位给一个"读枚举、判等号、转发 setter"的投影属性。
+    //   四条都走 SetDanmakuTextEffect, 落库与广播只有一处。
+
+    /// <summary>是否选中「重墨」</summary>
+    public bool DanmakuTextEffectIsHeavyInk
+    {
+        get => Svc.Settings.DanmakuTextEffect == Helpers.DanmakuTextEffect.HeavyInk;
+        set { if (value) SetDanmakuTextEffect(Helpers.DanmakuTextEffect.HeavyInk); }
+    }
+
+    /// <summary>是否选中「描边」(默认档)</summary>
+    public bool DanmakuTextEffectIsOutline
+    {
+        get => Svc.Settings.DanmakuTextEffect == Helpers.DanmakuTextEffect.Outline;
+        set { if (value) SetDanmakuTextEffect(Helpers.DanmakuTextEffect.Outline); }
+    }
+
+    /// <summary>是否选中「45°投影」</summary>
+    public bool DanmakuTextEffectIsShadow45
+    {
+        get => Svc.Settings.DanmakuTextEffect == Helpers.DanmakuTextEffect.Shadow45;
+        set { if (value) SetDanmakuTextEffect(Helpers.DanmakuTextEffect.Shadow45); }
+    }
+
+    /// <summary>是否选中「关」(纯文字)</summary>
+    public bool DanmakuTextEffectIsOff
+    {
+        get => Svc.Settings.DanmakuTextEffect == Helpers.DanmakuTextEffect.Off;
+        set { if (value) SetDanmakuTextEffect(Helpers.DanmakuTextEffect.Off); }
+    }
+
+    /// <summary>切档: 走 UpdateDanmakuSettings 的可选参数, 然后把四个选中态一起刷新。</summary>
+    private void SetDanmakuTextEffect(Helpers.DanmakuTextEffect effect)
+    {
+        if (effect == Svc.Settings.DanmakuTextEffect) return;
+        Svc.Settings.UpdateDanmakuSettings(
+            Svc.Settings.DanmakuEnabled, Svc.Settings.DanmakuAreaPercent, Svc.Settings.DanmakuSmartFilter,
+            textEffect: effect);
+        OnPropertyChanged(nameof(DanmakuTextEffectIsHeavyInk));
+        OnPropertyChanged(nameof(DanmakuTextEffectIsOutline));
+        OnPropertyChanged(nameof(DanmakuTextEffectIsShadow45));
+        OnPropertyChanged(nameof(DanmakuTextEffectIsOff));
+    }
+
     /// <summary>速度可选值的文案列表(给播放器里的说明文案复用)</summary>
     public string[] DanmakuSpeedOptions => BiliDesk.Helpers.DanmakuMotion.SpeedLevelLabels;
 

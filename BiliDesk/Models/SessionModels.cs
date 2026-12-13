@@ -494,6 +494,15 @@ public class AppSettings
     public bool DanmakuPillBackground { get; set; } = true;
 
     /// <summary>
+    /// 弹幕文字的墨色效果(2026-12-14 新增): 重墨 / 描边 / 45°投影 / 关。
+    ///
+    /// ★ 默认「描边」—— 属性初始化值引用 DanmakuTextEffects.Default, 所以老配置缺这个字段时
+    ///   反序列化正好落到需求默认值, 不需要版本兼容代码; 已经显式存过档位的用户保持原选择。
+    /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
+    /// </summary>
+    public Helpers.DanmakuTextEffect DanmakuTextEffect { get; set; } = Helpers.DanmakuTextEffects.Default;
+
+    /// <summary>
     /// 弹幕类型过滤(只显示勾选的类型)。四个独立开关而不是位标志: 界面上就是四个胶囊按钮,
     /// 位运算每次都要拆合容易写错; 存 JSON 时 bool 可读、老配置缺字段自动拿默认值。
     /// 默认全部 true —— 过滤是减法功能, 默认不该动用户能看到的弹幕。
