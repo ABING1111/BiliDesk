@@ -7,7 +7,6 @@
         Width="1120" Height="760"
         MinWidth="480" MinHeight="340"
         WindowStartupLocation="CenterOwner"
-        WindowState="Maximized"
         WindowStyle="None" ResizeMode="CanResize"
         Background="#0B0B0B"
         UseLayoutRounding="True"
@@ -19,6 +18,12 @@
         窗口形态: WindowStyle=None + WindowChrome。顶栏 44px 既能拖动/双击还原, 又不占一行
         系统标题栏; 关闭键是自绘的(系统按钮全关掉了)。仍保持"独立非模态窗"——
         调用方(MediaActions.ShowImage)一行都不用改。
+
+        ★★★ 窗口大小/位置记忆(2026-12-13, 用户报"每次打开都是全屏, 不记忆大小"):
+          这里**不再写** WindowState="Maximized"。窗口默认以 1120×760 常规尺寸居中打开,
+          之后按关闭时的几何与最大化状态恢复 —— 规则与播放器/主界面同一套
+          (见 ImagePreviewWindow.xaml.cs 的"窗口几何记忆"一节与 Helpers/PlayerWindowPlacement)。
+          ★ 别再把 WindowState 写回来: 那会让"记住的大小"永远被最大化覆盖。
 
         ★ 为什么用 WindowChrome 而不是保留系统标题栏: 查看器要的是"画面占满窗口"。
           没有 WindowChrome 时 FluentWindow 会补回 WS_CAPTION, 顶上就多一条系统标题栏,
@@ -225,8 +230,15 @@
             </Button>
         </Grid>
 
-        <!-- 底部工具条: 四组; 窄窗自动折行 -->
-        <Border VerticalAlignment="Bottom" Background="#A6000000" Padding="10,8,10,10">
+        <!--
+            底部工具条: 四组; 窄窗自动折行。
+            ★★★ 2026-12-13 用户要求"去掉下方功能组件背后的黑色阴影背景":
+              这里原来还有一层 `Background="#A6000000"` 的通栏半透明黑带, 横贯整个窗口底部,
+              在图片下方压出一条明显的深色横条。**已删除**, 底部现在只剩每组自己的深色胶囊块。
+              可读性由 ViewerGroupStyle 的 #CC1B1B1B 圆角底保证 —— 压在浅色照片上照样读得出来。
+            ★ 别把 Background 加回来: 那正是用户要求去掉的那条黑带。
+        -->
+        <Border VerticalAlignment="Bottom" Padding="10,8,10,10">
             <WrapPanel HorizontalAlignment="Center" Orientation="Horizontal">
 
                 <!-- 原图 -->

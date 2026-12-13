@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -224,6 +224,45 @@ public class AppSettings
 
     /// <summary>上次主界面窗口左上角的 Y(DIP; null = 尚未记录, 保持居中)</summary>
     public int? MainWindowTop { get; set; }
+
+    // ------------------------------------------------------------ 图片查看器窗口几何
+
+    /// <summary>
+    /// 上次图片查看器窗口的宽度(DIP; 0 = 尚未记录, 用 XAML 默认 1120)。
+    ///
+    /// ★ 为什么需要它(2026-12-13 用户报"每次打开图片查看器都是全屏, 不记忆大小"):
+    ///   查看器原先在 XAML 里写死 `WindowState="Maximized"`, 而且**没有任何几何记忆** ——
+    ///   于是每点开一张图都铺满屏幕, 用户缩到合适大小后关掉, 下次又是全屏。
+    ///   这里与播放器/主界面用同一套 `Helpers.PlayerWindowPlacement` 规则收口。
+    /// ★ 老配置没有这个字段 ⇒ 反序列化保留 0 ⇒ "没记过", 首开按 XAML 的 1120×760 居中,
+    ///   不需要版本兼容代码。
+    /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
+    /// </summary>
+    public int ImageViewerWindowWidth { get; set; }
+
+    /// <summary>上次图片查看器窗口的高度(DIP; 0 = 尚未记录, 用 XAML 默认 760)。契约同 <see cref="ImageViewerWindowWidth"/>。</summary>
+    public int ImageViewerWindowHeight { get; set; }
+
+    /// <summary>
+    /// 上次图片查看器窗口左上角的 X(DIP; null = 尚未记录, 保持 CenterOwner 居中)。
+    /// ★ 用可空而不是 0 哨兵: (0,0) 是合法坐标(多屏布局常见), 必须能区分"没记过"。
+    /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
+    /// </summary>
+    public int? ImageViewerWindowLeft { get; set; }
+
+    /// <summary>上次图片查看器窗口左上角的 Y(DIP; null = 尚未记录, 保持居中)。契约同 <see cref="ImageViewerWindowLeft"/>。</summary>
+    public int? ImageViewerWindowTop { get; set; }
+
+    /// <summary>
+    /// 上次关闭图片查看器时窗口是否处于最大化(默认 false)。
+    ///
+    /// ★ 与 <see cref="ImageViewerWindowWidth"/> 分开一个字段: 几何与状态是两次独立判断
+    ///   (用户可能只拖了位置、或在最大化与常规之间切换而不改尺寸), 合并会让"尺寸没变"
+    ///   把状态变化一起吞掉。
+    /// ★ 老配置没有这个字段 ⇒ false ⇒ 与"上次不是最大化"一致, 不需要版本兼容。
+    /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
+    /// </summary>
+    public bool ImageViewerWindowMaximized { get; set; }
 
     /// <summary>
     /// LibVLC 网络缓冲(毫秒)。控制流式播放的预读深度: 越小越省内存, 越大越抗网络抖动。
@@ -621,4 +660,3 @@ public class AppSettings
     /// </summary>
     public bool BlockPcdn { get; set; } = true;
 }
-

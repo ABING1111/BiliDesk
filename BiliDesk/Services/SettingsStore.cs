@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -564,6 +564,31 @@ public class SettingsStore
     /// <summary>上一次主界面窗口左上角的 Y(DIP; null = 还没记过, 保持 CenterScreen 居中)</summary>
     public int? MainWindowTop { get; set; }
 
+    // ------------------------------------------------------------ 图片查看器窗口几何
+
+    /// <summary>
+    /// 上一次图片查看器窗口的宽度(DIP; 0 = 还没记过, 用 XAML 默认 1120)。
+    /// ★ 与 <see cref="Models.AppSettings.ImageViewerWindowWidth"/> 是读写契约。
+    /// </summary>
+    public int ImageViewerWindowWidth { get; set; }
+
+    /// <summary>上一次图片查看器窗口的高度(DIP; 0 = 还没记过, 用 XAML 默认 760)。契约同上。</summary>
+    public int ImageViewerWindowHeight { get; set; }
+
+    /// <summary>上一次图片查看器窗口左上角的 X(DIP; null = 还没记过, 保持 CenterOwner 居中)。契约同 <see cref="PlayerWindowLeft"/>。</summary>
+    public int? ImageViewerWindowLeft { get; set; }
+
+    /// <summary>上一次图片查看器窗口左上角的 Y(DIP; null = 还没记过, 保持居中)</summary>
+    public int? ImageViewerWindowTop { get; set; }
+
+    /// <summary>
+    /// 上次关闭图片查看器时窗口是否处于最大化(默认 false)。
+    /// ★ 与几何分开存: 尺寸与状态是两次独立判断, 合并会让"尺寸没变"吞掉状态变化
+    ///   (与 <see cref="PlayerWindowMaximized"/> 同一套理由)。
+    /// ★ 与 <see cref="Models.AppSettings.ImageViewerWindowMaximized"/> 是读写契约。
+    /// </summary>
+    public bool ImageViewerWindowMaximized { get; set; }
+
     /// <summary>主界面窗口记忆尺寸的合法下限(与 MainWindow.xaml 的 MinWidth/MinHeight 一致)</summary>
     public const int MainWindowMinWidth = 840;
 
@@ -587,6 +612,16 @@ public class SettingsStore
     /// (±32768 是 Win32 坐标的硬边界), 它只用来拦手改配置塞进的离谱值。
     /// </summary>
     public const int PlayerWindowPosLimit = 100000;
+
+    /// <summary>
+    /// 图片查看器窗口记忆尺寸的合法下限(与 ImagePreviewWindow.xaml 的 MinWidth/MinHeight 一致)。
+    /// ★ 上限直接复用播放器那组(<see cref="PlayerWindowMaxWidth"/> / <see cref="PlayerWindowMaxHeight"/>)
+    ///   与 <see cref="PlayerWindowPosLimit"/>: 两个窗口的合法区间本来就一样, 各写一份只会漂移。
+    /// </summary>
+    public const int ImageViewerWindowMinWidth = 480;
+
+    /// <inheritdoc cref="ImageViewerWindowMinWidth"/>
+    public const int ImageViewerWindowMinHeight = 340;
 
     /// <summary>
     /// LibVLC 的网络缓冲(毫秒)。
@@ -843,6 +878,49 @@ public class SettingsStore
         MainWindowHeight = h;
         MainWindowLeft = x;
         MainWindowTop = y;
+        Save();
+    }
+
+    /// <summary>
+    /// 记录图片查看器窗口大小与位置并落盘(2026-12-13)。规则与
+    /// <see cref="SetMainWindowPlacement"/> 完全一致: DIP 取整、坏尺寸丢弃、坏坐标沿用旧值,
+    /// 不做 0/负数的"清空"。
+    ///
+    /// ★ 没有"记住窗口大小"开关: 查看器的诉求就是"别再每次全屏", 加开关只会多一个要解释的概念。
+    ///   用户若想回到默认尺寸, 关掉窗口后再打开时手动拖一次即可覆盖记忆值。
+    /// </summary>
+    public void SetImageViewerWindowPlacement(double width, double height, double left, double top)
+    {
+        if (!double.IsFinite(width) || !double.IsFinite(height)) return;
+
+        var w = (int)Math.Round(width);
+        var h = (int)Math.Round(height);
+        if (!IsValidPlayerWindowSize(w, ImageViewerWindowMinWidth, PlayerWindowMaxWidth)) return;
+        if (!IsValidPlayerWindowSize(h, ImageViewerWindowMinHeight, PlayerWindowMaxHeight)) return;
+
+        int? x = double.IsFinite(left) ? (int)Math.Round(left) : null;
+        int? y = double.IsFinite(top) ? (int)Math.Round(top) : null;
+        if (!IsValidPlayerWindowPos(x, y)) { x = ImageViewerWindowLeft; y = ImageViewerWindowTop; }
+
+        if (ImageViewerWindowWidth == w && ImageViewerWindowHeight == h
+            && ImageViewerWindowLeft == x && ImageViewerWindowTop == y) return;
+
+        ImageViewerWindowWidth = w;
+        ImageViewerWindowHeight = h;
+        ImageViewerWindowLeft = x;
+        ImageViewerWindowTop = y;
+        Save();
+    }
+
+    /// <summary>
+    /// 记录"关闭图片查看器时是不是最大化", 并落盘。
+    /// ★ 与 <see cref="SetImageViewerWindowPlacement"/> 分开一个方法, 理由同
+    ///   <see cref="SetPlayerWindowMaximized"/>: 最大化状态和几何是两次独立判断。
+    /// </summary>
+    public void SetImageViewerWindowMaximized(bool value)
+    {
+        if (ImageViewerWindowMaximized == value) return;
+        ImageViewerWindowMaximized = value;
         Save();
     }
 
@@ -1194,6 +1272,20 @@ public class SettingsStore
         MainWindowLeft = hasMainWindowPos ? s.MainWindowLeft : null;
         MainWindowTop = hasMainWindowPos ? s.MainWindowTop : null;
 
+        // 图片查看器窗口几何(2026-12-13): 老配置没有这五个字段 ⇒ 0/null/false = "还没记过",
+        // 首开按 XAML 的 1120×760 居中, 与属性初始化值一致, 不需要版本兼容。
+        // ★ 清洗规则与上面两个窗口逐条对齐: 坏尺寸归 0(用默认), 坏坐标归 null(保持居中)。
+        ImageViewerWindowWidth =
+            IsValidPlayerWindowSize(s.ImageViewerWindowWidth, ImageViewerWindowMinWidth, PlayerWindowMaxWidth)
+                ? s.ImageViewerWindowWidth : 0;
+        ImageViewerWindowHeight =
+            IsValidPlayerWindowSize(s.ImageViewerWindowHeight, ImageViewerWindowMinHeight, PlayerWindowMaxHeight)
+                ? s.ImageViewerWindowHeight : 0;
+        var hasImageViewerPos = IsValidPlayerWindowPos(s.ImageViewerWindowLeft, s.ImageViewerWindowTop);
+        ImageViewerWindowLeft = hasImageViewerPos ? s.ImageViewerWindowLeft : null;
+        ImageViewerWindowTop = hasImageViewerPos ? s.ImageViewerWindowTop : null;
+        ImageViewerWindowMaximized = s.ImageViewerWindowMaximized;
+
         // 网络缓冲: 老配置缺字段 ⇒ AppSettings 的初始化值 1000(与旧版一致)。
         // ★ 这里仍要夹取: 手改配置可能塞进 0(等于关掉缓冲)或十万(白占内存)。
         // ★ 0 不能直接 Math.Clamp 成 300 —— 那会把"坏了的值"悄悄推进最容易卡的那一档。
@@ -1432,6 +1524,11 @@ public class SettingsStore
         MainWindowHeight = MainWindowHeight,
         MainWindowLeft = MainWindowLeft,
         MainWindowTop = MainWindowTop,
+        ImageViewerWindowWidth = ImageViewerWindowWidth,
+        ImageViewerWindowHeight = ImageViewerWindowHeight,
+        ImageViewerWindowLeft = ImageViewerWindowLeft,
+        ImageViewerWindowTop = ImageViewerWindowTop,
+        ImageViewerWindowMaximized = ImageViewerWindowMaximized,
         NetworkCachingMs = NetworkCachingMs,
         AutoBufferPolicy = AutoBufferPolicy,
         VideoOutputMode = VideoOutputMode,

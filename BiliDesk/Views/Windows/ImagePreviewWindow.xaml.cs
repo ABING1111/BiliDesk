@@ -6,9 +6,11 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using BiliDesk.Helpers;
 using BiliDesk.Services;
 
@@ -132,6 +134,15 @@ public partial class ImagePreviewWindow : FluentWindow
     public ImagePreviewWindow()
     {
         InitializeComponent();
+
+        // ★ 窗口几何记忆必须在 Show() 之前套用(2026-12-13): 晚于 Show 会先按 XAML 的
+        //   1120×760 闪一下再跳到记忆尺寸。位置还要配合 WindowStartupLocation=Manual,
+        //   否则 WPF 会用 CenterOwner 的居中结果覆盖手写的 Left/Top。
+        ApplyRememberedWindowPlacement();
+        SizeChanged += (_, _) => QueueWindowPlacementSave();
+        LocationChanged += (_, _) => QueueWindowPlacementSave();
+        SourceInitialized += OnPlacementSourceInitialized;
+        Loaded += (_, _) => ReapplyRememberedPlacement();
 
         PreviewImage.SizeChanged += (_, _) => UpdateZoomText();
         KeyDown += OnKey;
@@ -1149,6 +1160,303 @@ public partial class ImagePreviewWindow : FluentWindow
         }
     }
 
+    // ------------------------------------------------------------ 窗口几何记忆(2026-12-13)
+    //
+    // ★★★ 为什么需要这一节(用户报"每次打开图片查看器都是全屏, 不记忆大小"):
+    //   查看器原来在 XAML 里写死 `WindowState="Maximized"`, 而且**完全没有**几何记忆 ——
+    //   于是每点开一张图都铺满屏幕, 用户缩到合适大小后关掉, 下次又是全屏。
+    //   现在改成"默认 1120×760 常规窗口 + 记住上次的大小/位置/最大化状态"。
+    //
+    // ★ 规则**完全复用**播放器与主界面那一套(Helpers/PlayerWindowPlacement), 不另写一份:
+    //   按虚拟桌面夹取(多屏负坐标合法)、保证至少 160×120 可见。三个窗口同一套口径,
+    //   免得以后某处悄悄漂移。
+    //
+    // ★ 采集时机与播放器一致: SizeChanged/LocationChanged 走 600ms 尾部防抖(拖动时每帧都来,
+    //   直接写盘会卡拖动), 拖动结束(WM_EXITSIZEMOVE)立刻补一次。几何**只采进快照**,
+    //   落盘只认快照 —— 绝不在关闭时读 RestoreBounds(那时它已被 WPF 清空, 见 _normalPlacement)。
+    //   只在**常规态**采: 最大化/最小化时 ActualWidth/Height 是屏幕尺寸, 存进去下次就"一开就铺满"。
+
+    /// <summary>几何落盘的尾部防抖(ms)。拖动时每帧都发 SizeChanged/LocationChanged。</summary>
+    private const int PlacementSaveDelayMs = 600;
+
+    /// <summary>记忆位置不可用时, 至少留多少可见面积(与播放器/主界面同一套救援标准)。</summary>
+    private const double PlacementVisibleMinWidth = 160;
+    private const double PlacementVisibleMinHeight = 120;
+
+    private DispatcherTimer? _placementTimer;
+
+    /// <summary>构造期套用的记忆位置(供 Loaded 时按真实 DPI 二次套用)。</summary>
+    private PlayerWindowPlacement.PlacementRect? _rememberedPlacement;
+
+    /// <summary>首次布局 + 二次定位结束前不采几何 —— 那时读到的是默认居中/半成品布局。</summary>
+    private bool _placementArmed;
+
+    /// <summary>
+    /// 本次窗口是否应该在实体化后直接进入最大化(上次关闭时是最大化)。
+    /// ★ 由 <see cref="ApplyRememberedWindowPlacement"/> 置位, 在 <c>SourceInitialized</c> 里兑现 ——
+    ///   原因见 <see cref="OnPlacementSourceInitialized"/>。
+    /// </summary>
+    private bool _restoreMaximized;
+
+    /// <summary>
+    /// 最后一次"常规态"的完整几何(DIP)。最大化/最小化期间不更新。
+    ///
+    /// ★★★ 为什么必须自己存一份, 不能在关闭时读 <see cref="Window.RestoreBounds"/>
+    ///   (2026-12-13 真机实测踩到): WPF 在 HWND 销毁时会**把 RestoreBounds 清成 Empty**,
+    ///   而 `Closed` 事件恰好在那个时机之后到达 —— 探针实测:
+    ///     Closed 之前  restore=120,90.4,980,700   (正常)
+    ///     Closed 之中  restore=Empty             (已被清掉)
+    ///   ⇒ 关闭时读它会得到 0 尺寸, 于是"最大化关闭 → 重开仍最大化"整条链路失效
+    ///   (maximized 记成 false, 常规几何也写不进去)。播放器那边同样只认自己的快照
+    ///   (见 PlayerWindow 的 _normalPlacement), 这里是同一套做法。
+    /// </summary>
+    private PlayerWindowPlacement.PlacementRect _normalPlacement;
+
+    /// <summary>快照是否有效(0 尺寸 / NaN 都视为没有)。</summary>
+    private bool _hasNormalPlacement;
+
+    /// <summary>
+    /// 套用设置里记住的窗口宽高、位置与最大化状态(构造函数里调, Show 之前)。
+    ///
+    /// ★ 没记过(宽或高为 0)就什么都不做 —— 保持 XAML 的 1120×760 + CenterOwner 居中,
+    ///   这正是"首次使用"应有的样子(而不是以前那样一开就最大化)。
+    /// ★ 尺寸要夹进**当前主屏工作区**: 用户换到更小的显示器/改过缩放后, 旧尺寸不能把窗口顶出屏幕。
+    /// ★ 位置必须配合 WindowStartupLocation=Manual, 否则 WPF 会用 CenterOwner 覆盖手写的 Left/Top。
+    /// ★ 最大化**不在这里设**: 构造期设会让 RestoreBounds 记成整屏尺寸(见
+    ///   <see cref="OnPlacementSourceInitialized"/>), 这里只置标记, 等窗口实体化后兑现。
+    /// </summary>
+    private void ApplyRememberedWindowPlacement()
+    {
+        var w = Svc.Settings.ImageViewerWindowWidth;
+        var h = Svc.Settings.ImageViewerWindowHeight;
+        if (w <= 0 || h <= 0) return;
+
+        var maxW = Math.Max(MinWidth, SystemParameters.WorkArea.Width - 32);
+        var maxH = Math.Max(MinHeight, SystemParameters.WorkArea.Height - 32);
+        Width = Math.Clamp((double)w, MinWidth, maxW);
+        Height = Math.Clamp((double)h, MinHeight, maxH);
+
+        // 没记过位置 ⇒ 保持 XAML 的 CenterOwner, 只还原大小。
+        if (Svc.Settings.ImageViewerWindowLeft is not { } left ||
+            Svc.Settings.ImageViewerWindowTop is not { } top) return;
+
+        var virtualScreen = new PlayerWindowPlacement.PlacementRect(
+            SystemParameters.VirtualScreenLeft,
+            SystemParameters.VirtualScreenTop,
+            SystemParameters.VirtualScreenWidth,
+            SystemParameters.VirtualScreenHeight);
+        var clamped = PlayerWindowPlacement.ClampToBounds(
+            new PlayerWindowPlacement.PlacementRect(left, top, Width, Height),
+            virtualScreen,
+            PlacementVisibleMinWidth, PlacementVisibleMinHeight);
+
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Left = clamped.Left;
+        Top = clamped.Top;
+        _rememberedPlacement = clamped;
+
+        // 上次关闭时是最大化 ⇒ 这次也直接最大化(几何已写好, RestoreBounds 才是对的)。
+        if (PlayerWindowPlacement.ShouldRestoreMaximized(
+                rememberPlacement: true,
+                savedMaximized: Svc.Settings.ImageViewerWindowMaximized,
+                clamped, MinWidth, MinHeight))
+        {
+            // ★ 必须先把"最大化前"的常规几何存进快照: 一旦进入最大化, CaptureNormalPlacement
+            //   就不再采(那时 ActualWidth/Height 是屏幕尺寸)。少了这一步, 用户"打开就最大化、
+            //   直接关掉"会把常规几何整个丢掉, 下次只能退化成默认尺寸。
+            _normalPlacement = clamped;
+            _hasNormalPlacement = true;
+            // ★★★ 这里**不能**直接 `WindowState = Maximized`(2026-12-13 真机探针实测):
+            //   构造期 HWND 还没建出来, 此时设最大化会让 WPF 用"显示器尺寸"当 RestoreBounds,
+            //   于是点还原时窗口变成整屏大小(探针实测 980 → 1536)。必须等窗口实体化
+            //   (SourceInitialized, 几何已经落到 HWND 上)之后再最大化 —— 见
+            //   OnPlacementSourceInitialized。播放器同样是在 Show 之后的路径里做的。
+            _restoreMaximized = true;
+        }
+    }
+
+    /// <summary>
+    /// 窗口实体化(HWND 已建、几何已落上去)后兑现"上次是最大化"这件事。
+    /// </summary>
+    private void OnPlacementSourceInitialized(object? sender, EventArgs e)
+    {
+        // ★★★ 为什么最大化放在这里而不是构造期(2026-12-13 探针实测):
+        //   构造期设 WindowState=Maximized 时 HWND 还不存在, WPF 会把 RestoreBounds 记成
+        //   "整块显示器尺寸"(探针: 记下的 980×700 被换成 1536×816), 用户点还原就变成全屏大小。
+        //   在 SourceInitialized(HWND 已建、几何已落上去)之后再最大化, RestoreBounds 才是
+        //   我们刚写好的常规几何 —— "最大化关闭 → 重开最大化 → 还原回原尺寸"整条链路才对。
+        if (!_restoreMaximized) return;
+        _restoreMaximized = false;
+        WindowState = WindowState.Maximized;
+    }
+
+    /// <summary>
+    /// 窗口实体化后按真实 DPI 再套一次位置, 然后按"离它最近的显示器"确认可见性,
+    /// 最后才放开几何采集。
+    ///
+    /// ★ 为什么必须再做一次(dotnet/wpf#4127): WPF 的 Left/Top 在窗口创建**之前**是按
+    ///   "猜的显示器 DPI"换算的; PerMonitorV2 + 125%/150% 缩放下会换算错, 表现就是
+    ///   "第一次打开(居中)正常, 第二次打开(按记忆定位)跑到左上角"。
+    /// ★ 可见性兜底放到 Loaded 优先级: 等 WPF 处理完可能的 WM_DPICHANGED 再按真实显示器判断。
+    /// </summary>
+    private void ReapplyRememberedPlacement()
+    {
+        if (_rememberedPlacement is { } target)
+        {
+            Left = target.Left;
+            Top = target.Top;
+        }
+
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            EnsureVisibleOnScreen();
+            // 放开采集闸门之前先采一次: 覆盖"用户打开后没动就关闭"这一最常见的情况。
+            CaptureNormalPlacement();
+            _placementArmed = true;
+        }));
+    }
+
+    /// <summary>
+    /// 副屏被拔掉 / 显示器重新排列后, 记忆点可能落在虚拟桌面的"洞"里(虚拟桌面矩形包含屏幕间隙)。
+    /// 按真实显示器兜一次: 可见面积不足就把窗口居中到那块显示器的工作区。
+    /// </summary>
+    private void EnsureVisibleOnScreen()
+    {
+        try
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero) return;
+
+            var screen = System.Windows.Forms.Screen.FromHandle(hwnd);
+            if (screen == null) return;
+
+            var dpi = VisualTreeHelper.GetDpi(this);
+            var scaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1;
+            var scaleY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1;
+            var work = new PlayerWindowPlacement.PlacementRect(
+                screen.WorkingArea.Left / scaleX,
+                screen.WorkingArea.Top / scaleY,
+                screen.WorkingArea.Width / scaleX,
+                screen.WorkingArea.Height / scaleY);
+            var actual = new PlayerWindowPlacement.PlacementRect(Left, Top, ActualWidth, ActualHeight);
+            if (PlayerWindowPlacement.IntersectionArea(actual, work)
+                >= PlacementVisibleMinWidth * PlacementVisibleMinHeight) return;
+
+            var w = Math.Min(actual.Width, work.Width);
+            var h = Math.Min(actual.Height, work.Height);
+            Width = w;
+            Height = h;
+            Left = work.Left + (work.Width - w) / 2;
+            Top = work.Top + (work.Height - h) / 2;
+        }
+        catch
+        {
+            // 拿不到屏幕/窗口句柄时保持现状: 位置记忆失败不该影响看图
+        }
+    }
+
+    /// <summary>几何变化 → (重新)启动落盘定时器。首次定位/最大化期间由 <see cref="_placementArmed"/> 挡住。</summary>
+    private void QueueWindowPlacementSave()
+    {
+        if (!_placementArmed) return;
+        if (!IsLoaded || _closed || WindowState != WindowState.Normal) return;
+
+        // ★ 先把这一帧的几何采进快照, 再排落盘: 拖动中每帧都会进来, 快照永远是最新的常规几何;
+        //   而真正写盘由 600ms 防抖合并(见 OnPlacementSaveTick)。
+        CaptureNormalPlacement();
+
+        _placementTimer ??= new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(PlacementSaveDelayMs)
+        };
+        _placementTimer.Tick -= OnPlacementSaveTick;
+        _placementTimer.Tick += OnPlacementSaveTick;
+        _placementTimer.Stop();
+        _placementTimer.Start();
+    }
+
+    private void OnPlacementSaveTick(object? sender, EventArgs e)
+    {
+        _placementTimer?.Stop();
+        PersistWindowPlacement();
+    }
+
+    /// <summary>
+    /// 用户刚结束一次"拖窗口 / 拖边缘"(WM_EXITSIZEMOVE)。
+    /// ★ 这是常规几何最可靠的时刻: 模态循环结束、窗口已停在最终位置。在这里立刻落盘,
+    ///   进程随后就算被杀也不会丢记忆。
+    /// </summary>
+    protected override void OnModalMoveResizeEnded()
+    {
+        base.OnModalMoveResizeEnded();
+        if (_closed || !IsLoaded) return;
+        CaptureNormalPlacement();
+        PersistWindowPlacement();
+    }
+
+    /// <summary>
+    /// 最大化/还原状态变化。
+    /// ★ 只在"还原到常规态"时补采一次快照: 从最大化点还原后窗口会回到常规几何,
+    ///   那之后用户可能直接关闭 —— 不补采的话快照还停在最大化之前那次的值上
+    ///   (通常一样, 但系统可能按显示器几何重新摆放, 差值会被存进去)。
+    /// ★ 进入最大化时**不采**: 那时 ActualWidth/Height 是屏幕尺寸, 采了就"一开就铺满"。
+    /// </summary>
+    protected override void OnStateChanged(EventArgs e)
+    {
+        base.OnStateChanged(e);
+        if (_closed || !IsLoaded) return;
+
+        // 用 Loaded 优先级补采: 状态刚变化时 ActualWidth/Height 可能还是旧值。
+        if (WindowState == WindowState.Normal)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                if (_closed) return;
+                CaptureNormalPlacement();
+            }));
+        }
+    }
+
+    /// <summary>
+    /// 从当前窗口值采一份**常规态**快照。最大化/最小化/未布局时一律不采。
+    /// ★ 这是几何记忆的唯一数据来源 —— 落盘只认这份快照, 绝不在关闭时读 RestoreBounds
+    ///   (那时它已被 WPF 清空, 见 <see cref="_normalPlacement"/> 的实测说明)。
+    /// </summary>
+    private void CaptureNormalPlacement()
+    {
+        if (!IsLoaded || _closed) return;
+        if (WindowState != WindowState.Normal) return;
+        if (ActualWidth < 100 || ActualHeight < 100) return;
+
+        var rect = new PlayerWindowPlacement.PlacementRect(Left, Top, ActualWidth, ActualHeight);
+        if (!PlayerWindowPlacement.IsUsable(rect, 100, 100)) return;
+
+        _normalPlacement = rect;
+        _hasNormalPlacement = true;
+    }
+
+    /// <summary>
+    /// 把**快照**里的常规几何 + 当前最大化状态写进设置。拖动结束/防抖到点/关闭都会调。
+    ///
+    /// ★ 几何与状态必须**同一时刻**写: 只写状态会让"最大化关闭"重开时还原到旧尺寸,
+    ///   只写几何又会让最大化状态丢失(播放器那边同款理由, 见 PersistNormalPlacement)。
+    /// ★ 最小化关闭: 不采、不写, 保留上一次的好值。
+    /// </summary>
+    private void PersistWindowPlacement()
+    {
+        _placementTimer?.Stop();
+
+        if (_closed) return;
+        // 最小化: 几何不可信, 保留上一次的好值(绝不写 0/屏幕尺寸进配置)。
+        if (WindowState == WindowState.Minimized) return;
+        if (!_hasNormalPlacement) return;
+
+        Svc.Settings.SetImageViewerWindowPlacement(
+            _normalPlacement.Width, _normalPlacement.Height,
+            _normalPlacement.Left, _normalPlacement.Top);
+        Svc.Settings.SetImageViewerWindowMaximized(WindowState == WindowState.Maximized);
+    }
+
     // ------------------------------------------------------------ 生命周期
 
     private void CancelLoad()
@@ -1165,6 +1473,10 @@ public partial class ImagePreviewWindow : FluentWindow
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        // ★ 关闭时**不再采几何**(这时 RestoreBounds 已被 WPF 清空, 见 _normalPlacement 的说明),
+        //   只用已经采好的快照落盘。放在最前面: 后面拆画面层会让 ActualWidth/Height 归零。
+        PersistWindowPlacement();
+
         _closed = true;
         _loadGen++;
         _prefetchGen++;
