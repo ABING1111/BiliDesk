@@ -2055,11 +2055,9 @@
                                                             Tag="follow" ToolTip="关注/取消关注"
                                                             Click="OnEndFollowClick">
                                                         <StackPanel Orientation="Horizontal">
-                                                            <Path Width="12" Height="12" Stretch="Uniform"
-                                                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                                                  Data="M 12,21 L 10.55,19.65 C 5.4,15.04 2,12.05 2,8.5 C 2,5.42 4.42,3 7.5,3 C 9.24,3 10.91,3.81 12,5.08 C 13.09,3.81 14.76,3 16.5,3 C 19.58,3 22,5.42 22,8.5 C 22,12.05 18.6,15.04 13.45,19.65 Z" />
+                                                            <!-- 2026-12: 用户要求去掉左侧爱心图标, 只保留「+」加号(已含在文案里)。 -->
                                                             <TextBlock x:Name="EndFollowLabel" Text="+ 关注"
-                                                                       FontSize="{DynamicResource Fs120}" Margin="5,0,0,0" />
+                                                                       FontSize="{DynamicResource Fs120}" Margin="0" />
                                                         </StackPanel>
                                                     </Button>
                                                 </StackPanel>
@@ -3384,13 +3382,8 @@
                                         Click="OnFollowClick" Padding="12,5" VerticalAlignment="Center"
                                         Tag="follow" ToolTip="关注/取消关注">
                                     <StackPanel Orientation="Horizontal">
-                                        <!-- 爱心图标(矢量, 不依赖字体)。
-                                             Fill 跟随按钮的 Foreground: 未关注=TextOnAccent(白),
-                                             已关注=TextSecondary(灰) —— 写死 White 会在灰底上糊成一片。 -->
-                                        <Path Width="12" Height="12" Stretch="Uniform"
-                                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                              Data="M 12,21 L 10.55,19.65 C 5.4,15.04 2,12.05 2,8.5 C 2,5.42 4.42,3 7.5,3 C 9.24,3 10.91,3.81 12,5.08 C 13.09,3.81 14.76,3 16.5,3 C 19.58,3 22,5.42 22,8.5 C 22,12.05 18.6,15.04 13.45,19.65 Z" />
-                                        <TextBlock x:Name="FollowLabel" Text="+ 关注" FontSize="{DynamicResource Fs120}" Margin="5,0,0,0" />
+                                        <!-- 2026-12: 用户要求去掉左侧爱心图标, 只保留「+」加号(已含在文案里)。 -->
+                                        <TextBlock x:Name="FollowLabel" Text="+ 关注" FontSize="{DynamicResource Fs120}" Margin="0" />
                                     </StackPanel>
                                 </Button>
                             </Grid>
