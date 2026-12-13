@@ -309,10 +309,14 @@ public partial class PlayerWindow : FluentWindow
     ///
     /// ★★ 2026-10-13 用户报"相关视频只有 8 个, 添加更多视频, 往下滑刷新":
     ///   接口一次就返 40 条且翻页无效(实测 ps/pn 都不影响, 见 GetRelatedAsync 的说明),
-    ///   所以这里把**全量 40 条**存在 <see cref="_relatedAll"/>, 界面只挂前
+    ///   所以这里把结果存在 <see cref="_relatedAll"/>, 界面只挂前
     ///   <see cref="RelatedPageSize"/> 条; 滚到附近时由 <see cref="ShowMoreRelated"/>
     ///   再补一批。列表用 <see cref="_relatedItems"/> 这个 ObservableCollection, 追加即刷新,
     ///   不重排已有卡片(详见该字段的说明)。
+    ///
+    /// ★★ 2026-12-13 用户要求"接口返回的 40 条砍成 10 条, 只允许划 10 条":
+    ///   落库前先截到 <see cref="RelatedMaxItems"/> 条 —— 首屏 5 + 补一批 5 就到顶,
+    ///   自动连播队列与「已关注」回填也只用这 10 条, 不会再多请求/多展示。
     /// </summary>
     private async Task LoadRelatedAsync(string bvid)
     {
@@ -374,26 +378,28 @@ public partial class PlayerWindow : FluentWindow
             return;
         }
 
-        _relatedAll = items;
+        // ★ 只保留前 10 条(2026-12-13 用户要求)。GetRange 会复制一份引用列表, 之后
+        //   AppendRelatedRange/MarkRelatedFollowedAsync/自动连播都从这份截断后的列表走。
+        _relatedAll = items.Count > RelatedMaxItems ? items.GetRange(0, RelatedMaxItems) : items;
 
         // 自动连播: 这份列表就是"固定播放队列"(只有会话起点那一份会被采纳, 见实现说明)。
         //   优先级上它排在分P / 合集链之后 —— 前两者都接不上时才轮到相关视频。
-        ApplyAutoPlayVideoChain(bvid, items);
+        ApplyAutoPlayVideoChain(bvid, _relatedAll);
 
         // 播完页可能正显示着(用户在播完页上改了设置/换了片又重新播完): 推荐网格同步刷新。
         if (_endPageVisible) RefreshEndRelated();
 
         if (showPanel)
         {
-            // 先挂第一批(打开播放器先看到 5 条, 不一下铺满 40 条)
-            _relatedShown = Math.Min(RelatedPageSize, items.Count);
+            // 先挂第一批(打开播放器先看到 5 条, 不一下铺满)
+            _relatedShown = Math.Min(RelatedPageSize, _relatedAll.Count);
             AppendRelatedRange(0, _relatedShown);
             if (IsRestoringInfoScrollForCurrentVideo) QueueInfoScrollRestore();
 
             // 相关接口(archive/related)与热门同构, 字段表里没有 is_followed:
             // 卡片先出来, 再异步补「已关注」标签(与搜索页同一套做法)。
             // ★ 面板不显示时这一步纯属白打一次接口, 跳过。
-            MarkRelatedFollowedAsync(items, gen).Forget();
+            MarkRelatedFollowedAsync(_relatedAll, gen).Forget();
         }
     }
 
@@ -401,14 +407,14 @@ public partial class PlayerWindow : FluentWindow
     /// 相关视频展示后, 异步给卡片补「已关注」标签(2026-11-14)。
     ///
     /// 相关接口不下发 is_followed, 只能拿本批作者的 mid 去
-    /// <see cref="ApiClient.GetFollowedMidsAsync"/> 批量问一次(一次最多 40 个,
-    /// 而接口正好一次返 40 条)。三条约束与搜索页完全一致:
+    /// <see cref="ApiClient.GetFollowedMidsAsync"/> 批量问一次(接口一次最多 40 个,
+    /// 这里传的是截断后的整批列表, 最多 10 个)。三条约束与搜索页完全一致:
     ///   · **不挡列表**: 卡片先出来, 关注状态回来后再改 IsAuthorFollowed ——
     ///     VideoItem 带 INPC, 标签会自己出现, 不需要重挂 ItemsSource;
     ///   · **按代次丢弃**: 换片后在飞的这批 mid 已经不属于当前视频, 直接跳过;
     ///   · **失败静默**: 未登录时这个接口本来就是 -101, 标签只是装饰。
     ///
-    /// ★ 给**整批 40 条**打标而不是只给首屏 5 条: ShowMoreRelated 后续补的是同一批
+    /// ★ 给**整批已截断的列表**(最多 10 条)打标而不是只给首屏 5 条: ShowMoreRelated 后续补的是同一批
     ///   条目对象, 标签已经在数据上, 滚到第 9 条时不会又变回没有。
     /// </summary>
     private async Task MarkRelatedFollowedAsync(IReadOnlyList<VideoItem> items, int gen)
@@ -546,11 +552,19 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>相关视频每批抬高多少目标条数(滚到附近时按这个量往后推)</summary>
     /// ★ 2026-12-13 由 8 降到 5: 用户要求"少显示几条、把剩下的卡片放大", 卡片从 96×54 长到 128×72
-    ///   以后再挂 8 条, 首屏就只剩半列能看。条数只是"一次挂几张", 接口的 40 条仍在
-    ///   <see cref="_relatedAll"/> 里, 继续往下滚会按同样的步长补上。
+    ///   以后再挂 8 条, 首屏就只剩半列能看。条数只是"一次挂几张", 继续往下滚会按同样的步长补,
+    ///   总数由 <see cref="RelatedMaxItems"/> 封顶(10 条)。
     private const int RelatedPageSize = 5;
 
-    /// <summary>当前视频的相关视频**全量**(接口一次给 40 条; 界面最终挂到 <see cref="_relatedShown"/> 条)</summary>
+    /// <summary>
+    /// 相关视频最多保留/展示多少条(2026-12-13 用户要求: 接口给 40 条, 只允许划 10 条)。
+    /// ★ 截断在 <see cref="LoadRelatedAsync"/> 落库那一步, 之后补页、自动连播队列、
+    ///   「已关注」回填都从截断后的列表走 —— 只需要这一处上限, 各条链路不会各自漂移。
+    /// </summary>
+    private const int RelatedMaxItems = 10;
+
+    /// <summary>当前视频的相关视频**全量**(接口一次给 40 条, 落库时截到 <see cref="RelatedMaxItems"/> 条;
+    /// 界面最终挂到 <see cref="_relatedShown"/> 条)</summary>
     private List<VideoItem> _relatedAll = new();
 
     /// <summary>
@@ -923,6 +937,14 @@ public partial class PlayerWindow : FluentWindow
         // 其它换片入口(推荐卡/连播/合集/直播/本地)则必须作废旧快照并撤掉占位。
         if (_infoScrollRestore is { } restore && restore.Bvid != _currentBvid)
             CancelInfoScrollRestore();
+
+        // ★★★ 换到另一条片源时把信息栏滚回顶部(2026-12-13 用户报"换新视频后右侧又滑到上一条的位置"):
+        //   ScrollViewer 的**目标偏移**不会因为内容变矮而丢掉 —— 内容塌缩时它只把显示位置夹回去,
+        //   等新视频的相关视频长出来, 它又把旧偏移(夹到新的可滚动高度)恢复出来,
+        //   看上去就是"新播放器自己往下滑到原先的位置"(离线探针 500 → Reset 后 0 → 新内容后 91.2 复现)。
+        //   所以要在清内容之前显式把目标写成 0。
+        //   历史前进/后退例外: 那时 BeginInfoScrollRestore 已经存了快照, 恢复逻辑自己会滚回原位。
+        if (_infoScrollRestore == null) InfoScroll?.ScrollToTop();
 
         // ★ 自动连播: 换片就收掉倒计时。本条换片可能是连播自己发起的(已经停表, 幂等),
         //   更可能是用户手动换的 —— 后者若还留着倒计时, 它会在新片播到一半时突然换走。
