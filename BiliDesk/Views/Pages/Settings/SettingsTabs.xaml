@@ -413,6 +413,36 @@
                                 Value="{Binding AcrylicOpacityDark, Mode=TwoWay}" />
                     </Grid>
 
+                    <Border Style="{StaticResource SettingsRowDivider}" />
+
+                    <!-- 骨架屏动效(2026-12-13 新增; 原误放在「播放」→「播放页」, 现归「外观」):
+                         骨架屏在全站卡片/列表页 + 播放器面板都会出现, 它是**全站观感偏好**,
+                         与配色、材质、字体同属一类, 而不是"播放页里显示什么"那种播放器专属项。
+                         ★ 三档而不是一个开关: 默认「跟随系统」是最重要的语义 —— 用户在 Windows
+                           里关掉了「动画效果」, 程序再强制播就是逆行。用与「窗口背景材质」
+                           「主题色来源」同款的 SegmentRadioStyle 胶囊组, 不另造控件语言。
+                         ★ 立即生效: SkeletonHost 每次显形/重启呼吸时现读这个档位
+                           (见 SettingsStore.SetSkeletonMotionMode 的说明)。 -->
+                    <StackPanel Style="{StaticResource SettingsRowStyle}">
+                        <TextBlock Text="骨架屏动效" Style="{StaticResource SettingsRowTitleStyle}" />
+                        <TextBlock Text="{Binding SkeletonMotionHint}"
+                                   Style="{StaticResource SettingsRowDescStyle}" />
+                        <Border HorizontalAlignment="Left" Background="{DynamicResource InputBackgroundBrush}"
+                                CornerRadius="9" Padding="3" Margin="0,12,0,0">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton GroupName="SkeletonMotionGroup" Style="{StaticResource SegmentRadioStyle}"
+                                             Content="跟随系统"
+                                             IsChecked="{Binding IsSkeletonMotionFollowSystem, Mode=TwoWay}" />
+                                <RadioButton GroupName="SkeletonMotionGroup" Style="{StaticResource SegmentRadioStyle}"
+                                             Content="总是播放" Margin="6,0,0,0"
+                                             IsChecked="{Binding IsSkeletonMotionAlways, Mode=TwoWay}" />
+                                <RadioButton GroupName="SkeletonMotionGroup" Style="{StaticResource SegmentRadioStyle}"
+                                             Content="不播放" Margin="6,0,0,0"
+                                             IsChecked="{Binding IsSkeletonMotionNever, Mode=TwoWay}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
                 </StackPanel>
             </Border>
 
@@ -853,33 +883,6 @@
                                   VerticalAlignment="Center"
                                   IsChecked="{Binding ShowRelatedVideos, Mode=TwoWay}" />
                     </Grid>
-                    <Border Style="{StaticResource SettingsRowDivider}" />
-
-                    <!-- 骨架屏动效(2026-12-13): 加载期间的占位块要不要呼吸。
-                         ★ 三档而不是一个开关: 默认「跟随系统」是最重要的语义 —— 用户在 Windows
-                           里关掉了「动画效果」, 程序再强制播就是逆行。用与「窗口背景材质」
-                           「主题色来源」同款的 SegmentRadioStyle 胶囊组, 不另造控件语言。
-                         ★ 立即生效: SkeletonHost 每次显形/重启呼吸时现读这个档位
-                           (见 SettingsStore.SetSkeletonMotionMode 的说明)。 -->
-                    <StackPanel Style="{StaticResource SettingsRowStyle}">
-                        <TextBlock Text="骨架屏动效" Style="{StaticResource SettingsRowTitleStyle}" />
-                        <TextBlock Text="{Binding SkeletonMotionHint}"
-                                   Style="{StaticResource SettingsRowDescStyle}" />
-                        <Border HorizontalAlignment="Left" Background="{DynamicResource InputBackgroundBrush}"
-                                CornerRadius="9" Padding="3" Margin="0,12,0,0">
-                            <StackPanel Orientation="Horizontal">
-                                <RadioButton GroupName="SkeletonMotionGroup" Style="{StaticResource SegmentRadioStyle}"
-                                             Content="跟随系统"
-                                             IsChecked="{Binding IsSkeletonMotionFollowSystem, Mode=TwoWay}" />
-                                <RadioButton GroupName="SkeletonMotionGroup" Style="{StaticResource SegmentRadioStyle}"
-                                             Content="总是播放" Margin="6,0,0,0"
-                                             IsChecked="{Binding IsSkeletonMotionAlways, Mode=TwoWay}" />
-                                <RadioButton GroupName="SkeletonMotionGroup" Style="{StaticResource SegmentRadioStyle}"
-                                             Content="不播放" Margin="6,0,0,0"
-                                             IsChecked="{Binding IsSkeletonMotionNever, Mode=TwoWay}" />
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
                     <!-- 自动连播(2026-11-19): 播完自动播下一条。
