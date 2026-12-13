@@ -262,13 +262,21 @@
             </Grid>
         </ScrollViewer>
 
+        <!-- ===== 首屏骨架(2026-12-13) =====
+             取代原来的居中大转圈。绑 ShowSkeleton(Loading/翻页/播放全部 × 列表为空),
+             判据见 FavoritesViewModel.ShowSkeleton 的说明。
+             ★ 仍保留下面那个文字浮层: 「播放全部」有进度文案要显示, 那时列表非空、
+               骨架不会出现, 两者天然互斥、不会同时压在屏幕上。 -->
+        <controls:SkeletonHost Kind="Video" IsActive="{Binding ShowSkeleton}" />
+
         <!-- 加载中(页面级浮层, 不跟着滚)。★ 绑 ShowLoadingOverlay 而不仅是 Loading:
-             切夹时列表会先清空, 只绑 Loading 的话那一小会儿是"页码栏 + 白板"。 -->
+             切夹时列表会先清空, 只绑 Loading 的话那一小会儿是"页码栏 + 白板"。
+             ★ 2026-12-13 起它只在"列表已有内容"时才有机会出现(空列表已被骨架接管),
+               实际剩下的场景就是「播放全部」的进度提示 —— 所以这里只要文案, 不要转圈。 -->
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Panel.ZIndex="10"
-                    Visibility="{Binding ShowLoadingOverlay, Converter={StaticResource BoolToVis}}">
-            <controls:LoadingRing Width="30" Height="30" HorizontalAlignment="Center" />
+                    Visibility="{Binding ShowPreparingOverlay, Converter={StaticResource BoolToVis}}">
             <TextBlock Text="{Binding LoadingOverlayText}" Style="{StaticResource MetaTextStyle}"
-                       Margin="0,12,0,0" HorizontalAlignment="Center" />
+                       HorizontalAlignment="Center" />
         </StackPanel>
 
         <!-- 错误 / 空状态 -->

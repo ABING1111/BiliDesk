@@ -109,13 +109,10 @@
                 </StackPanel>
             </ScrollViewer>
 
-            <!-- 首次加载的居中大菊花 -->
-            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
-                        Visibility="{Binding Loading, Converter={StaticResource BoolToVis}}">
-                <controls:LoadingRing Width="30" Height="30" HorizontalAlignment="Center" />
-                <TextBlock Text="加载中…" Style="{StaticResource MetaTextStyle}"
-                           Margin="0,12,0,0" HorizontalAlignment="Center" />
-            </StackPanel>
+            <!-- ===== 首屏骨架(2026-12-13) =====
+                 取代原来的居中大菊花。合集详情里的条目是 VideoItem(横封面视频卡),
+                 所以版式用 Video 而不是 Poster。 -->
+            <controls:SkeletonHost Kind="Video" IsActive="{Binding ShowSkeleton}" />
 
             <!-- 错误 / 空态(列表为空时才盖住整块) -->
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"

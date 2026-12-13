@@ -54,7 +54,21 @@ public class WatchLaterViewModel : VideoListSelectionViewModel
     /// <summary>卡片右键菜单里追加的「移出稍后再看」</summary>
     public ObservableCollection<CardMenuItem> CardMenuItems { get; } = new();
 
-    public bool Loading { get => _loading; private set => SetProperty(ref _loading, value); }
+    public bool Loading
+    {
+        get => _loading;
+        private set
+        {
+            if (!SetProperty(ref _loading, value)) return;
+            OnPropertyChanged(nameof(ShowSkeleton));
+        }
+    }
+
+    /// <summary>
+    /// 首屏骨架(2026-12-13): 正在拉清单、而且一条都没有。
+    /// ★ 本页是本地分页(见 ShowNextPage): 翻页不置 Loading, 所以骨架不会在翻页时冒出来。
+    /// </summary>
+    public bool ShowSkeleton => SkeletonPolicy.ShouldShow(Loading, Items.Count);
     public string Error { get => _error; private set => SetProperty(ref _error, value); }
 
     /// <summary>是否处于编辑模式(卡片点击变成勾选, 顶部换成操作条)</summary>
@@ -149,6 +163,9 @@ public class WatchLaterViewModel : VideoListSelectionViewModel
             Glyph = "\uE74D",
             Command = new RelayCommand(p => { if (p is VideoItem v) _ = RemoveOneAsync(v); })
         });
+
+        // 骨架屏(2026-12-13): 清单增删都要重算 ShowSkeleton
+        Items.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowSkeleton));
 
         ReloadCommand = new RelayCommand(() => _ = LoadAsync());
         ToggleEditCommand = new RelayCommand(() => { if (!Busy) IsEditMode = !IsEditMode; });

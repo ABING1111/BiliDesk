@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Threading;
+using BiliDesk.Helpers;
 using BiliDesk.Models;
 using BiliDesk.Services;
 
@@ -22,6 +23,9 @@ public class CommentSectionViewModel : ObservableObject
 
     public CommentSectionViewModel()
     {
+        // 骨架屏(2026-12-13): 评论增删都要重算 ShowSkeleton
+        Comments.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowSkeleton));
+
         Svc.Session.Changed += OnSessionChanged;
     }
 
@@ -58,8 +62,18 @@ public class CommentSectionViewModel : ObservableObject
     public bool LoadingComments
     {
         get => _loadingComments;
-        private set => SetProperty(ref _loadingComments, value);
+        private set
+        {
+            if (!SetProperty(ref _loadingComments, value)) return;
+            OnPropertyChanged(nameof(ShowSkeleton));
+        }
     }
+
+    /// <summary>
+    /// 评论首屏骨架(2026-12-13): 正在拉评论、而且一条都没有。
+    /// ★ 与 LoadingMore 分开: 补页时列表已有评论, 该看到的是已有内容 + 底部小转圈。
+    /// </summary>
+    public bool ShowSkeleton => SkeletonPolicy.ShouldShow(LoadingComments, Comments.Count);
 
     private bool _loadingMore;
     public bool LoadingMore

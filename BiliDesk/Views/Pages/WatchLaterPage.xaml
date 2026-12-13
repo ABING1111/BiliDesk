@@ -50,13 +50,10 @@
 
         <!-- 内容 -->
         <Grid Grid.Row="1">
-            <!-- 加载中 -->
-            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
-                        Visibility="{Binding Loading, Converter={StaticResource BoolToVis}}">
-                <controls:LoadingRing Width="30" Height="30" HorizontalAlignment="Center" />
-                <TextBlock Text="正在同步稍后再看…" Style="{StaticResource MetaTextStyle}"
-                           Margin="0,12,0,0" HorizontalAlignment="Center" />
-            </StackPanel>
+            <!-- ===== 首屏骨架(2026-12-13) =====
+                 取代原来的居中大转圈。本页是本地分页(见 ShowNextPage), 翻页不置 Loading,
+                 所以骨架只会在"首次/手动刷新且清单为空"时出现。 -->
+            <controls:SkeletonHost Kind="Video" IsActive="{Binding ShowSkeleton}" />
 
             <!-- 错误 / 空状态 -->
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="480"

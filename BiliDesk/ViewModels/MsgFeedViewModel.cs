@@ -28,7 +28,22 @@ public class MsgFeedViewModel : ObservableObject
     private long _nextId;
     private long _nextTime;
 
-    public bool Loading { get => _loading; private set => SetProperty(ref _loading, value); }
+    public bool Loading
+    {
+        get => _loading;
+        private set
+        {
+            if (!SetProperty(ref _loading, value)) return;
+            OnPropertyChanged(nameof(ShowSkeleton));
+        }
+    }
+
+    /// <summary>
+    /// 互动消息列表骨架(2026-12-13): 正在拉这一页、而且一条都没有。
+    /// ★ 本类有三个实例(回复我的 / @我的 / 收到的赞), 各自独立缓存 —— 所以骨架也各自独立,
+    ///   切 Tab 回来时那条已经加载好的列表不会闪一下灰。
+    /// </summary>
+    public bool ShowSkeleton => SkeletonPolicy.ShouldShow(Loading, Items.Count);
     public bool LoadingMore { get => _loadingMore; private set => SetProperty(ref _loadingMore, value); }
     public string Error
     {
@@ -73,6 +88,10 @@ public class MsgFeedViewModel : ObservableObject
     public MsgFeedViewModel(MsgTab kind)
     {
         Kind = kind;
+
+        // 骨架屏(2026-12-13): 条目增删都要重算 ShowSkeleton
+        Items.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowSkeleton));
+
         RefreshCommand = new RelayCommand(() => _ = RefreshAsync());
         LoadMoreCommand = new RelayCommand(() => _ = LoadMoreAsync());
     }

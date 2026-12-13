@@ -33,13 +33,9 @@
         </StackPanel>
 
         <Grid Grid.Row="1" Margin="36,14,36,0">
-            <!-- 加载中 -->
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
-                        Visibility="{Binding Loading, Converter={StaticResource BoolToVis}}">
-                <controls:LoadingRing Width="20" Height="20" />
-                <TextBlock Text="正在加载…" Margin="8,0,0,0" VerticalAlignment="Center"
-                           Style="{StaticResource MetaTextStyle}" />
-            </StackPanel>
+            <!-- ===== 首屏骨架(2026-12-13) =====
+                 取代原来那行小转圈。换分区会先清空列表再加载, 骨架正好接住这段空窗。 -->
+            <controls:SkeletonHost Kind="Video" IsActive="{Binding ShowSkeleton}" />
 
             <!-- 失败(首屏): 一行说明 + 重试 -->
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"

@@ -57,7 +57,22 @@ public class RegionViewModel : ObservableObject
     public ObservableCollection<VideoItem> Items { get; } = new();
 
     public string RegionName { get => _regionName; private set => SetProperty(ref _regionName, value); }
-    public bool Loading { get => _loading; private set => SetProperty(ref _loading, value); }
+    public bool Loading
+    {
+        get => _loading;
+        private set
+        {
+            if (!SetProperty(ref _loading, value)) return;
+            OnPropertyChanged(nameof(ShowSkeleton));
+        }
+    }
+
+    /// <summary>
+    /// 首屏骨架(2026-12-13): 正在拉分区首屏、而且一条都没有。
+    /// ★ 换分区时会先清空再加载(见 RegionPage 的说明), 于是骨架正好接住"清空 → 数据到"这段空窗,
+    ///   用户不会看到一片白。
+    /// </summary>
+    public bool ShowSkeleton => SkeletonPolicy.ShouldShow(Loading, Items.Count);
 
     /// <summary>补下一页中(与 Loading 分开: 首屏转圈盖整页, 补页只在底部转, 内容不闪)</summary>
     public bool LoadingMore { get => _loadingMore; private set => SetProperty(ref _loadingMore, value); }
@@ -98,6 +113,9 @@ public class RegionViewModel : ObservableObject
 
     public RegionViewModel()
     {
+        // 骨架屏(2026-12-13): 条目增删都要重算 ShowSkeleton
+        Items.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowSkeleton));
+
         RetryCommand = new RelayCommand(() => _ = RefreshAsync());
         RetryMoreCommand = new RelayCommand(() => _ = LoadMoreAsync());
         RefreshCommand = new RelayCommand(() => _ = RefreshAsync());

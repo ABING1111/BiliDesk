@@ -178,6 +178,7 @@ public class FollowViewModel : ObservableObject
         {
             if (!SetProperty(ref _loading, value)) return;
             OnPropertyChanged(nameof(ShowFullLoading));
+            OnPropertyChanged(nameof(ShowSkeleton));
         }
     }
 
@@ -187,6 +188,16 @@ public class FollowViewModel : ObservableObject
     /// 让旧内容留着、右栏自己呈现加载状态更稳。
     /// </summary>
     public bool ShowFullLoading => Loading && CurrentContentCount == 0;
+
+    /// <summary>
+    /// 整页骨架(2026-12-13): 与 <see cref="ShowFullLoading"/> 同一判据。
+    ///
+    /// ★ 为什么不直接用 ShouldShow(Loading, FeedItems.Count): 本页右栏有三种排版
+    ///   (动态流 / UP 主视频墙 / 默认推荐), 实际喂给界面的集合随选中项而变
+    ///   (见 CurrentContentCount)。只盯 FeedItems 会在"选中某个 UP 主"时误判为空,
+    ///   于是骨架盖在一屏已加载的卡片上。
+    /// </summary>
+    public bool ShowSkeleton => ShowFullLoading;
 
     /// <summary>当前排版实际使用的数据源条数(用于加载遮罩与空态, 不能只看 FeedItems)。</summary>
     private int CurrentContentCount => UseCardWall && SelectedUp != null

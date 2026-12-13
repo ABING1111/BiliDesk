@@ -129,7 +129,22 @@ public class MineViewModel : ObservableObject
     public string FollowingText { get => _followingText; private set => SetProperty(ref _followingText, value); }
     public string FollowerText { get => _followerText; private set => SetProperty(ref _followerText, value); }
 
-    public bool FolderLoading { get => _folderLoading; private set => SetProperty(ref _folderLoading, value); }
+    public bool FolderLoading
+    {
+        get => _folderLoading;
+        private set
+        {
+            if (!SetProperty(ref _folderLoading, value)) return;
+            OnPropertyChanged(nameof(ShowFolderSkeleton));
+        }
+    }
+
+    /// <summary>
+    /// 收藏夹卡片的骨架(2026-12-13): 正在拉收藏夹、而且一个都没有。
+    /// ★ 判据带"数量为空"这一项: 从别处返回本页时收藏夹往往已经加载好了,
+    ///   这时再遮一屏灰卡纯属打扰(见 SkeletonPolicy.ShouldShow)。
+    /// </summary>
+    public bool ShowFolderSkeleton => SkeletonPolicy.ShouldShow(FolderLoading, Folders.Count);
     public string FolderError { get => _folderError; private set => SetProperty(ref _folderError, value); }
 
     /// <summary>「我的收藏 N」里的 N = 收藏夹个数(和参考图一致)</summary>
@@ -164,6 +179,9 @@ public class MineViewModel : ObservableObject
 
     public MineViewModel()
     {
+        // 骨架屏(2026-12-13): 收藏夹增删都要重算 ShowFolderSkeleton
+        Folders.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowFolderSkeleton));
+
         // 快捷入口: 直接走主导航(页面实例都在 MainWindow._pages 里缓存着)
         OpenCacheCommand = new RelayCommand(() => App.MainVm.Navigate(PageKey.Cache));
         OpenHistoryCommand = new RelayCommand(() => App.MainVm.Navigate(PageKey.History));

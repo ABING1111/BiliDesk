@@ -484,10 +484,14 @@
                 </Grid>
 
                 <!-- 收藏夹卡片(横向, 装不下时滚动) -->
-                <StackPanel HorizontalAlignment="Center" Margin="0,26,0,0"
-                            Visibility="{Binding FolderLoading, Converter={StaticResource BoolToVis}}">
-                    <controls:LoadingRing Width="26" Height="26" HorizontalAlignment="Center" />
-                </StackPanel>
+                <!-- ===== 收藏夹骨架(2026-12-13) =====
+                     取代原来那只孤零零的小转圈。收藏夹卡是横封面(与视频卡同版式),
+                     走 CardWall 于是列宽与下方真实卡片墙一致。 -->
+                <!-- ★ 显式给高度: 它的父级是 StackPanel(PageBody), 骨架在这里是**在流内**的,
+                     不给高度就会按内容撑开、把下面的真卡片墙推走。给一个接近真实卡墙两行的高度,
+                     显形/收起时页面不跳。 -->
+                <controls:SkeletonHost Kind="Video" IsActive="{Binding ShowFolderSkeleton}"
+                                       Height="260" Margin="0,16,0,0" />
 
                 <TextBlock Text="{Binding FolderError}" FontSize="{DynamicResource Fs130}" Margin="0,18,0,0"
                            HorizontalAlignment="Center"

@@ -70,8 +70,12 @@ public class MessagesViewModel : ObservableObject
         //   HasMessages / HasMoreHistory 是算出来的(看 Messages.Count), 而消息集合在
         //   "加载会话 / 往上翻页插入 / 乐观追加"三条路径上都会变 —— 只靠各调用点手动
         //   OnPropertyChanged 迟早漏一处(漏了的表现是"有消息了但'加载失败'的提示还压在上面")。
+        // 骨架屏(2026-12-13): 左右两栏各一套(见 ShowListSkeleton / ShowThreadSkeleton)
+        Sessions.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowListSkeleton));
+
         Messages.CollectionChanged += (_, _) =>
         {
+            OnPropertyChanged(nameof(ShowThreadSkeleton));
             OnPropertyChanged(nameof(HasMessages));
             OnPropertyChanged(nameof(HasMoreHistory));
         };
@@ -79,8 +83,24 @@ public class MessagesViewModel : ObservableObject
 
     // ---------------------------------------------------------------- 基础状态
 
-    public bool Loading { get => _loading; private set => SetProperty(ref _loading, value); }
+    public bool Loading
+    {
+        get => _loading;
+        private set
+        {
+            if (!SetProperty(ref _loading, value)) return;
+            OnPropertyChanged(nameof(ShowListSkeleton));
+        }
+    }
+
     public string Error { get => _error; private set => SetProperty(ref _error, value); }
+
+    /// <summary>
+    /// 左栏会话列表骨架(2026-12-13): 正在拉会话、而且一条都没有。
+    /// ★ 只判会话数: 消息页左栏是"会话列表", 拉会话时才该铺行;
+    ///   右栏另有一套(ShowThreadSkeleton), 两者互不影响。
+    /// </summary>
+    public bool ShowListSkeleton => SkeletonPolicy.ShouldShow(Loading, Sessions.Count);
 
     /// <summary>当前选中的 Tab</summary>
     public MsgTab Tab
@@ -223,7 +243,18 @@ public class MessagesViewModel : ObservableObject
     /// <summary>当前会话里是否有消息(决定"加载失败"提示要不要占位)</summary>
     public bool HasMessages => Messages.Count > 0;
 
-    public bool ThreadLoading { get => _threadLoading; private set => SetProperty(ref _threadLoading, value); }
+    public bool ThreadLoading
+    {
+        get => _threadLoading;
+        private set
+        {
+            if (!SetProperty(ref _threadLoading, value)) return;
+            OnPropertyChanged(nameof(ShowThreadSkeleton));
+        }
+    }
+
+    /// <summary>右栏消息流骨架(2026-12-13): 正在拉这个会话的消息、而且一条都还没有。</summary>
+    public bool ShowThreadSkeleton => SkeletonPolicy.ShouldShow(ThreadLoading, Messages.Count);
     public string ThreadError { get => _threadError; private set => SetProperty(ref _threadError, value); }
 
     /// <summary>输入框内容(空/全空白时发送按钮会自己变灰)</summary>

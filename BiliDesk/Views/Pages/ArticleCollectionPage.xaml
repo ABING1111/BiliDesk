@@ -70,12 +70,9 @@
                                Visibility="{Binding HasEntries, Converter={StaticResource InvBoolToVis}}" />
                 </StackPanel>
 
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,120,0,0"
-                            Visibility="{Binding ShowLoading, Converter={StaticResource BoolToVis}}">
-                    <controls:LoadingRing HorizontalAlignment="Center" />
-                    <TextBlock Text="正在加载文集…" Style="{StaticResource MetaTextStyle}"
-                               Margin="0,10,0,0" HorizontalAlignment="Center" />
-                </StackPanel>
+                <!-- ===== 首屏骨架(2026-12-13) =====
+                     文集条目是"左缩略图 + 右标题/作者"的行式版式, 用 ListRow。 -->
+                <controls:SkeletonHost Kind="ListRow" IsActive="{Binding ShowSkeleton}" />
 
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,120,0,0"
                             MaxWidth="420" Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">

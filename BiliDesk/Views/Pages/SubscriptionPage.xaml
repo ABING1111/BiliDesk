@@ -156,12 +156,8 @@
                         </StackPanel>
                     </ScrollViewer>
 
-                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
-                                Visibility="{Binding BangumiLoading, Converter={StaticResource BoolToVis}}">
-                        <controls:LoadingRing Width="30" Height="30" HorizontalAlignment="Center" />
-                        <TextBlock Text="加载追番…" Style="{StaticResource MetaTextStyle}"
-                                   Margin="0,12,0,0" HorizontalAlignment="Center" />
-                    </StackPanel>
+                    <!-- 首屏骨架(2026-12-13): 追番是竖封面海报墙(与真实 BangumiCard 同版式) -->
+                    <controls:SkeletonHost Kind="Poster" IsActive="{Binding BangumiLoading}" />
 
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420"
                                 Visibility="{Binding ShowBangumiError, Converter={StaticResource BoolToVis}}">
@@ -208,12 +204,8 @@
                         </StackPanel>
                     </ScrollViewer>
 
-                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
-                                Visibility="{Binding TeleplayLoading, Converter={StaticResource BoolToVis}}">
-                        <controls:LoadingRing Width="30" Height="30" HorizontalAlignment="Center" />
-                        <TextBlock Text="加载追剧…" Style="{StaticResource MetaTextStyle}"
-                                   Margin="0,12,0,0" HorizontalAlignment="Center" />
-                    </StackPanel>
+                    <!-- 首屏骨架(2026-12-13): 追剧同样是竖封面海报墙 -->
+                    <controls:SkeletonHost Kind="Poster" IsActive="{Binding TeleplayLoading}" />
 
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420"
                                 Visibility="{Binding ShowTeleplayError, Converter={StaticResource BoolToVis}}">
@@ -261,12 +253,8 @@
                         </StackPanel>
                     </ScrollViewer>
 
-                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
-                                Visibility="{Binding CollectionsLoading, Converter={StaticResource BoolToVis}}">
-                        <controls:LoadingRing Width="30" Height="30" HorizontalAlignment="Center" />
-                        <TextBlock Text="加载订阅的合集…" Style="{StaticResource MetaTextStyle}"
-                                   Margin="0,12,0,0" HorizontalAlignment="Center" />
-                    </StackPanel>
+                    <!-- 首屏骨架(2026-12-13): 订阅的合集卡是横封面 -->
+                    <controls:SkeletonHost Kind="Video" IsActive="{Binding CollectionsLoading}" />
 
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420"
                                 Visibility="{Binding ShowCollectionError, Converter={StaticResource BoolToVis}}">

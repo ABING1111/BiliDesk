@@ -53,7 +53,22 @@ public class BangumiViewModel : ObservableObject
 
     public bool HasCurrent => Current != null;
 
-    public bool Loading { get => _loading; private set => SetProperty(ref _loading, value); }
+    public bool Loading
+    {
+        get => _loading;
+        private set
+        {
+            if (!SetProperty(ref _loading, value)) return;
+            OnPropertyChanged(nameof(ShowSkeleton));
+        }
+    }
+
+    /// <summary>
+    /// 详情页头骨架(2026-12-13): 正在拉详情、而且还没有详情。
+    /// ★ 用 !HasDetail 而不是 Episodes.Count==0: 本页的骨架版式是"海报 + 标题 + chip + 简介",
+    ///   对应的是 Detail 这一整块; 选集列表另有自己的加载态。
+    /// </summary>
+    public bool ShowSkeleton => Loading && !HasDetail;
     public string Error { get => _error; private set => SetProperty(ref _error, value); }
 
     public BangumiDetail? Detail
@@ -64,6 +79,7 @@ public class BangumiViewModel : ObservableObject
             if (SetProperty(ref _detail, value))
             {
                 OnPropertyChanged(nameof(HasDetail));
+                OnPropertyChanged(nameof(ShowSkeleton));
                 OnPropertyChanged(nameof(Title));
                 OnPropertyChanged(nameof(Subtitle));
                 OnPropertyChanged(nameof(Evaluate));

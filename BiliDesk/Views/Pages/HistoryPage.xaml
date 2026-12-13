@@ -250,13 +250,9 @@
             </controls:BottomLoadingCard.Style>
         </controls:BottomLoadingCard>
 
-        <!-- 首次加载(页面级浮层, 不跟着滚) -->
-        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Panel.ZIndex="10"
-                    Visibility="{Binding Loading, Converter={StaticResource BoolToVis}}">
-            <controls:LoadingRing Width="30" Height="30" HorizontalAlignment="Center" />
-            <TextBlock Text="正在同步云端历史…" Style="{StaticResource MetaTextStyle}"
-                       Margin="0,12,0,0" HorizontalAlignment="Center" />
-        </StackPanel>
+        <!-- ===== 首屏骨架(2026-12-13) =====
+             取代原来的居中大转圈: 正在同步、而且一条历史都没有时铺一屏灰卡。 -->
+        <controls:SkeletonHost Kind="Video" IsActive="{Binding ShowSkeleton}" />
 
         <!-- 错误状态 -->
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Panel.ZIndex="10"

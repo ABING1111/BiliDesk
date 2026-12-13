@@ -35,8 +35,49 @@ public class HomeViewModel : ObservableObject
     public bool IsMovieTab { get => _isMovieTab; set => SetProperty(ref _isMovieTab, value); }
     public bool IsLiveTab { get => _isLiveTab; set => SetProperty(ref _isLiveTab, value); }
     public bool IsBangumiTab { get => _isBangumiTab; set => SetProperty(ref _isBangumiTab, value); }
-    public bool Loading { get => _loading; private set => SetProperty(ref _loading, value); }
+    public bool Loading
+    {
+        get => _loading;
+        private set
+        {
+            if (!SetProperty(ref _loading, value)) return;
+            // 骨架屏(2026-12-13): 五个 tab 的 ShowXxxSkeleton 全是"Loading × 该列表为空"的投影,
+            // 而列表本身的增删不经过 setter —— 所以每处往集合里加/清内容的地方也要调
+            // RaiseSkeletonChanged()(见 LoadPopularAsync / LoadRecommendAsync / LoadLiveAsync …)。
+            RaiseSkeletonChanged();
+        }
+    }
+
     public bool LoadingMore { get => _loadingMore; private set => SetProperty(ref _loadingMore, value); }
+
+    // ----------------- 骨架屏(2026-12-13) -----------------
+    //
+    // 每个 tab 一个: 该 tab 正在加载、而且一条内容都没有时, 用骨架铺一屏。
+    //
+    // ★ 为什么"列表为空"这一项不能省: 首页是无限流, 滚到底加载更多时 Loading 也会置位,
+    //   那时列表里有几十张卡 —— 骨架一出来就把它们整块遮成灰, 用户还以为页面重置了。
+    //   判据与 FollowViewModel.ShowFullLoading / FavoritesViewModel.ShowLoadingOverlay 同一套思路。
+    // ★ 为什么要按 tab 分开: 五个列表常驻(见 HomePage._fills 的说明), 共用同一个 Loading 字段;
+    //   只用一个全局 ShowSkeleton 的话, 切到"热门"而推荐在后台加载时, 热门页会闪一片骨架。
+
+    public bool ShowRecommendSkeleton => IsRecommendTab && SkeletonPolicy.ShouldShow(Loading, RecommendItems.Count);
+    public bool ShowPopularSkeleton => IsPopularTab && SkeletonPolicy.ShouldShow(Loading, PopularItems.Count);
+    public bool ShowLiveSkeleton => IsLiveTab && SkeletonPolicy.ShouldShow(Loading, LiveItems.Count);
+    public bool ShowMovieSkeleton => IsMovieTab && SkeletonPolicy.ShouldShow(Loading, MyTeleplay.Count + MovieSections.Count);
+    public bool ShowBangumiSkeleton => IsBangumiTab && SkeletonPolicy.ShouldShow(Loading, MyBangumi.Count + BangumiRecommend.Count);
+
+    private void OnSkeletonListChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+        => RaiseSkeletonChanged();
+
+    /// <summary>把五个骨架投影一起通知(集合变动与 Loading 变动都要调)。</summary>
+    private void RaiseSkeletonChanged()
+    {
+        OnPropertyChanged(nameof(ShowRecommendSkeleton));
+        OnPropertyChanged(nameof(ShowPopularSkeleton));
+        OnPropertyChanged(nameof(ShowLiveSkeleton));
+        OnPropertyChanged(nameof(ShowMovieSkeleton));
+        OnPropertyChanged(nameof(ShowBangumiSkeleton));
+    }
     public string Error { get => _error; private set => SetProperty(ref _error, value); }
     public bool PopularHasMore { get => _popularHasMore; private set => SetProperty(ref _popularHasMore, value); }
     public int PopularCount => PopularItems.Count;
@@ -143,6 +184,19 @@ public class HomeViewModel : ObservableObject
         // 搜索页搜过一次 / 清空历史之后, 这里显示的那一份也要跟着变
         Svc.SearchHistory.Changed += RebuildHistoryShown;
         RebuildHistoryShown();
+
+        // 骨架屏(2026-12-13): 五个列表的增删都要重算 ShowXxxSkeleton。
+        // ★ 挂在集合上而不是逐个"Add 之后手动通知": 首页有 13 处往这五个集合里写内容
+        //   (加载、补页、屏蔽对账、切 tab 清空…), 逐点补通知必漏, 漏掉的表现是
+        //   "数据已经到了骨架还在"或"骨架该消失却一直挂着"。
+        // ★ 集合的生命周期与 VM 一致(都是只读属性 + 内联初始化), 订阅一次即可, 无需退订。
+        RecommendItems.CollectionChanged += OnSkeletonListChanged;
+        PopularItems.CollectionChanged += OnSkeletonListChanged;
+        LiveItems.CollectionChanged += OnSkeletonListChanged;
+        MyTeleplay.CollectionChanged += OnSkeletonListChanged;
+        MovieSections.CollectionChanged += OnSkeletonListChanged;
+        MyBangumi.CollectionChanged += OnSkeletonListChanged;
+        BangumiRecommend.CollectionChanged += OnSkeletonListChanged;
 
         // 设置页切换「网页版 / App 端」推荐: 手里这份列表是**上一套模型**给的,
         // 留着不换用户会以为"改了没用" —— 清空、重置游标并重新拉一次。
@@ -981,6 +1035,8 @@ public class HomeViewModel : ObservableObject
         IsMovieTab = tab == PageTab.Movie;
         IsLiveTab = tab == PageTab.Live;
         IsBangumiTab = tab == PageTab.Bangumi;
+        // 骨架投影是按 tab 分开的(见 ShowRecommendSkeleton 的说明), 换 tab 必须重算
+        RaiseSkeletonChanged();
     }
 
     // ----------------- 直播 -----------------

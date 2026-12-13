@@ -244,12 +244,9 @@
                 </StackPanel>
 
                 <!-- 加载 / 失败 -->
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,120,0,0"
-                            Visibility="{Binding ShowLoading, Converter={StaticResource BoolToVis}}">
-                    <controls:LoadingRing HorizontalAlignment="Center" />
-                    <TextBlock Text="正在加载专栏…" Style="{StaticResource MetaTextStyle}"
-                               Margin="0,10,0,0" HorizontalAlignment="Center" />
-                </StackPanel>
+                <!-- ===== 正文骨架(2026-12-13) =====
+                     专栏正文是一段段文字, 用 Lines 版式(不等宽灰线), 比卡片更像"文章正在排上来"。 -->
+                <controls:SkeletonHost Kind="Lines" IsActive="{Binding ShowSkeleton}" Margin="0,24,0,0" />
 
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,120,0,0"
                             MaxWidth="420" Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">

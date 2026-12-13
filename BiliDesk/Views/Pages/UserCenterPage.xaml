@@ -210,13 +210,9 @@
                     </ListBox.ItemTemplate>
                 </ListBox>
 
-                <!-- 首次加载的居中大菊花 -->
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
-                            Visibility="{Binding DynamicsLoading, Converter={StaticResource BoolToVis}}">
-                    <controls:LoadingRing Width="30" Height="30" HorizontalAlignment="Center" />
-                    <TextBlock Text="加载中…" Style="{StaticResource MetaTextStyle}"
-                               Margin="0,12,0,0" HorizontalAlignment="Center" />
-                </StackPanel>
+                <!-- ===== 首屏骨架(2026-12-13) =====
+                     动态是"左头像 + 右文字"的行式版式, 用 ListRow。 -->
+                <controls:SkeletonHost Kind="ListRow" IsActive="{Binding ShowDynamicsSkeleton}" />
 
                 <!-- 错误(重试) -->
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"

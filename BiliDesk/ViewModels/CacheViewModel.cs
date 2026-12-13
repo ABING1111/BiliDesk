@@ -74,6 +74,13 @@ public class CacheViewModel : ObservableObject
     public bool ShowEmpty => !Loading && Items.Count == 0 && Error.Length == 0 &&
                              ActiveDownloads.Count == 0 && PausedDownloads.Count == 0;
 
+    /// <summary>
+    /// 首屏骨架(2026-12-13): 正在扫描目录、而且一个已完成文件都没有。
+    /// ★ 判据直接用 <see cref="SkeletonPolicy.ShouldShow"/> —— 与其它页面同一份逻辑,
+    ///   "刷新时旧列表还在就别遮"这条在这里同样成立(重扫目录时旧条目会先留着)。
+    /// </summary>
+    public bool ShowSkeleton => SkeletonPolicy.ShouldShow(Loading, Items.Count);
+
     private void RaiseEmpty()
     {
         OnPropertyChanged(nameof(ShowEmpty));
@@ -81,6 +88,8 @@ public class CacheViewModel : ObservableObject
         OnPropertyChanged(nameof(HasActiveDownloads));
         OnPropertyChanged(nameof(HasPausedDownloads));
         OnPropertyChanged(nameof(ShowCompletedHeader));
+        // 骨架显隐跟着 Loading 与条目数走, 两者变化都要重算(见 ShowSkeleton 的说明)
+        OnPropertyChanged(nameof(ShowSkeleton));
     }
 
     /// <summary>缓存目录的实际路径(直接显示出来, 用户点"打开文件夹"之前就知道文件在哪)。
@@ -105,6 +114,10 @@ public class CacheViewModel : ObservableObject
 
     public CacheViewModel()
     {
+        // 骨架(2026-12-13): 扫描完把条目填进来时, Loading 可能已经先置回 false,
+        // 只靠 Loading 的通知会漏掉"数据刚到位"这一拍 ⇒ 集合变化也要重算一次。
+        Items.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowSkeleton));
+
         RefreshCommand = new RelayCommand(() => _ = LoadAsync());
         PlayCommand = new RelayCommand(p => { if (p is CacheEntry e) Play(e); });
         RevealCommand = new RelayCommand(p => { if (p is CacheEntry e) RevealInExplorer(e.FilePath); });

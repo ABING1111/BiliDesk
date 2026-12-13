@@ -240,12 +240,9 @@
                 <Border Grid.Column="0" Background="{DynamicResource PanelBackgroundBrush}"
                         BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,1,0">
                     <Grid>
-                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
-                                    Visibility="{Binding Loading, Converter={StaticResource BoolToVis}}">
-                            <controls:LoadingRing Width="26" Height="26" HorizontalAlignment="Center" />
-                            <TextBlock Text="正在加载会话…" Style="{StaticResource MetaTextStyle}"
-                                       Margin="0,10,0,0" HorizontalAlignment="Center" />
-                        </StackPanel>
+                        <!-- ===== 左栏会话列表骨架(2026-12-13) =====
+                             会话行是"左头像 + 右标题/摘要"的版式, 用 ListRow。 -->
+                        <controls:SkeletonHost Kind="ListRow" IsActive="{Binding ShowListSkeleton}" />
 
                         <!-- ★ 2026-11-28 用户要求"左栏会话列表滚轮平滑":
                              默认 ScrollUnit=Item 时偏移单位是"条", 全局 WheelScroll 的按像素
@@ -373,12 +370,9 @@
 
                     <!-- 消息列表 -->
                     <Grid Grid.Row="1">
-                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
-                                    Visibility="{Binding ThreadLoading, Converter={StaticResource BoolToVis}}">
-                            <controls:LoadingRing Width="26" Height="26" HorizontalAlignment="Center" />
-                            <TextBlock Text="正在加载私信…" Style="{StaticResource MetaTextStyle}"
-                                       Margin="0,10,0,0" HorizontalAlignment="Center" />
-                        </StackPanel>
+                        <!-- ===== 右栏消息流骨架(2026-12-13) =====
+                             私信气泡是"左头像 + 右多行文字", 与 ListRow 同构。 -->
+                        <controls:SkeletonHost Kind="ListRow" IsActive="{Binding ShowThreadSkeleton}" />
 
                         <!-- 加载失败提示: 只在**没有消息可显示**时占位。
                              ★ 不能让它在有消息时也居中压着: 翻页失败、或末尾那条乐观消息
@@ -880,12 +874,11 @@
                         </Style.Triggers>
                     </Style>
                 </Grid.Style>
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
-                            Visibility="{Binding CurrentFeed.Loading, Converter={StaticResource BoolToVis}}">
-                    <controls:LoadingRing Width="26" Height="26" HorizontalAlignment="Center" />
-                    <TextBlock Text="正在加载…" Style="{StaticResource MetaTextStyle}"
-                               Margin="0,10,0,0" HorizontalAlignment="Center" />
-                </StackPanel>
+                <!-- ===== 互动消息骨架(2026-12-13) =====
+                     取代原来的居中转圈。回复/@/赞 都是"左头像 + 右多行"的行式版式。
+                     ★ 绑 CurrentFeed.ShowSkeleton: 三个 Tab 各有自己的 MsgFeedViewModel 实例,
+                       切回来时已加载好的那个不会闪灰。 -->
+                <controls:SkeletonHost Kind="ListRow" IsActive="{Binding CurrentFeed.ShowSkeleton}" />
 
                 <!-- 整块错误: 只在**一条都没加载出来**时占位(ShowError) -->
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440"

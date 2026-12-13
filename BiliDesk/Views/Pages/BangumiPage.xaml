@@ -89,13 +89,10 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- 加载中 -->
-        <StackPanel Grid.RowSpan="2" HorizontalAlignment="Center" VerticalAlignment="Center"
-                    Visibility="{Binding Loading, Converter={StaticResource BoolToVis}}">
-            <controls:LoadingRing HorizontalAlignment="Center" />
-            <TextBlock Text="正在获取选集…" Style="{StaticResource MetaTextStyle}"
-                       Margin="0,10,0,0" HorizontalAlignment="Center" />
-        </StackPanel>
+        <!-- ===== 详情页头骨架(2026-12-13) =====
+             取代原来的居中转圈。版式与下方真实页头同构: 海报 + 标题两行 + chip 行 + 简介。
+             ★ 必须 Grid.RowSpan="2": 页头跨标题行与内容行, 只占一行会偏下。 -->
+        <controls:SkeletonHost Grid.RowSpan="2" Kind="DetailHeader" IsActive="{Binding ShowSkeleton}" />
 
         <ScrollViewer Grid.RowSpan="2" VerticalScrollBarVisibility="Auto"
                       Visibility="{Binding Loading, Converter={StaticResource InvBoolToVis}}">

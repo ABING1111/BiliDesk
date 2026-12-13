@@ -131,7 +131,9 @@ public class UserCenterViewModel : ObservableObject
         get => _dynamicsLoading;
         private set
         {
-            if (SetProperty(ref _dynamicsLoading, value)) RaiseTabState();
+            if (!SetProperty(ref _dynamicsLoading, value)) return;
+            RaiseTabState();
+            OnPropertyChanged(nameof(ShowDynamicsSkeleton));
         }
     }
 
@@ -140,6 +142,9 @@ public class UserCenterViewModel : ObservableObject
         get => _dynamicsLoadingMore;
         private set => SetProperty(ref _dynamicsLoadingMore, value);
     }
+
+    /// <summary>首屏骨架(2026-12-13): 正在拉动态、而且一条都没有。</summary>
+    public bool ShowDynamicsSkeleton => SkeletonPolicy.ShouldShow(DynamicsLoading, Dynamics.Count);
 
     public bool DynamicsHasMore
     {
@@ -416,6 +421,7 @@ public class UserCenterViewModel : ObservableObject
         //   "空态提示"会一直挂在上面(与 FollowViewModel.ShowFullLoading 同款问题)。
         Dynamics.CollectionChanged += (_, _) =>
         {
+            OnPropertyChanged(nameof(ShowDynamicsSkeleton));
             OnPropertyChanged(nameof(DynamicsSummary));
             OnPropertyChanged(nameof(SummaryText));
             RaiseTabState();

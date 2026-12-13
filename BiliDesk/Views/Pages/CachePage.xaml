@@ -69,13 +69,12 @@
         <!-- 内容 -->
         <Grid Grid.Row="2" Margin="0,14,0,0">
 
-            <!-- 加载中 -->
-            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
-                        Visibility="{Binding Loading, Converter={StaticResource BoolToVis}}">
-                <controls:LoadingRing Width="30" Height="30" HorizontalAlignment="Center" />
-                <TextBlock Text="正在扫描缓存…" Style="{StaticResource MetaTextStyle}"
-                           Margin="0,12,0,0" HorizontalAlignment="Center" />
-            </StackPanel>
+            <!-- ===== 首屏骨架(2026-12-13) =====
+                 取代原来那只居中转圈 + 「正在扫描缓存…」。
+                 ★ 已下载列表是"左 112×63 封面 + 右标题/元信息"的行式版式, 用 ListRow 才同构。
+                 ★ 这里不需要显式 Height: 父级是 Grid(内容行), 骨架作为叠加浮层铺满该行、
+                   不进滚动流 —— 进流会让 ScrollViewer 的 extent 塌一次再长回来。 -->
+            <controls:SkeletonHost Kind="ListRow" IsActive="{Binding ShowSkeleton}" />
 
             <!-- 空状态 / 错误 -->
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460"

@@ -148,6 +148,8 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
         {
             if (!SetProperty(ref _loading, value)) return;
             OnPropertyChanged(nameof(ShowLoadingOverlay));
+            OnPropertyChanged(nameof(ShowSkeleton));
+            OnPropertyChanged(nameof(ShowPreparingOverlay));
             OnPropertyChanged(nameof(CanCreateFolder));
             OnPropertyChanged(nameof(CanDeleteFolder));
             OnPropertyChanged(nameof(ShowNoMatch));
@@ -171,6 +173,26 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
     ///   看起来像"这个夹是空的"。翻到第 N 页时**不算**(那时旧页还在, 页码栏有自己的小转圈)。
     /// </summary>
     public bool ShowLoadingOverlay => Loading || _preparingPlayAll || (IsPaging && Items.Count == 0);
+
+    /// <summary>
+    /// 首屏骨架(2026-12-13): 用骨架卡墙代替居中转圈。
+    ///
+    /// ★ 判据刻意**不含** _preparingPlayAll: 那个阶段列表里已经有内容了(「播放全部」是
+    ///   在已有收藏夹上拉全集), 那时该看到的是进度浮层压在真卡片上, 而不是把卡片换成灰块。
+    /// ★ IsPaging 也要算进来: 翻页时列表可能恰好是空的(刚切夹), 那时 ShowLoadingOverlay
+    ///   已经为真, 骨架必须同步出现, 否则又是"页码栏 + 白板"。
+    /// </summary>
+    public bool ShowSkeleton => SkeletonPolicy.ShouldShow(
+        Loading || IsPaging || _preparingPlayAll, Items.Count);
+
+    /// <summary>
+    /// 「准备播放全部」的进度浮层(2026-12-13)。
+    ///
+    /// ★ 为什么要从 <see cref="ShowLoadingOverlay"/> 里拆出来: 首屏加载已经改由骨架卡墙承担,
+    ///   原来的浮层如果继续绑 ShowLoadingOverlay, 就会和骨架**同时**出现(一层灰卡 + 一行字),
+    ///   看着像两个加载指示器打架。拆开后: 空列表 → 骨架; 有列表但正在拉全集 → 这行进度文案。
+    /// </summary>
+    public bool ShowPreparingOverlay => _preparingPlayAll && Items.Count > 0;
 
     /// <summary>加载浮层的文案: 准备「播放全部」时显示进度, 其余时候是同步收藏夹。</summary>
     public string LoadingOverlayText
@@ -327,6 +349,7 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
             OnPropertyChanged(nameof(CanGoNext));
             OnPropertyChanged(nameof(CanChangePage));
             OnPropertyChanged(nameof(ShowLoadingOverlay));
+            OnPropertyChanged(nameof(ShowSkeleton));
             OnPropertyChanged(nameof(ShowNoMatch));
         }
     }
@@ -391,6 +414,9 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
                 if (p is VideoItem v) Remove(v);
             })
         });
+
+        // 骨架屏(2026-12-13): 卡片列表增删都要重算 ShowSkeleton(见那边的说明)
+        Items.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowSkeleton));
 
         ReloadCommand = new RelayCommand(() => _ = LoadAsync());
         SelectFolderCommand = new RelayCommand(p =>
@@ -761,6 +787,8 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
         var folderId = _currentFolderId;
         _preparingPlayAll = true;
         OnPropertyChanged(nameof(ShowLoadingOverlay));
+        OnPropertyChanged(nameof(ShowSkeleton));
+        OnPropertyChanged(nameof(ShowPreparingOverlay));
         OnPropertyChanged(nameof(LoadingOverlayText));
         Busy = true;
         try
@@ -813,6 +841,8 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
             _preparingPlayAll = false;
             _playAllProgress = "";
             OnPropertyChanged(nameof(ShowLoadingOverlay));
+            OnPropertyChanged(nameof(ShowSkeleton));
+            OnPropertyChanged(nameof(ShowPreparingOverlay));
             OnPropertyChanged(nameof(LoadingOverlayText));
         }
     }

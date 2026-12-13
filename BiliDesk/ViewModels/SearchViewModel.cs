@@ -59,7 +59,31 @@ public class SearchViewModel : ObservableObject
         }
     }
 
-    public bool Searching { get => _searching; private set => SetProperty(ref _searching, value); }
+    public bool Searching
+    {
+        get => _searching;
+        private set
+        {
+            if (!SetProperty(ref _searching, value)) return;
+            // 骨架屏(2026-12-13): ShowSkeleton 是 Searching × 结果为空 的投影, 见下面的说明
+            OnPropertyChanged(nameof(ShowSkeleton));
+        }
+    }
+
+    /// <summary>
+    /// 首屏骨架(2026-12-13): 正在搜、而且一条结果都没有。
+    ///
+    /// ★ "结果为空"这一项不能省: 换类别(视频↔番剧↔UP主)会先清空再重搜, 那时 Searching 会置位;
+    ///   但用户"加载更多"时 Searching 也可能是 true —— 那时列表里有几十张卡,
+    ///   骨架一出来就把它们整块遮成灰, 看着像结果被清空了。
+    /// ★ 三类结果合起来判: 同一时刻只有一类列表是可见的(IsVideoSearch / IsBangumiSearch /
+    ///   IsUserSearch 三个互斥投影), 所以这里取三者之和即可, 不需要按类别分开。
+    /// </summary>
+    public bool ShowSkeleton => SkeletonPolicy.ShouldShow(
+        Searching, Results.Count + BangumiResults.Count + UserResults.Count);
+
+    private void OnSkeletonResultsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+        => OnPropertyChanged(nameof(ShowSkeleton));
     public bool LoadingMore { get => _loadingMore; private set => SetProperty(ref _loadingMore, value); }
     public bool Blocked { get => _blocked; private set => SetProperty(ref _blocked, value); }
     public bool HasMore { get => _hasMore; private set => SetProperty(ref _hasMore, value); }
@@ -327,6 +351,13 @@ public class SearchViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowVideoSort));
         OnPropertyChanged(nameof(IdleHint));
         OnPropertyChanged(nameof(ResultCount));
+
+        // 骨架屏(2026-12-13): 三个结果列表的增删都要重算 ShowSkeleton。
+        // ★ 挂集合而不是逐个"清空/追加之后手动通知": 结果写入分散在搜索、加载更多、
+        //   类别切换三处, 逐点补必漏。
+        Results.CollectionChanged += OnSkeletonResultsChanged;
+        BangumiResults.CollectionChanged += OnSkeletonResultsChanged;
+        UserResults.CollectionChanged += OnSkeletonResultsChanged;
 
         SearchCommand = new AsyncRelayCommand(SearchAsync, () => !string.IsNullOrWhiteSpace(Keyword));
         LoadMoreCommand = new AsyncRelayCommand(LoadMoreAsync);

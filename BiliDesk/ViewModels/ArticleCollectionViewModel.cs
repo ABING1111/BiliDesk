@@ -18,8 +18,15 @@ public sealed class ArticleCollectionViewModel : ObservableObject
     public ArticleCollectionViewModel(long id)
     {
         _id = id;
+
+        // 骨架屏(2026-12-13): 条目增删都要重算 ShowSkeleton
+        Entries.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowSkeleton));
+
         RetryCommand = new AsyncRelayCommand(() => LoadAsync());
     }
+
+    /// <summary>首屏骨架(2026-12-13): 正在拉文集、而且一条专栏都没有。</summary>
+    public bool ShowSkeleton => SkeletonPolicy.ShouldShow(Loading, Entries.Count);
 
     public ObservableCollection<ArticleCollectionEntry> Entries { get; } = new();
 
@@ -43,7 +50,9 @@ public sealed class ArticleCollectionViewModel : ObservableObject
         get => _loading;
         private set
         {
-            if (SetProperty(ref _loading, value)) OnPropertyChanged(nameof(ShowLoading));
+            if (!SetProperty(ref _loading, value)) return;
+            OnPropertyChanged(nameof(ShowLoading));
+            OnPropertyChanged(nameof(ShowSkeleton));
         }
     }
 

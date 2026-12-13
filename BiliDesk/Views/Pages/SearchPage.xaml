@@ -100,13 +100,18 @@
                            Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource Fs130}" />
             </StackPanel>
 
-            <!-- 搜索中 -->
-            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
-                        Visibility="{Binding Searching, Converter={StaticResource BoolToVis}}">
-                <controls:LoadingRing HorizontalAlignment="Center" />
-                <TextBlock Text="正在搜索…" Style="{StaticResource MetaTextStyle}"
-                           Margin="0,10,0,0" HorizontalAlignment="Center" />
-            </StackPanel>
+            <!-- ===== 首屏骨架(2026-12-13) =====
+                 取代原来的居中转圈。三种结果版式各不相同, 所以按类别各铺一套:
+                 视频/直播 = 横封面卡墙, 番剧 = 竖封面海报墙, UP主 = 单行列表。
+                 ★ 外层 Visibility 复用 VM 里那三个**互斥**投影(IsVideoSearch / IsBangumiSearch /
+                   IsUserSearch) —— 与真实结果列表用的是同一组开关, 骨架与内容的版式天然对齐。
+                 ★ ShowSkeleton 自己已经包含 Searching, 这里不再叠一层。 -->
+            <controls:SkeletonHost Kind="Video" IsActive="{Binding ShowSkeleton}"
+                                   Visibility="{Binding IsVideoSearch, Converter={StaticResource BoolToVis}}" />
+            <controls:SkeletonHost Kind="Poster" IsActive="{Binding ShowSkeleton}"
+                                   Visibility="{Binding IsBangumiSearch, Converter={StaticResource BoolToVis}}" />
+            <controls:SkeletonHost Kind="ListRow" IsActive="{Binding ShowSkeleton}"
+                                   Visibility="{Binding IsUserSearch, Converter={StaticResource BoolToVis}}" />
 
             <Grid x:Name="ResultArea">
                 <Grid.RowDefinitions>

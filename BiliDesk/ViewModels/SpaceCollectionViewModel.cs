@@ -35,6 +35,9 @@ public class SpaceCollectionViewModel : ObservableObject, IPagedViewModel
         _item = item ?? throw new ArgumentNullException(nameof(item));
         _upName = upName ?? "";
 
+        // 骨架屏(2026-12-13): 视频增删都要重算 ShowSkeleton
+        Videos.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowSkeleton));
+
         RefreshCommand = new AsyncRelayCommand(RefreshAsync);
         PrevPageCommand = new AsyncRelayCommand(() => GoToPageAsync(CurrentPage - 1));
         NextPageCommand = new AsyncRelayCommand(() => GoToPageAsync(CurrentPage + 1));
@@ -72,8 +75,15 @@ public class SpaceCollectionViewModel : ObservableObject, IPagedViewModel
     public bool Loading
     {
         get => _loading;
-        private set => SetProperty(ref _loading, value);
+        private set
+        {
+            if (!SetProperty(ref _loading, value)) return;
+            OnPropertyChanged(nameof(ShowSkeleton));
+        }
     }
+
+    /// <summary>首屏骨架(2026-12-13): 正在拉合集、而且一个视频都没有。</summary>
+    public bool ShowSkeleton => SkeletonPolicy.ShouldShow(Loading, Videos.Count);
 
     public string Error
     {

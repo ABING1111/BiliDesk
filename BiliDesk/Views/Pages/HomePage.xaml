@@ -561,13 +561,23 @@
 
         <!-- 内容 -->
         <Grid Grid.Row="2">
-            <!-- 加载中 -->
-            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
-                        Visibility="{Binding Loading, Converter={StaticResource BoolToVis}}">
-                <controls:LoadingRing HorizontalAlignment="Center" />
-                <TextBlock Text="加载中…" Style="{StaticResource MetaTextStyle}"
-                           Margin="0,10,0,0" HorizontalAlignment="Center" />
-            </StackPanel>
+            <!-- ===== 首屏骨架(2026-12-13) =====
+                 每个 tab 一个, 各自绑 ShowXxxSkeleton(那个投影本身已经包含 IsXxxTab,
+                 所以五个之间天然互斥, 不需要再套一层 tab 判断)。
+
+                 ★ 为什么按 tab 分开而不是共用一个: 五个列表常驻(见 _fills 的说明), 共用同一个
+                   Loading 字段。共用一个骨架的话, 切到「热门」而推荐在后台补页时,
+                   热门页会莫名其妙闪一片骨架。
+                 ★ 版式跟着 tab 走: 推荐/热门/直播是横封面视频卡, 影视/追番是竖封面海报卡 ——
+                   与真实卡片墙同一个 Kind, 骨架消失时版式不会跳一下。
+                 ★ 它们是**叠加浮层**而不是塞进滚动流: 真实墙的 extent 与滚动偏移全程不动
+                   (理由见 SkeletonHost 的注释)。声明在各 ScrollViewer **之前**,
+                   于是绘制顺序在它们下面 —— 但骨架只在列表为空时出现, 那时 ScrollViewer 里本来就没内容。 -->
+            <controls:SkeletonHost Kind="Video" IsActive="{Binding ShowRecommendSkeleton}" />
+            <controls:SkeletonHost Kind="Video" IsActive="{Binding ShowPopularSkeleton}" />
+            <controls:SkeletonHost Kind="Poster" IsActive="{Binding ShowMovieSkeleton}" />
+            <controls:SkeletonHost Kind="Video" IsActive="{Binding ShowLiveSkeleton}" />
+            <controls:SkeletonHost Kind="Poster" IsActive="{Binding ShowBangumiSkeleton}" />
 
             <!-- ===== 热门 ===== -->
             <ScrollViewer x:Name="PopularScroll" VerticalScrollBarVisibility="Auto"

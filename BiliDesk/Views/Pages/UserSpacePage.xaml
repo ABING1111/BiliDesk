@@ -352,13 +352,10 @@
 
         <!-- ======== 视频列表区 ======== -->
         <Grid Grid.Row="1" Visibility="{Binding IsVideosTab, Converter={StaticResource BoolToVis}}">
-            <!-- 首次加载的居中大菊花(仅无内容时显示, 避免与错误提示同屏) -->
-            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
-                        Visibility="{Binding Loading, Converter={StaticResource BoolToVis}}">
-                <controls:LoadingRing Width="30" Height="30" HorizontalAlignment="Center" />
-                <TextBlock Text="加载中…" Style="{StaticResource MetaTextStyle}"
-                           Margin="0,12,0,0" HorizontalAlignment="Center" />
-            </StackPanel>
+            <!-- ===== 首屏骨架(2026-12-13) =====
+                 取代原来的居中大菊花。判据见 UserSpaceViewModel.ShowVideoSkeleton:
+                 仅"正在加载 × 投稿列表为空"时显示, 于是与下面的错误提示天然不同屏。 -->
+            <controls:SkeletonHost Kind="Video" IsActive="{Binding ShowVideoSkeleton}" />
 
             <!-- 错误提示(重试) -->
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -449,12 +446,8 @@
                     </ListBox.ItemTemplate>
                 </ListBox>
 
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
-                            Visibility="{Binding ImagesLoading, Converter={StaticResource BoolToVis}}">
-                    <controls:LoadingRing Width="28" Height="28" HorizontalAlignment="Center" />
-                    <TextBlock Text="加载图文动态…" Style="{StaticResource MetaTextStyle}"
-                               Margin="0,10,0,0" HorizontalAlignment="Center" />
-                </StackPanel>
+                <!-- 首屏骨架(2026-12-13): 图文动态是"左图右文"的行式版式, 用 ListRow 才对得上 -->
+                <controls:SkeletonHost Kind="ListRow" IsActive="{Binding ShowImagesSkeleton}" />
 
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
                             Visibility="{Binding ShowImagesErrorOverlay, Converter={StaticResource BoolToVis}}">
@@ -574,12 +567,8 @@
                     </StackPanel>
                 </ScrollViewer>
 
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
-                            Visibility="{Binding ArticlesLoading, Converter={StaticResource BoolToVis}}">
-                    <controls:LoadingRing Width="28" Height="28" HorizontalAlignment="Center" />
-                    <TextBlock Text="加载专栏…" Style="{StaticResource MetaTextStyle}"
-                               Margin="0,10,0,0" HorizontalAlignment="Center" />
-                </StackPanel>
+                <!-- 首屏骨架(2026-12-13): 专栏是行式列表(封面缩略图 + 标题/摘要) -->
+                <controls:SkeletonHost Kind="ListRow" IsActive="{Binding ShowArticlesSkeleton}" />
 
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
                             Visibility="{Binding ShowArticlesErrorOverlay, Converter={StaticResource BoolToVis}}">
@@ -619,12 +608,8 @@
                 </StackPanel>
             </ScrollViewer>
 
-            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
-                        Visibility="{Binding CollectionsLoading, Converter={StaticResource BoolToVis}}">
-                <controls:LoadingRing Width="28" Height="28" HorizontalAlignment="Center" />
-                <TextBlock Text="加载合集和系列…" Style="{StaticResource MetaTextStyle}"
-                           Margin="0,10,0,0" HorizontalAlignment="Center" />
-            </StackPanel>
+            <!-- 首屏骨架(2026-12-13): 合集卡是横封面(与视频卡同一套版式) -->
+            <controls:SkeletonHost Kind="Video" IsActive="{Binding ShowCollectionsSkeleton}" />
 
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
                         Visibility="{Binding ShowCollectionsErrorOverlay, Converter={StaticResource BoolToVis}}">

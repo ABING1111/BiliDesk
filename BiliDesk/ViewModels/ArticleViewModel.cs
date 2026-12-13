@@ -43,6 +43,7 @@ public sealed class ArticleViewModel : ObservableObject
         {
             if (!SetProperty(ref _document, value)) return;
             OnPropertyChanged(nameof(HasDocument));
+            OnPropertyChanged(nameof(ShowSkeleton));
             OnPropertyChanged(nameof(HasError));
             OnPropertyChanged(nameof(AuthorText));
             // ★ 头像/作者 mid/评论目标/网页地址都必须一起通知(2026-12-12):
@@ -71,7 +72,9 @@ public sealed class ArticleViewModel : ObservableObject
         get => _loading;
         private set
         {
-            if (SetProperty(ref _loading, value)) OnPropertyChanged(nameof(ShowLoading));
+            if (!SetProperty(ref _loading, value)) return;
+            OnPropertyChanged(nameof(ShowLoading));
+            OnPropertyChanged(nameof(ShowSkeleton));
         }
     }
 
@@ -87,6 +90,13 @@ public sealed class ArticleViewModel : ObservableObject
 
     public bool ShowLoading => Loading;
     public bool HasDocument => Document != null;
+
+    /// <summary>
+    /// 正文骨架(2026-12-13): 正在拉专栏、而且还没有文档。
+    /// ★ 判据用 HasDocument 而不是"段落数为 0": 正文是解析出来的块列表,
+    ///   拉到文档但解析出 0 块时该显示的是空正文, 不是一屏假段落。
+    /// </summary>
+    public bool ShowSkeleton => Loading && !HasDocument;
     public bool HasError => !string.IsNullOrWhiteSpace(Error) && Document == null;
     public bool HasBody => Document is { HasBlocks: true };
 

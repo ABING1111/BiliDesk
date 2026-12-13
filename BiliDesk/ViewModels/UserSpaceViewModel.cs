@@ -155,8 +155,23 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     public bool Loading
     {
         get => _loading;
-        private set => SetProperty(ref _loading, value);
+        private set
+        {
+            if (!SetProperty(ref _loading, value)) return;
+            OnPropertyChanged(nameof(ShowVideoSkeleton));
+        }
     }
+
+    // ----------------- 骨架屏(2026-12-13) -----------------
+    //
+    // 四个 tab 各一套(视频 / 图文 / 专栏 / 合集和系列)。判据统一是"正在加载 × 该列表为空"
+    // (见 SkeletonPolicy.ShouldShow 的说明): 追加下一页时列表非空, 那时该看的是旧内容。
+    // ★ 本页四个 tab 的列表都是常驻的(切 tab 只改 Visibility), 所以按 tab 分开通知。
+
+    public bool ShowVideoSkeleton => SkeletonPolicy.ShouldShow(Loading, Videos.Count);
+    public bool ShowImagesSkeleton => SkeletonPolicy.ShouldShow(ImagesLoading, ImageDynamics.Count);
+    public bool ShowArticlesSkeleton => SkeletonPolicy.ShouldShow(ArticlesLoading, Articles.Count);
+    public bool ShowCollectionsSkeleton => SkeletonPolicy.ShouldShow(CollectionsLoading, Collections.Count);
 
     public string Error
     {
@@ -304,6 +319,7 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
         {
             if (!SetProperty(ref _imagesLoading, value)) return;
             OnPropertyChanged(nameof(ShowImageSearchEmpty));
+            OnPropertyChanged(nameof(ShowImagesSkeleton));
         }
     }
 
@@ -373,7 +389,11 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     public bool CollectionsLoading
     {
         get => _collectionsLoading;
-        private set => SetProperty(ref _collectionsLoading, value);
+        private set
+        {
+            if (!SetProperty(ref _collectionsLoading, value)) return;
+            OnPropertyChanged(nameof(ShowCollectionsSkeleton));
+        }
     }
 
     public string CollectionsError
@@ -636,6 +656,12 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
 
     public UserSpaceViewModel()
     {
+        // 骨架屏(2026-12-13): 四个列表的增删都要重算各自的 ShowXxxSkeleton
+        Videos.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowVideoSkeleton));
+        ImageDynamics.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowImagesSkeleton));
+        Articles.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowArticlesSkeleton));
+        Collections.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowCollectionsSkeleton));
+
         RefreshCommand = new AsyncRelayCommand(RefreshAsync);
         PrevPageCommand = new AsyncRelayCommand(() => GoToPageAsync(CurrentPage - 1));
         NextPageCommand = new AsyncRelayCommand(() => GoToPageAsync(CurrentPage + 1));
@@ -770,7 +796,11 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     public bool ArticlesLoading
     {
         get => _articlesLoading;
-        private set => SetProperty(ref _articlesLoading, value);
+        private set
+        {
+            if (!SetProperty(ref _articlesLoading, value)) return;
+            OnPropertyChanged(nameof(ShowArticlesSkeleton));
+        }
     }
 
     public string ArticlesError

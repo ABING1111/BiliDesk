@@ -265,13 +265,10 @@
                         Command="{Binding LoginCommand}" />
             </StackPanel>
 
-            <!-- 加载中(整页) -->
-            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
-                        Visibility="{Binding ShowFullLoading, Converter={StaticResource BoolToVis}}">
-                <controls:LoadingRing HorizontalAlignment="Center" />
-                <TextBlock Text="加载中…" Style="{StaticResource MetaTextStyle}"
-                           Margin="0,10,0,0" HorizontalAlignment="Center" />
-            </StackPanel>
+            <!-- ===== 整页骨架(2026-12-13) =====
+                 取代原来的居中大菊花。判据与 ShowFullLoading 一致(见 FollowViewModel.ShowSkeleton):
+                 只在"右栏还没有任何内容"时铺, 切 UP 主时旧内容留着、不遮。 -->
+            <controls:SkeletonHost Kind="ListRow" IsActive="{Binding ShowSkeleton}" />
 
             <!-- ===== 主体: 左 UP 列表 + 右内容 ===== -->
             <Grid Visibility="{Binding ShowFullLoading, Converter={StaticResource InvBoolToVis}}">

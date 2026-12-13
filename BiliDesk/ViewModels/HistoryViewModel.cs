@@ -112,6 +112,14 @@ public class HistoryViewModel : VideoListSelectionViewModel
     public bool ShowLoadingMoreRow => LoadingMore && !SearchingDeeper;
 
     /// <summary>
+    /// 首屏骨架(2026-12-13): 正在同步、而且一条历史都没有。
+    /// ★ 搜索深翻(SearchingDeeper)不显示骨架: 那时列表里是"筛过但零命中"的结果,
+    ///   该看到的是底部那行「正在更早的记录中查找…」(见 ShowLoadingMoreRow 的注释),
+    ///   把整页换成灰块会让用户以为搜索被取消了。
+    /// </summary>
+    public bool ShowSkeleton => SkeletonPolicy.ShouldShow(Loading, Entries.Count);
+
+    /// <summary>
     /// 搜索零命中时的空态。★ 必须等"继续翻页找"结束再显示: 关键词可能在很靠后的记录里,
     /// 一搜不到就弹"没有匹配"会让人以为历史里真的没有。
     /// </summary>
@@ -218,6 +226,7 @@ public class HistoryViewModel : VideoListSelectionViewModel
         {
             if (!SetProperty(ref _loading, value)) return;
             OnPropertyChanged(nameof(ShowNoMatch));
+            OnPropertyChanged(nameof(ShowSkeleton));
         }
     }
 
@@ -302,6 +311,9 @@ public class HistoryViewModel : VideoListSelectionViewModel
     public HistoryViewModel()
     {
         ReloadCommand = new RelayCommand(() => _ = LoadAsync(reset: true));
+
+        // 骨架屏(2026-12-13): 条目增删都要重算 ShowSkeleton(加载/清空/追加都走集合)
+        Entries.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowSkeleton));
 
         _searchDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _searchDebounce.Tick += (_, _) =>
