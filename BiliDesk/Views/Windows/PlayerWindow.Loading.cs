@@ -1617,10 +1617,10 @@ public partial class PlayerWindow : FluentWindow
         //   换片时若正好在拖窗口, 清掉它会让 SuspendBackdropForResize 改走"尺寸静止恢复"分支。
         nameof(_backdropSuspendQueued), nameof(_backdropResizeArmed), nameof(_modalResizeInProgress),
         // 视频覆盖层已集成为主窗口子 HWND、布局/拖动守护已挂载: 都是窗口生命周期状态, 换片不该清。
-        nameof(_videoOverlayIntegrated), nameof(_videoOverlayLayoutHooked), nameof(_restoreOverlayAfterModal),
-        // 模态拖动期间暂停浮层对齐(2026-12-12): 纯 UI 瞬时闸, 由 WM_ENTERSIZEMOVE/EXITSIZEMOVE
-        //   成对开关, 与片源无关 —— 换片时若正好在拖窗口, 清掉它会让面板在拖动中途被重新摆位。
-        nameof(_overlaySyncSuspended),
+        nameof(_videoOverlayIntegrated), nameof(_videoOverlayLayoutHooked), nameof(_restoreOverlayAfterModal),        // 模态拖动期间钉住浮层落点(2026-12-13): 纯 UI 瞬时闸, 由 WM_ENTERSIZEMOVE/EXITSIZEMOVE
+        //   成对开关, 与片源无关 —— 换片时若正好在拖窗口, 清掉它会让库的按屏坐标写入在拖动中途
+        //   把面板顶偏(就是"按住窗口拖动时听视频画布漂移"那个 bug)。
+        nameof(_overlayModalMoving),
         // ---- 2026-11-21 章节 ----
         // 控制栏的窄窗形态: 挂在**视频区宽度**上, 与片源无关, 换片不该把它弹回宽窗形态
         //   (否则换一条视频的瞬间胶囊会先撑开再收起, 闪一下)。

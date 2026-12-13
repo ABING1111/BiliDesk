@@ -375,18 +375,14 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private void OnVideoAreaMouseLeftDown(object sender, MouseButtonEventArgs e)
     {
-        // ★★★ 聆听态: 整块画面被 ListenOverlay(音乐播放器面板)接管, 面板里全是可点控件
-        //   (播放/暂停、±10 秒、进度条、倍速、音量…)。这层是**隧道**事件, 比面板里的按钮
-        //   先跑 —— 不在这里让路的话, 每一次点面板都会先被记成"点了一下画面",
-        //   松手 220ms 后再补一次播放/暂停:
-        //     · 点播放键 = 暂停后又被自己播回来 ⇒ 用户看到的"点不动/无法暂停";
-        //     · 点 +10 秒 = 跳转后 220ms 莫名暂停 ⇒ "快进会触发暂停"。
-        //   面板自己的按钮有各自的 Click, 不需要视频区再解释一次。
-        if (_isListenMode) return;
-        // 小窗的上边缘是它的"标题栏"(2026-11-28): 按住即拖动窗口。
+        // ★★★ 小窗的上边缘是它的"标题栏"(2026-11-28): 按住即拖动窗口。
         // ★ 必须排在 TryBeginEdgeResize 之前 —— 否则最上面 6px 会先被判成"拖上边缘改大小"。
         // ★ 左上/右上角与左右边缘仍让给缩放(用户反馈角上拖不动大小): 只有上边缘中部才是拖动区,
         //   压在缩放带上的按下会落到下面 TryBeginEdgeResize 去。
+        // ★★★ 也必须排在**聆听态让路**之前(2026-12-13): 小窗里同时开着听视频时, 顶栏已收起,
+        //   这条上边缘就是唯一能拖动窗口的地方 —— 先 return 会让小窗彻底拖不动
+        //   (用户报"听视频小窗按上边缘拖不动")。它属于**窗口控件**, 不是视频区手势,
+        //   所以放在聆听态闸门前面不违反那条"别把面板点击解释成播放/暂停"的规则。
         if (IsPointerOnMiniDragEdge)
         {
             var ht = HitTestResizeEdge();
@@ -402,6 +398,14 @@ public partial class PlayerWindow : FluentWindow
                 return;
             }
         }
+        // ★★★ 聆听态: 整块画面被 ListenOverlay(音乐播放器面板)接管, 面板里全是可点控件
+        //   (播放/暂停、±10 秒、进度条、倍速、音量…)。这层是**隧道**事件, 比面板里的按钮
+        //   先跑 —— 不在这里让路的话, 每一次点面板都会先被记成"点了一下画面",
+        //   松手 220ms 后再补一次播放/暂停:
+        //     · 点播放键 = 暂停后又被自己播回来 ⇒ 用户看到的"点不动/无法暂停";
+        //     · 点 +10 秒 = 跳转后 220ms 莫名暂停 ⇒ "快进会触发暂停"。
+        //   面板自己的按钮有各自的 Click, 不需要视频区再解释一次。
+        if (_isListenMode) return;
         // 落在窗口边缘缩放带里的按下是"拖边缘改大小", 不算视频区手势(见 TryBeginEdgeResize)
         if (TryBeginEdgeResize()) { e.Handled = true; return; }
         if (_mp == null) return;

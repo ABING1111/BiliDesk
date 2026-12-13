@@ -55,6 +55,8 @@ public partial class PlayerWindow : FluentWindow
     private const uint SwpNoCopyBits = 0x0100;
     private const int WM_ENTERSIZEMOVE = 0x0231;
     private const int WM_EXITSIZEMOVE = 0x0232;
+    /// <summary>窗口位置/尺寸**即将**变化(可在此改 WINDOWPOS 结构体拦下)。</summary>
+    private const int WM_WINDOWPOSCHANGING = 0x0046;
 
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
     private static extern IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr value);
@@ -124,7 +126,10 @@ public partial class PlayerWindow : FluentWindow
             _videoOverlayIntegrated = true;
             // 库仍按"顶层窗口"订阅 LocationChanged/LayoutUpdated, 会用它自己的屏幕坐标
             // 覆盖子窗口位置。改成子窗口后必须摘掉这三条对齐路径, 由下面按客户区坐标同步。
+            // ★ 摘不干净(库每次 Show/模板重建都会重挂), 所以再挂一层原生兜底:
+            //   模态拖动期间由 WM_WINDOWPOSCHANGING 把落点钉回布局算出来的矩形。
             DetachLibVlcOverlayAlignment(fw);
+            HookOverlayWindowPosPin(fw);
             fw.SourceInitialized -= OnVideoOverlaySourceInitialized;
             fw.IsVisibleChanged -= OnVideoOverlayVisibilityChanged;
             HookVideoOverlayLayoutSync();
@@ -186,6 +191,7 @@ public partial class PlayerWindow : FluentWindow
     private void UnhookVideoOverlayLayoutSync()
     {
         UnhookVideoOverlayModalGuard();
+        UnhookOverlayWindowPosPin();
         if (!_videoOverlayLayoutHooked) return;
         _videoOverlayLayoutHooked = false;
         VideoView.LayoutUpdated -= OnVideoOverlayLayoutChanged;
@@ -196,9 +202,10 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 拖动/缩放期间保护覆盖层。
     ///
-    /// 视频态沿用隐藏覆盖层的策略, 避免 WPF 顶层位置管理与原生子窗口移动互相覆盖。
-    /// 聆听态保留覆盖层: 面板本身是不透明底色, 隐藏后会露出无画面的视频 HWND。
-    /// 聆听态在模态期间只用布局坐标同步, 松手后再恢复屏幕坐标同步。
+    /// 视频态沿用隐藏覆盖层的策略(它是**顶层窗口时代**留下的做法: 那时 WPF 与原生窗口
+    /// 会互相覆盖位置)。聆听态保留覆盖层: 面板本身是不透明底色, 隐藏后会露出无画面的视频 HWND。
+    /// ★ 两种模式在模态期间都用**布局坐标**同步(见 <see cref="SyncVideoOverlayWithVideoView"/>),
+    ///   并且在原生层钉住落点(见 <see cref="OnOverlayWindowPosChanging"/>)。
     /// </summary>
     private void HookVideoOverlayModalGuard()
     {
@@ -225,24 +232,25 @@ public partial class PlayerWindow : FluentWindow
     {
         if (msg == WM_ENTERSIZEMOVE)
         {
+            _overlayModalMoving = true;
             // ★★★ 聆听态: 面板就是不透明底色本身, 藏了会露出白底视频 HWND, 所以**保留**它。
             //
-            // ★★★ 但模态拖动/缩放期间**绝不能用屏幕坐标去对齐**(2026-12-12 用户实测
-            //   "面板越出播放器窗口、往哪边拖就往哪边跑"):
-            //     `SyncVideoOverlayWithVideoView` 算的是 `VideoView.PointToScreen - Window.PointToScreen(0,0)`。
-            //     模态循环里窗口的 Left/Top 还没落到 WPF 的属性上, 而 HwndHost 的 HWND
-            //     已经被 Windows 移走了 —— 两个读数一个旧一个新, 相减就混进了这段位移量,
-            //     再拿去 SetWindowPos 等于把位移**又加了一次**, 面板于是跟着拖拽方向跑。
-            //   ⇒ 模态期间改用**纯布局坐标**(TransformToAncestor + DPI): 它只读 WPF 排版结果,
-            //     与窗口在屏幕上的位置无关, 天然免疫这个错位。
-            //     · 移动窗口: 相对坐标不变 ⇒ SetWindowPos 是空操作, 面板跟着父窗口走, 不会跑偏;
-            //     · 缩放窗口: ActualWidth/Height 变了 ⇒ 正好把新尺寸铺上去, 不留白底。
+            // ★★★ 为什么以前会"越拖越偏"(2026-12-12 用户实测, 2026-12-13 定位):
+            //   子 HWND 的 SetWindowPos 坐标是**相对父客户区**的, 而旧代码拿
+            //   `VideoView.PointToScreen - Window.PointToScreen(0,0)` 当客户区坐标用 ——
+            //   模态循环里窗口的屏幕位置由 Windows 直接改, WPF 的 Left/Top 还没跟上,
+            //   两个读数一个旧一个新, 相减就把这段位移混了进去, 再写回子窗口等于
+            //   **又加了一次**(探针实测 x 正好是窗口左边界的 2 倍)。
+            //   现在同步一律用布局坐标(见 SyncVideoOverlayWithVideoView), 与屏幕位置无关。
+            // ★ 但还有**第二个**来源: LibVLCSharp 的 ForegroundWindow 自己仍订阅着
+            //   LocationChanged/LayoutUpdated, 它按顶层窗口语义写 Left/Top; reparent 成
+            //   WS_CHILD 之后那两个属性就是客户区坐标, 于是它每帧再把位移叠一次
+            //   (探针抓到 80 次 FOREIGN 的 WM_WINDOWPOSCHANGED)。见 OnOverlayWindowPosChanging。
             if (_isListenMode)
             {
                 _restoreOverlayAfterModal = false;
-                _overlaySyncSuspended = true;   // 停用屏幕坐标同步
                 EnsureListenOverlayBackdropOpaque();
-                SyncVideoOverlayFromLayout();
+                SyncVideoOverlayWithVideoView();
                 return IntPtr.Zero;
             }
             _restoreOverlayAfterModal = _overlayKeyboardWindow is { IsVisible: true };
@@ -250,8 +258,8 @@ public partial class PlayerWindow : FluentWindow
         }
         else if (msg == WM_EXITSIZEMOVE)
         {
-            // 松手: 几何已落定, 屏幕坐标恢复可信, 用回那套(它处理多屏/DPI 更成熟)。
-            _overlaySyncSuspended = false;
+            _overlayModalMoving = false;
+            // 松手: 几何已落定, 再按布局坐标对齐一次(同一套算法, 没有"换算法"的接缝)。
             var restore = _restoreOverlayAfterModal;
             _restoreOverlayAfterModal = false;
             if (restore && !_closing && !_isInfoExpand)
@@ -263,45 +271,160 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
-    /// 模态拖动/缩放期间: 停用屏幕坐标同步(见 <see cref="OnVideoOverlayModalGuardWndProc"/>)。
-    /// 那期间 PointToScreen 的两个读数一个旧一个新, 相减会混进位移量。
+    /// 拖动/缩放期间**钉住**子浮层的落点。
+    ///
+    /// ★★★ 为什么需要它(2026-12-13 探针实测): 把 ForegroundWindow reparent 成 WS_CHILD 之后,
+    ///   LibVLCSharp 自己那三条对齐路径(<c>Wndhost_LocationChanged</c> / <c>Bckgnd_LayoutUpdated</c>
+    ///   / <c>Bckgnd_SizeChanged</c>)并没有全摘掉 —— 它们写的是 <c>Left/Top</c>, 对顶层窗口是
+    ///   **屏幕坐标**, 对 WS_CHILD 子窗口却是**父客户区坐标**。于是库每帧把"窗口在屏幕上的位置"
+    ///   当成"相对父窗口的位置"写下去, 位移被反复叠加:
+    ///   <code>
+    ///     窗口左移 100 ⇒ 库写 Left=100(当成客户区) ⇒ 子窗口相对父窗口再偏 100 ⇒ 屏幕上偏 200
+    ///   </code>
+    ///   表现就是用户报的"按住窗口拖动时听视频画布会漂移"。
+    ///
+    /// ★ 修法选择: 不去和库抢着"摘干净所有订阅"(它每次 Show/模板重建都会重挂, 摘不彻底),
+    ///   而是在**原生层**兜底 —— 模态循环期间的 <c>WM_WINDOWPOSCHANGING</c> 里, 把位置/尺寸
+    ///   改回我们按布局算出来的值。理由:
+    ///     · 它拦的是**所有**来源(库的 WPF 写入、Windows 自己的 Z 序调整), 不依赖反射细节;
+    ///     · 改的是 `WINDOWPOS` 结构体本身, 不额外发一次 SetWindowPos, 不会和拖动循环打架;
+    ///     · 库将来升级改了字段名也不会静默失效。
+    /// ★ 只钉位置/尺寸, 不动 Z 序与 SWP_* 标志位 —— 那些还要照常生效。
     /// </summary>
-    private bool _overlaySyncSuspended;
+    private void HookOverlayWindowPosPin(Window fw)
+    {
+        try
+        {
+            var hwnd = new WindowInteropHelper(fw).Handle;
+            if (hwnd == IntPtr.Zero) return;
+            var source = HwndSource.FromHwnd(hwnd);
+            if (source == null || ReferenceEquals(source, _overlayPosPinSource)) return;
+            UnhookOverlayWindowPosPin();
+            _overlayPosPinSource = source;
+            source.AddHook(OnOverlayWindowPosChanging);
+        }
+        catch { /* 拿不到就退回"松手后对齐一次", 顶多拖动时偏, 不影响播放 */ }
+    }
+
+    private void UnhookOverlayWindowPosPin()
+    {
+        if (_overlayPosPinSource == null) return;
+        try { _overlayPosPinSource.RemoveHook(OnOverlayWindowPosChanging); }
+        catch { /* 句柄可能已销毁 */ }
+        _overlayPosPinSource = null;
+    }
+
+    private HwndSource? _overlayPosPinSource;
 
     /// <summary>
-    /// 用**纯布局坐标**把子浮层铺到 VideoView 上(模态拖动/缩放期间专用)。
+    /// 模态拖动/缩放期间把子浮层的目标矩形改回布局算出来的值(见 <see cref="HookOverlayWindowPosPin"/>)。
     ///
-    /// ★ 为什么不用 PointToScreen: 见 <see cref="OnVideoOverlayModalGuardWndProc"/> 里那段
-    ///   "一个旧一个新"的说明 —— 那是面板越界的直接原因。
-    /// ★ TransformToAncestor 只读 WPF 排版结果, 与窗口在屏幕上的位置无关。
+    /// ★ 视频态也钉(2026-12-13): 那时浮层被 Hide 掉, 用户看不见, 但它的 HWND 照样会被库
+    ///   按屏幕坐标推到"窗口左边界 × 2"的位置 —— 松手后 Show + 对齐虽然能拉回来,
+    ///   中间那一帧仍会露一下(全屏/最大化时尤其明显)。钉住之后这条路径也干净了。
+    /// ★ 只在**模态循环**里动手: 平时窗口没在动, 库与我们的算法结果一致, 不需要抢。
     /// </summary>
-    private void SyncVideoOverlayFromLayout()
+    private IntPtr OnOverlayWindowPosChanging(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam,
+        ref bool handled)
+    {
+        if (msg != WM_WINDOWPOSCHANGING) return IntPtr.Zero;
+        if (_closing || !_videoOverlayIntegrated || !_overlayModalMoving) return IntPtr.Zero;
+        if (!TryComputeOverlayClientRect(out var x, out var y, out var w, out var h)) return IntPtr.Zero;
+
+        // ★★ 必须用结构体读写, 不能手算字节偏移: WINDOWPOS 前两个成员是 HWND,
+        //   在 x64 上各占 8 字节, 按 4 字节硬算会把 x/y 写进 hwndInsertAfter 里
+        //   (第一次实现就踩了这个, 面板直接被钉到 (55,1100) 这种离谱位置)。
+        var pos = Marshal.PtrToStructure<NativeWindowPos>(lParam);
+        pos.X = x;
+        pos.Y = y;
+        pos.Cx = w;
+        pos.Cy = h;
+        Marshal.StructureToPtr(pos, lParam, false);
+        return IntPtr.Zero;
+    }
+
+    /// <summary>Win32 <c>WINDOWPOS</c>。字段顺序/宽度必须与原生结构一致。</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeWindowPos
+    {
+        public IntPtr Hwnd;
+        public IntPtr HwndInsertAfter;
+        public int X;
+        public int Y;
+        public int Cx;
+        public int Cy;
+        public uint Flags;
+    }
+
+    /// <summary>
+    /// 是否正处于"按住窗口拖动/拖边缘缩放"的模态循环(WM_ENTERSIZEMOVE → WM_EXITSIZEMOVE)。
+    /// 模态期间由 <see cref="OnOverlayWindowPosChanging"/> 在原生层钉住子浮层的落点。
+    /// </summary>
+    private bool _overlayModalMoving;
+
+    /// <summary>
+    /// 用**布局坐标**算出子浮层应当占的客户区矩形(物理像素)。
+    ///
+    /// ★ 为什么不用 PointToScreen(2026-12-13 定位): 子 HWND 的 SetWindowPos 坐标是
+    ///   **相对父客户区**的, 而 PointToScreen 给的是**屏幕**坐标 —— 两者相差父窗口自己的
+    ///   位置。模态拖动时 Windows 直接改窗口位置, WPF 的 Left/Top 还没跟上, 相减就混进
+    ///   这段位移量, 写回子窗口等于又加一次(探针实测 x = 窗口左边界 × 2)。
+    ///   TransformToAncestor 只读排版结果, 与窗口在屏幕上的位置无关。
+    /// ★ 换算本体在 <see cref="VideoOverlayGeometry.TryClientRect"/>(纯函数, 有单测)。
+    /// </summary>
+    private bool TryComputeOverlayClientRect(out int x, out int y, out int width, out int height)
+    {
+        x = 0;
+        y = 0;
+        width = 0;
+        height = 0;
+
+        var vv = VideoView;
+        if (_closing || vv == null) return false;
+
+        var w = vv.ActualWidth;
+        var h = vv.ActualHeight;
+        if (!double.IsFinite(w) || !double.IsFinite(h) || w <= 0 || h <= 0) return false;
+
+        try
+        {
+            var dpi = VisualTreeHelper.GetDpi(this);
+            var transform = vv.TransformToAncestor(this);
+            var origin = transform.Transform(new Point(0, 0));
+            var end = transform.Transform(new Point(w, h));
+            return VideoOverlayGeometry.TryClientRect(
+                origin.X, origin.Y, end.X, end.Y, dpi.DpiScaleX, dpi.DpiScaleY,
+                out x, out y, out width, out height);
+        }
+        catch
+        {
+            // 可视树正在拆解/切换显示器: 下一次布局/DPI 事件会再算一次。
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 按**布局坐标**把子浮层铺到 VideoView 上(唯一改子浮层几何的地方)。
+    ///
+    /// ★ 为什么全部走布局坐标而不是屏幕坐标: 见 <see cref="TryComputeOverlayClientRect"/>。
+    ///   拖动、缩放、DPI 变化、多屏负坐标都由 TransformToAncestor + DPI 处理, 不需要
+    ///   "模态期间换一套算法" —— 那正是以前出现接缝的地方(松手那一下会跳一格)。
+    /// </summary>
+    private void SyncVideoOverlayWithVideoView(bool bringToTop = false)
     {
         if (_closing || !_videoOverlayIntegrated || VideoView == null ||
             _overlayKeyboardWindow is not { IsVisible: true } fw) return;
-
-        var width = VideoView.ActualWidth;
-        var height = VideoView.ActualHeight;
-        if (!double.IsFinite(width) || !double.IsFinite(height) || width <= 0 || height <= 0) return;
 
         try
         {
             var overlayHwnd = new WindowInteropHelper(fw).Handle;
             if (overlayHwnd == IntPtr.Zero) return;
+            if (!TryComputeOverlayClientRect(out var x, out var y, out var w, out var h)) return;
 
-            var dpi = VisualTreeHelper.GetDpi(this);
-            var transform = VideoView.TransformToAncestor(this);
-            var origin = transform.Transform(new Point(0, 0));
-            var end = transform.Transform(new Point(width, height));
-            var x = (int)Math.Round(origin.X * dpi.DpiScaleX);
-            var y = (int)Math.Round(origin.Y * dpi.DpiScaleY);
-            var w = (int)Math.Round(Math.Abs(end.X - origin.X) * dpi.DpiScaleX);
-            var h = (int)Math.Round(Math.Abs(end.Y - origin.Y) * dpi.DpiScaleY);
-            if (w <= 0 || h <= 0) return;
-
-            SetWindowPos(overlayHwnd, IntPtr.Zero, x, y, w, h, SwpNoActivate | SwpNoCopyBits | SwpNoZOrder);
+            var flags = SwpNoActivate | SwpNoCopyBits | (bringToTop ? 0 : SwpNoZOrder);
+            SetWindowPos(overlayHwnd, IntPtr.Zero, x, y, w, h, flags);
         }
-        catch { /* 可视树正在拆解/切换显示器: 松手后 EXITSIZEMOVE 还会再对齐一次 */ }
+        catch { /* 可视树正在拆解或切换显示器时跳过, 下一次布局/DPI 事件会再同步 */ }
     }
 
     /// <summary>
@@ -347,51 +470,11 @@ public partial class PlayerWindow : FluentWindow
         if (_closing || !_videoOverlayIntegrated || VideoView == null ||
             _overlayKeyboardWindow is not { IsVisible: true }) return;
 
-        // 模态拖动/缩放期间只用布局坐标, 避免屏幕坐标读到旧值后面板越界。
-        if (_isListenMode && _overlaySyncSuspended)
-        {
-            SyncVideoOverlayFromLayout();
-            return;
-        }
-        if (!_overlaySyncSuspended) SyncVideoOverlayWithVideoView();
+        // 拖动/缩放期间也走同一套布局坐标 —— 见 TryComputeOverlayClientRect 的说明。
+        SyncVideoOverlayWithVideoView();
     }
 
     private void OnVideoOverlayDpiChanged(object? sender, DpiChangedEventArgs e) => SyncVideoOverlayWithVideoView();
-
-    /// <summary>
-    /// 按 VideoView 的实时屏幕矩形同步子浮层的位置与尺寸。
-    /// 坐标全部用物理像素, 并相对 PlayerWindow 客户区原点; 多屏负坐标、DPI、最大化内缩
-    /// 都由 PointToScreen 处理。模态拖动/缩放期间使用布局坐标同步。
-    /// </summary>
-    private void SyncVideoOverlayWithVideoView(bool bringToTop = false)
-    {
-        if (_closing || _overlaySyncSuspended || !_videoOverlayIntegrated || VideoView == null ||
-            _overlayKeyboardWindow is not { IsVisible: true } fw) return;
-
-        var width = VideoView.ActualWidth;
-        var height = VideoView.ActualHeight;
-        if (!double.IsFinite(width) || !double.IsFinite(height) || width <= 0 || height <= 0) return;
-
-        try
-        {
-            var ownerHwnd = new WindowInteropHelper(this).Handle;
-            var overlayHwnd = new WindowInteropHelper(fw).Handle;
-            if (ownerHwnd == IntPtr.Zero || overlayHwnd == IntPtr.Zero) return;
-
-            var start = VideoView.PointToScreen(new Point(0, 0));
-            var end = VideoView.PointToScreen(new Point(width, height));
-            var client = PointToScreen(new Point(0, 0));
-            var x = (int)Math.Round(Math.Min(start.X, end.X) - client.X);
-            var y = (int)Math.Round(Math.Min(start.Y, end.Y) - client.Y);
-            var w = (int)Math.Round(Math.Abs(end.X - start.X));
-            var h = (int)Math.Round(Math.Abs(end.Y - start.Y));
-            if (w <= 0 || h <= 0) return;
-
-            var flags = SwpNoActivate | SwpNoCopyBits | (bringToTop ? 0 : SwpNoZOrder);
-            SetWindowPos(overlayHwnd, IntPtr.Zero, x, y, w, h, flags);
-        }
-        catch { /* 可视树正在拆解或切换显示器时跳过, 下一次布局/DPI 事件会再同步 */ }
-    }
 
     /// <summary>
     /// 把键盘与鼠标侧键处理也挂到 VideoView 的那个浮动覆盖层窗口上。

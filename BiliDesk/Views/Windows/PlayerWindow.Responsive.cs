@@ -219,10 +219,9 @@ public partial class PlayerWindow : FluentWindow
         // ★★ 聆听态(2026-12-12): 尺寸一变, 浮层子 HWND 会被重新摆位, 中间那几十毫秒露出
         //   底下白底的视频 HWND —— 用户看到的就是"改大小时白屏不停闪"。
         //   所以这里只**压黑底色**挡白底。
-        //   ★★★ 绝不要在这里调 SyncVideoOverlayWithVideoView: 模态拖动的每一帧都会走到
-        //     SizeChanged, 而那时 PointToScreen 读到的还是旧值, 对齐会把位移叠加两次 ——
-        //     正是用户报的"听视频组件越出播放器窗口、往哪边拖往哪边跑"。
-        //     子 HWND 本来就跟着父窗口走, 松手后由 EXITSIZEMOVE 对齐一次。
+        //   ★★★ 这里不调 SyncVideoOverlayWithVideoView: 模态拖动的每一帧都会走到 SizeChanged,
+        //     浮层落点由原生层的 WM_WINDOWPOSCHANGING 钉住(见 OnOverlayWindowPosChanging),
+        //     在这里再补一次只是重复劳动, 而且会与拖动循环抢同一帧。
         if (_isListenMode)
         {
             EnsureListenOverlayBackdropOpaque();
