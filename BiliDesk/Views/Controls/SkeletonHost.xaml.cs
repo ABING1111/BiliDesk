@@ -46,6 +46,21 @@ public partial class SkeletonHost : UserControl
         nameof(ItemHeight), typeof(double), typeof(SkeletonHost),
         new PropertyMetadata(0.0));
 
+    /// <summary>
+    /// 骨架在**流内**时占的高度(DIP)。0 = 不指定, 按内容自适应(叠加浮层用这个)。
+    ///
+    /// ★★★ 为什么需要这个属性, 而不能直接在页面里写 <c>Height="260"</c>:
+    ///   本控件的显隐开关是内层 <c>RootLayer</c>(见 SkeletonHost.xaml 的说明), 外层的
+    ///   <c>Height</c> 与显隐**无关** —— 于是骨架明明收起了, 那 260px 仍然实打实占着位置。
+    ///   踩过的具体症状(2026-12-13): 我的页「收藏夹」那一块在标题与卡片之间空出近 300px,
+    ///   收藏夹卡片被顶到窗口最底下。
+    ///   把高度下沉到 RootLayer 之后: 收起时 Collapsed 不参与布局 ⇒ 外层自然量到 0;
+    ///   显形时 RootLayer 撑到 260 ⇒ 外层跟着变成 260。
+    /// </summary>
+    public static readonly DependencyProperty FillHeightProperty = DependencyProperty.Register(
+        nameof(FillHeight), typeof(double), typeof(SkeletonHost),
+        new PropertyMetadata(0.0, OnFillHeightChanged));
+
     /// <summary>显形延迟计时器(一次性)。</summary>
     private readonly DispatcherTimer _revealTimer;
 
@@ -103,6 +118,13 @@ public partial class SkeletonHost : UserControl
         set => SetValue(ItemHeightProperty, value);
     }
 
+    /// <inheritdoc cref="FillHeightProperty"/>
+    public double FillHeight
+    {
+        get => (double)GetValue(FillHeightProperty);
+        set => SetValue(FillHeightProperty, value);
+    }
+
     // ------------------------------------------------------------ 生命周期
 
     private static void OnIsActiveChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -110,6 +132,14 @@ public partial class SkeletonHost : UserControl
         if (d is not SkeletonHost host) return;
         if ((bool)e.NewValue) host.ScheduleReveal();
         else host.Hide();
+    }
+
+    /// <summary>把 <see cref="FillHeight"/> 落到 RootLayer 上(外层高度必须保持自适应, 见该属性的说明)。</summary>
+    private static void OnFillHeightChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not SkeletonHost host) return;
+        var h = (double)e.NewValue;
+        host.RootLayer.Height = h > 0 && !double.IsNaN(h) && !double.IsInfinity(h) ? h : double.NaN;
     }
 
     private static void OnKindChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)

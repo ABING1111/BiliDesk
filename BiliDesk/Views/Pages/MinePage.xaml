@@ -487,11 +487,11 @@
                 <!-- ===== 收藏夹骨架(2026-12-13) =====
                      取代原来那只孤零零的小转圈。收藏夹卡是横封面(与视频卡同版式),
                      走 CardWall 于是列宽与下方真实卡片墙一致。 -->
-                <!-- ★ 显式给高度: 它的父级是 StackPanel(PageBody), 骨架在这里是**在流内**的,
-                     不给高度就会按内容撑开、把下面的真卡片墙推走。给一个接近真实卡墙两行的高度,
-                     显形/收起时页面不跳。 -->
+                <!-- ★ 父级是 StackPanel(PageBody), 骨架在这里是**在流内**的 ⇒ 用 FillHeight 给它一个高度。
+                     绝对不能用 Height: 显隐开关在内层 RootLayer, 外层 Height 与显隐无关,
+                     收起后那 260px 照样占位, 收藏夹会被顶到窗口最底下(2026-12-13 踩过)。 -->
                 <controls:SkeletonHost Kind="Video" IsActive="{Binding ShowFolderSkeleton}"
-                                       Height="260" Margin="0,16,0,0" />
+                                       FillHeight="260" Margin="0,16,0,0" />
 
                 <TextBlock Text="{Binding FolderError}" FontSize="{DynamicResource Fs130}" Margin="0,18,0,0"
                            HorizontalAlignment="Center"

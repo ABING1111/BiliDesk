@@ -525,10 +525,11 @@
             <!-- ===== 评论首屏骨架(2026-12-13) =====
                  取代原来那只居中转圈。与下面的 LoadingMore 分开: 补页时列表已有评论,
                  该看到的是已有内容 + 底部小转圈。 -->
-            <!-- ★ 显式给高度: 父级是 StackPanel(列表态), 骨架在流内; 不给高度会按内容撑开。
+            <!-- ★ 父级是 StackPanel(列表态), 骨架在流内 ⇒ 用 FillHeight 给它高度(不能用 Height,
+                 外层 Height 与内层显隐无关, 收起后会留一块空白)。
                  CommentRow 单行 84, 这里铺三行多一点, 正好一屏。 -->
             <controls:SkeletonHost Kind="CommentRow" IsActive="{Binding ShowSkeleton}"
-                                   Height="264" Margin="0,10,0,0" />
+                                   FillHeight="264" Margin="0,10,0,0" />
             <TextBlock Text="{Binding Error}" FontSize="{DynamicResource Fs120}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}"
                        HorizontalAlignment="Center"
                        Foreground="{DynamicResource DangerBrush}"
