@@ -17,6 +17,8 @@ namespace BiliDesk.Views.Controls;
 /// ★ 为什么用代码构建 StackPanel 而不是 ItemsControl + DataTemplateSelector:
 ///   块类型多、每种版式都要独立间距/背景/圆角, 用模板选择器反而更绕; 这里与
 ///   <see cref="MarkdownView"/> 同一套做法, 块之间只靠 Margin 拉开。
+/// ★ 2026-12-15: 文字块(段落/标题/引用/代码)改由 <see cref="ArticleText"/> 渲染,
+///   正文从此可以自由拖选 / Ctrl+C / 右键复制; 图片与分割线版式保持不变。
 /// </summary>
 public sealed class ArticleBodyView : StackPanel
 {
@@ -79,30 +81,28 @@ public sealed class ArticleBodyView : StackPanel
 
     private FrameworkElement BuildText(ArticleBlock block, bool heading)
     {
-        var text = new TextBlock
+        // 2026-12-15: 段落/标题改用只读 RichTextBox(ArticleText), 支持拖选 / Ctrl+C / 右键复制。
+        var text = new ArticleText
         {
-            TextWrapping = TextWrapping.Wrap,
+            Block = block,
             Margin = new Thickness(0, heading ? 18 : 0, 0, heading ? 10 : 14),
-            TextAlignment = TextAlignment.Left,
         };
-        UiTextScale.BindFontSizeAndLineHeight(text, heading ? 19 : 14.5);
-        text.SetResourceReference(TextElement.ForegroundProperty,
-            heading ? "TextPrimaryBrush" : "TextPrimaryBrush");
+        UiTextScale.BindFontSize(text, heading ? 19 : 14.5);
+        text.SetResourceReference(TextElement.ForegroundProperty, "TextPrimaryBrush");
         if (heading) text.FontWeight = FontWeights.SemiBold;
-        FillInlines(text.Inlines, block);
         return text;
     }
 
     private FrameworkElement BuildQuote(ArticleBlock block)
     {
-        var text = new TextBlock
+        // 2026-12-15: 引用块同样换成可选中复制的富文本框(容器/边框/圆角保持原样)。
+        var text = new ArticleText
         {
-            TextWrapping = TextWrapping.Wrap,
+            Block = block,
             Margin = new Thickness(0, 4, 0, 4),
         };
-        UiTextScale.BindFontSizeAndLineHeight(text, 14);
+        UiTextScale.BindFontSize(text, 14);
         text.SetResourceReference(TextElement.ForegroundProperty, "TextSecondaryBrush");
-        FillInlines(text.Inlines, block);
 
         return new Border
         {
@@ -118,14 +118,14 @@ public sealed class ArticleBodyView : StackPanel
 
     private FrameworkElement BuildCode(ArticleBlock block)
     {
-        var text = new TextBlock
+        // 2026-12-15: 代码块也换成可选中复制; 等宽字体/字号/底色由控件与容器沿用原设置。
+        var text = new ArticleText
         {
-            Text = block.PlainText,
-            TextWrapping = TextWrapping.Wrap,
+            Block = block,
             FontFamily = MonoFont,
             Margin = new Thickness(0),
         };
-        UiTextScale.BindFontSizeAndLineHeight(text, 12.5);
+        UiTextScale.BindFontSize(text, 12.5);
         text.SetResourceReference(TextElement.ForegroundProperty, "TextSecondaryBrush");
 
         return new Border
@@ -162,25 +162,6 @@ public sealed class ArticleBodyView : StackPanel
         };
         _images.Add(border);
         return border;
-    }
-
-    private void FillInlines(InlineCollection inlines, ArticleBlock block)
-    {
-        foreach (var run in block.Text)
-        {
-            if (run.Text.Length == 0) continue;
-            if (!string.IsNullOrEmpty(run.Link))
-            {
-                inlines.Add(RichTextBuilder.CreateLink(run.Text, run.Link, this));
-                continue;
-            }
-
-            var r = new Run(run.Text);
-            if (run.Bold) r.FontWeight = FontWeights.SemiBold;
-            if (run.Italic) r.FontStyle = FontStyles.Italic;
-            if (run.Strike) r.TextDecorations = TextDecorations.Strikethrough;
-            inlines.Add(r);
-        }
     }
 
     private void UpdateImageHeights()
