@@ -197,6 +197,8 @@ public static class SettingsSearchCatalog
                 "弹幕 外观 样式 不透明度 字号 速度 底衬"),
             new(TabPlayback, TabTitles[TabPlayback], "弹幕", "胶囊底衬",
                 "弹幕 底衬 背景 胶囊 纯文字", locateTitle: "弹幕外观"),
+            new(TabPlayback, TabTitles[TabPlayback], "弹幕", "弹幕描边",
+                "弹幕 描边 轮廓 重墨 投影 阴影 45 度 文字 样式"),
 
             // ==================== 数据管理 ====================
             new(TabData, TabTitles[TabData], "缓存", "缓存位置",

@@ -761,6 +761,43 @@
             </Style.Triggers>
         </Style>
 
+        <!-- 弹幕弹层里的「描边」四档(2026-12-14)。
+             ★ 仍然是 **Border 而不是 RadioButton/Button** —— 理由与上面的胶囊开关完全相同:
+               弹层 StaysOpen=False, ButtonBase 按下会抢鼠标捕获, 点击永远完不成、还会把
+               捕获锁在自己身上。所以是一排手写 Border, 选中态靠代码标 Tag="selected",
+               再由触发器上色(标签文字用 DataTrigger 绑祖先的 Tag, 不跟主题脱节)。
+             ★ 触发器顺序: 悬停在前、选中在后 ⇒ 选中项悬停时不会被"变淡"的底色盖掉。 -->
+        <Style x:Key="DanmakuEffectChipStyle" TargetType="Border">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource PlayerChromeItemHoverBrush}" />
+                </Trigger>
+                <Trigger Property="Tag" Value="selected">
+                    <Setter Property="Background" Value="{DynamicResource PlayerChromeItemSelectedBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- 四档按钮里的文字。★ BasedOn={x:Null}: 全局隐式 TextBlock 样式带了 Foreground,
+             不摘掉的话 DataTrigger 换色会被隐式样式的 Setter 压过(与设置页胶囊踩过同一个坑)。 -->
+        <Style x:Key="DanmakuEffectChipTextStyle" TargetType="TextBlock" BasedOn="{x:Null}">
+            <Setter Property="FontSize" Value="{DynamicResource Fs110}" />
+            <Setter Property="Foreground" Value="{DynamicResource PlayerChromeTextSecondaryBrush}" />
+            <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Border}}"
+                             Value="selected">
+                    <Setter Property="Foreground" Value="{DynamicResource PlayerChromeTextPrimaryBrush}" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
         <!-- 播放器文字按钮(清晰度/倍速等): 半透明底衬, 与任意视频画面区分开。
              ★ 2026-11-14 起控制栏改用 PlayerGhostTextBtn(幽灵态), 这份只剩「跳过提示」里的
                撤回按钮在用 —— 它压在提示胶囊上, 仍然需要一层实底才看得清, 别顺手删。
@@ -3151,6 +3188,42 @@
                                                                Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" FontSize="{DynamicResource Fs120}" />
                                                 </Border>
                                             </Grid>
+
+                                            <!-- ============ 弹幕描边四档(2026-12-14) ============
+                                                 ★ 「重墨」与「描边」是两档而不是一个开关: 用户要的是
+                                                   "外圈要多粗"可选 —— 重墨明显更粗, 描边细一档。
+                                                 ★ 「45°投影」不加外圈, 只在右下压一道硬阴影;
+                                                   「关」回到纯文字(与新增本设置之前逐像素一致)。
+                                                 ★ 四个 Border 由 OnDanmakuEffectClick 处理, 代码在
+                                                   UpdateDanmakuLookTexts 里按当前设置标 Tag="selected"。 -->
+                                            <Border Height="1" Margin="0,14,0,10" Background="{DynamicResource PlayerChromeDividerBrush}" />
+                                            <TextBlock Text="弹幕描边" Style="{StaticResource DanmakuRowLabelStyle}" />
+                                            <WrapPanel Margin="0,8,0,0">
+                                                <Border x:Name="DanmakuEffectHeavyChip"
+                                                        Style="{StaticResource DanmakuEffectChipStyle}"
+                                                        PreviewMouseLeftButtonDown="OnDanmakuEffectClick"
+                                                        ToolTip="重墨: 加粗的深色外圈, 压在亮画面上最清楚">
+                                                    <TextBlock Text="重墨" Style="{StaticResource DanmakuEffectChipTextStyle}" />
+                                                </Border>
+                                                <Border x:Name="DanmakuEffectOutlineChip"
+                                                        Style="{StaticResource DanmakuEffectChipStyle}"
+                                                        PreviewMouseLeftButtonDown="OnDanmakuEffectClick"
+                                                        ToolTip="描边(默认): 细深色外圈, 比重墨轻一档">
+                                                    <TextBlock Text="描边" Style="{StaticResource DanmakuEffectChipTextStyle}" />
+                                                </Border>
+                                                <Border x:Name="DanmakuEffectShadowChip"
+                                                        Style="{StaticResource DanmakuEffectChipStyle}"
+                                                        PreviewMouseLeftButtonDown="OnDanmakuEffectClick"
+                                                        ToolTip="45°投影: 只在右下方压一道阴影, 不加外圈">
+                                                    <TextBlock Text="45°投影" Style="{StaticResource DanmakuEffectChipTextStyle}" />
+                                                </Border>
+                                                <Border x:Name="DanmakuEffectOffChip"
+                                                        Style="{StaticResource DanmakuEffectChipStyle}"
+                                                        PreviewMouseLeftButtonDown="OnDanmakuEffectClick"
+                                                        ToolTip="关: 纯文字, 不加描边也不加投影">
+                                                    <TextBlock Text="关" Style="{StaticResource DanmakuEffectChipTextStyle}" />
+                                                </Border>
+                                            </WrapPanel>
                                         </StackPanel>
                                     </Border>
                                 </Popup>
