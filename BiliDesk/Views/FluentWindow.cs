@@ -255,7 +255,7 @@ public class FluentWindow : Window, IWindowStateTransitionAware
             //   ★ "发灰"那个老问题**不是**靠窗口底不透明解决的: 真正要防的是**失焦**时 DWM
             //     自己把材质回落成灰, 那由 UpdateAcrylicWindowBase 按激活态处理, 与这里无关。
             // ★ 这一段现在**只对"材质真的挂上了"的窗口**成立(见上面 materialOn):
-            //   系统标准窗口(投币/收藏夹选择/登录/浏览器/免责声明/更新提示)拿不到材质,
+            //   系统标准窗口(投币/收藏夹选择/登录/浏览器/更新提示)拿不到材质,
             //   于是走到下面的 else 分支拿实色底, 绝不再出现"没材质却全透明"。
             if (_acrylicActive)
             {

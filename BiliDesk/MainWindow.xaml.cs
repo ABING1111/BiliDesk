@@ -477,7 +477,7 @@ public partial class MainWindow : FluentWindow
     ///
     /// 两种情况必须放行, 否则会卡死退出流程:
     ///   1. App.IsExiting(托盘菜单点「退出」/ 系统关机注销) —— 那是明确要退, 不能再拦;
-    ///   2. 免责声明等流程里的显式 Shutdown。
+    ///   2. 启动流程里尚未建好主窗口时的显式 Shutdown。
     ///
     /// ShutdownMode 保持 OnMainWindowClose 不变: 关闭键的语义由这里决定,
     /// 而"真的退出"那条路走 Application.Shutdown(), 两条线互不干扰。

@@ -372,7 +372,7 @@ public static class DwmInterop
                 // ★★★ 没有 WindowChrome 的窗口**不支持**亚克力, 直接拒绝(2026-10-05 修):
                 //   本工程有两类窗口 —— 自绘边框(MainWindow / PlayerWindow,
                 //   都是 WindowStyle=None + WindowChrome)与**系统标准窗口**(收藏夹选择/登录/浏览器/
-                //   免责声明/更新提示, 用的是系统标题栏)。
+                //   更新提示, 用的是系统标题栏)。
                 //   ★ ImagePreviewWindow 不在这两类里: 它是 WindowStyle=None 但**没有 WindowChrome**,
                 //     系统按"真标题栏"给它算非客户区(用户报"右上角两个 X"就是这条)。
                 //     它走到这里同样返回 false —— 与标准窗口一样不参与材质。

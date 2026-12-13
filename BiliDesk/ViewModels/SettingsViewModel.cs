@@ -2471,7 +2471,6 @@ public class SettingsViewModel : ObservableObject
     ///   (只声明 canExecute 而不 RaiseCanExecuteChanged 的典型症状: 按钮该亮/该灰时不动)。
     /// </summary>
     private RelayCommand? _resetCacheLocationCommand;
-    public ICommand ShowDisclaimerCommand { get; }
 
     /// <summary>关于页显示的真实地址(绑在副标题上, 让用户点之前就知道会去哪)。
     /// ★ 必须是**实例属性**: WPF 绑定按实例属性描述符查找, static 属性绑不上。</summary>
@@ -2652,19 +2651,6 @@ public class SettingsViewModel : ObservableObject
         ResetFontCommand = _resetFontCommand;
 
         CheckUpdateCommand = new AsyncRelayCommand(CheckUpdateAsync);
-
-        // 只读查看免责声明。和首次启动那个弹窗是**同一个窗口 + 同一份正文**:
-        // 用户事后能翻到的, 就是他当初点"同意"时看到的那一份。
-        ShowDisclaimerCommand = new RelayCommand(() =>
-        {
-            var owner = System.Windows.Application.Current.MainWindow;
-            var win = new Views.Windows.DisclaimerWindow(viewer: true)
-            {
-                Owner = owner,
-                WindowStartupLocation = System.Windows.WindowStartupLocation.CenterOwner
-            };
-            win.ShowDialog();
-        });
 
         LoginCommand = new RelayCommand(() =>
         {

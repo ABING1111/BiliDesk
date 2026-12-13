@@ -229,8 +229,6 @@ public static class SettingsSearchCatalog
                 "卡住 冻结 卡顿 检测 统计"),
             new(TabAbout, TabTitles[TabAbout], "问题诊断", "崩溃转储",
                 "崩溃 闪退 转储 dump 诊断"),
-            new(TabAbout, TabTitles[TabAbout], "声明", "非官方声明与免责声明",
-                "声明 免责 协议 非官方 版权"),
         };
 
         // 快捷键 Tab: 目录在 Models/ShortcutCatalog, 这里只投影 —— 那边加一条这里自动有。

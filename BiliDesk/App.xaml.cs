@@ -198,39 +198,12 @@ public partial class App : Application
         // ★ 运行期间还有一道"攒够 200 次新下载 + 间隔 30 分钟"的清理, 见 CoverLoader.NotifyCacheWritten。
         _ = System.Threading.Tasks.Task.Run(CoverLoader.PruneDiskCache);
 
-        // 首次启动: 先过免责声明这道门。
-        // 放在建主窗口**之前** —— 不同意就直接 Shutdown, 用户不该看到主界面一闪而过。
-        // 老版本升级上来的用户也会被问一次: 声明里有"账号风控/数据丢失风险自担"这类实质内容,
-        // 让所有人在同一份文本上确认一次更稳妥。
-        if (!Svc.Settings.DisclaimerAccepted)
-        {
-            // ★ 这一句是"点了同意却退出了程序"的修复。
-            //
-            // App.xaml 里 ShutdownMode = OnMainWindowClose, 而 WPF 会把**第一个创建的窗口**
-            // 认成 Application.MainWindow —— 在这里就是免责声明窗口。于是用户点「同意并继续」、
-            // 窗口一关, WPF 认为"主窗口关闭了", 直接在 OnStartup 里把整个进程 Shutdown 掉,
-            // 后面那两行创建主窗口的代码根本来不及执行。对外表现就是: 同意完程序自己没了。
-            //
-            // 改法: 过声明这道门期间先切到"只有显式 Shutdown 才退出", 拿到真正的主窗口后再改回去。
-            ShutdownMode = ShutdownMode.OnExplicitShutdown;
-
-            var disclaimer = new Views.Windows.DisclaimerWindow();
-            disclaimer.ShowDialog();
-            if (!disclaimer.Agreed)
-            {
-                Shutdown();
-                return;
-            }
-            Svc.Settings.AcceptDisclaimer();
-        }
-
         var main = new MainWindow();
         SvcWindow.Main = main;
         Svc.Navigate = new NavigationDispatcher(main);
-        // 显式指定主窗口, 并把关窗即退出这条规则挂到它身上
-        // (声明窗口已经占过一次 MainWindow 的位置, 这里不重新指认的话关掉主窗口不会退出程序)
+        // 显式指定主窗口: App.xaml 里的 ShutdownMode(OnMainWindowClose)按它生效,
+        // 关掉它进程就退出(关闭键先经过 MainWindow.OnClosing 的"最小化到托盘"分支)。
         MainWindow = main;
-        ShutdownMode = ShutdownMode.OnMainWindowClose;
         main.Show();
 
         // 系统托盘: 双击回主界面, 右键可退出(失败只记日志, 不影响启动)

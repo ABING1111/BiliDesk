@@ -394,9 +394,6 @@ public class SettingsStore
     /// </summary>
     public bool BlockPcdn { get; set; } = true;
 
-    /// <summary>用户同意过的是第几版声明(见 DisclaimerText.Version)</summary>
-    public int AcceptedDisclaimerVersion { get; set; }
-
     /// <summary>
     /// 播放器音量(0~100), 跨视频继承 —— 调一次, 之后打开的每个视频都是这个音量。
     ///
@@ -863,13 +860,6 @@ public class SettingsStore
         Save();
     }
 
-    /// <summary>
-    /// 是否已同意**当前版本**的免责声明。
-    /// 算出来而不是存一个 bool: 声明正文一改, Version 一变, 这里自动变回 false,
-    /// 用户会被再问一次 —— 不会出现"点了同意却看到的是另一份文本"。
-    /// </summary>
-    public bool DisclaimerAccepted => AcceptedDisclaimerVersion >= DisclaimerText.Version;
-
     /// <summary>设置变更通知(播放器等运行中的界面据此同步)</summary>
     public event Action? DanmakuSettingsChanged;
 
@@ -1131,12 +1121,6 @@ public class SettingsStore
         if (CdnMode == CdnSelectMode.Manual && string.IsNullOrEmpty(CdnManualId))
             CdnMode = CdnSelectMode.ServerDefault;
         BlockPcdn = s.BlockPcdn;
-
-        // 老配置里只有 DisclaimerAccepted(bool)、没有版本号。
-        // 那时用户同意的是第 1 版声明, 所以按 1 记 —— 这一版改动后仍会正常再问一次。
-        AcceptedDisclaimerVersion = s.DisclaimerVersion > 0
-            ? s.DisclaimerVersion
-            : (s.DisclaimerAccepted ? 1 : 0);
 
         // 音量继承: 老配置没这个字段 ⇒ 保持默认 80。越界值夹回 0~100。
         PlayerVolume = Math.Clamp(s.PlayerVolume, 0, 100);
@@ -1423,8 +1407,6 @@ public class SettingsStore
         CdnMode = CdnMode,
         CdnManualId = CdnManualId,
         BlockPcdn = BlockPcdn,
-        DisclaimerAccepted = DisclaimerAccepted,
-        DisclaimerVersion = AcceptedDisclaimerVersion,
         PlayerVolume = PlayerVolume,
         FastForwardRate = FastForwardRate,
         PreferHighQualityAudio = PreferHighQualityAudio,
@@ -1488,8 +1470,7 @@ public class SettingsStore
 
     /// <summary>
     /// 同步落盘。给"写完就应该立刻生效、且不在意这点耗时"的场景用 ——
-    /// 目前是"同意免责声明"(启动流程里的一道门, 用户点完可能马上就去点关闭键)
-    /// 与"记录失败提示的节流时间"(弹窗后进程可能随即被关掉, 见 SetLastUpdateFailureNotice)。
+    /// 目前是"记录失败提示的节流时间"(弹窗后进程可能随即被关掉, 见 SetLastUpdateFailureNotice)。
     /// </summary>
     public void SaveNow()
     {
@@ -2109,15 +2090,6 @@ public class SettingsStore
         CdnManualId = nextId;
         BlockPcdn = blockPcdn;
         Save();
-    }
-
-    /// <summary>标记已同意免责声明并落盘(记下同意的是哪一版)</summary>
-    public void AcceptDisclaimer()
-    {
-        if (DisclaimerAccepted) return;
-        AcceptedDisclaimerVersion = DisclaimerText.Version;
-        // 同步落盘: 这是启动流程里的门, 用户点完可能立刻关闭程序, 不能等后台队列
-        SaveNow();
     }
 
     /// <summary>

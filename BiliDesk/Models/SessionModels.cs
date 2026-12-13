@@ -620,21 +620,5 @@ public class AppSettings
     /// 实测同一档清晰度常规 CDN 吞吐高一倍以上。
     /// </summary>
     public bool BlockPcdn { get; set; } = true;
-
-    /// <summary>
-    /// 是否已同意首次启动的免责声明。
-    /// 默认 false —— 老版本升级上来的用户也会被问一次, 这是有意的:
-    /// 声明里有"账号风控/数据丢失风险自担"这类实质内容, 让所有人在同一份文本上确认一次更稳妥。
-    /// </summary>
-    public bool DisclaimerAccepted { get; set; }
-
-    /// <summary>
-    /// 用户同意的是**第几版**声明(对应 <see cref="Helpers.DisclaimerText.Version"/>)。
-    ///
-    /// 单独记版本号而不是只留一个 true/false: 声明正文以后还会改, 改完要再让用户确认一次 ——
-    /// 否则"你事后能翻到的, 就是你当初点同意时看到的那一份"这句话就不成立了。
-    /// 老配置里没有这个字段(值为 0), 兼容处理见 SettingsStore.Load。
-    /// </summary>
-    public int DisclaimerVersion { get; set; }
 }
 

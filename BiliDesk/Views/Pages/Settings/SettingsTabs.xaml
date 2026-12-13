@@ -15,7 +15,7 @@
           通用:   颜色模式 / 主题色 / 关闭时最小化到托盘 / 立即收进托盘
           播放:   画质 / 缓冲 / 网络线路 / 弹幕(显示与过滤 / 外观)
           数据管理: 账户 / 封面图片缓存 / 短视频下载缓存
-          关于:   软件信息 / 自动检查更新 / 检查更新 / 版本号 / 开源与反馈 / 声明
+          关于:   软件信息 / 自动检查更新 / 检查更新 / 版本号 / 开源与反馈
 
         ★ 2026-11-05 排版重整(播放页):
           · 卡片内按"组"分组, 组间用 SettingsGroupHeaderStyle 的分组标题隔开
@@ -1743,7 +1743,7 @@
             </Border>
 
             <!-- ============ 问题诊断(2026-11-28 新增) ============
-                 放在「开源与反馈」之后、「声明」之前: 这一段是"给开发者取材"的入口,
+                 放在「开源与反馈」之后: 这一段是"给开发者取材"的入口,
                  与它上面的"问题反馈"入口是连着的(反馈时把导出的报告一起发上来)。 -->
             <ContentControl ContentTemplate="{StaticResource SectionHeaderTemplate}"
                             Content="问题诊断" />
@@ -1805,22 +1805,6 @@
                                   IsChecked="{Binding CrashDumpEnabled, Mode=TwoWay}" />
                     </Grid>
                 </StackPanel>
-            </Border>
-
-            <ContentControl ContentTemplate="{StaticResource SectionHeaderTemplate}"
-                            Content="声明" />
-
-            <Border Style="{StaticResource SettingsCardStyle}">
-                <Grid Style="{StaticResource SettingsRowStyle}">
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="非官方声明与免责声明" Style="{StaticResource SettingsRowTitleStyle}" />
-                        <TextBlock Text="首次启动时已确认, 可随时在这里重新查看全文"
-                                   Style="{StaticResource SettingsRowDescStyle}" />
-                    </StackPanel>
-                    <Button Content="查看声明" Style="{StaticResource SubtleButtonStyle}"
-                            VerticalAlignment="Center" HorizontalAlignment="Right"
-                            Command="{Binding ShowDisclaimerCommand}" />
-                </Grid>
             </Border>
         </StackPanel>
     </DataTemplate>

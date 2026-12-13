@@ -117,7 +117,7 @@ public class TrayService : IDisposable
         app.Dispatcher.BeginInvoke(new Action(() =>
         {
             // SvcWindow.Main 是我们显式登记的主窗口, 比 Application.MainWindow 可靠
-            // (后者可能还指着早已关闭的免责声明窗口)
+            // (后者是 WPF 按"第一个创建的窗口"自动指认的)
             if (SvcWindow.Main is not Window win) return;
             if (win.WindowState == WindowState.Minimized)
                 win.WindowState = WindowState.Normal;
