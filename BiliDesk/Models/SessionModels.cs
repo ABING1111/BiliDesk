@@ -369,6 +369,25 @@ public class AppSettings
     /// </summary>
     public string DownloadDir { get; set; } = "";
 
+    /// <summary>
+    /// 下载时随包保存弹幕(默认开)。写成 B 站兼容 XML, 与视频同目录、同名。
+    /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
+    /// 老配置缺这个字段 ⇒ 保持 true, 与新增本设置项之前(只下音视频)相比只多一个附属文件。
+    /// </summary>
+    public bool DownloadSaveDanmaku { get; set; } = true;
+
+    /// <summary>
+    /// 下载时随包保存字幕(默认开)。写成 SRT, 每条字幕轨一个文件。
+    /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
+    /// </summary>
+    public bool DownloadSaveSubtitles { get; set; } = true;
+
+    /// <summary>
+    /// 下载保存格式(默认合并 MP4)。老配置缺这个字段 ⇒ MuxedMp4, 行为与改动前一致。
+    /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
+    /// </summary>
+    public DownloadOutput DownloadOutput { get; set; } = DownloadOutput.MuxedMp4;
+
     /// <summary>弹幕开关(全局, 播放器不再提供弹幕按钮)</summary>
     public bool DanmakuEnabled { get; set; } = true;
 

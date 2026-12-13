@@ -75,6 +75,77 @@ public sealed class SubtitleCue
 public static class SubtitleParser
 {
     /// <summary>
+    /// 解析 SRT 文本(离线播放读下载时保存的字幕)。
+    ///
+    /// 容错: 缺序号、缺时间行、空行分隔不规范都能尽量恢复; 单条坏数据跳过, 不整份失败。
+    /// 返回按 <see cref="SubtitleCue.FromMs"/> 升序的时间轴。
+    /// </summary>
+    public static List<SubtitleCue> ParseSrt(string? srt)
+    {
+        var cues = new List<SubtitleCue>();
+        if (string.IsNullOrWhiteSpace(srt)) return cues;
+
+        // 统一换行后按空行切块; 有的导出器在块之间留多个空行, RemoveEmptyEntries 一并处理
+        var blocks = srt.Replace("\r\n", "\n").Replace('\r', '\n')
+            .Split("\n\n", StringSplitOptions.RemoveEmptyEntries);
+        foreach (var block in blocks)
+        {
+            var lines = block.Split('\n');
+            var timeIndex = -1;
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Contains("-->", StringComparison.Ordinal)) { timeIndex = i; break; }
+            }
+            if (timeIndex < 0 || timeIndex + 1 >= lines.Length) continue;
+
+            var range = lines[timeIndex].Split("-->", 2, StringSplitOptions.TrimEntries);
+            if (range.Length != 2) continue;
+            if (!TryParseSrtTime(range[0], out var from) ||
+                !TryParseSrtTime(range[1], out var to)) continue;
+            if (to <= from) continue;
+
+            var content = string.Join("\n", lines.Skip(timeIndex + 1)).Trim('\n', ' ');
+            if (string.IsNullOrWhiteSpace(content)) continue;
+            cues.Add(new SubtitleCue { FromMs = from, ToMs = to, Content = content });
+        }
+
+        cues.Sort((a, b) => a.FromMs.CompareTo(b.FromMs));
+        return cues;
+    }
+
+    /// <summary>解析 <c>HH:MM:SS,mmm</c>(也接受 <c>.</c> 分隔毫秒)。</summary>
+    private static bool TryParseSrtTime(string text, out long milliseconds)
+    {
+        milliseconds = 0;
+        var value = text.Trim();
+        // 部分导出器在时间后带坐标(如 "00:00:01,000 X1:0 X2:0"), 只取第一段
+        var space = value.IndexOf(' ');
+        if (space > 0) value = value.Substring(0, space);
+        value = value.Replace('.', ',');
+
+        var parts = value.Split(':');
+        if (parts.Length != 3) return false;
+        if (!int.TryParse(parts[0], out var hours) ||
+            !int.TryParse(parts[1], out var minutes)) return false;
+
+        var secondsParts = parts[2].Split(',');
+        if (secondsParts.Length is < 1 or > 2) return false;
+        if (!int.TryParse(secondsParts[0], out var seconds)) return false;
+        var millis = 0;
+        if (secondsParts.Length == 2)
+        {
+            // 毫秒位可能不足 3 位("1,5" = 500ms), 补齐后再解析
+            var ms = secondsParts[1].Trim();
+            if (ms.Length > 3) ms = ms.Substring(0, 3);
+            if (!int.TryParse(ms.PadRight(3, '0'), out millis)) return false;
+        }
+
+        if (hours < 0 || minutes < 0 || seconds < 0) return false;
+        milliseconds = ((long)hours * 3600 + minutes * 60L + seconds) * 1000L + millis;
+        return true;
+    }
+
+    /// <summary>
     /// 解析 player/wbi/v2 响应里的字幕轨列表。
     ///
     /// ★★ 地址必须用 **subtitle_url(v1)**, 不能用 subtitle_url_v2(2026-11-15 用户实测

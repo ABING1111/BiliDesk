@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:views="clr-namespace:BiliDesk.Views"
              xmlns:controls="clr-namespace:BiliDesk.Views.Controls"
-             Title="下载视频" Width="520" SizeToContent="Height"
+             Title="下载视频" Width="560" SizeToContent="Height"
              ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
 
     <views:FluentWindow.Resources>
@@ -24,8 +24,8 @@
                         <Grid>
                             <Border x:Name="Card" CornerRadius="8" Background="Transparent"
                                     BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1.4"
-                                    MinHeight="54" />
-                            <ContentPresenter Margin="14,8" VerticalAlignment="Center" />
+                                    MinHeight="46" />
+                            <ContentPresenter Margin="14,6" VerticalAlignment="Center" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -123,14 +123,96 @@
                 <!-- 内容态 -->
                 <StackPanel x:Name="ContentPanel" Visibility="Collapsed">
 
-                    <TextBlock Text="清晰度" FontSize="{DynamicResource Fs125}" Margin="0,18,0,8"
+                    <!-- 选集(分 P / 剧集): 多选 + 全选/清空。单集时整块折叠, 不占高度。 -->
+                    <StackPanel x:Name="EpisodePanel" Margin="0,18,0,0">
+                        <Grid>
+                            <TextBlock x:Name="EpisodeHeader" Text="选择分 P" FontSize="{DynamicResource Fs125}"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button Content="全选" Style="{StaticResource SubtleButtonStyle}"
+                                        Padding="10,2" Click="OnSelectAllClick" />
+                                <Button Content="清空" Style="{StaticResource SubtleButtonStyle}"
+                                        Padding="10,2" Margin="6,0,0,0" Click="OnClearSelectionClick" />
+                            </StackPanel>
+                        </Grid>
+                        <!-- ★ 高度取"整行数": 单行约 28~30px, 120 正好 4 行 ——
+                             半行被切会显得像渲染坏了(探针实测 132 会露出半行)。 -->
+                        <Border Margin="0,8,0,0" CornerRadius="8" Padding="4"
+                                Background="{DynamicResource ControlFillDefaultBrush}"
+                                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                                MaxHeight="120">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Disabled">
+                                <ItemsControl x:Name="EpisodeList">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <CheckBox Style="{StaticResource LabeledCheckBoxStyle}"
+                                                      Margin="8,4" FontSize="{DynamicResource Fs125}"
+                                                      Content="{Binding DisplayText}"
+                                                      IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                      Checked="OnEpisodeChecked" Unchecked="OnEpisodeChecked" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Border>
+                    </StackPanel>
+
+                    <TextBlock Text="画质" FontSize="{DynamicResource Fs125}" Margin="0,18,0,8"
                                Foreground="{DynamicResource TextSecondaryBrush}" />
 
                     <!-- 清晰度列表: 由代码后置按接口真实返回的档位生成 -->
                     <StackPanel x:Name="QualityPanel" />
 
+                    <!-- 视频编码 / 音质: 同一清晰度可能有 HEVC/AVC/AV1, 音轨档位由接口决定 -->
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="视频编码" FontSize="{DynamicResource Fs120}" Margin="0,0,0,6"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <ComboBox x:Name="CodecCombo" Style="{StaticResource SettingsComboStyle}"
+                                      HorizontalAlignment="Stretch" MinWidth="0"
+                                      SelectionChanged="OnCodecChanged" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="音质" FontSize="{DynamicResource Fs120}" Margin="0,0,0,6"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <ComboBox x:Name="AudioCombo" Style="{StaticResource SettingsComboStyle}"
+                                      HorizontalAlignment="Stretch" MinWidth="0"
+                                      SelectionChanged="OnAudioChanged" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- 保存格式 + 随包保存 -->
+                    <Grid Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="保存格式" FontSize="{DynamicResource Fs120}" Margin="0,0,0,6"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <ComboBox x:Name="OutputCombo" Style="{StaticResource SettingsComboStyle}"
+                                      HorizontalAlignment="Stretch" MinWidth="0" />
+                        </StackPanel>
+                        <CheckBox Grid.Column="2" x:Name="DanmakuCheck"
+                                  Style="{StaticResource LabeledCheckBoxStyle}"
+                                  Content="保存弹幕" VerticalAlignment="Bottom" Margin="0,0,0,6" />
+                        <CheckBox Grid.Column="3" x:Name="SubtitleCheck"
+                                  Style="{StaticResource LabeledCheckBoxStyle}"
+                                  Content="保存字幕" VerticalAlignment="Bottom" Margin="18,0,0,6" />
+                    </Grid>
+
                     <!-- 音轨 + 单流提示 -->
-                    <TextBlock x:Name="AudioText" FontSize="{DynamicResource Fs120}" Margin="0,2,0,0"
+                    <TextBlock x:Name="AudioText" FontSize="{DynamicResource Fs120}" Margin="0,10,0,0"
+                               TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}"
                                Foreground="{DynamicResource TextTertiaryBrush}" />
                     <TextBlock x:Name="FallbackHint" FontSize="{DynamicResource Fs120}" Margin="0,4,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}"
                                Visibility="Collapsed"

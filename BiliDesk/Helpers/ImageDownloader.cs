@@ -39,14 +39,27 @@ public static class ImageDownloader
     /// </summary>
     public static async Task<string?> SaveAsync(string url, string baseName)
     {
+        var path = await SaveToDirectoryAsync(url, AppPaths.DownloadDir, baseName, unique: true);
+        return path;
+    }
+
+    /// <summary>
+    /// 把图片存到**指定目录**(下载附属封面用)。<paramref name="unique"/> 为 false 时
+    /// 直接覆盖同名文件 —— 附属文件跟随视频名, 重下同一个视频不应该堆出 (1)(2)。
+    /// </summary>
+    public static async Task<string?> SaveToDirectoryAsync(
+        string url, string dir, string baseName, bool unique = true)
+    {
         url = UrlUtil.Normalize(url);
         if (url.Length == 0) return null;
 
         var ext = GuessExtension(url);
-        var dir = AppPaths.DownloadDir;
         try { Directory.CreateDirectory(dir); } catch { /* 已存在或权限问题, 后面写入会报 */ }
 
-        var path = FileNameUtil.UniquePath(dir, baseName, ext, "image");
+        var safe = FileNameUtil.Sanitize(baseName, "cover");
+        var path = unique
+            ? FileNameUtil.UniquePath(dir, baseName, ext, "image")
+            : Path.Combine(dir, safe + ext);
 
         try
         {
@@ -56,7 +69,7 @@ public static class ImageDownloader
             {
                 try
                 {
-                    File.Copy(cacheFile, path, overwrite: false);
+                    File.Copy(cacheFile, path, overwrite: !unique);
                     return path;
                 }
                 catch

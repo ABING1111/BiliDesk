@@ -1613,6 +1613,54 @@ public class SettingsViewModel : ObservableObject
             : $"播放器优先使用 {AudioPreference.LabelOf(Svc.Settings.PreferredAudioTier)}; " +
               "该视频没有这一档时自动降到可用音质, 不影响画面清晰度";
 
+    // ----------------- 下载附属文件与格式(2026-12-13) -----------------
+
+    /// <summary>下载时随包保存弹幕(默认开)。与下载窗的勾选读写同一个配置。</summary>
+    public bool DownloadSaveDanmaku
+    {
+        get => Svc.Settings.DownloadSaveDanmaku;
+        set
+        {
+            if (value == Svc.Settings.DownloadSaveDanmaku) return;
+            Svc.Settings.DownloadSaveDanmaku = value;
+            Svc.Settings.Save();
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>下载时随包保存字幕(默认开)。</summary>
+    public bool DownloadSaveSubtitles
+    {
+        get => Svc.Settings.DownloadSaveSubtitles;
+        set
+        {
+            if (value == Svc.Settings.DownloadSaveSubtitles) return;
+            Svc.Settings.DownloadSaveSubtitles = value;
+            Svc.Settings.Save();
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>下载保存格式的显示项(顺序即下拉框顺序)。</summary>
+    public string[] DownloadOutputOptions { get; } = { "合并 MP4", "音视频分轨" };
+
+    /// <summary>
+    /// 当前保存格式(字符串投影, 理由同 QualitySelected)。
+    /// 与下载窗的「保存格式」读写同一个配置。
+    /// </summary>
+    public string DownloadOutputLabel
+    {
+        get => Svc.Settings.DownloadOutput == DownloadOutput.Separate ? "音视频分轨" : "合并 MP4";
+        set
+        {
+            var output = value == "音视频分轨" ? DownloadOutput.Separate : DownloadOutput.MuxedMp4;
+            if (output == Svc.Settings.DownloadOutput) return;
+            Svc.Settings.DownloadOutput = output;
+            Svc.Settings.Save();
+            OnPropertyChanged();
+        }
+    }
+
     // ----------------- 音频重采样(2026-11-22) -----------------
 
     /// <summary>下拉框选项。字符串投影, 理由同 AudioTierSelected。</summary>

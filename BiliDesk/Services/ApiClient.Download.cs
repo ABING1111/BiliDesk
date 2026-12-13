@@ -82,13 +82,15 @@ public partial class ApiClient
     /// 与播放取流的差别:
     ///   · **不按用户设置降级** —— 菜单要列出接口这次给的全部档位, 让用户自己挑;
     ///   · 每一档都预先选好线路(CdnService), 下载时直接按候选顺序重试;
-    ///   · 音轨只选一份(下载是"拿走成品", 不该因为当时播放用 64K 就只下 64K 的声音)。
+    ///   · 音轨返回**全部档位**(Hi-Res/杜比/192K/132K/64K), 默认 192K, 由用户最终决定。
     ///
     /// 返回的 <see cref="DownloadOptions.UseMuxed"/> 为 true 表示没有 DASH 可用,
     /// 已回退到 durl 单流(上限 720P, 只有一档)。
+    /// <paramref name="expectedDurationMs"/> 传入这一集应有的时长时, 会据此标记试看片段
+    /// (接口返回时长明显偏短), 仅用于提示, 不阻止下载。
     /// </summary>
     public async Task<(bool ok, string? err, DownloadOptions? data)> GetDownloadOptionsAsync(
-        string bvid, long cid, string? title = null)
+        string bvid, long cid, string? title = null, long expectedDurationMs = 0)
     {
         if (string.IsNullOrEmpty(bvid) || cid <= 0) return (false, "参数不完整", null);
         try
@@ -123,7 +125,7 @@ public partial class ApiClient
                              tl.ValueKind == JsonValueKind.Number
                 ? tl.GetInt64() : 0;
 
-            // ---- 音轨: 与播放同一套候选收集, 但固定取"最高可用" ----
+            // ---- 音轨: 收集**全部**档位, 交给下载窗让用户自己挑 ----
             var audioCandidates = new List<AudioCandidate>();
             if (root.TryGetProperty("dash", out var dash) && dash.ValueKind == JsonValueKind.Object)
             {
@@ -141,50 +143,56 @@ public partial class ApiClient
                     CollectAudioCandidates(audioCandidates, flacAudio, fromFlac: true, fromDolby: false);
             }
 
-            AudioCandidate? bestAudio = null;
-            foreach (var a in audioCandidates)
-                if (bestAudio == null || AudioRank(a) > AudioRank(bestAudio) ||
-                    (AudioRank(a) == AudioRank(bestAudio) && a.Bandwidth > bestAudio.Bandwidth))
-                    bestAudio = a;
-
-            var audioUrls = new List<string>();
-            var audioLabel = "";
-            if (bestAudio != null && bestAudio.Urls.Count > 0)
+            // 同一档位可能出现多条(不同 CDN/不同码率): 按档位合并候选地址, 取码率最高的一条为准
+            var audioOptions = new List<DownloadAudioOption>();
+            var audioByTier = new Dictionary<AudioTier, DownloadAudioOption>();
+            foreach (var candidate in audioCandidates)
             {
-                var picked = CdnService.Instance.SelectSecondaryUrl(bestAudio.Urls[0], bestAudio.Urls);
-                audioUrls.Add(picked);
-                foreach (var u in bestAudio.Urls)
-                    if (!string.Equals(u, picked, StringComparison.Ordinal) && !audioUrls.Contains(u))
-                        audioUrls.Add(u);
-                audioLabel = AudioPreference.ShortLabelOfId(bestAudio.Id);
+                if (candidate.Urls.Count == 0) continue;
+                var tier = AudioPreference.TierOfId(candidate.Id);
+                if (tier == AudioTier.Auto) continue;
+
+                var urls = new List<string>();
+                var picked = CdnService.Instance.SelectSecondaryUrl(candidate.Urls[0], candidate.Urls);
+                urls.Add(picked);
+                foreach (var u in candidate.Urls)
+                    if (!string.Equals(u, picked, StringComparison.Ordinal) && !urls.Contains(u))
+                        urls.Add(u);
+
+                if (audioByTier.TryGetValue(tier, out var existing))
+                {
+                    if (candidate.Bandwidth <= existing.Bandwidth) continue;
+                }
+                audioByTier[tier] = new DownloadAudioOption
+                {
+                    Tier = tier,
+                    Label = AudioPreference.ShortLabelOf(tier),
+                    Bandwidth = candidate.Bandwidth,
+                    Urls = urls
+                };
             }
+            audioOptions.AddRange(audioByTier.Values);
+            audioOptions.Sort((a, b) =>
+                DownloadSelection.AudioRank(b.Tier).CompareTo(DownloadSelection.AudioRank(a.Tier)));
 
-            var audioBandwidth = bestAudio?.Bandwidth ?? 0;
+            // 默认音轨: 优先 192K(与 BiliSail 一致), 没有则按档位从高到低回落
+            var defaultAudio = DownloadSelection.PickAudio(audioOptions, AudioTier.Aac192);
+            var audioUrls = defaultAudio?.Urls.ToList() ?? new List<string>();
+            var audioLabel = defaultAudio?.DisplayText ?? "";
+            var audioBandwidth = defaultAudio?.Bandwidth ?? 0;
 
-            // ---- 视频: 按清晰度分组, 每组内优先 HEVC ----
-            var qualities = new List<DownloadQualityOption>();
+            // ---- 视频: 保留**每条编码**作为独立轨道(同 qn 的 HEVC/AVC/AV1 各占一项) ----
+            var videoTracks = new List<DownloadVideoTrack>();
             if (dash.ValueKind == JsonValueKind.Object &&
                 dash.TryGetProperty("video", out var videos) &&
                 videos.ValueKind == JsonValueKind.Array)
             {
-                // 同一档可能出现多条(不同编码): 保留"编码优先级最高"的那条
-                var best = new Dictionary<int, JsonElement>();
                 foreach (var v in videos.EnumerateArray())
                 {
                     if (v.ValueKind != JsonValueKind.Object) continue;
                     var id = GetInt(v, "id");
                     if (id <= 0) continue;
-                    if (!best.TryGetValue(id, out var cur) ||
-                        CodecRank(GetStr(v, "codecs")) > CodecRank(GetStr(cur, "codecs")))
-                        best[id] = v;
-                }
 
-                var ordered = new List<int>(best.Keys);
-                ordered.Sort((a, b) => b.CompareTo(a));   // 从高到低
-
-                foreach (var qn in ordered)
-                {
-                    var v = best[qn];
                     var cands = new List<string>();
                     var baseUrl = GetStr(v, "baseUrl");
                     if (baseUrl.Length == 0) baseUrl = GetStr(v, "base_url");
@@ -202,6 +210,11 @@ public partial class ApiClient
                     }
                     if (cands.Count == 0) continue;
 
+                    var codecs = GetStr(v, "codecs");
+                    var codecLabel = CodecLabelOf(codecs);
+                    // 同一 (qn, 编码) 只保留码率最高的一条, 否则菜单里会出现两个一模一样的选项
+                    if (videoTracks.Exists(t => t.Qn == id && t.CodecLabel == codecLabel)) continue;
+
                     var picked = await CdnService.Instance.SelectUrlAsync(cands[0], cands);
                     var urls = new List<string> { picked };
                     foreach (var c in cands)
@@ -216,21 +229,60 @@ public partial class ApiClient
                         ? (long)(audioBandwidth / 8.0 * (durationMs / 1000.0))
                         : 0;
 
-                    qualities.Add(new DownloadQualityOption
+                    videoTracks.Add(new DownloadVideoTrack
                     {
-                        Qn = qn,
-                        Label = QnToLabel(qn),
-                        CodecLabel = CodecLabelOf(GetStr(v, "codecs")),
+                        Qn = id,
+                        Label = QnToLabel(id),
+                        Codecs = codecs,
+                        CodecLabel = codecLabel,
                         Bandwidth = bw,
                         EstimatedBytes = videoBytes + audioBytes,
                         EstimatedVideoBytes = videoBytes,
                         EstimatedAudioBytes = audioBytes,
-                        VideoUrls = urls
+                        Urls = urls
                     });
                 }
             }
 
-            if (qualities.Count > 0 && audioUrls.Count > 0)
+            videoTracks.Sort((a, b) =>
+            {
+                var qn = b.Qn.CompareTo(a.Qn);
+                return qn != 0
+                    ? qn
+                    : DownloadSelection.CodecRank(b.Codecs).CompareTo(DownloadSelection.CodecRank(a.Codecs));
+            });
+
+            // 按 qn 聚合的默认视图(每档取编码优先级最高的一条), 供只关心清晰度的老入口使用
+            var qualities = new List<DownloadQualityOption>();
+            foreach (var qn in videoTracks.Select(t => t.Qn).Distinct())
+            {
+                DownloadVideoTrack? best = null;
+                foreach (var track in videoTracks)
+                {
+                    if (track.Qn != qn) continue;
+                    if (best == null ||
+                        DownloadSelection.CodecRank(track.Codecs) > DownloadSelection.CodecRank(best.Codecs))
+                        best = track;
+                }
+                if (best == null) continue;
+                qualities.Add(new DownloadQualityOption
+                {
+                    Qn = best.Qn,
+                    Label = best.Label,
+                    CodecLabel = best.CodecLabel,
+                    Bandwidth = best.Bandwidth,
+                    EstimatedBytes = best.EstimatedBytes,
+                    EstimatedVideoBytes = best.EstimatedVideoBytes,
+                    EstimatedAudioBytes = best.EstimatedAudioBytes,
+                    VideoUrls = best.Urls
+                });
+            }
+
+            // 试看片段: 接口给的时长明显短于这一集应有的时长
+            var isPreview = expectedDurationMs > 0 && durationMs > 0 &&
+                            durationMs < expectedDurationMs * 9 / 10;
+
+            if (videoTracks.Count > 0 && audioUrls.Count > 0)
             {
                 return (true, null, new DownloadOptions
                 {
@@ -239,9 +291,12 @@ public partial class ApiClient
                     Title = title ?? "",
                     DurationMs = durationMs,
                     Qualities = qualities,
+                    VideoTracks = videoTracks,
+                    Audios = audioOptions,
                     AudioUrls = audioUrls,
                     AudioLabel = audioLabel,
-                    UseMuxed = false
+                    UseMuxed = false,
+                    IsPreview = isPreview
                 });
             }
 
@@ -275,8 +330,22 @@ public partial class ApiClient
                 Title = title ?? "",
                 DurationMs = dur > 0 ? dur : durationMs,
                 Qualities = new List<DownloadQualityOption> { muxedQuality },
+                VideoTracks = new List<DownloadVideoTrack>
+                {
+                    new()
+                    {
+                        Qn = muxedQn,
+                        Label = QnToLabel(muxedQn),
+                        Codecs = "",
+                        CodecLabel = "单流",
+                        Bandwidth = 0,
+                        Urls = new List<string>(muxedUrls)
+                    }
+                },
                 UseMuxed = true,
-                MuxedUrls = muxedUrls
+                MuxedUrls = muxedUrls,
+                IsPreview = expectedDurationMs > 0 && durationMs > 0 &&
+                            durationMs < expectedDurationMs * 9 / 10
             });
         }
         catch (Exception ex)

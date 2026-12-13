@@ -97,10 +97,17 @@ public class PlayerService
 
     /// <summary>
     /// 播放本地文件(离线缓存页用)。同样复用播放器窗口, 只是走"本地文件"分支:
-    /// 不查接口、不加载弹幕、不上报历史。
+    /// 不查接口、不上报历史; 若下载时保存了弹幕/字幕/分轨音轨, 会一并加载(2026-12-13)。
     /// </summary>
     public void PlayLocalFile(string path, string? title = null)
         => Play(title, win => win.PlayLocalFile(path));
+
+    /// <summary>
+    /// 播放**已下载**的离线文件: 与 <see cref="PlayLocalFile"/> 相同, 但会读下载记录里的
+    /// 随包弹幕/字幕/分轨音轨。离线缓存页的「播放」入口走这里。
+    /// </summary>
+    public void PlayDownloadedFile(string path, string? title = null)
+        => Play(title, win => win.PlayDownloadedFile(path));
 
     /// <summary>
     /// 把已有播放器叫回前台(「播放页」按钮的唯一动作)。

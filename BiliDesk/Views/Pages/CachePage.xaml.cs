@@ -95,4 +95,25 @@ public partial class CachePage : UserControl
         if ((sender as FrameworkElement)?.DataContext is ActiveDownloadItem item)
             Vm?.CancelDownloadCommand.Execute(item);
     }
+
+    /// <summary>「暂停」(2026-12-13): 保留断点, 可在离线页继续。</summary>
+    private void OnPauseDownloadClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is ActiveDownloadItem item)
+            Vm?.PauseDownloadCommand.Execute(item);
+    }
+
+    /// <summary>「继续下载」: 已暂停/失败的任务从断点续传。</summary>
+    private void OnResumeDownloadClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is CacheEntry entry)
+            Vm?.ResumeDownloadCommand.Execute(entry);
+    }
+
+    /// <summary>「放弃」: 删断点文件与队列记录。</summary>
+    private void OnDiscardDownloadClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is CacheEntry entry)
+            Vm?.DiscardDownloadCommand.Execute(entry);
+    }
 }

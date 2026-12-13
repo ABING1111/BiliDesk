@@ -199,6 +199,12 @@ public static class SettingsSearchCatalog
             // ==================== 数据管理 ====================
             new(TabData, TabTitles[TabData], "缓存", "缓存位置",
                 "缓存 下载 目录 路径 存储位置 文件夹"),
+            new(TabData, TabTitles[TabData], "下载", "下载时保存弹幕",
+                "下载 弹幕 xml 附属 离线 保存"),
+            new(TabData, TabTitles[TabData], "下载", "下载时保存字幕",
+                "下载 字幕 srt 附属 离线 保存"),
+            new(TabData, TabTitles[TabData], "下载", "下载保存格式",
+                "下载 格式 合并 mp4 分轨 m4s 封装"),
             new(TabData, TabTitles[TabData], "缓存", "封面图片缓存",
                 "封面 图片 缓存 清理 占用 磁盘"),
             new(TabData, TabTitles[TabData], "缓存", "短视频下载缓存",

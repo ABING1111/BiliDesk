@@ -33,6 +33,9 @@ public class CacheViewModel : ObservableObject
     /// <summary>正在下载的任务(新的在前)。</summary>
     public ObservableCollection<ActiveDownloadItem> ActiveDownloads { get; } = new();
 
+    /// <summary>已暂停/失败的下载任务(2026-12-13): 只有断点, 文件还没落定。</summary>
+    public ObservableCollection<CacheEntry> PausedDownloads { get; } = new();
+
     private bool _loading;
     private string _error = "";
     private string _summary = "";
@@ -59,19 +62,24 @@ public class CacheViewModel : ObservableObject
 
     public bool HasActiveDownloads => ActiveDownloads.Count > 0;
 
+    /// <summary>是否有已暂停/失败、可继续的任务。</summary>
+    public bool HasPausedDownloads => PausedDownloads.Count > 0;
+
     public bool HasItems => Items.Count > 0;
 
     /// <summary>"已下载"分组标题: 只有在同时存在正在下载的任务和已完成文件时才显示(起分隔作用)。</summary>
-    public bool ShowCompletedHeader => HasActiveDownloads && Items.Count > 0;
+    public bool ShowCompletedHeader => (HasActiveDownloads || HasPausedDownloads) && Items.Count > 0;
 
-    /// <summary>是否显示"还没有离线缓存"空状态(加载中 / 出错 / 有正在下载的任务时不显示)</summary>
-    public bool ShowEmpty => !Loading && Items.Count == 0 && Error.Length == 0 && ActiveDownloads.Count == 0;
+    /// <summary>是否显示"还没有离线缓存"空状态(加载中 / 出错 / 有正在下载或暂停的任务时不显示)</summary>
+    public bool ShowEmpty => !Loading && Items.Count == 0 && Error.Length == 0 &&
+                             ActiveDownloads.Count == 0 && PausedDownloads.Count == 0;
 
     private void RaiseEmpty()
     {
         OnPropertyChanged(nameof(ShowEmpty));
         OnPropertyChanged(nameof(HasItems));
         OnPropertyChanged(nameof(HasActiveDownloads));
+        OnPropertyChanged(nameof(HasPausedDownloads));
         OnPropertyChanged(nameof(ShowCompletedHeader));
     }
 
@@ -87,10 +95,13 @@ public class CacheViewModel : ObservableObject
     public ICommand DeleteCommand { get; }
     public ICommand OpenFolderCommand { get; }
     public ICommand CancelDownloadCommand { get; }
+    public ICommand PauseDownloadCommand { get; }
+    public ICommand ResumeDownloadCommand { get; }
+    public ICommand DiscardDownloadCommand { get; }
 
     /// <summary>认作"可离线播放的视频"的扩展名</summary>
     private static readonly string[] MediaExts =
-        { ".mp4", ".mkv", ".flv", ".avi", ".mov", ".webm", ".ts", ".m4v", ".wmv" };
+        { ".mp4", ".mkv", ".flv", ".avi", ".mov", ".webm", ".ts", ".m4v", ".wmv", ".m4s" };
 
     public CacheViewModel()
     {
@@ -100,6 +111,9 @@ public class CacheViewModel : ObservableObject
         DeleteCommand = new RelayCommand(p => { if (p is CacheEntry e) Delete(e); });
         OpenFolderCommand = new RelayCommand(OpenFolder);
         CancelDownloadCommand = new RelayCommand(p => { if (p is ActiveDownloadItem i) CancelDownload(i); });
+        PauseDownloadCommand = new RelayCommand(p => { if (p is ActiveDownloadItem i) PauseDownload(i); });
+        ResumeDownloadCommand = new RelayCommand(p => { if (p is CacheEntry e) ResumeDownload(e); });
+        DiscardDownloadCommand = new RelayCommand(p => { if (p is CacheEntry e) DiscardDownload(e); });
 
         // 下载位置在设置页改掉时, 这一页也要跟着换路径 + 重扫目录。
         // 本 VM 随主窗口一直活着(页面实例被 MainWindow 缓存), 订阅不用退订。
@@ -234,6 +248,68 @@ public class CacheViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// 暂停(2026-12-13): 与中断不同, **保留断点**, 稍后可在离线页「继续」。
+    /// </summary>
+    private void PauseDownload(ActiveDownloadItem item)
+    {
+        if (item == null || !item.CanPause) return;
+        try
+        {
+            item.Job.Pause();
+            Svc.Toast.Show("正在暂停, 断点已保留");
+            item.Refresh();
+        }
+        catch (Exception ex)
+        {
+            Svc.Toast.Show("暂停失败: " + ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// 继续一条已暂停/失败的下载: 重新解析播放地址后从断点续传。
+    /// </summary>
+    private async void ResumeDownload(CacheEntry entry)
+    {
+        if (entry == null || string.IsNullOrEmpty(entry.TaskId)) return;
+        try
+        {
+            Svc.Toast.Show("正在继续下载…");
+            var path = await VideoDownloader.ResumeAsync(entry.TaskId);
+            if (!string.IsNullOrEmpty(path))
+            {
+                Svc.Toast.Show("已保存 " + Path.GetFileName(path));
+            }
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Svc.Toast.Show("继续下载失败: " + ex.Message);
+        }
+    }
+
+    /// <summary>放弃一条未完成任务: 删断点文件、附属文件与索引。</summary>
+    private void DiscardDownload(CacheEntry entry)
+    {
+        if (entry == null || string.IsNullOrEmpty(entry.TaskId)) return;
+        if (!ConfirmDialog.Show(
+                $"确定要放弃这条下载吗?\n\n{entry.Title}\n已下载的断点文件会被删除。",
+                "放弃下载", "放弃"))
+            return;
+
+        try
+        {
+            VideoDownloader.Discard(entry.TaskId);
+            Svc.Toast.Show("已放弃下载");
+            PausedDownloads.Remove(entry);
+            RaiseEmpty();
+        }
+        catch (Exception ex)
+        {
+            Svc.Toast.Show("放弃失败: " + ex.Message);
+        }
+    }
+
     // ------------------------------------------------------------ 已下载列表
 
     public async Task LoadAsync()
@@ -254,6 +330,8 @@ public class CacheViewModel : ObservableObject
             // 按修改时间倒序(最近下载的在最上面); TimeText 是同格式字符串, 直接倒序排即可
             foreach (var e in list.OrderByDescending(x => x.TimeText)) Items.Add(e);
 
+            SyncPausedDownloads();
+
             Summary = list.Count == 0
                 ? "还没有离线缓存"
                 : $"{list.Count} 个文件 · 共 {FormatSize(total)}";
@@ -270,6 +348,44 @@ public class CacheViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// 把队列里"已暂停/失败"的任务列出来(2026-12-13)。
+    /// 它们只有 .part 断点, 不会出现在已完成文件列表里, 所以单独一块, 带「继续」入口。
+    /// </summary>
+    private void SyncPausedDownloads()
+    {
+        PausedDownloads.Clear();
+        try
+        {
+            foreach (var task in DownloadQueueStore.Instance.Snapshot())
+            {
+                if (task.State is not (DownloadTaskState.Paused or DownloadTaskState.Failed)) continue;
+                var title = string.IsNullOrWhiteSpace(task.Title) ? task.Bvid : task.Title;
+                if (!string.IsNullOrWhiteSpace(task.PartTitle))
+                    title += $" - P{task.EpisodeIndex} {task.PartTitle}";
+                PausedDownloads.Add(new CacheEntry
+                {
+                    FilePath = task.TargetPath,
+                    Name = title,
+                    Title = title,
+                    SizeText = task.Bytes > 0 ? $"已下 {FormatSize(task.Bytes)}" : "尚未开始",
+                    TimeText = "",
+                    Bytes = task.Bytes,
+                    Cover = task.Cover,
+                    QualityText = task.QualityLabel,
+                    AudioText = AudioPreference.ShortLabelOf(task.AudioTier),
+                    TaskId = task.Id,
+                    CanResume = true
+                });
+            }
+        }
+        catch
+        {
+            // 队列读不出来只是少显示一块, 不影响已完成列表
+        }
+        RaiseEmpty();
+    }
+
     private static (List<CacheEntry> items, long total) ScanDir()
     {
         var result = new List<CacheEntry>();
@@ -279,27 +395,53 @@ public class CacheViewModel : ObservableObject
             var dir = AppPaths.DownloadDir;
             if (!Directory.Exists(dir)) return (result, 0);
 
+            // 队列快照只取一次: 每条文件都调 Snapshot() 会随文件数平方增长
+            var tasks = DownloadQueueStore.Instance.Snapshot();
+
             foreach (var f in new DirectoryInfo(dir).EnumerateFiles())
             {
                 if (Array.IndexOf(MediaExts, f.Extension.ToLowerInvariant()) < 0) continue;
                 // 下载中途的 .part 文件不该出现在列表里
                 if (f.Name.EndsWith(".part", StringComparison.OrdinalIgnoreCase)) continue;
+                // 分轨任务的音轨(.audio.m4s)只是视频的伴随轨, 不单独成条
+                if (f.Name.EndsWith(".audio.m4s", StringComparison.OrdinalIgnoreCase)) continue;
 
                 // 下载时记下的元数据: 封面 / 清晰度 / 时长。旧文件没有记录 → 空串, 界面显示占位图。
                 var meta = Svc.DownloadedVideos.TryGet(f.FullName);
+                // 分轨任务的视频文件是 .video.m4s, 展示名要去掉这个后缀
+                var displayName = Path.GetFileNameWithoutExtension(f.Name);
+                if (displayName.EndsWith(".video", StringComparison.OrdinalIgnoreCase))
+                    displayName = displayName[..^6];
+
+                // 有暂停/失败的记录时, 卡片上给「继续」入口(已完成项不再显示该入口)
+                var task = tasks.FirstOrDefault(t =>
+                    t.Cid > 0 &&
+                    t.State is DownloadTaskState.Paused or DownloadTaskState.Failed &&
+                    string.Equals(t.TargetPath, f.FullName, StringComparison.OrdinalIgnoreCase));
+                var resumable = task is
+                {
+                    State: DownloadTaskState.Paused or DownloadTaskState.Failed
+                };
 
                 result.Add(new CacheEntry
                 {
                     FilePath = f.FullName,
-                    Name = Path.GetFileNameWithoutExtension(f.Name),
+                    Name = displayName,
                     Title = string.IsNullOrWhiteSpace(meta?.Title)
-                        ? Path.GetFileNameWithoutExtension(f.Name)
+                        ? displayName
                         : meta!.Title,
                     Bytes = f.Length,
                     SizeText = FormatSize(f.Length),
                     TimeText = f.LastWriteTime.ToString("yyyy-MM-dd HH:mm"),
+                    // ★ 封面用下载记录里的**远端地址**: CoverLoader 只认 http(s),
+                    //   本地 sidecar 路径贴上去会走网络下载而失败。
                     Cover = meta?.Cover ?? "",
                     QualityText = meta?.QualityLabel ?? "",
+                    AudioText = meta?.AudioLabel ?? "",
+                    HasExtras = !string.IsNullOrEmpty(meta?.DanmakuPath) ||
+                                (meta?.SubtitlePaths?.Count ?? 0) > 0,
+                    TaskId = task?.Id ?? "",
+                    CanResume = resumable,
                     DurationText = meta is { DurationMs: > 0 }
                         ? VideoItem.FormatSeconds((int)Math.Round(meta.DurationMs / 1000.0))
                         : ""
@@ -323,8 +465,8 @@ public class CacheViewModel : ObservableObject
             _ = LoadAsync();
             return;
         }
-        // 走播放器窗口的本地播放分支(不查接口、不加载弹幕)
-        Svc.Player.PlayLocalFile(entry.FilePath, entry.Name);
+        // 走播放器窗口的本地播放分支(不查接口), 并带上随包弹幕/字幕/分轨音轨(2026-12-13)
+        Svc.Player.PlayDownloadedFile(entry.FilePath, entry.Name);
     }
 
     private void Delete(CacheEntry entry)
@@ -345,8 +487,11 @@ public class CacheViewModel : ObservableObject
             return;
         }
 
-        // 文件没了, 对应的封面记录也一并清掉(否则 downloads.json 会越积越多)
+        // 文件没了, 对应的封面记录也一并清掉(否则 downloads.json 会越积越多),
+        // 并顺手清理随包弹幕/字幕/封面与分轨音轨(2026-12-13)
+        Svc.DownloadedVideos.DeleteSidecars(entry.FilePath);
         Svc.DownloadedVideos.Remove(entry.FilePath);
+        if (!string.IsNullOrEmpty(entry.TaskId)) DownloadQueueStore.Instance.Remove(entry.TaskId);
 
         Items.Remove(entry);
         UpdateSummary();

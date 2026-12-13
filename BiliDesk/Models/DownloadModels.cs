@@ -4,6 +4,68 @@ using BiliDesk.Helpers;
 
 namespace BiliDesk.Models;
 
+/// <summary>下载产物的保存格式。</summary>
+public enum DownloadOutput
+{
+    /// <summary>音视频合流成一个 MP4(默认; 依赖 <see cref="Helpers.DashRemuxer"/>)</summary>
+    MuxedMp4 = 0,
+
+    /// <summary>视频/音频各存一个 .m4s, 不封装(片源结构不认识时的兜底, 也能保留原始轨道)</summary>
+    Separate = 1,
+}
+
+/// <summary>一档**视频轨道**(同一清晰度下不同编码是不同轨道)。</summary>
+public sealed class DownloadVideoTrack
+{
+    public int Qn { get; init; }
+    public string Label { get; init; } = "";
+
+    /// <summary>接口原始 codecs 串(avc1.640032 / hev1.2.4.L150 / av01.0.08M.08)</summary>
+    public string Codecs { get; init; } = "";
+
+    /// <summary>给用户看的编码短名(HEVC / AVC / AV1)</summary>
+    public string CodecLabel { get; init; } = "";
+
+    public long Bandwidth { get; init; }
+    public long EstimatedBytes { get; init; }
+    public long EstimatedVideoBytes { get; init; }
+    public long EstimatedAudioBytes { get; init; }
+    public List<string> Urls { get; init; } = new();
+
+    public string SizeText => EstimatedBytes > 0 ? "约 " + ByteSize.Format(EstimatedBytes) : "大小未知";
+}
+
+/// <summary>一档**音轨**。档位沿用 <see cref="AudioTier"/>, 与播放器音质按钮同一套 id。</summary>
+public sealed class DownloadAudioOption
+{
+    public AudioTier Tier { get; init; }
+    public string Label { get; init; } = "";
+    public long Bandwidth { get; init; }
+    public List<string> Urls { get; init; } = new();
+
+    public string DisplayText => string.IsNullOrWhiteSpace(Label)
+        ? AudioPreference.ShortLabelOf(Tier)
+        : Label;
+}
+
+/// <summary>下载窗里可选的一集/一个分 P。</summary>
+public sealed class DownloadEpisode
+{
+    public int Index { get; init; }
+    public long Cid { get; init; }
+
+    /// <summary>分 P 名或剧集标题(界面原样显示)</summary>
+    public string Title { get; init; } = "";
+    public long DurationMs { get; init; }
+
+    /// <summary>界面上的行文案("第 3 P · 标题" / "第 3 集 · 标题")</summary>
+    public string DisplayText => string.IsNullOrWhiteSpace(Title)
+        ? $"第 {Index} 集"
+        : $"第 {Index} 集 · {Title}";
+
+    public bool IsValid => Cid > 0 && Index > 0;
+}
+
 /// <summary>
 /// 一个可下载的清晰度档位(下载选择窗里的一行)。
 ///
@@ -61,10 +123,18 @@ public sealed class DownloadOptions
     /// <summary>接口给的时长(毫秒), 用于体积估算与展示</summary>
     public long DurationMs { get; init; }
 
-    /// <summary>可选清晰度, 从高到低</summary>
+    /// <summary>可选清晰度(按 qn 聚合的默认视图, 每档取编码优先级最高的一条), 从高到低</summary>
     public List<DownloadQualityOption> Qualities { get; init; } = new();
 
-    /// <summary>音轨候选地址(已选线路排第一)</summary>
+    /// <summary>
+    /// 全部视频轨道: 同一 qn 的 HEVC/AVC/AV1 各占一项。下载窗的"编码"下拉从这里取。
+    /// </summary>
+    public List<DownloadVideoTrack> VideoTracks { get; init; } = new();
+
+    /// <summary>全部可用音轨, 按档位从高到低。空 = 只能走 durl 单流。</summary>
+    public List<DownloadAudioOption> Audios { get; init; } = new();
+
+    /// <summary>音轨候选地址(已选线路排第一)。保留给"自动最高音质"这条老路径。</summary>
     public List<string> AudioUrls { get; init; } = new();
 
     /// <summary>音轨档位的短文案(如 "192K" / "无损")</summary>
@@ -78,6 +148,12 @@ public sealed class DownloadOptions
 
     /// <summary>durl 单流的候选地址(已选线路排第一)</summary>
     public List<string> MuxedUrls { get; init; } = new();
+
+    /// <summary>
+    /// true = 这个 cid 只能拿到试看片段(接口返回的时长明显短于剧集时长)。
+    /// 下载窗据此提示"仅能下载试看片段", 不阻止用户下载。
+    /// </summary>
+    public bool IsPreview { get; init; }
 }
 
 /// <summary>
@@ -128,6 +204,38 @@ public sealed class VideoDownloadRequest
 
     /// <summary>完成后在资源管理器里定位到文件</summary>
     public bool OpenFolderWhenDone { get; init; }
+
+    // ---------------------------------------------------------------- 2026-12-13 增强字段
+
+    /// <summary>这一条对应的分 P/剧集序号(1 起; 单 P 视频为 1)。文件名与记录用它区分多条。</summary>
+    public int EpisodeIndex { get; init; } = 1;
+
+    /// <summary>分 P/剧集标题(可能为空)。写进文件名与 downloads.json。</summary>
+    public string PartTitle { get; init; } = "";
+
+    /// <summary>保存格式: 合并 MP4 / 音视频分轨。</summary>
+    public DownloadOutput Output { get; init; } = DownloadOutput.MuxedMp4;
+
+    /// <summary>实际选中的音轨档位(用于记录与离线页展示)。</summary>
+    public AudioTier AudioTier { get; init; } = AudioTier.Auto;
+
+    /// <summary>实际选中的视频编码短名(HEVC / AVC / AV1 / 单流)。</summary>
+    public string CodecLabel { get; init; } = "";
+
+    /// <summary>是否随包保存弹幕 XML。</summary>
+    public bool SaveDanmaku { get; init; } = true;
+
+    /// <summary>是否随包保存字幕 SRT。</summary>
+    public bool SaveSubtitles { get; init; } = true;
+
+    /// <summary>任务标识(用于断点续传索引; 空 = 由下载器按内容生成)。</summary>
+    public string TaskId { get; init; } = "";
+
+    /// <summary>
+    /// true = 这条任务的音视频地址还没解析(多选时非当前集), 由下载器按同一
+    /// qn/编码/音质重新请求。空地址 + 非单流时也按此处理。
+    /// </summary>
+    public bool NeedsResolve { get; init; }
 }
 
 /// <summary>
@@ -159,5 +267,87 @@ public static class DownloadSelection
         }
 
         return exact ?? below ?? highest;
+    }
+
+    /// <summary>
+    /// 从全部轨道里挑默认视频轨道: 先按 qn 走 <see cref="PickDefault"/>, 再在该档内
+    /// 取"编码优先级最高、码率最大"的一条(HEVC 体积约为 AVC 的一半)。
+    /// </summary>
+    public static DownloadVideoTrack? PickDefaultTrack(
+        IReadOnlyList<DownloadVideoTrack>? tracks, int preferredQn)
+    {
+        if (tracks == null || tracks.Count == 0) return null;
+
+        var qualities = new List<DownloadQualityOption>();
+        foreach (var track in tracks)
+        {
+            if (qualities.Exists(q => q.Qn == track.Qn)) continue;
+            qualities.Add(new DownloadQualityOption { Qn = track.Qn });
+        }
+        var qn = PickDefault(qualities, preferredQn)?.Qn;
+        if (qn == null) return null;
+
+        DownloadVideoTrack? best = null;
+        foreach (var track in tracks)
+        {
+            if (track.Qn != qn) continue;
+            if (best == null || Rank(track) > Rank(best)) best = track;
+        }
+        return best;
+
+        static int Rank(DownloadVideoTrack track) =>
+            CodecRank(track.Codecs) * 1000 + (int)Math.Min(int.MaxValue / 2000, track.Bandwidth / 1000);
+    }
+
+    /// <summary>
+    /// 编码优先级: HEVC &gt; AV1 &gt; AVC(与取流侧一致)。未知编码排最后。
+    /// </summary>
+    public static int CodecRank(string? codecs)
+    {
+        if (string.IsNullOrEmpty(codecs)) return 0;
+        if (codecs.StartsWith("hev", StringComparison.OrdinalIgnoreCase) ||
+            codecs.StartsWith("hvc", StringComparison.OrdinalIgnoreCase)) return 3;
+        if (codecs.StartsWith("av01", StringComparison.OrdinalIgnoreCase)) return 2;
+        if (codecs.StartsWith("avc", StringComparison.OrdinalIgnoreCase)) return 1;
+        return 0;
+    }
+
+    /// <summary>
+    /// 按用户选择的音质挑实际音轨: 精确命中优先, 否则按档位从高到低降级(宁低不缺);
+    /// 选「自动」时直接取最高档。
+    /// </summary>
+    public static DownloadAudioOption? PickAudio(
+        IReadOnlyList<DownloadAudioOption>? options, AudioTier preferred)
+    {
+        if (options == null || options.Count == 0) return null;
+        var ordered = new List<DownloadAudioOption>(options);
+        ordered.Sort((a, b) => AudioRank(b.Tier).CompareTo(AudioRank(a.Tier)));
+
+        if (preferred == AudioTier.Auto) return ordered[0];
+        foreach (var option in ordered)
+            if (option.Tier == preferred) return option;
+        return ordered[0];
+    }
+
+    /// <summary>音轨档位高度(数字越大音质越高), 只用于降级排序。</summary>
+    public static int AudioRank(AudioTier tier) => tier switch
+    {
+        AudioTier.HiRes => 500,
+        AudioTier.Dolby => 400,
+        AudioTier.Aac192 => 300,
+        AudioTier.Aac132 => 200,
+        AudioTier.Aac64 => 100,
+        _ => 0,
+    };
+
+    /// <summary>
+    /// 拼文件名的质量标签("1080P HEVC" / "1080P+ AV1")。编码为空时不带编码。
+    /// </summary>
+    public static string BuildQualityLabel(string? quality, string? codec)
+    {
+        var label = (quality ?? "").Trim();
+        var code = (codec ?? "").Trim();
+        if (code.Length == 0) return label;
+        return label.Length == 0 ? code : label + " " + code;
     }
 }

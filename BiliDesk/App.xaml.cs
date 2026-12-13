@@ -186,6 +186,11 @@ public partial class App : Application
         // 存活期间有效。正常关窗会删; 这里兜底上次崩溃/强杀留下的目录。同样丢线程池。
         _ = System.Threading.Tasks.Task.Run(PlaybackCacheService.Instance.PruneStale);
 
+        // 下载队列(2026-12-13): 上次退出时还在"下载中"的任务降级为"暂停", 等用户显式继续。
+        // ★ 必须在任何下载入口可用之前跑完(它是同步的且很快), 否则界面会先看到
+        //   一个"正在下载"但其实早已中断的条目。丢线程池会让缓存页闪一下旧状态。
+        DownloadQueueStore.Instance.ResetInterrupted();
+
         // 封面图磁盘缓存(imgcache)的自动清理。
         // ★ 必须放在启动时做一次: 用户关了程序之后, 上一次会话里攒下的冷门封面
         //   没有机会再被"按下载量触发"的清理碰到 —— 而实测重度使用两天就能堆到 759MB。

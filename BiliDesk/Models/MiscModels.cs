@@ -33,6 +33,18 @@ public class CacheEntry
 
     /// <summary>标题(记录里的原始标题; 缺记录时等于 <see cref="Name"/>)</summary>
     public string Title { get; set; } = "";
+
+    /// <summary>音质标签(如 "192K"), 空串时界面不显示。</summary>
+    public string AudioText { get; set; } = "";
+
+    /// <summary>是否带随包弹幕/字幕(界面显示一枚"含弹幕/字幕"小标签)。</summary>
+    public bool HasExtras { get; set; }
+
+    /// <summary>对应的下载任务 id(空 = 旧文件, 没有队列记录)。</summary>
+    public string TaskId { get; set; } = "";
+
+    /// <summary>这条任务是否处于"已暂停/失败", 卡片上给「继续」入口。</summary>
+    public bool CanResume { get; set; }
 }
 
 /// <summary>

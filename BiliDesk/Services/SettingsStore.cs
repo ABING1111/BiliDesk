@@ -163,6 +163,18 @@ public class SettingsStore
     /// </summary>
     public string DownloadDir { get; set; } = "";
 
+    /// <summary>
+    /// 下载时是否随包保存弹幕(默认开)。与 <see cref="Models.AppSettings.DownloadSaveDanmaku"/>
+    /// 是读写契约; 下载窗的勾选默认值来自这里。
+    /// </summary>
+    public bool DownloadSaveDanmaku { get; set; } = true;
+
+    /// <summary>下载时是否随包保存字幕(默认开)。</summary>
+    public bool DownloadSaveSubtitles { get; set; } = true;
+
+    /// <summary>下载保存格式: 0 = 合并 MP4(默认), 1 = 音视频分轨。</summary>
+    public DownloadOutput DownloadOutput { get; set; } = DownloadOutput.MuxedMp4;
+
     /// <summary>弹幕开关(全局)</summary>
     public bool DanmakuEnabled { get; set; } = true;
 
@@ -1012,6 +1024,13 @@ public class SettingsStore
         //     突然一个文件都没有(用户以为视频被删了)。宁可让用户重新设一次。
         DownloadDir = AppPaths.NormalizeDir(s.DownloadDir) ?? "";
 
+        // 下载附属文件与格式(2026-12-13): 老配置缺字段 ⇒ 保持初始化值(全开 / 合并 MP4)。
+        DownloadSaveDanmaku = s.DownloadSaveDanmaku;
+        DownloadSaveSubtitles = s.DownloadSaveSubtitles;
+        DownloadOutput = s.DownloadOutput is DownloadOutput.Separate
+            ? DownloadOutput.Separate
+            : DownloadOutput.MuxedMp4;
+
         // 弹幕各项: 老配置缺字段时靠属性初始化值拿到默认(true / 25), 不需要版本兼容。
         DanmakuEnabled = s.DanmakuEnabled;
         DanmakuAreaPercent = Math.Clamp(s.DanmakuAreaPercent, 25, 100);
@@ -1362,6 +1381,9 @@ public class SettingsStore
         WheelSpeedPercent = WheelSpeedPercent,
         FollowCardWall = FollowCardWall,
         DownloadDir = DownloadDir,
+        DownloadSaveDanmaku = DownloadSaveDanmaku,
+        DownloadSaveSubtitles = DownloadSaveSubtitles,
+        DownloadOutput = DownloadOutput,
         DanmakuEnabled = DanmakuEnabled,
         DanmakuAreaPercent = DanmakuAreaPercent,
         DanmakuSmartFilter = DanmakuSmartFilter,

@@ -170,26 +170,48 @@
                                                 </StackPanel>
                                             </StackPanel>
 
-                                            <!-- 中断下载: 明确的危险色文字按钮, 点击前会再确认一次 -->
-                                            <Button Grid.Column="2" Style="{StaticResource SubtleButtonStyle}"
-                                                    Padding="14,6" VerticalAlignment="Center"
-                                                    Foreground="{DynamicResource DangerTextBrush}"
-                                                    ToolTip="中断这个下载并删除已下载的部分"
-                                                    IsEnabled="{Binding CanCancel}"
-                                                    Click="OnCancelDownloadClick">
-                                                <TextBlock>
-                                                    <TextBlock.Style>
-                                                        <Style TargetType="TextBlock">
-                                                            <Setter Property="Text" Value="中断下载" />
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding IsCancelling}" Value="True">
-                                                                    <Setter Property="Text" Value="正在中断…" />
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </TextBlock.Style>
-                                                </TextBlock>
-                                            </Button>
+                                            <!-- 暂停 / 中断: 暂停保留断点(可在离线页继续), 中断删除已下部分 -->
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal"
+                                                        VerticalAlignment="Center">
+                                                <Button Style="{StaticResource SubtleButtonStyle}"
+                                                        Padding="12,6" VerticalAlignment="Center"
+                                                        ToolTip="暂停下载并保留断点, 稍后可在离线页继续"
+                                                        IsEnabled="{Binding CanPause}"
+                                                        Click="OnPauseDownloadClick"
+                                                        Visibility="{Binding CanPause, Converter={StaticResource BoolToVis}}">
+                                                    <TextBlock>
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Text" Value="暂停" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsPaused}" Value="True">
+                                                                        <Setter Property="Text" Value="正在暂停…" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Button>
+                                                <Button Style="{StaticResource SubtleButtonStyle}"
+                                                        Padding="12,6" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                        Foreground="{DynamicResource DangerTextBrush}"
+                                                        ToolTip="中断这个下载并删除已下载的部分"
+                                                        IsEnabled="{Binding CanCancel}"
+                                                        Click="OnCancelDownloadClick">
+                                                    <TextBlock>
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Text" Value="中断下载" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsCancelling}" Value="True">
+                                                                        <Setter Property="Text" Value="正在中断…" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Button>
+                                            </StackPanel>
                                         </Grid>
                                     </Border>
                                 </DataTemplate>
@@ -197,7 +219,87 @@
                         </ItemsControl>
                     </StackPanel>
 
-                    <!-- 已下载小标题: 只有同时存在"正在下载"和已完成文件时才显示, 起分隔作用 -->
+                    <!-- ============ 未完成任务(2026-12-13) ============
+                         暂停/失败的下载只有断点文件, 不在已完成列表里; 这里单独一块,
+                         每一条都能「继续」(从断点续传)或「放弃」(删断点)。 -->
+                    <StackPanel Visibility="{Binding HasPausedDownloads, Converter={StaticResource BoolToVis}}"
+                                Margin="0,0,0,6">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <TextBlock Text="未完成" FontSize="{DynamicResource Fs140}" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                            <TextBlock Text="下载已中断, 可继续" FontSize="{DynamicResource Fs120}" Margin="8,0,0,0"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextTertiaryBrush}" />
+                        </StackPanel>
+
+                        <ItemsControl ItemsSource="{Binding PausedDownloads}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource ActiveRowStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <Border Grid.Column="0" Width="96" Height="54" CornerRadius="8"
+                                                    ClipToBounds="True"
+                                                    Background="{DynamicResource PlaceholderBrush}">
+                                                <Grid>
+                                                    <Border CornerRadius="8"
+                                                            helpers:Cover.Source="{Binding Cover}" />
+                                                    <TextBlock Text="&#xE896;"
+                                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                               FontSize="18" HorizontalAlignment="Center"
+                                                               VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource TextTertiaryBrush}"
+                                                               Visibility="{Binding Cover, Converter={StaticResource InvStrToVis}}" />
+                                                </Grid>
+                                            </Border>
+
+                                            <StackPanel Grid.Column="1" Margin="12,0,12,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Title}" FontSize="{DynamicResource Fs135}"
+                                                           FontWeight="SemiBold"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding Title}" />
+                                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                                    <TextBlock Text="{Binding SizeText}" FontSize="{DynamicResource Fs115}"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                    <TextBlock Text=" · " FontSize="{DynamicResource Fs115}"
+                                                               Foreground="{DynamicResource TextTertiaryBrush}" />
+                                                    <TextBlock Text="{Binding QualityText}" FontSize="{DynamicResource Fs115}"
+                                                               Foreground="{DynamicResource TextTertiaryBrush}" />
+                                                    <TextBlock Text=" · " FontSize="{DynamicResource Fs115}"
+                                                               Foreground="{DynamicResource TextTertiaryBrush}" />
+                                                    <TextBlock Text="{Binding AudioText}" FontSize="{DynamicResource Fs115}"
+                                                               Foreground="{DynamicResource TextTertiaryBrush}" />
+                                                </StackPanel>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal"
+                                                        VerticalAlignment="Center">
+                                                <Button Style="{StaticResource SubtleButtonStyle}"
+                                                        Padding="14,6" ToolTip="从断点继续下载"
+                                                        Click="OnResumeDownloadClick">
+                                                    <TextBlock Text="继续" />
+                                                </Button>
+                                                <Button Style="{StaticResource SubtleButtonStyle}"
+                                                        Padding="14,6" Margin="8,0,0,0"
+                                                        Foreground="{DynamicResource DangerTextBrush}"
+                                                        ToolTip="放弃这条下载并删除断点文件"
+                                                        Click="OnDiscardDownloadClick">
+                                                    <TextBlock Text="放弃" />
+                                                </Button>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <!-- 已下载小标题: 只有同时存在"正在下载/暂停"和已完成文件时才显示, 起分隔作用 -->
                     <TextBlock Text="已下载" FontSize="{DynamicResource Fs140}" FontWeight="SemiBold" Margin="0,4,0,10"
                                Visibility="{Binding ShowCompletedHeader, Converter={StaticResource BoolToVis}}" />
 
@@ -272,11 +374,35 @@
                                                     <TextBlock Text="{Binding QualityText}" FontSize="{DynamicResource Fs105}"
                                                                Foreground="{DynamicResource AccentTextBrush}" />
                                                 </Border>
+
+                                                <!-- 音质小标签(2026-12-13) -->
+                                                <Border Margin="6,0,0,0" Padding="6,1" CornerRadius="4"
+                                                        Background="{DynamicResource ControlFillDefaultBrush}"
+                                                        Visibility="{Binding AudioText, Converter={StaticResource StrToVis}}">
+                                                    <TextBlock Text="{Binding AudioText}" FontSize="{DynamicResource Fs105}"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                </Border>
+
+                                                <!-- 随包弹幕/字幕标记 -->
+                                                <Border Margin="6,0,0,0" Padding="6,1" CornerRadius="4"
+                                                        Background="{DynamicResource ControlFillDefaultBrush}"
+                                                        Visibility="{Binding HasExtras, Converter={StaticResource BoolToVis}}">
+                                                    <TextBlock Text="含弹幕/字幕" FontSize="{DynamicResource Fs105}"
+                                                               Foreground="{DynamicResource TextTertiaryBrush}" />
+                                                </Border>
                                             </StackPanel>
                                         </StackPanel>
 
                                         <StackPanel Grid.Column="2" Orientation="Horizontal"
                                                     VerticalAlignment="Center">
+                                            <!-- 继续下载: 暂停/失败的任务才有 -->
+                                            <Button Style="{StaticResource IconButtonStyle}" ToolTip="继续下载(从断点)"
+                                                    Click="OnResumeDownloadClick" Margin="0,0,6,0" Width="34" Height="34"
+                                                    Visibility="{Binding CanResume, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="&#xE768;"
+                                                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                           FontSize="14" />
+                                            </Button>
                                             <Button Style="{StaticResource IconButtonStyle}" ToolTip="在应用内播放"
                                                     Click="OnPlayClick" Width="34" Height="34">
                                                 <TextBlock Text="&#xE768;"

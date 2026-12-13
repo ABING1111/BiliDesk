@@ -16,6 +16,8 @@ public enum DownloadPhase
     Merging = 2,
     /// <summary>合流完成, 正在改名落盘</summary>
     Finalizing = 3,
+    /// <summary>用户点了「暂停」, 断点保留</summary>
+    Paused = 4,
 }
 
 /// <summary>
@@ -73,9 +75,10 @@ public sealed class DownloadProgressService
     /// <param name="cover">封面地址(可为空; 离线缓存页的"正在下载"卡片用它)</param>
     /// <param name="bvid">视频号(可为空, 仅用于诊断)</param>
     /// <param name="qualityLabel">清晰度标签(如 "1080P HEVC", 可为空)</param>
-    public Job Begin(string title, string cover = "", string bvid = "", string qualityLabel = "")
+    public Job Begin(string title, string cover = "", string bvid = "", string qualityLabel = "",
+        bool canPause = false)
     {
-        var job = new Job(this, title, cover, bvid, qualityLabel);
+        var job = new Job(this, title, cover, bvid, qualityLabel, canPause);
         lock (_gate) _jobs.Add(job);
         RaiseChanged();
         return job;
@@ -158,18 +161,21 @@ public sealed class DownloadProgressService
         private readonly DownloadProgressService _owner;
         private readonly CancellationTokenSource _cts = new();
         private int _cancelling;
+        private int _paused;
         private int _disposed;
 
         internal long Done;
         internal long Total;
 
-        internal Job(DownloadProgressService owner, string title, string cover, string bvid, string qualityLabel)
+        internal Job(DownloadProgressService owner, string title, string cover, string bvid,
+            string qualityLabel, bool canPause = false)
         {
             _owner = owner;
             Title = title ?? "";
             Cover = cover ?? "";
             Bvid = bvid ?? "";
             QualityLabel = qualityLabel ?? "";
+            CanPause = canPause;
             StartedAt = Environment.TickCount64;
         }
 
@@ -194,6 +200,15 @@ public sealed class DownloadProgressService
 
         /// <summary>用户是否已经点过「中断下载」。</summary>
         public bool IsCancelling => Volatile.Read(ref _cancelling) != 0;
+
+        /// <summary>
+        /// 用户点的是「暂停」而不是「取消」: 断点保留, 索引记 paused, 可再「继续」。
+        /// 只有 <see cref="CanPause"/> 的任务会被置 true。
+        /// </summary>
+        public bool IsPaused => Volatile.Read(ref _paused) != 0;
+
+        /// <summary>这条任务是否允许「暂停」(离线缓存页据此显示暂停/继续)。</summary>
+        public bool CanPause { get; }
 
         /// <summary>还能不能中断(已中断/已结束都不行, 按钮据此置灰)。</summary>
         public bool CanCancel => !IsCancelling && Volatile.Read(ref _disposed) == 0;
@@ -229,6 +244,23 @@ public sealed class DownloadProgressService
             if (Interlocked.Exchange(ref _cancelling, 1) != 0) return;
             try { _cts.Cancel(); }
             catch (ObjectDisposedException) { /* 任务刚好结束, 忽略 */ }
+            _owner.NotifyChanged();
+        }
+
+        /// <summary>
+        /// 暂停下载: 与 <see cref="Cancel"/> 同样取消令牌, 但把 <see cref="IsPaused"/> 置位,
+        /// 下载器据此**保留** .part 并在索引里记 paused(见 VideoDownloader)。
+        /// </summary>
+        public void Pause()
+        {
+            if (!CanPause || !CanCancel) return;
+            if (Interlocked.Exchange(ref _paused, 1) != 0) return;
+            if (Interlocked.Exchange(ref _cancelling, 1) == 0)
+            {
+                try { _cts.Cancel(); }
+                catch (ObjectDisposedException) { /* 任务刚好结束, 忽略 */ }
+            }
+            Phase = DownloadPhase.Paused;
             _owner.NotifyChanged();
         }
 

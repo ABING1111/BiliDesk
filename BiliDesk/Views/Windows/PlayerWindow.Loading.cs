@@ -891,6 +891,33 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
+    /// 离线缓存页的「播放」入口: 与 <see cref="PlayLocalFile"/> 相同, 但会带上下载记录里的
+    /// 弹幕/字幕/分轨音轨(2026-12-13)。没有记录时等价于普通本地文件播放。
+    /// </summary>
+    public void PlayDownloadedFile(string path)
+    {
+        var entry = Svc.DownloadedVideos.TryGet(path);
+        if (entry == null)
+        {
+            PlayLocalFile(path);
+            return;
+        }
+
+        if (_closing || string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+        try { _mp.Stop(); } catch { }
+        _currentBvid = "";
+        _isLocalPlayback = true;
+        _isLive = false;
+        SetBangumiPlaylist(null);
+        ResetAutoPlaySession();
+        EndPlayOrderSessionUi();
+        ResetForNewMedia();
+        ClearRelatedPanel();
+        LoadLocalFile(path, entry);
+        NoteHistoryOpened(PlayerHistoryEntry.ForLocal(path, Path.GetFileNameWithoutExtension(path)));
+    }
+
+    /// <summary>
     /// 把"本片源要请求的清晰度"快照成设置里的「默认画质」。
     ///
     /// ★ 为什么单独一个方法: 有**三**条起播路径需要它, 各写一遍必然漏一条 ——
@@ -1740,16 +1767,17 @@ public partial class PlayerWindow : FluentWindow
     /// 看不出来; ② 异常会进 Task 里, 而调用方是 <c>_ = LoadLocalAsync(...)</c>(丢弃返回值),
     /// 等于无人观察。方法内已有 try/catch 兜底, 所以这里直接做成同步方法最诚实。
     /// </summary>
-    private void LoadLocalFile(string path)
+    private void LoadLocalFile(string path, DownloadedVideoEntry? entry = null)
     {
         ShowLoading("正在打开本地文件…");
         FailOverlay.Visibility = Visibility.Collapsed;
         try
         {
             var name = Path.GetFileNameWithoutExtension(path);
-            TitleText.Text = name;
-            Title = name + " - BiliDesk";
-            VideoTitleText.Text = name;
+            var title = string.IsNullOrWhiteSpace(entry?.Title) ? name : entry!.Title;
+            TitleText.Text = title;
+            Title = title + " - BiliDesk";
+            VideoTitleText.Text = title;
             ViewCountText.Text = "--";
             DanmakuCountText.Text = "--";
             PubDateText.Text = "--";
@@ -1766,8 +1794,22 @@ public partial class PlayerWindow : FluentWindow
             FillQualityMenu(0);
             if (QualityText != null) QualityText.Text = "本地";
 
+            // ★ 分轨任务: 视频与音频是两个文件, 用 :input-slave 挂起来(与在线 DASH 双流同一条路)。
+            var audioPath = !string.IsNullOrEmpty(entry?.AudioPath) && File.Exists(entry!.AudioPath)
+                ? entry.AudioPath
+                : FindSiblingAudio(path);
             var media = new Media(_libVLC, path, FromType.FromPath);
             if (_closing) { media.Dispose(); return; }
+            if (!string.IsNullOrEmpty(audioPath))
+            {
+                media.AddOption(":input-slave=" + new Uri(audioPath).AbsoluteUri);
+                _isReliableSeekSource = false;
+            }
+            else
+            {
+                // 本地文件是单文件源, seek 一次到位(与 durl 合流单流同性质)
+                _isReliableSeekSource = true;
+            }
             _lastPlayUrl = path;
             // 本地缓存可能由下载器写入了 chpl 章节: 直接读文件, 不请求接口。
             // 老缓存没有章节时返回 false, _chapters 保持空, 行为与以前一致。
@@ -1775,14 +1817,128 @@ public partial class PlayerWindow : FluentWindow
             //   读完再回 UI 线程落地, 用 _localChapterGen 作废"用户已经换片"的结果。
             var chapterGen = ++_localChapterGen;
             _ = LoadLocalChaptersAsync(path, chapterGen);
-            // 本地文件是单文件源, seek 一次到位(与 durl 合流单流同性质)
-            _isReliableSeekSource = true;
             PlayMedia(media);
+
+            // 随包弹幕/字幕(2026-12-13): 下载时保存的 sidecar, 直接读文件, 不请求接口。
+            LoadLocalSidecars(entry, path);
         }
         catch (Exception ex)
         {
             if (!_closing) ShowFail("打开本地文件失败: " + ex.Message);
         }
+    }
+
+    /// <summary>
+    /// 读下载时保存的弹幕 XML 与字幕 SRT。没有 sidecar 时保持"本地文件没有弹幕/字幕"的旧行为。
+    /// ★ 解析失败只记诊断日志 —— 附属文件坏了不该让离线播放失败。
+    /// </summary>
+    private void LoadLocalSidecars(DownloadedVideoEntry? entry, string videoPath)
+    {
+        if (_closing) return;
+
+        var danmakuPath = !string.IsNullOrEmpty(entry?.DanmakuPath) && File.Exists(entry!.DanmakuPath)
+            ? entry.DanmakuPath
+            : videoPath.Substring(0, videoPath.Length - Path.GetExtension(videoPath).Length) +
+              DownloadSidecars.DanmakuSuffix;
+
+        if (File.Exists(danmakuPath))
+        {
+            var gen = _mediaEpoch;
+            _ = Task.Run(() =>
+            {
+                try { return DanmakuXml.Parse(File.ReadAllText(danmakuPath)); }
+                catch { return new List<RawDanmaku>(); }
+            }).ContinueWith(task =>
+            {
+                if (_closing || gen != _mediaEpoch || !_isLocalPlayback) return;
+                var list = task.Result;
+                if (list.Count == 0) return;
+                _danmakuRaw.Clear();
+                _danmakuRaw.AddRange(list);
+                _danmaku.Clear();
+                _danmaku.AddRange(ApplyDanmakuFilter(_danmakuRaw));
+                _indexInLib = 0;
+                ResetLanes();
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
+
+        var subtitles = entry?.SubtitlePaths ?? new List<string>();
+        if (subtitles.Count == 0)
+        {
+            // 旧记录没存路径: 按同名规则扫一遍, 有就用
+            try
+            {
+                var directory = Path.GetDirectoryName(videoPath) ?? "";
+                var stem = Path.GetFileNameWithoutExtension(videoPath);
+                if (Directory.Exists(directory))
+                    subtitles = Directory.EnumerateFiles(directory, stem + ".*" + DownloadSidecars.SubtitleSuffix)
+                        .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+            }
+            catch
+            {
+                subtitles = new List<string>();
+            }
+        }
+
+        foreach (var file in subtitles)
+        {
+            try
+            {
+                if (!File.Exists(file)) continue;
+                var cues = SubtitleParser.ParseSrt(File.ReadAllText(file));
+                if (cues.Count == 0) continue;
+                var lan = Path.GetFileNameWithoutExtension(file);
+                var dot = lan.LastIndexOf('.');
+                if (dot >= 0) lan = lan.Substring(dot + 1);
+
+                _subtitleTracks.Add(new BiliDesk.Models.SubtitleTrack
+                {
+                    Id = lan,
+                    Lan = lan,
+                    LanDoc = lan,
+                    Url = file
+                });
+                if (_subtitleCues.Count == 0)
+                {
+                    _subtitleCues.Clear();
+                    _subtitleCues.AddRange(cues);
+                    _subtitleLan = lan;
+                    _subtitleOn = Svc.Settings.SubtitleEnabled;
+                    if (_subtitleOn)
+                    {
+                        _subtitleLastText = "\0";
+                        StartSubtitleTimer();
+                        RefreshSubtitleNow();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("[Player] 读取本地字幕失败: " + ex.Message + "\n");
+            }
+        }
+        UpdateSubtitleButton();
+        UpdateSubtitleHint();
+    }
+
+    /// <summary>分轨文件旁边是否有同名音轨(<c>&lt;stem&gt;.audio.m4s</c>)。</summary>
+    private static string? FindSiblingAudio(string videoPath)
+    {
+        try
+        {
+            var stem = videoPath.Substring(0, videoPath.Length - Path.GetExtension(videoPath).Length);
+            foreach (var ext in new[] { ".audio.m4s", ".m4a" })
+            {
+                var candidate = stem + ext;
+                if (File.Exists(candidate)) return candidate;
+            }
+        }
+        catch
+        {
+            // 路径异常按"没有音轨"处理
+        }
+        return null;
     }
 
     /// <summary>

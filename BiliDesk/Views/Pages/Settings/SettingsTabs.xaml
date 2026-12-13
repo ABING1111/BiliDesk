@@ -1435,7 +1435,59 @@
 
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
-                    <!-- "观看历史(本机)"已随本机历史移除(历史统一走云端), 不再列。 -->
+                    <!-- 下载附属文件与格式(2026-12-13 参照 BiliSail 增强下载) -->
+                    <Grid Style="{StaticResource SettingsRowStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="下载时保存弹幕" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="与视频同目录、同名，写成 B 站兼容的 XML；离线播放时直接加载"
+                                       Style="{StaticResource SettingsRowDescStyle}" />
+                        </StackPanel>
+                        <CheckBox Grid.Column="1" Style="{StaticResource SettingsToggleStyle}"
+                                  VerticalAlignment="Center"
+                                  IsChecked="{Binding DownloadSaveDanmaku, Mode=TwoWay}" />
+                    </Grid>
+
+                    <Border Style="{StaticResource SettingsRowDivider}" />
+
+                    <Grid Style="{StaticResource SettingsRowStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="下载时保存字幕" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="每条字幕轨保存为同名 SRT 文件；离线播放时可直接显示"
+                                       Style="{StaticResource SettingsRowDescStyle}" />
+                        </StackPanel>
+                        <CheckBox Grid.Column="1" Style="{StaticResource SettingsToggleStyle}"
+                                  VerticalAlignment="Center"
+                                  IsChecked="{Binding DownloadSaveSubtitles, Mode=TwoWay}" />
+                    </Grid>
+
+                    <Border Style="{StaticResource SettingsRowDivider}" />
+
+                    <Grid Style="{StaticResource SettingsRowStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="下载保存格式" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="合并 MP4 可直接播放；音视频分轨保留原始轨道，封装失败时也会回落到分轨"
+                                       Style="{StaticResource SettingsRowDescStyle}" TextWrapping="Wrap"
+                                       LineHeight="{DynamicResource Lh190}" />
+                        </StackPanel>
+                        <ComboBox Grid.Column="1" Style="{StaticResource SettingsComboStyle}"
+                                  VerticalAlignment="Center" MinWidth="150"
+                                  ItemsSource="{Binding DownloadOutputOptions}"
+                                  SelectedItem="{Binding DownloadOutputLabel, Mode=TwoWay}" />
+                    </Grid>
+
+                    <Border Style="{StaticResource SettingsRowDivider}" />
                     <Grid Style="{StaticResource SettingsRowStyle}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />

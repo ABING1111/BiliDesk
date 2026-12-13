@@ -21,4 +21,11 @@ public static class Hashing
     /// </summary>
     public static string Md5Hex(string s)
         => Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(s))).ToLowerInvariant();
+
+    /// <summary>
+    /// 短哈希(16 位十六进制): 只用于"同内容 → 同 id"这类去重键, 不作安全用途。
+    /// 比 <see cref="Md5Hex"/> 短一半, 适合当文件名/任务 id 的一段。
+    /// </summary>
+    public static string ShortHash(string s)
+        => Md5Hex(s ?? "").Substring(0, 16);
 }

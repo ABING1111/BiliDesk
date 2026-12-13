@@ -50,8 +50,14 @@ public sealed class ActiveDownloadItem : ObservableObject
     /// <summary>能不能点「中断下载」。</summary>
     public bool CanCancel => Job.CanCancel;
 
+    /// <summary>这条任务能不能「暂停」(批量下载任务允许, 旧入口的单条任务也允许)。</summary>
+    public bool CanPause => Job.CanPause && Job.CanCancel;
+
     /// <summary>正在中断中(按钮文字换成"正在中断…", 并禁用)。</summary>
     public bool IsCancelling => Job.IsCancelling;
+
+    /// <summary>用户点的是暂停(断点保留, 可在离线页继续)。</summary>
+    public bool IsPaused => Job.IsPaused;
 
     /// <summary>进度条是否可见: 总长已知时才有意义, 否则只有一段流动的提示。</summary>
     public bool HasKnownTotal { get; private set; }
@@ -76,18 +82,22 @@ public sealed class ActiveDownloadItem : ObservableObject
         OnPropertyChanged(nameof(StatusText));
         OnPropertyChanged(nameof(BytesText));
         OnPropertyChanged(nameof(CanCancel));
+        OnPropertyChanged(nameof(CanPause));
         OnPropertyChanged(nameof(IsCancelling));
+        OnPropertyChanged(nameof(IsPaused));
     }
 
     /// <summary>阶段 → 中文文案。中断优先于阶段: 用户点了之后最想知道的是"正在停"。</summary>
     private static string StatusOf(DownloadProgressService.Job job)
     {
+        if (job.IsPaused) return "正在暂停…";
         if (job.IsCancelling) return "正在中断…";
         return job.Phase switch
         {
             DownloadPhase.Preparing => "准备中…",
             DownloadPhase.Merging => "正在合成音视频…",
             DownloadPhase.Finalizing => "正在写入文件…",
+            DownloadPhase.Paused => "已暂停",
             _ => "下载中",
         };
     }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -7,52 +8,124 @@ using System.Windows.Controls;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
 using BiliDesk.Services;
+using BiliDesk.ViewModels;
 
 namespace BiliDesk.Views;
 
 /// <summary>
 /// 下载选择窗(播放器"下载"按钮 / 卡片右键"下载视频到本地"弹出的模态对话框)。
 ///
-/// 三件事:
-///   1. **选清晰度** —— 列出接口这次真实返回的档位(可能是 8K/4K/1080P, 也可能只有 durl 的 720P 单流),
-///      默认选中"当前播放清晰度", 没有就取不高于它的最高档;
-///   2. **提示保存位置** —— 用户明确要求"下载前告诉我会存到哪", 所以完整路径 + 预计文件名常驻显示;
-///      旁边的「更改…」直接改全局下载位置(与设置页同一项), 「打开」直接开目录;
-///   3. **只负责收集选择** —— 真正的下载由调用方拿到 <see cref="Request"/> 后交给
-///      <see cref="VideoDownloader"/>, 窗口立刻关闭。下载进度走右上角独立进度条。
+/// 四件事:
+///   1. **选集** —— 普通视频按分 P、影视按剧集多选(全选/清空), 一次可排多条任务;
+///   2. **选轨道** —— 清晰度 + 视频编码(HEVC/AVC/AV1) + 音质(Hi-Res/杜比/192K/132K/64K);
+///   3. **选格式与附属文件** —— 合并 MP4 / 音视频分轨, 可选随包保存弹幕与字幕;
+///   4. **提示保存位置** —— 完整路径 + 预计文件名常驻显示。
 ///
-/// ★ 不做片段裁剪(用户 2026-11-14 明确: 先只做清晰度 + 位置)。
+/// ★ 窗口只负责收集选择: 真正的下载由调用方拿 <see cref="Requests"/> 交给
+///   <see cref="VideoDownloader"/>, 窗口立刻关闭。进度走右上角独立进度条。
+/// ★ 轨道选项只来自**接口这次真实返回的轨道**(<see cref="DownloadOptions.VideoTracks"/>),
+///   不列出"点了必然降级"的假项 —— 与 BiliSail 的下载窗同一取舍。
 /// </summary>
 public partial class DownloadWindow : FluentWindow
 {
+    /// <summary>下载窗里的一集/一个分 P(带勾选态, 供 ItemsControl 绑定)。</summary>
+    public sealed class EpisodeRow : ObservableObject
+    {
+        public int Index { get; init; }
+        public long Cid { get; init; }
+        public string Title { get; init; } = "";
+        public long DurationMs { get; init; }
+        public string DisplayText => string.IsNullOrWhiteSpace(Title)
+            ? $"第 {Index} 集"
+            : $"第 {Index} 集 · {Title}";
+
+        private bool _isSelected = true;
+        public bool IsSelected
+        {
+            get => _isSelected;
+            set => SetProperty(ref _isSelected, value);
+        }
+    }
+
     private readonly string _bvid;
-    private readonly long _cid;
     private readonly string _title;
     private readonly int _preferredQn;
     private readonly string _cover;
+    private readonly List<EpisodeRow> _episodes;
+    private readonly long _currentCid;
 
     private DownloadOptions? _options;
-    private DownloadQualityOption? _selected;
+    private DownloadVideoTrack? _selectedTrack;
+    private DownloadAudioOption? _selectedAudio;
     private bool _loading;
+    private bool _suppressCodecEvent;
 
-    /// <summary>用户点了「开始下载」后组装好的任务; null = 取消/没选。</summary>
-    public VideoDownloadRequest? Request { get; private set; }
+    /// <summary>用户点了「开始下载」后组装好的任务列表; null = 取消/没选。</summary>
+    public List<VideoDownloadRequest>? Requests { get; private set; }
 
+    /// <param name="bvid">视频号</param>
+    /// <param name="cid">当前分 P 的 cid(没有则传 0, 窗口内补查详情)</param>
+    /// <param name="title">视频标题</param>
     /// <param name="preferredQn">默认选中的清晰度(播放器传当前实际清晰度; 列表页传设置里的默认画质)</param>
-    /// <param name="cover">封面地址(2026-12-04 新增): 窗口顶部预览 + 写进下载记录</param>
-    public DownloadWindow(string bvid, long cid, string? title, int preferredQn, string? cover = null)
+    /// <param name="cover">封面地址: 窗口顶部预览 + 写进下载记录</param>
+    /// <param name="episodes">可选的分 P/剧集列表; 为空时窗口内调一次详情接口补</param>
+    /// <param name="currentCid">播放器正在播的那一集(用于默认勾选与高亮), 0 = 不指定</param>
+    public DownloadWindow(string bvid, long cid, string? title, int preferredQn,
+        string? cover = null, IReadOnlyList<DownloadEpisode>? episodes = null,
+        long currentCid = 0)
     {
         InitializeComponent();
         _bvid = bvid;
-        _cid = cid;
         _title = title ?? "";
         _preferredQn = preferredQn;
         _cover = cover ?? "";
+        _currentCid = currentCid > 0 ? currentCid : cid;
 
         TitleText.Text = string.IsNullOrWhiteSpace(_title) ? "下载视频" : _title;
         RefreshCover();
+
+        // ★ 选集必须在 RefreshPathText 之前: 后者会按"已选集数"更新文件名提示,
+        //   而 _episodes 是 readonly 字段, 晚赋值就是空引用(探针实测会直接崩在构造里)。
+        _episodes = BuildRows(episodes);
+        EpisodeList.ItemsSource = _episodes;
+        EpisodeHeader.Text = "选择分 P / 剧集";
+        EpisodePanel.Visibility = _episodes.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+
         RefreshPathText();
+
+        DanmakuCheck.IsChecked = Svc.Settings.DownloadSaveDanmaku;
+        SubtitleCheck.IsChecked = Svc.Settings.DownloadSaveSubtitles;
+        BuildOutputCombo();
+
         Loaded += OnLoadedOnce;
+    }
+
+    /// <summary>
+    /// 把调用方给的分集列表(可能为空)转成可绑定行。
+    /// 空列表时给一行占位 —— 让下载流程仍能跑(窗口会在读到详情后替换成真实分 P)。
+    /// </summary>
+    private List<EpisodeRow> BuildRows(IReadOnlyList<DownloadEpisode>? episodes)
+    {
+        var rows = new List<EpisodeRow>();
+        if (episodes != null && episodes.Count > 0)
+        {
+            foreach (var episode in episodes)
+            {
+                if (!episode.IsValid) continue;
+                rows.Add(new EpisodeRow
+                {
+                    Index = episode.Index,
+                    Cid = episode.Cid,
+                    Title = episode.Title,
+                    DurationMs = episode.DurationMs
+                });
+            }
+        }
+        if (rows.Count == 0)
+        {
+            rows.Add(new EpisodeRow { Index = 1, Cid = _currentCid, Title = "" });
+        }
+        return rows;
     }
 
     /// <summary>头部封面缩略图: 有封面就贴, 没有就显示占位图标。</summary>
@@ -188,12 +261,28 @@ public partial class DownloadWindow : FluentWindow
 
         try
         {
-            var (ok, err, data) = await Svc.Api.GetDownloadOptionsAsync(_bvid, _cid, _title);
+            // 分 P 列表为空(卡片入口)时补查一次详情: view 接口顺带给 pages, 零额外字段。
+            if (_episodes.Count == 1 && _episodes[0].Cid <= 0)
+            {
+                var (ok, err, detail) = await Svc.Api.GetVideoAsync(_bvid);
+                if (!IsLoaded && !IsVisible) return;
+                if (!ok || detail == null || detail.Cid <= 0)
+                {
+                    ShowError(err ?? "获取视频信息失败");
+                    ReCenterInWorkArea();
+                    return;
+                }
+                ApplyDetail(detail);
+            }
+
+            var current = _episodes.FirstOrDefault(e => e.Cid == _currentCid) ?? _episodes[0];
+            var (ok2, err2, data) = await Svc.Api.GetDownloadOptionsAsync(
+                _bvid, current.Cid, _title, current.DurationMs);
             if (!IsLoaded && !IsVisible) return;   // 用户在加载途中关了窗口
 
-            if (!ok || data == null || data.Qualities.Count == 0)
+            if (!ok2 || data == null || data.VideoTracks.Count == 0)
             {
-                ShowError(err ?? "没有可用的下载地址");
+                ShowError(err2 ?? "没有可用的下载地址");
                 // 错误态的正文也换了长度, 同样重新居中
                 ReCenterInWorkArea();
                 return;
@@ -216,14 +305,50 @@ public partial class DownloadWindow : FluentWindow
         }
     }
 
-    /// <summary>按接口返回的档位生成单选卡片(从高到低, 默认选中的那张自动打勾)</summary>
+    /// <summary>把 view 详情里的分 P 填进选集列表(卡片入口补查后调用)。</summary>
+    private void ApplyDetail(VideoDetail detail)
+    {
+        if (detail.Pages.Count == 0) return;
+        _episodes.Clear();
+        foreach (var page in detail.Pages)
+        {
+            if (page.Cid <= 0) continue;
+            _episodes.Add(new EpisodeRow
+            {
+                Index = page.Page > 0 ? page.Page : _episodes.Count + 1,
+                Cid = page.Cid,
+                Title = page.DisplayTitle,
+                DurationMs = page.DurationSec > 0 ? page.DurationSec * 1000L : 0
+            });
+        }
+        EpisodePanel.Visibility = _episodes.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        EpisodeList.ItemsSource = null;
+        EpisodeList.ItemsSource = _episodes;
+    }
+
+    /// <summary>
+    /// 按接口返回的**清晰度**生成单选卡片(从高到低, 默认选中的那张自动打勾)。
+    ///
+    /// ★ 同一清晰度的 HEVC/AVC/AV1 不再各占一行 —— 编码交给下面的「视频编码」下拉,
+    ///   否则列表里会出现两条一模一样的 "1080P", 用户分不清该点哪个(与 BiliSail 同一取舍)。
+    /// ★ Tag 里放的是"这一档默认选中的轨道"(编码优先级最高), 换编码由下拉覆盖。
+    /// </summary>
     private void BuildQualityList(DownloadOptions options)
     {
         QualityPanel.Children.Clear();
-        _selected = DownloadSelection.PickDefault(options.Qualities, _preferredQn);
+        _selectedTrack = DownloadSelection.PickDefaultTrack(options.VideoTracks, _preferredQn);
 
-        foreach (var q in options.Qualities)
+        var qualities = options.VideoTracks
+            .Select(t => t.Qn)
+            .Distinct()
+            .OrderByDescending(qn => qn)
+            .ToList();
+
+        foreach (var qn in qualities)
         {
+            var track = PickTrackForQuality(options, qn);
+            if (track == null) continue;
+
             var radio = new RadioButton
             {
                 GroupName = "DownloadQuality",
@@ -231,41 +356,120 @@ public partial class DownloadWindow : FluentWindow
                 // ★ Tag 必须排在 IsChecked 之前: IsChecked=true 会**当场**触发 Checked,
                 //   而处理器要从 Tag 里读档位。顺序写反了默认档就设不进 _selected,
                 //   界面看着已勾选、点"开始下载"却提示"还没有可下载的清晰度"。
-                Tag = q,
-                Content = BuildQualityContent(q),
-                IsChecked = ReferenceEquals(q, _selected)
+                Tag = qn,
+                Content = BuildQualityContent(track),
+                IsChecked = _selectedTrack != null && track.Qn == _selectedTrack.Qn
             };
             radio.Checked += OnQualityChecked;
             QualityPanel.Children.Add(radio);
         }
 
+        BuildCodecCombo(options);
+        BuildAudioCombo(options);
+
         // 音轨/单流提示
         if (options.UseMuxed)
         {
-            AudioText.Visibility = Visibility.Collapsed;
-            FallbackHint.Text = "这个视频没有可用的高清分流, 只能下载音视频已合并的单流文件(最高 720P)。";
-            FallbackHint.Visibility = Visibility.Visible;
+            AudioText.Text = "这个视频没有可用的高清分流, 只能下载音视频已合并的单流文件(最高 720P)。";
+            FallbackHint.Visibility = Visibility.Collapsed;
         }
         else
         {
-            AudioText.Text = string.IsNullOrEmpty(options.AudioLabel)
-                ? "音轨: 自动选择可用最高音质"
-                : $"音轨: {options.AudioLabel}";
-            AudioText.Visibility = Visibility.Visible;
+            AudioText.Text = options.IsPreview
+                ? "当前账号只能拿到试看片段, 下载的时长与正片不同。"
+                : "";
+            AudioText.Visibility = options.IsPreview ? Visibility.Visible : Visibility.Collapsed;
             FallbackHint.Visibility = Visibility.Collapsed;
         }
 
-        // 头部元信息: 时长 + 档位数(让用户在选之前对"这条视频有什么"有个预期)
-        var parts = new System.Collections.Generic.List<string>(2);
+        // 头部元信息: 时长 + 档位数 + 选集数(让用户在选之前对"这条视频有什么"有个预期)
+        var parts = new List<string>(3);
         if (options.DurationMs > 0)
             parts.Add("时长 " + VideoItem.FormatSeconds((int)Math.Round(options.DurationMs / 1000.0)));
-        parts.Add($"{options.Qualities.Count} 个可选清晰度");
+        parts.Add($"{qualities.Count} 个可选清晰度");
+        if (_episodes.Count > 1) parts.Add($"{_episodes.Count} 集");
         MetaText.Text = string.Join(" · ", parts);
 
         UpdateFileNameText();
     }
 
-    private UIElement BuildQualityContent(DownloadQualityOption q)
+    /// <summary>某一清晰度下默认用哪条轨道(编码优先级最高、同编码码率最大)。</summary>
+    private static DownloadVideoTrack? PickTrackForQuality(DownloadOptions options, int qn)
+    {
+        DownloadVideoTrack? best = null;
+        foreach (var track in options.VideoTracks)
+        {
+            if (track.Qn != qn) continue;
+            if (best == null ||
+                DownloadSelection.CodecRank(track.Codecs) > DownloadSelection.CodecRank(best.Codecs) ||
+                (DownloadSelection.CodecRank(track.Codecs) == DownloadSelection.CodecRank(best.Codecs) &&
+                 track.Bandwidth > best.Bandwidth))
+                best = track;
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// 编码下拉: 只列当前清晰度下真实存在的编码。
+    ///
+    /// ★ 项用**字符串**而不是轨道对象: `SettingsComboStyle` 的模板直接把
+    ///   <c>SelectionBoxItem</c> 当文本显示, 对对象只会 ToString() 出类型名
+    ///   (探针实测显示成 "BiliDesk.Models.DownloadVideoTrack")。字符串项同时也让
+    ///   下拉项与选中态走同一套显示逻辑, 不用再依赖 DisplayMemberPath。
+    /// </summary>
+    private void BuildCodecCombo(DownloadOptions options)
+    {
+        if (_selectedTrack == null) return;
+        var tracks = options.VideoTracks
+            .Where(t => t.Qn == _selectedTrack.Qn)
+            .ToList();
+
+        _suppressCodecEvent = true;
+        var labels = tracks
+            .Select(t => string.IsNullOrEmpty(t.CodecLabel) ? "默认" : t.CodecLabel)
+            .Distinct()
+            .ToList();
+        CodecCombo.ItemsSource = labels;
+        var selectedLabel = string.IsNullOrEmpty(_selectedTrack.CodecLabel)
+            ? "默认"
+            : _selectedTrack.CodecLabel;
+        CodecCombo.SelectedItem = labels.Contains(selectedLabel) ? selectedLabel : labels.FirstOrDefault();
+        CodecCombo.IsEnabled = labels.Count > 1;
+        _suppressCodecEvent = false;
+    }
+
+    /// <summary>音质下拉: 只列接口真实返回的档位; durl 单流时禁用。项同样是字符串(理由见编码下拉)。</summary>
+    private void BuildAudioCombo(DownloadOptions options)
+    {
+        if (options.Audios.Count == 0)
+        {
+            AudioCombo.ItemsSource = new[] { "单流(无独立音轨)" };
+            AudioCombo.SelectedIndex = 0;
+            AudioCombo.IsEnabled = false;
+            return;
+        }
+
+        var labels = options.Audios.Select(a => a.DisplayText).Distinct().ToList();
+        AudioCombo.ItemsSource = labels;
+        _selectedAudio = DownloadSelection.PickAudio(options.Audios, AudioTier.Aac192);
+        var selectedLabel = _selectedAudio?.DisplayText;
+        AudioCombo.SelectedItem = selectedLabel != null && labels.Contains(selectedLabel)
+            ? selectedLabel
+            : labels.FirstOrDefault();
+        AudioCombo.IsEnabled = true;
+    }
+
+    /// <summary>按编码短名找回当前清晰度下的轨道(下拉框项是字符串)。</summary>
+    private DownloadVideoTrack? FindTrackByCodecLabel(string? label)
+    {
+        if (_options == null || _selectedTrack == null) return null;
+        var wanted = string.IsNullOrEmpty(label) ? "默认" : label;
+        return _options.VideoTracks
+            .Where(t => t.Qn == _selectedTrack.Qn)
+            .FirstOrDefault(t => (string.IsNullOrEmpty(t.CodecLabel) ? "默认" : t.CodecLabel) == wanted);
+    }
+
+    private UIElement BuildQualityContent(DownloadVideoTrack track)
     {
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -274,14 +478,14 @@ public partial class DownloadWindow : FluentWindow
         var left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         var label = new TextBlock
         {
-            Text = q.Label,
+            Text = track.Label,
             VerticalAlignment = VerticalAlignment.Center
         };
         // ★ 代码 new 出来的 TextBlock 是**局部值**, 不绑令牌就永远停在设计字号
         //   (用户改字号时这一行不动 —— 2026-12-05 统一走 UiTextScale.BindFontSize)。
         UiTextScale.BindFontSize(label, 14.5);
         left.Children.Add(label);
-        if (q.Qn >= 125)
+        if (track.Qn >= 125)
         {
             // 8K / 杜比视界 / HDR: 提醒"下得下来但未必播得好", 免得用户以为文件坏了
             var warn = new TextBlock
@@ -299,7 +503,9 @@ public partial class DownloadWindow : FluentWindow
 
         var right = new TextBlock
         {
-            Text = string.IsNullOrEmpty(q.CodecLabel) ? q.SizeText : $"{q.CodecLabel} · {q.SizeText}",
+            Text = string.IsNullOrEmpty(track.CodecLabel)
+                ? track.SizeText
+                : $"{track.CodecLabel} · {track.SizeText}",
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(12, 0, 0, 0)
         };
@@ -315,9 +521,49 @@ public partial class DownloadWindow : FluentWindow
 
     private void OnQualityChecked(object sender, RoutedEventArgs e)
     {
-        if (sender is RadioButton { Tag: DownloadQualityOption q })
-            _selected = q;
+        // Tag 是 qn(不是轨道): 同一清晰度的编码由「视频编码」下拉决定
+        if (sender is RadioButton { Tag: int qn } && _options != null)
+        {
+            var track = PickTrackForQuality(_options, qn);
+            if (track == null) return;
+            _selectedTrack = track;
+            BuildCodecCombo(_options);
+            UpdateFileNameText();
+        }
     }
+
+    private void OnCodecChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressCodecEvent) return;
+        var track = FindTrackByCodecLabel(CodecCombo.SelectedItem as string);
+        if (track == null) return;
+        _selectedTrack = track;
+        UpdateFileNameText();
+    }
+
+    private void OnAudioChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_options == null) return;
+        var label = AudioCombo.SelectedItem as string;
+        if (string.IsNullOrEmpty(label)) return;
+        _selectedAudio = _options.Audios.FirstOrDefault(a => a.DisplayText == label);
+    }
+
+    // ------------------------------------------------------------ 选集
+
+    private void OnSelectAllClick(object sender, RoutedEventArgs e)
+    {
+        foreach (var row in _episodes) row.IsSelected = true;
+        UpdateFileNameText();
+    }
+
+    private void OnClearSelectionClick(object sender, RoutedEventArgs e)
+    {
+        foreach (var row in _episodes) row.IsSelected = false;
+        UpdateFileNameText();
+    }
+
+    private void OnEpisodeChecked(object sender, RoutedEventArgs e) => UpdateFileNameText();
 
     // ------------------------------------------------------------ 保存位置
 
@@ -333,8 +579,14 @@ public partial class DownloadWindow : FluentWindow
     {
         if (FileNameText == null) return;
         var baseName = string.IsNullOrWhiteSpace(_title) ? _bvid : _title;
-        var safe = FileNameUtil.Sanitize(baseName, "video");
-        FileNameText.Text = $"文件名: {safe}.mp4";
+        var quality = _selectedTrack == null
+            ? ""
+            : DownloadSelection.BuildQualityLabel(_selectedTrack.Label, _selectedTrack.CodecLabel);
+        var safe = FileNameUtil.Sanitize(
+            string.IsNullOrWhiteSpace(quality) ? baseName : $"{baseName} ({quality})", "video");
+        var selected = _episodes.Count(row => row.IsSelected);
+        var suffix = _episodes.Count > 1 ? $" · 共 {selected} 项" : "";
+        FileNameText.Text = $"文件名: {safe}.mp4{suffix}";
     }
 
     private void OnChangeFolderClick(object sender, RoutedEventArgs e)
@@ -378,46 +630,109 @@ public partial class DownloadWindow : FluentWindow
 
     // ------------------------------------------------------------ 确认 / 取消
 
+    private void BuildOutputCombo()
+    {
+        // ★ 项用字符串: 模板直接把 SelectionBoxItem 当文本显示(见 BuildCodecCombo 的说明),
+        //   放 KeyValuePair 会显示成 "[MuxedMp4, 合并 MP4]"。
+        OutputCombo.ItemsSource = new[] { "合并 MP4", "音视频分轨" };
+        OutputCombo.SelectedItem = Svc.Settings.DownloadOutput == DownloadOutput.Separate
+            ? "音视频分轨"
+            : "合并 MP4";
+    }
+
+    /// <summary>
+    /// 记住这次的选择, 下次打开下载窗默认沿用(与 BiliSail 的"下载设置记忆"一致)。
+    /// 只记格式与附属文件开关 —— 清晰度/编码/音质仍按"当前播放档位"推默认。
+    /// </summary>
+    private void PersistChoices(DownloadOutput output, bool saveDanmaku, bool saveSubtitles)
+    {
+        var settings = Svc.Settings;
+        var changed = false;
+        if (settings.DownloadOutput != output)
+        {
+            settings.DownloadOutput = output;
+            changed = true;
+        }
+        if (settings.DownloadSaveDanmaku != saveDanmaku)
+        {
+            settings.DownloadSaveDanmaku = saveDanmaku;
+            changed = true;
+        }
+        if (settings.DownloadSaveSubtitles != saveSubtitles)
+        {
+            settings.DownloadSaveSubtitles = saveSubtitles;
+            changed = true;
+        }
+        if (changed) settings.Save();
+    }
+
     private void OnStartClick(object sender, RoutedEventArgs e)
     {
-        if (_options == null || _selected == null)
+        if (_options == null || _selectedTrack == null)
         {
             Svc.Toast.Show("还没有可下载的清晰度");
             return;
         }
 
-        var useMuxed = _options.UseMuxed;
-        Request = new VideoDownloadRequest
+        var selectedEpisodes = _episodes.Where(row => row.IsSelected && row.Cid > 0).ToList();
+        if (selectedEpisodes.Count == 0)
         {
-            Bvid = _bvid,
-            Cid = _cid,
-            Title = string.IsNullOrWhiteSpace(_title) ? _bvid : _title,
-            Qn = _selected.Qn,
-            QualityLabel = BuildQualityLabel(_selected),
-            UseMuxed = useMuxed,
-            VideoUrls = useMuxed ? new List<string>() : new List<string>(_selected.VideoUrls),
-            MuxedUrls = useMuxed ? new List<string>(_selected.VideoUrls) : new List<string>(),
-            AudioUrls = new List<string>(_options.AudioUrls),
-            DurationMs = _options.DurationMs,
-            EstimatedBytes = _selected.EstimatedBytes,
-            EstimatedVideoBytes = _selected.EstimatedVideoBytes,
-            EstimatedAudioBytes = _selected.EstimatedAudioBytes,
-            Cover = _cover,
-            OpenFolderWhenDone = OpenFolderCheck.IsChecked == true
-        };
-        Close();
-    }
+            Svc.Toast.Show("请至少选择一集");
+            return;
+        }
 
-    /// <summary>
-    /// 这一档的文件名标签(如 "1080P 高码率 HEVC")。
-    /// ★ 要把编码也带上: 同一档可能有 AVC 与 HEVC 两个版本, 文件名不区分就会互相覆盖。
-    /// </summary>
-    private static string BuildQualityLabel(DownloadQualityOption q)
-    {
-        var label = string.IsNullOrWhiteSpace(q.Label) ? "" : q.Label.Trim();
-        var codec = string.IsNullOrWhiteSpace(q.CodecLabel) ? "" : q.CodecLabel.Trim();
-        if (codec.Length == 0) return label;
-        return label.Length == 0 ? codec : label + " " + codec;
+        var output = OutputCombo.SelectedItem as string == "音视频分轨"
+            ? DownloadOutput.Separate
+            : DownloadOutput.MuxedMp4;
+        // 分轨不依赖 DashRemuxer; 合并格式下若封装组件不可用, 仍由下载器回落分轨并提示。
+        var saveDanmaku = DanmakuCheck.IsChecked == true;
+        var saveSubtitles = SubtitleCheck.IsChecked == true;
+        PersistChoices(output, saveDanmaku, saveSubtitles);
+        var audioTier = _selectedAudio?.Tier ?? AudioTier.Auto;
+        var qualityLabel = DownloadSelection.BuildQualityLabel(
+            _selectedTrack.Label, _selectedTrack.CodecLabel);
+
+        Requests = new List<VideoDownloadRequest>(selectedEpisodes.Count);
+        foreach (var episode in selectedEpisodes)
+        {
+            // 只有当前这一集用窗口里查到的轨道; 其它集在下载器里按同一选择重新解析。
+            var isCurrent = episode.Cid == _options.Cid;
+            Requests.Add(new VideoDownloadRequest
+            {
+                Bvid = _bvid,
+                Cid = episode.Cid,
+                Title = string.IsNullOrWhiteSpace(_title) ? _bvid : _title,
+                PartTitle = _episodes.Count > 1 ? episode.Title : "",
+                EpisodeIndex = episode.Index,
+                Qn = _selectedTrack.Qn,
+                QualityLabel = qualityLabel,
+                CodecLabel = _selectedTrack.CodecLabel,
+                AudioTier = audioTier,
+                Output = output,
+                SaveDanmaku = saveDanmaku,
+                SaveSubtitles = saveSubtitles,
+                // ★ 非当前集没有地址: 标记 NeedsResolve, 由下载器按同一选择现取,
+                //   避免把当前集的地址(不同 cid 的签名)拿去下别的集。
+                NeedsResolve = !isCurrent,
+                UseMuxed = isCurrent && _options.UseMuxed,
+                VideoUrls = isCurrent && !_options.UseMuxed
+                    ? new List<string>(_selectedTrack.Urls)
+                    : new List<string>(),
+                MuxedUrls = isCurrent && _options.UseMuxed
+                    ? new List<string>(_selectedTrack.Urls)
+                    : new List<string>(),
+                AudioUrls = isCurrent && !_options.UseMuxed
+                    ? new List<string>(_selectedAudio?.Urls ?? new List<string>())
+                    : new List<string>(),
+                DurationMs = isCurrent ? _options.DurationMs : episode.DurationMs,
+                EstimatedBytes = isCurrent ? _selectedTrack.EstimatedBytes : 0,
+                EstimatedVideoBytes = isCurrent ? _selectedTrack.EstimatedVideoBytes : 0,
+                EstimatedAudioBytes = isCurrent ? _selectedTrack.EstimatedAudioBytes : 0,
+                Cover = _cover,
+                OpenFolderWhenDone = OpenFolderCheck.IsChecked == true
+            });
+        }
+        Close();
     }
 
     private void OnCancelClick(object sender, RoutedEventArgs e) => Close();

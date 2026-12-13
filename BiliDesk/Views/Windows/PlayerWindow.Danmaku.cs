@@ -853,11 +853,23 @@ public partial class PlayerWindow : FluentWindow
         {
             // ★ 传当前实际清晰度做默认档、传当前 cid(播放器手里就有, 不用再查详情),
             //   这样用户"看着 1080P 点下载"时菜单里默认就是 1080P。
+            // ★ 分 P 列表也一并传入: 下载窗据此支持多选, 不必再查一次详情。
+            var episodes = _pages
+                .Where(page => page.Cid > 0)
+                .Select(page => new DownloadEpisode
+                {
+                    Index = page.Page > 0 ? page.Page : _pages.IndexOf(page) + 1,
+                    Cid = page.Cid,
+                    Title = page.DisplayTitle,
+                    DurationMs = page.DurationSec > 0 ? page.DurationSec * 1000L : 0
+                })
+                .ToList();
             var saved = await DownloadActions.ShowAndDownloadAsync(
-                bvid, _currentCid, VideoTitleText.Text, _currentQn, this, _coverUrl);
+                bvid, _currentCid, VideoTitleText.Text, _currentQn, this, _coverUrl,
+                episodes.Count > 1 ? episodes : null, _currentCid);
             if (_closing) return;
             // 期间用户可能已经换片: 只给"还是当前这条"的按钮点绿
-            if (saved != null && string.Equals(bvid, _currentBvid, StringComparison.Ordinal))
+            if (saved.Count > 0 && string.Equals(bvid, _currentBvid, StringComparison.Ordinal))
                 MarkCacheDownloaded();
         }
         catch (Exception ex)
