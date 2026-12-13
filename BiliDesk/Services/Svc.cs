@@ -12,6 +12,8 @@ public static class Svc
     public static ShortcutService Shortcuts => ShortcutService.Instance;
     public static SessionManager Session => SessionManager.Instance;
     public static SearchHistoryService SearchHistory => SearchHistoryService.Instance;
+    /// <summary>两个搜索入口共用的联想词状态(防抖/旧响应丢弃/加载与错误态)</summary>
+    public static SearchSuggestionService SearchSuggestions => SearchSuggestionService.Instance;
     public static ToastService Toast => ToastService.Instance;
     /// <summary>下载进度中心: 同时下多个视频时合并成一条稳定进度, 见 issue #38</summary>
     public static DownloadProgressService DownloadProgress => DownloadProgressService.Instance;

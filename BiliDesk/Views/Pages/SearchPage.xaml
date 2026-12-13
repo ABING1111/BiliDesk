@@ -319,9 +319,74 @@
                         <StackPanel Margin="20,14,20,16">
                             <!-- ===== 搜索类别已挪到页面左上角(2026-10-03), 卡内只留历史与热搜 ===== -->
 
-                            <!-- 搜索历史那一段(标题 + 词条)。整体随 HasHistory 显隐:
-                                 历史为空时只藏这一段。 -->
-                            <StackPanel Visibility="{Binding HasHistory, Converter={StaticResource BoolToVis}}">
+                            <!-- ===== 搜索联想(2026-12-13) =====
+                                 输入框有词时把「搜索历史」整段换掉: 两块都在容易让人不知道该点哪一块。
+                                 条数/加载态/错误态都来自共享的 Svc.SearchSuggestions, 与首页搜索卡一致。 -->
+                            <StackPanel x:Name="SuggestionPanel"
+                                        Visibility="{Binding ShowSearchSuggestions, Converter={StaticResource BoolToVis}}">
+                                <Grid>
+                                    <TextBlock Text="搜索联想" FontSize="{DynamicResource Fs130}" FontWeight="SemiBold"
+                                               VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                                                VerticalAlignment="Center"
+                                                Visibility="{Binding Suggestions.Loading, Converter={StaticResource BoolToVis}}">
+                                        <controls:LoadingRing Width="14" Height="14" />
+                                        <TextBlock Text="正在获取联想…" FontSize="{DynamicResource Fs110}" Margin="6,0,0,0"
+                                                   VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource TextTertiaryBrush}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <ItemsControl ItemsSource="{Binding Suggestions.Items}" Margin="0,6,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Style="{StaticResource SearchSuggestionRowStyle}"
+                                                    Command="{Binding DataContext.UseSuggestionCommand,
+                                                              RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    CommandParameter="{Binding}"
+                                                    Click="OnSuggestionClick"
+                                                    ToolTip="{Binding}">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" Text="&#xE721;"
+                                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                               FontSize="13" VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource TextTertiaryBrush}" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding}"
+                                                               FontSize="{DynamicResource Fs125}" Margin="10,0,0,0"
+                                                               VerticalAlignment="Center"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <!-- 失败时保留上一批结果, 只补一行提示 + 重试; 错误文案由服务统一给。 -->
+                                <StackPanel Orientation="Horizontal" Margin="0,4,0,0"
+                                            Visibility="{Binding Suggestions.Error, Converter={StaticResource StrToVis}}">
+                                    <TextBlock Text="{Binding Suggestions.Error}" FontSize="{DynamicResource Fs120}"
+                                               VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextTertiaryBrush}" />
+                                    <Button Content="重试" Style="{StaticResource SubtleButtonStyle}"
+                                            Margin="10,0,0,0" Padding="10,3"
+                                            Command="{Binding RetrySuggestionsCommand}" />
+                                </StackPanel>
+
+                                <TextBlock Text="暂无联想词，按回车直接搜索" FontSize="{DynamicResource Fs120}"
+                                           Margin="0,10,0,0"
+                                           Foreground="{DynamicResource TextTertiaryBrush}"
+                                           Visibility="{Binding Suggestions.IsEmpty, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+
+                            <!-- 搜索历史那一段(标题 + 词条)。整体随 ShowSearchHistory 显隐:
+                                 有输入词时让位给联想词; 历史为空时也不显示。 -->
+                            <StackPanel x:Name="HistoryPanel"
+                                        Visibility="{Binding ShowSearchHistory, Converter={StaticResource BoolToVis}}">
                             <Grid Margin="0,14,0,0">
                                 <TextBlock Text="搜索历史" FontSize="{DynamicResource Fs130}" FontWeight="SemiBold"
                                            VerticalAlignment="Center"

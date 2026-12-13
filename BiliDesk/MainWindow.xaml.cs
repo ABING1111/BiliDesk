@@ -670,8 +670,11 @@ public partial class MainWindow : FluentWindow
 
         if (PageOf(PageKey.Search) is SearchPage page && page.DataContext is SearchViewModel vm)
         {
-            // setter 会把"搜索历史条"收起来, SearchAsync 会把它记进搜索历史
+            // setter 会把"搜索历史条"收起来, 并顺带问一次联想词;
+            // 但这次是"带着关键词跳过来", 卡片还没展开, 那次请求没有意义 —— 立刻清掉。
+            // 用户之后聚焦搜索框时会按当前关键词重新请求。
             vm.Keyword = keyword.Trim();
+            Svc.SearchSuggestions.Clear();
             _ = vm.SearchAsync();
         }
 

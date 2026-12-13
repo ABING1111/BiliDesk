@@ -113,6 +113,9 @@ public partial class HomePage : UserControl, IRefreshable
         };
         // 输入任何文字时占位提示要立刻渐隐(聚焦淡出在 GotFocus 里, 这里管"打了字又删光")
         SearchKeywordBox.TextChanged += (_, _) => RefreshSearchPlaceholder();
+        // 联想词到货 / 加载态与错误态变化会改变搜索卡内容高度。
+        // 服务与页面都是应用级单例, 订阅一次即可, 不需要退订。
+        Svc.SearchSuggestions.Changed += ScheduleOpenHeightSync;
         // 屏蔽面板改到工具列左边后(Placement=Left), 垂直方向要自己底对齐: 面板(≈340px)比
         // 工具列(≈214px)高, 默认顶对齐会顺着往窗口下缘外长出去。Opened 时面板的高度才可信
         // (先量 Child, 兜底; ActualHeight 在布局后也可用), 按"面板底缘 ≈ 工具列底缘 - 2px"算。
@@ -1042,7 +1045,8 @@ public partial class HomePage : UserControl, IRefreshable
     /// </summary>
     private void OnSearchVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is not ("HasHot" or "HistoryExpanded" or "HasSearchHistory" or "HotError" or "HotLoading"))
+        if (e.PropertyName is not ("HasHot" or "HistoryExpanded" or "HasSearchHistory" or "HotError" or "HotLoading"
+            or "SearchKeyword" or "ShowSearchSuggestions" or "ShowSearchDiscovery"))
             return;
         if (!_searchOpen) return;
         ScheduleOpenHeightSync();
@@ -1135,6 +1139,8 @@ public partial class HomePage : UserControl, IRefreshable
         RefreshSearchPlaceholder();
         // 热搜是懒加载的: 现在就去拉, 等卡片展开完基本已经就位
         _ = SearchVm?.EnsureHotSearchAsync();
+        // 关键词可能还在(上次搜过), 但联想列表在跳页时已经清空了 —— 按当前词补一次。
+        SearchVm?.RefreshSuggestions();
         // 高度在变, 这段别让 Auto 闪出滚动条(动画结束再切回 Auto)
         SearchCardScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
 

@@ -50,7 +50,12 @@ public class SearchViewModel : ObservableObject
         get => _keyword;
         set
         {
-            if (SetProperty(ref _keyword, value)) OnPropertyChanged(nameof(ShowHistoryStrip));
+            if (!SetProperty(ref _keyword, value)) return;
+            OnPropertyChanged(nameof(ShowHistoryStrip));
+            OnPropertyChanged(nameof(ShowSearchSuggestions));
+            OnPropertyChanged(nameof(ShowSearchHistory));
+            // 卡片展开期间输入框一有变化就重新问联想词(服务内部自己做 300ms 防抖)。
+            Svc.SearchSuggestions.Update(value);
         }
     }
 
@@ -270,7 +275,21 @@ public class SearchViewModel : ObservableObject
     /// </summary>
     public bool HasHistory => Svc.SearchHistory.Items.Count > 0;
 
+    /// <summary>两个搜索入口共用的联想词状态(加载态/错误态/词条列表都在里面)。</summary>
+    public SearchSuggestionService Suggestions => Svc.SearchSuggestions;
+
+    /// <summary>
+    /// 输入框里有词就显示联想词, 没有词才显示搜索历史 —— 两块同屏会让人不知道该点哪一块。
+    /// 判据用 Trim 后的长度: 只敲空格不算"开始搜索"。
+    /// </summary>
+    public bool ShowSearchSuggestions => _keyword.Trim().Length > 0;
+
+    /// <summary>没有输入词且确实有历史时, 才显示「搜索历史」那一段。</summary>
+    public bool ShowSearchHistory => _keyword.Trim().Length == 0 && HasHistory;
+
     public ICommand UseHistoryCommand { get; }
+    public ICommand UseSuggestionCommand { get; }
+    public ICommand RetrySuggestionsCommand { get; }
     public ICommand RemoveHistoryCommand { get; }
     public ICommand ClearHistoryCommand { get; }
 
@@ -325,13 +344,10 @@ public class SearchViewModel : ObservableObject
                  }) + Uri.EscapeDataString(_lastKeyword ?? ""),
                 "搜索 - 网页版"));
 
-        // 点历史标签 = 填回关键词再搜一次
-        UseHistoryCommand = new RelayCommand(p =>
-        {
-            if (p is not string kw || kw.Trim().Length == 0) return;
-            Keyword = kw; // setter 里会把历史条收起来
-            _ = SearchAsync();
-        });
+        // 点历史标签 / 点联想词 = 填回关键词再搜一次, 两者走同一条路径
+        UseHistoryCommand = new RelayCommand(p => UseTerm(p as string));
+        UseSuggestionCommand = new RelayCommand(p => UseTerm(p as string));
+        RetrySuggestionsCommand = new RelayCommand(() => Svc.SearchSuggestions.Retry());
         RemoveHistoryCommand = new RelayCommand(p => { if (p is string kw) Svc.SearchHistory.Remove(kw); });
         ClearHistoryCommand = new RelayCommand(() => Svc.SearchHistory.Clear());
         // 增删/清空历史都会改变"要不要显示这一条", 也可能让历史变空
@@ -339,6 +355,7 @@ public class SearchViewModel : ObservableObject
         {
             OnPropertyChanged(nameof(ShowHistoryStrip));
             OnPropertyChanged(nameof(HasHistory));
+            OnPropertyChanged(nameof(ShowSearchHistory));
         };
     }
 
@@ -347,6 +364,28 @@ public class SearchViewModel : ObservableObject
         => ((AsyncRelayCommand)SearchCommand).RaiseCanExecuteChanged();
 
     public Task SearchAsync() => SearchAsync(Keyword.Trim());
+
+    /// <summary>
+    /// 搜索卡重新展开时补一次联想词。
+    ///
+    /// ★ 选中词条后列表会被清空(见 UseTerm), 而关键词还留在输入框里; 只靠 Keyword setter
+    ///   不会再触发(值没变), 卡片再打开就会误显示"暂无联想词"。展开时按当前词补一次。
+    /// </summary>
+    public void RefreshSuggestions() => Svc.SearchSuggestions.Update(_keyword);
+
+    /// <summary>
+    /// 用给定词搜索(历史标签 / 联想词共用)。
+    ///
+    /// ★ 选中后立刻清空联想词: Keyword setter 会把这个选中词当成新输入再问一次联想,
+    ///   而卡片马上要收起, 那次请求没有意义。Clear 会连同在途防抖一起取消。
+    /// </summary>
+    private void UseTerm(string? term)
+    {
+        if (term is null || term.Trim().Length == 0) return;
+        Keyword = term;   // setter 里会把联想区切回历史/空态
+        Svc.SearchSuggestions.Clear();
+        _ = SearchAsync();
+    }
 
     private async Task SearchAsync(string kw, bool recordHistory = true)
     {

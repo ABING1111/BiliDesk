@@ -127,6 +127,8 @@ public class HomeViewModel : ObservableObject
         // 搜索卡: 回车 / 点历史词条 / 点热搜条目, 三个入口都汇到 RequestSearch 这一个出口
         RunSearchCommand = new RelayCommand(() => RequestSearch(SearchKeyword));
         UseSearchHistoryCommand = new RelayCommand(p => RequestSearch(p as string));
+        UseSuggestionCommand = new RelayCommand(p => RequestSearch(p as string));
+        RetrySuggestionsCommand = new RelayCommand(() => Svc.SearchSuggestions.Retry());
         ClearSearchHistoryCommand = new RelayCommand(() => Svc.SearchHistory.Clear());
         ToggleHistoryExpandCommand = new RelayCommand(() =>
         {
@@ -1537,8 +1539,32 @@ public class HomeViewModel : ObservableObject
     public string SearchKeyword
     {
         get => _searchKeyword;
-        set => SetProperty(ref _searchKeyword, value);
+        set
+        {
+            if (!SetProperty(ref _searchKeyword, value)) return;
+            OnPropertyChanged(nameof(ShowSearchSuggestions));
+            OnPropertyChanged(nameof(ShowSearchDiscovery));
+            // 卡片展开期间输入框一有变化就重新问联想词(服务内部自己做 300ms 防抖)。
+            Svc.SearchSuggestions.Update(value);
+        }
     }
+
+    /// <summary>首页搜索卡与搜索页共用的联想词状态。</summary>
+    public SearchSuggestionService Suggestions => Svc.SearchSuggestions;
+
+    /// <summary>输入框有词就显示联想词, 与「热搜 + 历史」互斥。</summary>
+    public bool ShowSearchSuggestions => _searchKeyword.Trim().Length > 0;
+
+    /// <summary>没有输入词时恢复原来的热搜与搜索历史。</summary>
+    public bool ShowSearchDiscovery => !ShowSearchSuggestions;
+
+    /// <summary>
+    /// 搜索卡重新展开时补一次联想词。
+    ///
+    /// ★ 选中词条后列表会被清空(见 RequestSearch), 而关键词还留在输入框里;
+    ///   只靠 SearchKeyword setter 不会再触发(值没变), 卡片再打开就会误显示"暂无联想词"。
+    /// </summary>
+    public void RefreshSuggestions() => Svc.SearchSuggestions.Update(_searchKeyword);
 
     /// <summary>
     /// 用户选定了要搜的词(回车 / 点历史词条 / 点热搜条目)。
@@ -1550,11 +1576,15 @@ public class HomeViewModel : ObservableObject
     {
         var kw = (keyword ?? "").Trim();
         if (kw.Length == 0) return;
+        // 选中词后马上要跳搜索页, 把还在防抖/在途的联想请求一起停掉。
+        Svc.SearchSuggestions.Clear();
         SearchRequested?.Invoke(kw);
     }
 
     public ICommand RunSearchCommand { get; }
     public ICommand UseSearchHistoryCommand { get; }
+    public ICommand UseSuggestionCommand { get; }
+    public ICommand RetrySuggestionsCommand { get; }
     public ICommand ClearSearchHistoryCommand { get; }
     public ICommand ToggleHistoryExpandCommand { get; }
     public ICommand UseHotSearchCommand { get; }

@@ -307,6 +307,43 @@
         </Setter>
     </Style>
 
+    <!-- 搜索联想词行(2026-12-13)。
+         与历史词条的 TagChipStyle 不同: 这里是一整行列表条目, 所以常态透明、悬停才铺一层浅底;
+         内容用 Stretch 横向撑满, 长词条才能在右侧按可用宽度省略, 而不是把卡片顶出去。
+         两个搜索入口(首页搜索卡 / 搜索页搜索卡)共用这一份样式。 -->
+    <Style x:Key="SearchSuggestionRowStyle" TargetType="Button">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="8,6" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                            CornerRadius="6" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="Center"
+                                          TextElement.Foreground="{TemplateBinding Foreground}" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillPressedBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillHoverBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- 评论输入的悬浮按钮(FAB, 播放器评论区右下角)。
          ★ 颜色跟主题强调色走(AccentBrush), 圆角大(14)近似 app 圆形悬浮钮的观感;
            悬停/按压复用 AccentHover/AccentPressed —— 与 AccentButtonStyle 同一套手感。

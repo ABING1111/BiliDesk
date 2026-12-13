@@ -560,6 +560,84 @@ public partial class ApiClient
     }
 
     /// <summary>
+    /// 搜索联想词(2026-12-13)。
+    ///
+    /// 接口: GET /x/web-interface/suggest —— 搜索框输入时服务端返回的候选词。
+    /// 返回形状: `data.result.tag[]` 里的 `term` 就是可展示、可提交的词(带 highlight=0 时
+    /// 不含 `<em class="keyword">` 高亮标签; 仍然过一遍 StripHtml 兜住服务端换渲染方式)。
+    ///
+    /// ★ 先带 WBI 签名请求: 搜索链路的其它接口都走这套, 这里保持一致;
+    ///   签名失败(例如冷启动时 nav 没拿到密钥)时再发一次**无签名**请求 —— 该端点本身是公开的,
+    ///   两条路都失败才把错误交给界面。参数必须复制一份: SignParams 会往原字典写 wts/w_rid,
+    ///   带着这两个参数去裸请求反而可能对不上。
+    /// ★ 去重、去空白、截断到 10 条收口在 <see cref="SearchSuggestionPolicy"/>, 两个入口共用。
+    /// ★ 远端失败只写 Trace: 联想词是辅助列表, 不该把 "code -352" 这种字眼甩到搜索卡里。
+    /// </summary>
+    public async Task<(bool ok, string? err, List<string>? items)> GetSearchSuggestionsAsync(string term)
+    {
+        var q = SearchSuggestionPolicy.TrimQuery(term);
+        if (!SearchSuggestionPolicy.ShouldQuery(q)) return (true, null, new List<string>());
+
+        try
+        {
+            await EnsureBuvidAsync();
+
+            var ps = new Dictionary<string, string>
+            {
+                ["term"] = q,
+                ["highlight"] = "0",
+                ["spmid"] = "333.1365",
+                ["web_location"] = "333.1365"
+            };
+            var (code, msg, data) = await GetJsonAsync(
+                "https://api.bilibili.com/x/web-interface/suggest", ps,
+                sign: true, referer: "https://search.bilibili.com/");
+
+            if (code != 0 || data == null)
+            {
+                var psBare = new Dictionary<string, string>
+                {
+                    ["term"] = q,
+                    ["highlight"] = "0",
+                    ["spmid"] = "333.1365",
+                    ["web_location"] = "333.1365"
+                };
+                var (bareCode, bareMsg, bareData) = await GetJsonAsync(
+                    "https://api.bilibili.com/x/web-interface/suggest", psBare,
+                    referer: "https://search.bilibili.com/");
+                if (bareCode != 0 || bareData == null)
+                {
+                    System.Diagnostics.Trace.WriteLine(
+                        $"[Api] 联想词请求失败: 签名 code={code} msg={msg}; 裸请求 code={bareCode} msg={bareMsg}");
+                    return (false, bareMsg ?? msg ?? $"请求失败 (code {bareCode})", null);
+                }
+                data = bareData;
+            }
+
+            var terms = new List<string>();
+            if (data.Value.TryGetProperty("result", out var result) &&
+                result.ValueKind == JsonValueKind.Object &&
+                result.TryGetProperty("tag", out var tag) &&
+                tag.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var e in tag.EnumerateArray())
+                {
+                    if (e.ValueKind != JsonValueKind.Object) continue;
+                    var value = GetStr(e, "term").StripHtml();
+                    if (value.Length > 0) terms.Add(value);
+                }
+            }
+
+            // 没有 result/tag 与"这个输入暂时没有候选"是同一件事, 不是失败。
+            return (true, null, SearchSuggestionPolicy.Normalize(terms));
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.Message, null);
+        }
+    }
+
+    /// <summary>
     /// 热搜榜(首页右上角搜索卡展开后的「热搜」区块)。
     ///
     /// 接口: GET /x/web-interface/search/square —— 就是 B 站搜索框点开时用的那一个,

@@ -95,6 +95,8 @@ public partial class SearchPage : UserControl, IRefreshable
         // 历史增删(自己搜一次 / 点掉一条 / 清空)都会改变展开高度, 也可能让历史变空。
         // 服务是单例, 页面实例在导航缓存里长住, 所以这里不需要退订。
         Svc.SearchHistory.Items.CollectionChanged += (_, _) => ScheduleHeightSync();
+        // 联想词到货 / 加载态与错误态变化同样会改变内容高度。
+        Svc.SearchSuggestions.Changed += ScheduleHeightSync;
 
         // DataContext 是外面赋进来的, 构造时还拿不到 VM; 换 VM 就当作"换了一次展示", 把卡片收回原位。
         DataContextChanged += (_, e) =>
@@ -176,7 +178,16 @@ public partial class SearchPage : UserControl, IRefreshable
 
     private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(SearchViewModel.ShowVideoSort)) UpdateFilterRowVisibility();
+        if (e.PropertyName == nameof(SearchViewModel.ShowVideoSort))
+        {
+            UpdateFilterRowVisibility();
+            return;
+        }
+        // 输入框有词/没词会在「联想词」与「搜索历史」之间切换, 卡片高度要跟着重算。
+        if (e.PropertyName is nameof(SearchViewModel.Keyword)
+            or nameof(SearchViewModel.ShowSearchSuggestions)
+            or nameof(SearchViewModel.ShowSearchHistory))
+            ScheduleHeightSync();
     }
 
     /// <summary>
@@ -315,6 +326,9 @@ public partial class SearchPage : UserControl, IRefreshable
     /// 顺序上 Click 先于 Command 触发, 所以不用担心把还没跑的命令关掉。
     /// </summary>
     private void OnHistoryChipClick(object sender, RoutedEventArgs e) => CollapseAfterSearch();
+
+    /// <summary>点联想词: 与历史词条一样, 先收起卡片再让命令填词并搜索。</summary>
+    private void OnSuggestionClick(object sender, RoutedEventArgs e) => CollapseAfterSearch();
 
     /// <summary>Esc 收起卡片。挂在卡片上: PreviewKeyDown 从根往焦点元素隧道, 焦点在不在输入框都能收到。</summary>
     private void OnCardPreviewKeyDown(object sender, KeyEventArgs e)
@@ -569,6 +583,8 @@ public partial class SearchPage : UserControl, IRefreshable
         if (ActualWidth <= 0) return;
 
         _open = true;
+        // 关键词可能还在(搜过一次再回来), 但联想列表在选中时已经清空了 —— 按当前词补一次。
+        Vm?.RefreshSuggestions();
         // ★ 2026-12-10: 搜索卡居中, 展开时左缘会向左移 40px。先按展开态的目标左缘
         //   把左上角筛选行重判一次 —— 装不下就在动画开始前收起类别胶囊, 避免展开途中/之后
         //   被排序圆或类别胶囊压住(用户报"搜索栏展开有概率被左侧筛选图案遮挡")。
