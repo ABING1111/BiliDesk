@@ -142,6 +142,33 @@ public class SkeletonResourceContractTests
         Assert.True(referenced >= 10, $"只有 {referenced} 个 XAML 引用了 SkeletonHost, 接线看起来漏了");
     }
 
+    /// <summary>
+    /// ★★★ 回归(2026-12-13): 页面里**不能**直接给 SkeletonHost 写 Height。
+    ///
+    /// 显隐开关是内层 RootLayer(见 SkeletonHost.xaml 的说明), 外层的 Height 与显隐无关 ——
+    /// 于是骨架收起后那块高度仍然占着。踩到的具体症状: 我的页「收藏夹」在标题与卡片之间
+    /// 空出近 300px, 卡片被顶到窗口最底下。
+    /// 流内要定高请用 FillHeight(它落在 RootLayer 上)。
+    /// </summary>
+    [Fact]
+    public void 页面不给骨架宿主直接写Height()
+    {
+        var offenders = new List<string>();
+        foreach (var (path, name, text) in AllXaml())
+        {
+            // 抓 <controls:SkeletonHost ... /> 整段(可能跨行)
+            foreach (Match m in Regex.Matches(text, @"<controls:SkeletonHost\b[^>]*/?>", RegexOptions.Singleline))
+            {
+                if (Regex.IsMatch(m.Value, @"(?<!Fill)\bHeight\s*="))
+                    offenders.Add(name);
+            }
+        }
+
+        Assert.True(offenders.Count == 0,
+            "这些 XAML 给 SkeletonHost 写了 Height(收起后会留空白, 请改用 FillHeight): " +
+            string.Join(", ", offenders));
+    }
+
     [Fact]
     public void 骨架动效三档在设置页有入口()
     {
