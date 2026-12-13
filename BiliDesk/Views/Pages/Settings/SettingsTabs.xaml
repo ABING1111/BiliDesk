@@ -1371,9 +1371,17 @@
                                 <Run Text=" · " /><Run Text="{Binding UserCoins, Mode=OneWay}" /><Run Text=" 硬币" />
                             </TextBlock>
                         </StackPanel>
-                        <Button Grid.Column="2" Content="退出登录" Style="{StaticResource SubtleButtonStyle}"
-                                VerticalAlignment="Center" Command="{Binding LogoutCommand}" />
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <!-- 添加账号(2026-12-13 多账号): 与「我的」页昵称旁那颗入口同一套命令。
+                                 ★ 设置页只给"加一个"的入口 —— 完整的切换列表在「我的」页,
+                                   那里有头像与昵称, 这里塞一整个列表会把卡片撑爆。 -->
+                            <Button Content="添加账号" Style="{StaticResource SubtleButtonStyle}"
+                                    Margin="0,0,8,0" Command="{Binding SwitchAccountCommand}" />
+                            <Button Content="退出登录" Style="{StaticResource SubtleButtonStyle}"
+                                    Command="{Binding LogoutCommand}" />
+                        </StackPanel>
                     </Grid>
+
                     <!-- 未登录 -->
                     <Grid Visibility="{Binding IsLoggedIn, Converter={StaticResource InvBoolToVis}}">
                         <StackPanel Orientation="Horizontal">

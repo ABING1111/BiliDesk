@@ -4636,6 +4636,24 @@
                                            TextWrapping="Wrap" Text="合集" LineHeight="{DynamicResource Lh210}" />
                                 <TextBlock x:Name="SeasonMetaText" Style="{StaticResource MetaTextStyle}"
                                            Margin="0,4,0,0" Text="" />
+                                <!-- 合集订阅(2026-12-13): 播放器里也能直接订阅当前视频所在的合集。
+                                     ★ 与合集详情页那颗同一套接口与语义, 状态互不影响(各自查各自的)。
+                                     ★ 只有**合集**(不是番剧选集/系列)才显示 —— 见 UpdateSeasonSubscribeState。
+                                     ★ 字形颜色必须显式给: 全局隐式 TextBlock 样式带 Foreground setter。 -->
+                                <Button x:Name="BtnSeasonSubscribe" Visibility="Collapsed"
+                                        Margin="0,10,0,0" Padding="14,5" HorizontalAlignment="Left"
+                                        Style="{StaticResource AccentButtonStyle}" Click="OnSeasonSubscribeClick"
+                                        ToolTip="订阅这个合集, 更新会出现在「我的订阅」">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock x:Name="BtnSeasonSubscribeIcon" Text="&#xE710;"
+                                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                   FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"
+                                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                        <TextBlock x:Name="BtnSeasonSubscribeText" Text="订阅合集"
+                                                   FontSize="{DynamicResource Fs120}" VerticalAlignment="Center"
+                                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
                             <!-- 关闭按钮: 用显式 Style(项目硬规定, Button 不许裸写),
                                  图标字形必须写进显式 TextBlock —— 全局隐式 TextBlock 样式带 Foreground

@@ -48,6 +48,9 @@ public class MainViewModel : ObservableObject
 
     public event Action? PageChanged;
 
+    /// <summary>「切换账号」面板的状态(遮罩盖住整个窗口, 包括左侧导航栏)。</summary>
+    public AccountSwitchViewModel AccountSwitch => AccountSwitchViewModel.Instance;
+
     /// <summary>
     /// 子页面的「来源页」(2026-11-28 用户要求"侧键返回上一级")。
     ///
@@ -169,11 +172,32 @@ public class MainViewModel : ObservableObject
         PageKey.Home, PageKey.Follow, PageKey.Mine, PageKey.Settings
     };
 
-    /// <summary>打开登录窗口</summary>
-    public void OpenLoginWindow()
+    /// <summary>
+    /// 打开登录窗口。
+    /// <paramref name="addAccount"/> = true 表示"添加账号"(多账号): 登录成功后把新账号
+    /// 存成额外一条并切过去, 而不是覆盖当前账号。
+    /// </summary>
+    public void OpenLoginWindow(bool addAccount = false)
     {
         var owner = Application.Current.MainWindow;
-        var win = new LoginWindow { Owner = owner, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var win = new LoginWindow
+        {
+            Owner = owner,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            AddAccountMode = addAccount
+        };
+        if (addAccount) Svc.Session.BeginAccountAdd();
         win.ShowDialog();
+        // 窗口被用户直接关掉(没走 FinishLoginAsync)时也要把留底还原 —— 否则当前会话
+        // 停在"添加中"的快照上, 下一次登录会串。
+        if (addAccount) Svc.Session.CommitAccountAdd(commit: false);
     }
+
+    /// <summary>
+    /// 打开「切换账号」面板(2026-12-13)。
+    ///
+    /// ★ 面板本体与遮罩都挂在 MainWindow 的根 Grid 上 —— 用户反馈"阴影没覆盖到左侧侧栏",
+    ///   页面级浮层只能盖住内容区。这里只负责把 ViewModel 的状态翻成"打开"。
+    /// </summary>
+    public void OpenAccountSwitcher() => AccountSwitch.Open();
 }

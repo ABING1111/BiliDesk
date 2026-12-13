@@ -154,7 +154,10 @@ public class HomeViewModel : ObservableObject
         // 否则退出登录后首页还挂着上一个账号的追番。切回追番页时会重新拉。
         // ★ 推荐流也挂在同一个事件上(2026-11-08): 登录/退出后要清空重拉, 见 OnSessionChanged。
         //   初值取当前登录态: 否则启动时第一次 Session.Changed(补设备指纹那种)会被误判成"刚登录"。
-        _lastRecommendLoggedIn = Svc.Session.HasLogin;
+        // ★★ 2026-12-13 多账号: 判据从"登录布尔"改成"当前 mid" —— 两个**已登录**账号之间切换时
+        //   登录态都是 true, 旧判据会当成"没变", 推荐流不重拉、游标也不重置,
+        //   新账号看到的是上一个账号的推荐。
+        _lastRecommendMid = Svc.Session.CurrentMid;
         Svc.Session.Changed += OnSessionChanged;
     }
 
@@ -185,12 +188,13 @@ public class HomeViewModel : ObservableObject
         //   ② 重置翻页游标 —— 否则新账号接着旧账号的阅读进度往下翻;
         //   ③ 清空列表并重新拉 —— 让个性化内容立刻出现。
         //
-        // ★ 只在**登录状态真的变了**时才重拉: Session.Changed 也会被"补设备指纹/风控 Cookie"
+        // ★ 只在**账号真的变了**时才重拉: Session.Changed 也会被"补设备指纹/风控 Cookie"
         //   这类写入触发(见 SessionManager.BackfillRiskCookies), 那时账号没变, 重拉推荐
         //   等于白白打一次接口、还会把用户正在看的列表清空。
-        var loggedIn = Svc.Session.HasLogin;
-        if (loggedIn == _lastRecommendLoggedIn) return;
-        _lastRecommendLoggedIn = loggedIn;
+        // ★★ 2026-12-13: 判据是 mid 而不是"是否登录" —— 见构造里的说明(多账号切换)。
+        var mid = Svc.Session.CurrentMid;
+        if (mid == _lastRecommendMid) return;
+        _lastRecommendMid = mid;
 
         // 「我的追剧」也是账号数据: 换账号/退出后不能还挂着上一个账号的列表。
         // ★ 只清我的追剧, 公开的影视栏目(热播)不用重拉。
@@ -1232,8 +1236,14 @@ public class HomeViewModel : ObservableObject
     /// </summary>
     private bool _recommendFallback;
 
-    /// <summary>上一次见到的登录状态, 用来判断 Session.Changed 是不是"真的换了账号"。</summary>
-    private bool _lastRecommendLoggedIn;
+    /// <summary>
+    /// 上一次推荐流所属账号的 mid(2026-12-13 多账号, 取代原来的 <c>_lastRecommendLoggedIn</c>)。
+    ///
+    /// ★ 为什么不能再用"是否登录"这个布尔: 两个**已登录**账号之间切换时它恒为 true,
+    ///   推荐流会被判成"没变"而不重拉 —— 新账号看到的是上一个账号的推荐。
+    ///   用 mid 才能分辨"同一个账号的会话刷新"(补指纹) 与"真的换了人"。
+    /// </summary>
+    private long _lastRecommendMid;
 
     /// <summary>
     /// 单次"加载更多"里最多补拉几次。

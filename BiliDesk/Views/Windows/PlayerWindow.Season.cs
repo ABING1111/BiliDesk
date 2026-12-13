@@ -334,6 +334,7 @@ public partial class PlayerWindow : FluentWindow
             _seasonOpen = false;
             ClearSeasonUi(collapsePanel: true);
             UpdateSeasonButtonState();
+            ResetSeasonSubscribeForNewMedia();
             ApplyAutoPlaySeasonChain(null);
             return;
         }
@@ -357,6 +358,8 @@ public partial class PlayerWindow : FluentWindow
         SeasonMetaText.Text = season.Sections.Count > 1
             ? $"共 {season.Episodes.Count} 集 · {season.Sections.Count} 个分组"
             : $"共 {season.Episodes.Count} 集";
+        // 合集订阅按钮(2026-12-13): 只有 UGC 合集 + 已登录才查/显示, 见 UpdateSeasonSubscribeState。
+        UpdateSeasonSubscribeState();
         // 定位不上当前集时给一句明确说明: 好过列表里一个高亮都没有, 用户会以为坏了
         SeasonHint.Text = _currentSeasonEpisode == null ? "没能在合集里定位到当前这一集" : "";
         SeasonLoadingRing.Visibility = Visibility.Collapsed;

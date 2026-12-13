@@ -1122,6 +1122,35 @@ public partial class MainWindow : FluentWindow
         e.Handled = true;
     }
 
+    // ------------------------------------------------------------ 切换账号面板(2026-12-13)
+
+    /// <summary>点遮罩空白处关闭。面板内部挂着另一个处理器, 会先把事件吃掉。</summary>
+    private void OnAccountScrimClick(object sender, MouseButtonEventArgs e)
+    {
+        App.MainVm.AccountSwitch.Close();
+        e.Handled = true;
+    }
+
+    private void OnAccountPanelClick(object sender, MouseButtonEventArgs e) => e.Handled = true;
+
+    /// <summary>点某一行 = 切到那个账号(当前账号点一下等于关闭面板)。</summary>
+    private void OnAccountRowClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: AccountItem item }) return;
+        var vm = App.MainVm.AccountSwitch;
+        if (item.IsCurrent) { vm.Close(); return; }
+        if (vm.SwitchAccountCommand.CanExecute(item)) vm.SwitchAccountCommand.Execute(item);
+    }
+
+    /// <summary>行尾的小叉: 从这台电脑移除(VM 内部有确认 + 当前账号拦截)。</summary>
+    private void OnRemoveAccountClick(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is not FrameworkElement { Tag: AccountItem entry }) return;
+        var vm = App.MainVm.AccountSwitch;
+        if (vm.RemoveAccountCommand.CanExecute(entry)) vm.RemoveAccountCommand.Execute(entry);
+    }
+
     private void OnDynamicDetailCloseClick(object sender, RoutedEventArgs e) => CloseDynamicDetail();
 
     private void OnDynamicDetailKeyDown(object sender, KeyEventArgs e)

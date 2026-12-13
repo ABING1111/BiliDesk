@@ -2451,6 +2451,14 @@ public class SettingsViewModel : ObservableObject
             : "只显示已选中的类型";
 
     public ICommand ThemeSystemCommand { get; }
+
+    /// <summary>
+    /// 「添加账号」(2026-12-13 多账号): 打开登录窗口的"添加"模式。
+    /// ★ 真正的账号切换列表在「我的」页(那里有头像与昵称), 这里只给一个"加一个账号"的入口 ——
+    ///   设置页这一格本来就窄, 塞一整个列表会把卡片撑爆。
+    /// </summary>
+    public ICommand SwitchAccountCommand { get; }
+
     public ICommand ThemeLightCommand { get; }
     public ICommand ThemeDarkCommand { get; }
     public ICommand LoginCommand { get; }
@@ -2664,6 +2672,8 @@ public class SettingsViewModel : ObservableObject
         });
 
         LogoutCommand = new AsyncRelayCommand(LogoutAsync);
+        // 添加账号(2026-12-13): 设置页账户卡片上的入口; 完整的切换列表在主窗口的账号面板里。
+        SwitchAccountCommand = new RelayCommand(() => App.MainVm.OpenLoginWindow(addAccount: true));
 
         // GitHub 仓库 / 问题反馈(设置页「关于」Tab, 2026-11-17 取代原作者主页入口)
         OpenRepoCommand = new RelayCommand(() => OpenAboutLink(UpdateChecker.RepoPageUrl));

@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
+using BiliDesk.Helpers;
 using BiliDesk.Models;
 
 namespace BiliDesk.Services;
@@ -63,8 +65,48 @@ public class SessionManager
     /// </summary>
     private bool _diskUnreadable;
 
+    /// <summary>
+    /// 已保存的账号索引(2026-12-13 多账号)。与 <see cref="_current"/> 一样只在 <see cref="_gate"/> 内读写。
+    ///
+    /// ★ 它是"账号列表"的唯一来源; 凭据本身在 <c>accounts/&lt;mid&gt;.json</c>。
+    ///   列表只存显示信息(mid/昵称/头像), 这样 UI 不需要为了画一行去解密整份会话。
+    /// </summary>
+    private List<AccountEntry> _accounts = new();
+
+    /// <summary>
+    /// "添加账号"过程中的留底(2026-12-13)。
+    ///
+    /// ★ 加账号 = 让用户用**另一个**账号扫码, 期间当前会话不能丢。登录成功后要把新会话
+    ///   存成**额外**一条并切过去; 中途取消则恢复这份快照。
+    ///   null = 当前没有进行中的添加流程。
+    /// </summary>
+    private Session? _addAccountBackup;
+
+    /// <summary>
+    /// 账号存储(生产路径)。抽成字段而不是直接调静态方法, 是为了让单测能替换成临时目录 ——
+    /// 否则测一次"存账号"就会覆盖用户真实的 accounts.json。
+    /// </summary>
+    private AccountStore _store = AccountStore.Default;
+
+    private AccountStore Store => _store;
+
     /// <summary>会话变化(登录/退出)事件</summary>
     public event Action? Changed;
+
+    /// <summary>
+    /// 账号列表的快照(按最近使用倒序)。UI 直接绑这个, 不需要自己去读文件。
+    /// ★ 每次返回新列表: 与 <see cref="Current"/> 同理, 外部拿不到内部可变引用。
+    /// </summary>
+    public IReadOnlyList<AccountEntry> Accounts
+    {
+        get { lock (_gate) return _accounts.Select(CloneAccount).ToList(); }
+    }
+
+    /// <summary>当前生效账号的 mid(未登录为 0)。</summary>
+    public long CurrentMid
+    {
+        get { lock (_gate) return MidOf(_current); }
+    }
 
     public bool HasLogin { get { lock (_gate) return !string.IsNullOrEmpty(_current.SessData); } }
 
@@ -95,6 +137,12 @@ public class SessionManager
                 _current = new Session();
                 _diskUnreadable = true;
             }
+
+            // 多账号(2026-12-13): 读账号索引, 并把"当前这份会话"补进索引。
+            // ★ 老用户升级后索引是空的, 而 session.json 里明明登录着 —— 不补这一条,
+            //   账号列表里就一个都没有, 切号 UI 等于不存在。这里把当前 mid 补成唯一一条。
+            _accounts = Store.LoadIndex();
+            EnsureCurrentAccountInIndex();
         }
     }
 
@@ -226,6 +274,9 @@ public class SessionManager
             _current.BuvidFp = Get("buvid_fp") ?? _current.BuvidFp;
             _current.Blsid = Get("b_lsid") ?? _current.Blsid;
             Save();
+            // 多账号: 登录/补全都同步账号文件与索引 —— 切号时读到的必须是最新凭据
+            // (SESSDATA 会轮换, 只存登录那一刻的副本迟早失效)。
+            PersistCurrentAccountLocked();
         }
         Changed?.Invoke();
     }
@@ -413,17 +464,252 @@ public class SessionManager
             //   所以内存里这对恰恰是要**留着继续用**的 —— 这里再无条件清一次, 等于把刚保留的
             //   又扔了: 内存空、磁盘有 ⇒ EnsureBuvidAsync 会从磁盘把同一对补回来, 看似无碍;
             //   但在补齐之前的那一个请求仍然是**无指纹**的, 而"零历史的新设备"正是风控最爱拦的。
-            //   ⇒ 只有磁盘上确实已经没有指纹时才需要清内存(让下一次重新领)。
+            // ★ 只有磁盘上确实已经没有指纹时才需要清内存(让下一次重新领)。
             if (string.IsNullOrEmpty(_current.Buvid3) || string.IsNullOrEmpty(_current.Buvid4))
                 Svc.Api.ResetBuvidCache();
+
+            // 多账号: 退出登录 = 这个账号的凭据不再保留(用户明确要求"退出")。
+            // ★ 只删当前这一个账号的文件, 别的账号原样留着 —— "退出登录"不该顺手清掉小号。
+            var mid = MidOf(_current);
+            if (mid <= 0 && !string.IsNullOrEmpty(_current.DedeUserID))
+                long.TryParse(_current.DedeUserID, out mid);
+            if (mid > 0)
+            {
+                Store.DeleteSession(mid);
+                _accounts.RemoveAll(a => a.Mid == mid);
+                Store.SaveIndex(_accounts);
+            }
+            _addAccountBackup = null;
         }
 
         Changed?.Invoke();
     }
 
-    /// <summary>构造请求用的 Cookie 头(锁内读一致快照)</summary>
-    public string BuildCookieHeader()
+    // ---------------------------------------------------------------- 多账号(2026-12-13)
+    //
+    // 设计要点(改之前先读):
+    //   · session.json 仍然是"当前生效会话", 切号 = 把另一份写进它 ⇒ ApiClient / WebView2 /
+    //     所有 Session.Changed 订阅者零改动。
+    //   · 账号凭据在 accounts/<mid>.json, 索引在 accounts.json。
+    //   · 切换**不经过** Save() 的两道闸门: 那两道是"防误写覆盖登录态", 而切号是用户明确
+    //     要求换成另一份**已登录**会话。走独立的 WriteCurrentLocked()。
+
+    /// <summary>把当前会话落成账号文件并更新索引(锁内调用)。</summary>
+    private void PersistCurrentAccountLocked()
     {
+        if (string.IsNullOrEmpty(_current.SessData)) return;
+        var mid = MidOf(_current);
+        if (mid <= 0) return;
+        if (!Store.SaveSession(Clone(_current))) return;
+
+        var entry = _accounts.FirstOrDefault(a => a.Mid == mid);
+        if (entry == null)
+        {
+            if (_accounts.Count >= AccountStore.MaxAccounts) return;
+            entry = new AccountEntry { Mid = mid };
+            _accounts.Add(entry);
+        }
+        entry.LastUsedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        _accounts = _accounts.OrderByDescending(a => a.LastUsedAt).ToList();
+        Store.SaveIndex(_accounts);
+    }
+
+    /// <summary>
+    /// 老用户升级后第一次启动: 索引是空的, 而 session.json 里登录着 ⇒ 把它补成第一条账号。
+    /// ★ 只补"有 SESSDATA 且 mid 有效"的那一份, 未登录不补。
+    /// </summary>
+    private void EnsureCurrentAccountInIndex()
+    {
+        if (string.IsNullOrEmpty(_current.SessData)) return;
+        var mid = MidOf(_current);
+        if (mid <= 0) return;
+        if (_accounts.Any(a => a.Mid == mid)) return;
+
+        var entry = new AccountEntry
+        {
+            Mid = mid,
+            LastUsedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+        };
+        _accounts.Insert(0, entry);
+        Store.SaveSession(Clone(_current));
+        Store.SaveIndex(_accounts);
+    }
+
+    /// <summary>登录/换号后补上昵称与头像(来自 nav 接口, 不阻塞登录流程)。</summary>
+    public void UpdateAccountProfile(long mid, string? name, string? face)
+    {
+        if (mid <= 0) return;
+        lock (_gate)
+        {
+            var entry = _accounts.FirstOrDefault(a => a.Mid == mid);
+            if (entry == null) return;
+            var changed = false;
+            if (!string.IsNullOrWhiteSpace(name) && entry.Name != name)
+            {
+                entry.Name = name!;
+                changed = true;
+            }
+            if (!string.IsNullOrWhiteSpace(face) && entry.Face != face)
+            {
+                entry.Face = face!;
+                changed = true;
+            }
+            if (changed) Store.SaveIndex(_accounts);
+        }
+    }
+
+    /// <summary>
+    /// 切到另一个已保存的账号。成功返回 null, 失败返回原因(界面直接 toast)。
+    /// ★ 先把当前会话存盘: 用户在 A 里刚做的登录态变化不能因为切到 B 而丢。
+    /// </summary>
+    public string? SwitchTo(long mid)
+    {
+        string? error = null;
+        lock (_gate)
+        {
+            if (mid <= 0) return "账号无效";
+            if (mid == MidOf(_current)) return null;
+
+            var target = Store.LoadSession(mid);
+            if (target == null) return "这个账号的登录信息已失效, 请重新登录";
+
+            PersistCurrentAccountLocked();
+
+            _current = target;
+            _loaded = true;
+            _diskUnreadable = false;
+            WriteCurrentLocked();
+
+            var entry = _accounts.FirstOrDefault(a => a.Mid == mid);
+            if (entry != null)
+            {
+                entry.LastUsedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                _accounts = _accounts.OrderByDescending(a => a.LastUsedAt).ToList();
+                Store.SaveIndex(_accounts);
+            }
+
+            // ★ 设备指纹是**进程级缓存**(ApiClient 的 _buvid3/_buvid4): 换号后必须让它重读,
+            //   否则新账号的请求会带着上一个账号的指纹(风控侧看起来像"同一设备突然换了人")。
+            Svc.Api.ResetBuvidCache();
+        }
+
+        if (error == null) Changed?.Invoke();
+        return error;
+    }
+
+    /// <summary>开始"添加账号": 留底当前会话, 让登录窗口用另一个账号扫码。</summary>
+    public void BeginAccountAdd()
+    {
+        lock (_gate) _addAccountBackup = Clone(_current);
+    }
+
+    /// <summary>
+    /// 结束"添加账号"(登录成功或取消)。
+    ///
+    /// <paramref name="commit"/> = true: 把登录拿到的新会话存成额外一条并切过去;
+    /// false: 恢复留底的会话(用户中途取消, 当前账号不能丢)。
+    /// ★ 调用方应已通过 <see cref="UpdateFromCookies"/> 写入了新会话。
+    /// </summary>
+    public string? CommitAccountAdd(bool commit)
+    {
+        string? error = null;
+        lock (_gate)
+        {
+            var backup = _addAccountBackup;
+            _addAccountBackup = null;
+
+            if (!commit)
+            {
+                if (backup != null)
+                {
+                    _current = backup;
+                    _loaded = true;
+                    WriteCurrentLocked();
+                }
+                return null;
+            }
+
+            var mid = MidOf(_current);
+            if (string.IsNullOrEmpty(_current.SessData) || mid <= 0)
+            {
+                error = "没有拿到登录凭据";
+                if (backup != null)
+                {
+                    _current = backup;
+                    _loaded = true;
+                    WriteCurrentLocked();
+                }
+                return error;
+            }
+
+            if (!_accounts.Any(a => a.Mid == mid) && _accounts.Count >= AccountStore.MaxAccounts)
+            {
+                error = $"最多保存 {AccountStore.MaxAccounts} 个账号";
+                if (backup != null)
+                {
+                    _current = backup;
+                    _loaded = true;
+                    WriteCurrentLocked();
+                }
+                return error;
+            }
+
+            PersistCurrentAccountLocked();
+            WriteCurrentLocked();
+            Svc.Api.ResetBuvidCache();
+        }
+
+        Changed?.Invoke();
+        return error;
+    }
+
+    /// <summary>从列表里移除一个账号(删凭据 + 索引)。若删的是当前账号, 等同退出登录。</summary>
+    public string? RemoveAccount(long mid)
+    {
+        if (mid <= 0) return "账号无效";
+        bool wasCurrent;
+        lock (_gate)
+        {
+            wasCurrent = mid == MidOf(_current);
+            if (wasCurrent) return null;   // 当前账号走 Clear(), 由调用方判断
+            Store.DeleteSession(mid);
+            _accounts.RemoveAll(a => a.Mid == mid);
+            Store.SaveIndex(_accounts);
+        }
+        Changed?.Invoke();
+        return null;
+    }
+
+    /// <summary>
+    /// 把当前会话写进 session.json(锁内调用, 绕开 Save 的两道闸门)。
+    /// ★ 只用于"切号/添加账号"这两条**目标明确**的路径 —— 它们要写的就是一份已登录会话。
+    /// </summary>
+    private void WriteCurrentLocked()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            AtomicFile.WriteAllText(FilePath, JsonSerializer.Serialize(Clone(_current), JsonOpts));
+        }
+        catch
+        {
+            // 写失败不抛: 内存里已经是新会话, 本次运行可用; 下次 Save() 会再写一次
+        }
+    }
+
+    private static long MidOf(Session s)
+        => long.TryParse(s.DedeUserID, out var mid) ? mid : 0;
+
+    private static AccountEntry CloneAccount(AccountEntry a) => new()
+    {
+        Mid = a.Mid,
+        Name = a.Name,
+        Face = a.Face,
+        LastUsedAt = a.LastUsedAt
+    };
+
+    /// <summary>构造请求用的 Cookie 头(锁内读一致快照)</summary>
+    public string BuildCookieHeader()    {
         lock (_gate)
         {
             var s = _current;

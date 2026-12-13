@@ -38,6 +38,7 @@ public class SpaceCollectionViewModel : ObservableObject, IPagedViewModel
         RefreshCommand = new AsyncRelayCommand(RefreshAsync);
         PrevPageCommand = new AsyncRelayCommand(() => GoToPageAsync(CurrentPage - 1));
         NextPageCommand = new AsyncRelayCommand(() => GoToPageAsync(CurrentPage + 1));
+        SubscribeCommand = new AsyncRelayCommand(ToggleSubscribeAsync);
         GoToPageCommand = new RelayCommand(p =>
         {
             var page = p switch
@@ -132,8 +133,125 @@ public class SpaceCollectionViewModel : ObservableObject, IPagedViewModel
     public ICommand PrevPageCommand { get; }
     public ICommand NextPageCommand { get; }
 
-    public Task InitAsync() => LoadPageAsync(1);
+    // ------------------------------------------------------------ 合集订阅(2026-12-13)
+    //
+    // 只有 **合集**(Season) 能订阅: 系列(series_id)没有对应的服务端接口, 界面侧不给按钮。
+    // 未登录也不给 —— /x/web-interface/archive/relation 匿名返回 -101(实测), 显示"未订阅"是错的。
 
+    /// <summary>
+    /// 订阅状态: null = 还没查到 / 查不到(此时隐藏按钮), true/false = 已订阅/未订阅。
+    /// ★ 用可空布尔而不是"默认 false": 把"未知"当成"未订阅"会让已订阅的合集显示成可订阅。
+    /// </summary>
+    private bool? _isSubscribed;
+
+    private bool _subscribeBusy;
+
+    /// <summary>能不能订阅: 登录 + 是合集 + 有 id。</summary>
+    public bool CanSubscribe =>
+        Svc.Session.HasLogin && _item.Kind == SpaceCollectionKind.Season && _item.SeasonId > 0;
+
+    /// <summary>按钮是否可见: 没查到状态时整块隐藏(宁可少一个按钮, 不给错的状态)。</summary>
+    public bool ShowSubscribeButton => CanSubscribe && _isSubscribed.HasValue;
+
+    public bool IsSubscribed
+    {
+        get => _isSubscribed == true;
+        private set
+        {
+            if (_isSubscribed == value) return;
+            _isSubscribed = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SubscribeText));
+            OnPropertyChanged(nameof(SubscribeHint));
+        }
+    }
+
+    public bool SubscribeBusy
+    {
+        get => _subscribeBusy;
+        private set
+        {
+            if (!SetProperty(ref _subscribeBusy, value)) return;
+            OnPropertyChanged(nameof(SubscribeText));
+            OnPropertyChanged(nameof(SubscribeCommand));
+        }
+    }
+
+    public string SubscribeText => IsSubscribed ? "已订阅" : "订阅合集";
+
+    public string SubscribeHint => IsSubscribed ? "点击取消订阅这个合集" : "订阅后更新会出现在「我的订阅」里";
+
+    public ICommand SubscribeCommand { get; }
+
+    /// <summary>
+    /// 静默查询订阅状态(初始化时调一次)。
+    /// ★ 失败**不**置 false: 保持 null ⇒ 按钮隐藏, 用户不会看到一个可能错的状态。
+    /// </summary>
+    private async Task LoadSubscribeStateAsync()
+    {
+        if (!CanSubscribe) return;
+        try
+        {
+            // 合集 id 有, bvid 用当前第一页的第一条(订阅状态接口按稿件查)
+            var bvid = Videos.Count > 0 ? Videos[0].Bvid : "";
+            if (string.IsNullOrEmpty(bvid)) return;
+            var (ok, _, subscribed) = await Svc.Api.GetCollectionSubscribedAsync(bvid);
+            if (!ok) return;
+            _isSubscribed = subscribed;
+            OnPropertyChanged(nameof(IsSubscribed));
+            OnPropertyChanged(nameof(ShowSubscribeButton));
+            OnPropertyChanged(nameof(SubscribeText));
+            OnPropertyChanged(nameof(SubscribeHint));
+        }
+        catch
+        {
+            // 查询失败保持"未知"
+        }
+    }
+
+    /// <summary>订阅 / 取消订阅。失败回滚按钮态并 toast, 不做静默失败(用户点了要有反馈)。</summary>
+    private async Task ToggleSubscribeAsync()
+    {
+        if (SubscribeBusy || !CanSubscribe || !_isSubscribed.HasValue) return;
+
+        var want = !IsSubscribed;
+        if (!want && !Views.Windows.ConfirmDialog.Show(
+                $"取消订阅「{Title}」? 之后可以在合集页重新订阅。", "取消订阅", "取消订阅"))
+            return;
+
+        var previous = IsSubscribed;
+        SubscribeBusy = true;
+        IsSubscribed = want;   // 乐观更新: 按钮立刻响应
+        try
+        {
+            var (ok, err) = await Svc.Api.SetCollectionSubscribedAsync(_item.SeasonId, want);
+            if (ok)
+            {
+                Helpers.CollectionSubscriptionState.NotifyChanged();
+                Svc.Toast.Show(want ? "已订阅合集" : "已取消订阅");
+                return;
+            }
+
+            IsSubscribed = previous;
+            Svc.Toast.Show(err ?? (want ? "订阅失败" : "取消订阅失败"));
+        }
+        catch (Exception ex)
+        {
+            IsSubscribed = previous;
+            Svc.Toast.Show(ex.Message);
+        }
+        finally
+        {
+            SubscribeBusy = false;
+        }
+    }
+
+    public async Task InitAsync()
+    {
+        await LoadPageAsync(1);
+        // 订阅状态要在拿到第一页之后查(接口按稿件 bvid 查, 而 bvid 来自列表)。
+        await LoadSubscribeStateAsync();
+    }
     private async Task RefreshAsync()
     {
         await LoadPageAsync(Videos.Count > 0 ? CurrentPage : 1);

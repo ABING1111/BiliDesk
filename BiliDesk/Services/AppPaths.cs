@@ -50,6 +50,13 @@ public static class AppPaths
     public static string FontDir => Path.Combine(DataDir, "fonts");
 
     /// <summary>
+    /// 多账号的凭据目录(2026-12-13): 每个账号一份 <c>&lt;mid&gt;.json</c>。
+    /// ★ 索引 <c>accounts.json</c> 放在 <see cref="DataDir"/> 下, 与 session.json 同级 ——
+    ///   凭据与索引分开, 列表页不需要为画头像去加载整份会话。
+    /// </summary>
+    public static string AccountsDir => Path.Combine(DataDir, "accounts");
+
+    /// <summary>
     /// 用户「图片另存为 / 下载视频」的存放目录 —— **设置页「缓存位置」管的就是这里**。
     ///
     /// ★ 语义澄清(2026-10-11 用户指出): 界面上叫"缓存位置"、离线缓存页也写"缓存位置",
@@ -125,6 +132,7 @@ public static class AppPaths
             Directory.CreateDirectory(PlayCacheDir);
             Directory.CreateDirectory(WebView2Dir);
             Directory.CreateDirectory(FontDir);
+            Directory.CreateDirectory(AccountsDir);
         }
         catch
         {

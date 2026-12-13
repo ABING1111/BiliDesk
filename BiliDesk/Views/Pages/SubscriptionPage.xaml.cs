@@ -36,6 +36,7 @@ public partial class SubscriptionPage : UserControl, IRefreshable
     private bool _initialized;
     private bool _syncingTab;
     private int _followVersion = -1;
+    private int _collectionVersion = -1;
     private int _collectionAutoFills;
 
     private SubscriptionViewModel? Vm => DataContext as SubscriptionViewModel;
@@ -62,6 +63,7 @@ public partial class SubscriptionPage : UserControl, IRefreshable
         {
             _initialized = true;
             _followVersion = BangumiFollowSignal.Version;
+            _collectionVersion = CollectionSubscriptionState.Version;
             await Vm.InitAsync();
             RequestCollectionAutoFill();
             return;
@@ -72,6 +74,14 @@ public partial class SubscriptionPage : UserControl, IRefreshable
         {
             _followVersion = BangumiFollowSignal.Version;
             await Vm.RefreshAsync();
+        }
+
+        // 期间在合集详情页订阅/取消订阅过 ⇒ 合集列表已经过期, 重拉一次。
+        // ★ 只在合集 tab 上重拉: 追番/追剧与订阅无关, 白白重拉会让页码跳回第一页。
+        if (_collectionVersion != CollectionSubscriptionState.Version)
+        {
+            _collectionVersion = CollectionSubscriptionState.Version;
+            if (Vm.IsCollectionsTab) await Vm.RefreshAsync();
         }
     }
 

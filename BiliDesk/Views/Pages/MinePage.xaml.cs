@@ -117,6 +117,10 @@ public partial class MinePage : UserControl, IRefreshable
     private void OnOpenWatchLaterClick(object sender, RoutedEventArgs e)
         => App.MainVm.Navigate(PageKey.WatchLater);
 
+    /// <summary>「切换账号」按钮: 打开主窗口级的账号面板(遮罩要盖住左侧导航, 所以挂在 MainWindow 上)。</summary>
+    private void OnSwitchAccountClick(object sender, RoutedEventArgs e)
+        => App.MainVm.OpenAccountSwitcher();
+
     /// <summary>刷新收藏夹。★ 必须 force —— 收藏夹默认只在第一次进本页时拉一次
     /// (见 MineViewModel._foldersLoaded 的说明), 不强制刷新的话这个按钮会"点了没反应"。</summary>
     private void OnRefreshFoldersClick(object sender, RoutedEventArgs e)

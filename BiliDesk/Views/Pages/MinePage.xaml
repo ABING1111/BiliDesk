@@ -264,6 +264,24 @@
                                                     <TextBlock Text="{Binding ExpText}" FontSize="{DynamicResource Fs120}" Margin="4,0,0,0"
                                                                Foreground="{DynamicResource TextSecondaryBrush}" />
                                                 </StackPanel>
+
+                                                <!-- 切换账号(2026-12-13 用户要求: 做大 + 放在硬币/经验这一行右边 + 常驻)。
+                                                     ★ 常驻不隐藏: 只有一个账号时点开也有「添加账号」, 是加号的入口;
+                                                       绑定 CanSwitchAccount 的话新用户永远看不到它。
+                                                     ★ 挂在这一行而不是昵称旁: 用户明确要"经验条硬币那一行的右边"。
+                                                     ★ 字号跟这一行(12)对齐, 图标 14 —— 比原来那颗 12px 纯图标按钮大一圈。 -->
+                                                <Button Style="{StaticResource SubtleButtonStyle}"
+                                                        Margin="16,0,0,0" Padding="10,2" VerticalAlignment="Center"
+                                                        Click="OnSwitchAccountClick" ToolTip="切换 / 添加账号">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="&#xE8AB;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                                   FontSize="14" VerticalAlignment="Center"
+                                                                   Foreground="{DynamicResource AccentTextBrush}" />
+                                                        <TextBlock Text="切换账号" FontSize="{DynamicResource Fs120}"
+                                                                   Margin="6,0,0,0" VerticalAlignment="Center"
+                                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                    </StackPanel>
+                                                </Button>
                                             </StackPanel>
 
                                             <!-- 经验进度条(2026-11-28 重做): 轨道 = 上行文字宽, 4px 高, 右端百分比。

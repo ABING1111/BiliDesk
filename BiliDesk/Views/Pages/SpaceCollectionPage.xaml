@@ -46,6 +46,43 @@
                                TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" MaxHeight="{DynamicResource Mh19x3}" TextTrimming="CharacterEllipsis"
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                Visibility="{Binding HasIntro, Converter={StaticResource BoolToVis}}" />
+
+                    <!-- 合集订阅(2026-12-13)。
+                         ★ 只有**合集**能订阅(系列没有对应接口), 未登录也不显示 ——
+                           /x/web-interface/archive/relation 匿名返回 -101, 显示"未订阅"是错的。
+                         ★ 状态未知时(查询失败/还在查)整块隐藏: 宁可少一个按钮, 不给错的状态。
+                         ★ 两个按钮而不是一个改文案的按钮: 未订阅是**主行动**(强调色),
+                           已订阅是**反向操作**(次级样式)。用 Style 的 DataTrigger 去换 Style
+                           是不允许的(自引用), 所以拆成两个各自可见。
+                         ★ 字形颜色必须显式给 —— 全局隐式 TextBlock 样式带 Foreground setter,
+                           会吃掉 Button.Foreground(见 MEMORY 里图钉那次踩坑)。 -->
+                    <Grid Margin="0,12,0,0" HorizontalAlignment="Left"
+                          Visibility="{Binding ShowSubscribeButton, Converter={StaticResource BoolToVis}}">
+                        <Button Command="{Binding SubscribeCommand}"
+                                Style="{StaticResource AccentButtonStyle}"
+                                Padding="20,7" Cursor="Hand" ToolTip="{Binding SubscribeHint}"
+                                Visibility="{Binding IsSubscribed, Converter={StaticResource InvBoolToVis}}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE710;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                           FontSize="12" VerticalAlignment="Center" Margin="0,0,7,0"
+                                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                <TextBlock Text="订阅合集" FontSize="{DynamicResource Fs130}" VerticalAlignment="Center"
+                                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding SubscribeCommand}"
+                                Style="{StaticResource SubtleButtonStyle}"
+                                Padding="20,7" Cursor="Hand" ToolTip="{Binding SubscribeHint}"
+                                Visibility="{Binding IsSubscribed, Converter={StaticResource BoolToVis}}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE73E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                           FontSize="12" VerticalAlignment="Center" Margin="0,0,7,0"
+                                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                <TextBlock Text="已订阅" FontSize="{DynamicResource Fs130}" VerticalAlignment="Center"
+                                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
                 </StackPanel>
             </Grid>
         </Border>

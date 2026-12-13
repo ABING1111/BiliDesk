@@ -495,5 +495,97 @@
                 </Grid>
             </Border>
         </Grid>
+        <!-- ============ 切换账号(应用级遮罩, 覆盖左侧导航 + 内容区) ============
+             2026-12-13 用户反馈"切换账号的阴影没有覆盖到左侧的侧边栏":
+             原来面板挂在 MinePage 里, 遮罩只能盖住内容区。现在与动态详情遮罩同款,
+             挂在根 Grid 上、ColumnSpan=2, 左侧导航栏一起变暗。
+             ★ 层级 55: 高于动态详情(50), 低于各类 Popup —— 账号面板打开时不该被别的东西盖住。
+             ★ 点遮罩空白处关闭; 点面板内部不关闭(与动态详情同一套判据)。 -->
+        <Grid x:Name="AccountOverlay" Grid.ColumnSpan="2" Panel.ZIndex="55"
+              Background="#73000000" Visibility="{Binding AccountSwitch.OverlayVisibility}"
+              MouseLeftButtonDown="OnAccountScrimClick">
+            <Border Width="360" MaxHeight="460" CornerRadius="14"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Background="{DynamicResource OverlaySurfaceBrush}"
+                    BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                    MouseLeftButtonDown="OnAccountPanelClick">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="28" ShadowDepth="4" Opacity="0.32" Color="#000000" />
+                </Border.Effect>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Margin="20,16,14,10">
+                        <TextBlock Text="切换账号" FontSize="{DynamicResource Fs150}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="{Binding AccountSwitch.CurrentName}" FontSize="{DynamicResource Fs120}"
+                                   Margin="0,4,0,0" TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource TextTertiaryBrush}" />
+                    </StackPanel>
+
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" MaxHeight="320">
+                        <ItemsControl ItemsSource="{Binding AccountSwitch.Accounts}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border x:Name="Row" Background="Transparent" Padding="20,10" Cursor="Hand"
+                                            MouseLeftButtonUp="OnAccountRowClick">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" Width="38" Height="38" CornerRadius="19"
+                                                    Background="{DynamicResource AccentSoftFillBrush}"
+                                                    helpers:Cover.Source="{Binding Face}">
+                                                <TextBlock Text="&#xE77B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                           FontSize="16" Foreground="{DynamicResource AccentTextBrush}"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Visibility="{Binding Face, Converter={StaticResource InvStrToVis}}" />
+                                            </Border>
+                                            <TextBlock Grid.Column="1" Text="{Binding DisplayName}"
+                                                       Margin="12,0,8,0" VerticalAlignment="Center"
+                                                       FontSize="{DynamicResource Fs140}" TextTrimming="CharacterEllipsis"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <!-- 当前账号的勾 -->
+                                            <TextBlock Grid.Column="2" Text="&#xE73E;"
+                                                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                       FontSize="13" Margin="0,0,6,0" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource AccentTextBrush}"
+                                                       Visibility="{Binding IsCurrent, Converter={StaticResource BoolToVis}}" />
+                                            <!-- 移除(当前账号不显示: 那个走"退出登录") -->
+                                            <Button Grid.Column="3" Style="{StaticResource BareIconButtonStyle}"
+                                                    Padding="6" VerticalAlignment="Center" ToolTip="从这台电脑移除"
+                                                    Click="OnRemoveAccountClick" Tag="{Binding}"
+                                                    Visibility="{Binding IsCurrent, Converter={StaticResource InvBoolToVis}}">
+                                                <TextBlock Text="&#xE711;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                           FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}" />
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+                                    <DataTemplate.Triggers>
+                                        <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Row" Property="Background"
+                                                    Value="{DynamicResource ControlFillHoverBrush}" />
+                                        </Trigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+
+                    <Border Grid.Row="2" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0"
+                            Padding="16,10">
+                        <Button Content="添加账号" Style="{StaticResource SubtleButtonStyle}"
+                                Padding="16,6" Command="{Binding AccountSwitch.AddAccountCommand}" />
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
     </Grid>
 </views:FluentWindow>

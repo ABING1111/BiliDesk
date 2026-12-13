@@ -578,4 +578,68 @@ public partial class ApiClient
         catch (Exception ex) { return (false, ex.Message, null, 0); }
     }
 
+    // ---------------------------------------------------------------- 合集订阅
+
+    /// <summary>
+    /// 「这个视频所在的合集, 我订阅了吗」。
+    ///
+    /// 接口: <c>GET /x/web-interface/archive/relation?bvid=</c>, 读 <c>data.season_fav</c>。
+    /// ★★ 必须登录: 匿名调用直接返回 <c>code=-101 账号未登录</c>(2026-12-13 实测),
+    ///   所以界面侧**未登录时不该显示这个按钮**, 而不是显示成"未订阅"。
+    /// ★ 返回 ok=false 时调用方应保持"未知"态(隐藏按钮), 别把失败当成"没订阅"。
+    /// </summary>
+    public async Task<(bool ok, string? err, bool subscribed)> GetCollectionSubscribedAsync(
+        string bvid, long aid = 0)
+    {
+        if (string.IsNullOrEmpty(bvid)) return (false, "缺少 BV 号", false);
+        if (!SessionManager.Instance.HasLogin) return (false, "订阅状态需要登录", false);
+
+        try
+        {
+            var ps = new Dictionary<string, string> { ["bvid"] = bvid };
+            if (aid > 0) ps["aid"] = aid.ToString();
+            var (code, msg, data) = await GetJsonAsync(
+                "https://api.bilibili.com/x/web-interface/archive/relation", ps,
+                referer: "https://www.bilibili.com/video/" + bvid);
+            if (code != 0 || data == null)
+                return (false, msg ?? $"查询订阅状态失败 (code {code})", false);
+            if (!data.Value.TryGetProperty("season_fav", out var fav))
+                return (false, "响应缺少 season_fav", false);
+
+            var subscribed = fav.ValueKind switch
+            {
+                JsonValueKind.True => true,
+                JsonValueKind.False => false,
+                JsonValueKind.Number => fav.TryGetInt32(out var n) && n != 0,
+                _ => false
+            };
+            return (true, null, subscribed);
+        }
+        catch (Exception ex) { return (false, ex.Message, false); }
+    }
+
+    /// <summary>
+    /// 订阅 / 取消订阅一个 UGC 合集。
+    ///
+    /// 接口: <c>POST /x/v3/fav/season/fav</c> 与 <c>/x/v3/fav/season/unfav</c>,
+    /// 参数 <c>season_id</c> + <c>platform=web</c>, 走现有 <see cref="PostFormAsync"/>
+    /// (它已带 CSRF / Origin / 写操作风控预热)。
+    ///
+    /// ★ 只支持**合集**(season_id)。系列(series_id)没有对应的订阅接口, 界面侧不该给按钮。
+    /// ★ 成功/失败都原样透出服务端 message —— 失败最常见的是"合集不存在"与"登录过期"。
+    /// </summary>
+    public Task<(bool ok, string? err)> SetCollectionSubscribedAsync(long seasonId, bool subscribed)
+    {
+        if (seasonId <= 0) return Task.FromResult<(bool, string?)>((false, "缺少合集 id"));
+        if (!SessionManager.Instance.HasLogin) return Task.FromResult<(bool, string?)>((false, "需要登录"));
+
+        var url = subscribed
+            ? "https://api.bilibili.com/x/v3/fav/season/fav"
+            : "https://api.bilibili.com/x/v3/fav/season/unfav";
+        return PostFormAsync(url, new Dictionary<string, string>
+        {
+            ["season_id"] = seasonId.ToString(),
+            ["platform"] = "web"
+        }, referer: "https://www.bilibili.com/");
+    }
 }

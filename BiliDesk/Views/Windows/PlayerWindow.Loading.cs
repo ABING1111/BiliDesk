@@ -1075,6 +1075,8 @@ public partial class PlayerWindow : FluentWindow
         // 进度条上的旧色块也要立刻清掉: 本地文件/直播这两条路根本不会去取片段,
         // 不主动刷新的话上一条视频的色块会一直挂在进度条上。
         RenderSponsorMarks();
+        // 合集订阅按钮属于"这一片"的合集: 换片必须收起, 等新片确认有合集再查(2026-12-13)。
+        ResetSeasonSubscribeForNewMedia();
         _totalMs = 0;
         // 新的直播/视频都从服务端默认清晰度开始; 同一直播的重连/重播不经过这里, 会沿用上次选的档。
         _liveQn = 0;
@@ -1726,6 +1728,9 @@ public partial class PlayerWindow : FluentWindow
         // 点弹幕空降时间点的时刻(TickCount64, 2026-12-12): 只用于"600ms 内别让激活点击补偿
         //   再补一次播放/暂停"。跨片保留无害 —— 它自带 600ms 时间窗, 换片时早就过期了。
         nameof(_danmakuSeekHandledAt),
+        // 合集订阅(2026-12-13): 查询代次与在途闸都属于"这一片"的合集。
+        // (_seasonSubscribed 是可空布尔, 自检只审非可空值类型与 string; 已由 ResetSeasonSubscribeForNewMedia 清。)
+        nameof(_seasonSubscribeGen), nameof(_seasonSubscribeBusy),
     };
 
     /// <summary>
