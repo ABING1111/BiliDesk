@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -63,6 +63,36 @@ public partial class ApiClient
         {
             App.ReportError(ex);
             return (false, "获取登录信息失败: " + ex.Message, null);
+        }
+    }
+
+    /// <summary>
+    /// 用**指定账号的会话**(可以是列表里非当前的其他账号)查一次 nav, 只取昵称与头像。
+    /// 供多账号「切换账号」面板补齐历史账号的显示信息(2026-12-13) ——
+    /// 历史 accounts.json 里 Name/Face 是空的, 不补只能显示"账号 {mid}"+默认图标。
+    /// ★ 必须用该账号自己的 Cookie(cookieOverride)、且不再叠加当前会话的设备指纹:
+    ///   否则就等于"拿 A 的身份去查 B", 结果错乱还污染风控特征。
+    /// 返回 ok=false 时调用方保持原样(不覆盖已有昵称/头像)。
+    /// </summary>
+    public async Task<(bool ok, string? name, string? face)> GetNavProfileAsync(Session session)
+    {
+        if (session == null || string.IsNullOrEmpty(session.SessData)) return (false, null, null);
+        try
+        {
+            var cookie = SessionManager.BuildCookieHeaderFor(session);
+            var (code, _, data) = await GetJsonAsync(
+                "https://api.bilibili.com/x/web-interface/nav", null,
+                cookieOverride: cookie, fingerprint: false);
+            if (code != 0 || data == null) return (false, null, null);
+
+            var d = data.Value;
+            if (!d.TryGetProperty("isLogin", out var l) || !l.GetBoolean()) return (false, null, null);
+            return (true, GetStr(d, "uname"), UrlUtil.Normalize(GetStr(d, "face")));
+        }
+        catch (Exception ex)
+        {
+            App.ReportError(ex);
+            return (false, null, null);
         }
     }
 

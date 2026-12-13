@@ -41,4 +41,32 @@ public sealed class AccountItemTests
         Assert.Equal("B", item.DisplayName);
         Assert.True(item.IsCurrent);
     }
+
+    [Fact]
+    public void Update_同时通知Face并刷新昵称头像()
+    {
+        var item = new AccountItem(
+            new AccountEntry { Mid = 1, Name = "旧名", Face = "https://i0.hdslb.com/old.jpg" },
+            isCurrent: false);
+        var changed = new List<string?>();
+        item.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        item.Update(
+            new AccountEntry { Mid = 1, Name = "新名", Face = "https://i0.hdslb.com/new.jpg" },
+            isCurrent: true);
+
+        Assert.Contains(nameof(AccountItem.Face), changed);
+        Assert.Equal("新名", item.Name);
+        Assert.Equal("https://i0.hdslb.com/new.jpg", item.Face);
+        Assert.True(item.HasProfile);
+    }
+
+    [Fact]
+    public void 昵称头像为空时DisplayName回退为账号Mid且HasProfile为假()
+    {
+        var item = new AccountItem(new AccountEntry { Mid = 123, Name = "", Face = "" }, isCurrent: false);
+
+        Assert.Equal("账号 123", item.DisplayName);
+        Assert.False(item.HasProfile);
+    }
 }

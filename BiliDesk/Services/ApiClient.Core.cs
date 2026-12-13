@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -95,7 +95,7 @@ public partial class ApiClient
     private async Task<(int code, string? msg, JsonElement? data)> GetJsonAsync(
         string url, Dictionary<string, string>? ps, bool sign = false, bool allowRetry = true,
         string? referer = null, bool fingerprint = true, string payloadKey = "data",
-        int riskRetries = RiskRetryMax)
+        int riskRetries = RiskRetryMax, string? cookieOverride = null)
     {
         ps ??= new Dictionary<string, string>();
         if (sign)
@@ -115,11 +115,11 @@ public partial class ApiClient
         {
             using var req = new HttpRequestMessage(HttpMethod.Get, fullUrl);
             // fingerprint=false 时**故意不带**设备指纹 Cookie(见 GetCommentsAsync 的说明)
-            if (fingerprint)
-            {
-                var cookie = AppendFingerprint(SessionManager.Instance.BuildCookieHeader());
-                if (cookie.Length > 0) req.Headers.TryAddWithoutValidation("Cookie", cookie);
-            }
+            // cookieOverride 非空 = 用**指定账号**的 Cookie(多账号补昵称/头像, 见 GetNavProfileAsync);
+            //   此时不再叠加当前会话的设备指纹 —— 那是另一个账号的指纹, 混进来反而弄脏风控特征。
+            var cookie = cookieOverride
+                         ?? (fingerprint ? AppendFingerprint(SessionManager.Instance.BuildCookieHeader()) : "");
+            if (cookie.Length > 0) req.Headers.TryAddWithoutValidation("Cookie", cookie);
             // Referer 逐请求设置: 部分接口(如空间)校验 Referer 域名
             req.Headers.TryAddWithoutValidation("Referer", referer ?? "https://www.bilibili.com/");
 
@@ -161,7 +161,8 @@ public partial class ApiClient
                 //   不该留下设备痕迹)。它一旦撞上 -403, 重试就会突然**带上**指纹, 把"匿名访问"
                 //   变成"带设备指纹访问", 正好与该调用点的用意相反。参数原样传下去才不会走样。
                 return await GetJsonAsync(url, ps, sign: true, allowRetry: false,
-                    referer: referer, fingerprint: fingerprint, payloadKey: payloadKey);
+                    referer: referer, fingerprint: fingerprint, payloadKey: payloadKey,
+                    cookieOverride: cookieOverride);
             }
 
             // ★★★ -412「request was banned」= **IP 级限流**, 等一下重试即可(2026-10-17 修)
@@ -186,7 +187,7 @@ public partial class ApiClient
                 await Task.Delay(RiskBackoffMs * riskRetries);
                 return await GetJsonAsync(url, ps, sign: sign, allowRetry: allowRetry,
                     referer: referer, fingerprint: fingerprint, payloadKey: payloadKey,
-                    riskRetries: riskRetries - 1);
+                    riskRetries: riskRetries - 1, cookieOverride: cookieOverride);
             }
 
             // 退避重试之后**仍然是** -412: 说明限流窗口比我们退避的那一下更长。

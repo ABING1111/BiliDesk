@@ -720,6 +720,19 @@ public partial class LoginWindow : FluentWindow
             if (err != null) Svc.Toast.Show(err);
         }
 
+        // 多账号(2026-12-13): 登录成功后补上昵称/头像, 切号面板才能显示真实头像与昵称。
+        // ★ 放在 CommitAccountAdd 之后: 那时 _current 已是新登录的账号, nav 查到的就是它。
+        // ★ 失败不算登录失败 —— 面板打开时还会用该账号凭据再补一次。
+        try
+        {
+            var (navOk, _, navUser) = await Svc.Api.GetUserStateAsync();
+            if (navOk && navUser is { IsLogin: true })
+                Svc.Session.UpdateAccountProfile(navUser.Mid, navUser.Name, navUser.Face);
+        }
+        catch
+        {
+        }
+
         if (syncToWebProfile)
         {
             // 不 await: 要起一个 WebView2, 几百毫秒; 失败也只是内嵌网页需要重新登录, 不该拖住关窗。

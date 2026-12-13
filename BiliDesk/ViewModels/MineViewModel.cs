@@ -272,6 +272,8 @@ public class MineViewModel : ObservableObject
 
             Name = user.Name;
             Face = user.Face;
+            // 同步进多账号索引: 「切换账号」面板要显示这条账号的昵称/头像(2026-12-13)。
+            Svc.Session.UpdateAccountProfile(user.Mid, user.Name, user.Face);
             // ★ 2026-11-18: 记下自己的 mid —— 头像/昵称/三个数字都要靠它进「个人主页」与「我的空间」。
             //   之前这个值被丢掉了(只取了昵称/头像/等级), 于是那几个入口根本不知道该查谁。
             Mid = user.Mid;

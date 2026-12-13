@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Input;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
@@ -74,8 +76,12 @@ public sealed class AccountSwitchViewModel : ObservableObject
 
     public ObservableCollection<AccountItem> Accounts { get; } = new();
 
-    /// <summary>面板是否展开(主窗口据此切遮罩可见性)。</summary>
     private bool _isOpen;
+
+    /// <summary>是否正在补昵称/头像(防止重复点开面板时并发打多轮 nav)。</summary>
+    private bool _refreshingProfiles;
+
+    /// <summary>面板是否展开(主窗口据此切遮罩可见性)。</summary>
     public bool IsOpen
     {
         get => _isOpen;
@@ -111,6 +117,39 @@ public sealed class AccountSwitchViewModel : ObservableObject
     {
         Reload();
         IsOpen = true;
+        _ = RefreshMissingProfilesAsync();
+    }
+
+    /// <summary>
+    /// 打开面板时, 对**缺昵称或头像**的账号各补一次 nav(2026-12-13)。
+    /// ★ 历史账号的 Name/Face 是空的(那时还没接 nav), 不补的话切号面板只能显示"账号 {mid}"+默认图标。
+    /// ★ 用各账号自己的凭据请求(Session.RefreshAccountProfileAsync), 不动当前会话;
+    ///   全部补完后 Reload 一次刷新行 —— 同序时只翻属性, 行实例不变, 不会整列跳。
+    /// </summary>
+    private async Task RefreshMissingProfilesAsync()
+    {
+        if (_refreshingProfiles) return;
+        _refreshingProfiles = true;
+        try
+        {
+            var needs = Accounts
+                .Where(a => string.IsNullOrWhiteSpace(a.Name) || string.IsNullOrWhiteSpace(a.Face))
+                .Select(a => a.Mid)
+                .ToList();
+            if (needs.Count == 0) return;
+
+            var any = false;
+            foreach (var mid in needs)
+            {
+                try { if (await Svc.Session.RefreshAccountProfileAsync(mid)) any = true; }
+                catch { /* 单个账号补资料失败不该拖垮面板 */ }
+            }
+            if (any) Reload();
+        }
+        finally
+        {
+            _refreshingProfiles = false;
+        }
     }
 
     public void Close() => IsOpen = false;
@@ -214,6 +253,10 @@ public sealed class AccountItem : ObservableObject
     public long Mid => _entry.Mid;
     public string DisplayName => _entry.DisplayName;
     public string Face => _entry.Face;
+    public string Name => _entry.Name;
+
+    /// <summary>昵称与头像是否都已知(面板据此决定要不要去 nav 补一次)。</summary>
+    public bool HasProfile => !string.IsNullOrWhiteSpace(_entry.Name) && !string.IsNullOrWhiteSpace(_entry.Face);
 
     /// <summary>
     /// 用新的快照原地刷新这一行。

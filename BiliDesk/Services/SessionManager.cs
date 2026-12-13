@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading.Tasks;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
 
@@ -561,6 +562,29 @@ public class SessionManager
     }
 
     /// <summary>
+    /// 拉某个**已保存账号**(不一定是当前账号)的昵称/头像并写进索引(2026-12-13)。
+    /// ★ 切号面板要显示头像+昵称, 但历史账号这两项是空的; 打开面板时逐条补齐。
+    /// ★ 用该账号自己的凭据构造 Cookie 打 nav —— 绝不动当前会话, 用户不会因为"补资料"被切号。
+    /// 成功返回 true(索引已更新), 失败/该账号没凭据返回 false。
+    /// </summary>
+    public async Task<bool> RefreshAccountProfileAsync(long mid)
+    {
+        if (mid <= 0) return false;
+        Session? session;
+        lock (_gate)
+        {
+            if (!_accounts.Any(a => a.Mid == mid)) return false;
+            session = Store.LoadSession(mid);
+        }
+        if (session == null || string.IsNullOrEmpty(session.SessData)) return false;
+
+        var (ok, name, face) = await Svc.Api.GetNavProfileAsync(session);
+        if (!ok) return false;
+        UpdateAccountProfile(mid, name, face);
+        return true;
+    }
+
+    /// <summary>
     /// 切到另一个已保存的账号。成功返回 null, 失败返回原因(界面直接 toast)。
     /// ★ 先把当前会话存盘: 用户在 A 里刚做的登录态变化不能因为切到 B 而丢。
     /// </summary>
@@ -712,30 +736,36 @@ public class SessionManager
     };
 
     /// <summary>构造请求用的 Cookie 头(锁内读一致快照)</summary>
-    public string BuildCookieHeader()    {
-        lock (_gate)
+    public string BuildCookieHeader()
+    {
+        lock (_gate) return BuildCookieHeaderFor(_current);
+    }
+
+    /// <summary>
+    /// 用**指定会话**构造 Cookie 头(2026-12-13 多账号补昵称/头像用)。
+    /// ★ 与 <see cref="BuildCookieHeader"/> 同源: 后者只是拿当前会话调它, 字段顺序/过滤规则完全一致。
+    /// </summary>
+    public static string BuildCookieHeaderFor(Session s)
+    {
+        var parts = new List<string>();
+        void Add(string? name, string? value)
         {
-            var s = _current;
-            var parts = new List<string>();
-            void Add(string? name, string? value)
-            {
-                if (!string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(value))
-                    parts.Add($"{name}={value}");
-            }
-            Add("SESSDATA", s.SessData);
-            Add("bili_jct", s.BiliJct);
-            Add("DedeUserID", s.DedeUserID);
-            Add("DedeUserID__ckMd5", s.DedeUserIDCkMd5);
-            Add("buvid3", s.Buvid3);
-            Add("buvid4", s.Buvid4);
-            // ★ 写操作(点赞/投币/收藏)的风控 Cookie。Add 内部已过滤空值,
-            //   所以老配置/未登录时它们不在, 行为与加这几个字段之前完全一致。
-            Add("b_nut", s.BNut);
-            Add("sid", s.Sid);
-            Add("buvid_fp", s.BuvidFp);
-            Add("b_lsid", s.Blsid);
-            return string.Join("; ", parts);
+            if (!string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(value))
+                parts.Add($"{name}={value}");
         }
+        Add("SESSDATA", s.SessData);
+        Add("bili_jct", s.BiliJct);
+        Add("DedeUserID", s.DedeUserID);
+        Add("DedeUserID__ckMd5", s.DedeUserIDCkMd5);
+        Add("buvid3", s.Buvid3);
+        Add("buvid4", s.Buvid4);
+        // ★ 写操作(点赞/投币/收藏)的风控 Cookie。Add 内部已过滤空值,
+        //   所以老配置/未登录时它们不在, 行为与加这几个字段之前完全一致。
+        Add("b_nut", s.BNut);
+        Add("sid", s.Sid);
+        Add("buvid_fp", s.BuvidFp);
+        Add("b_lsid", s.Blsid);
+        return string.Join("; ", parts);
     }
 
     /// <summary>克隆一份会话(Session 是纯 POCO, 逐字段拷贝即可)。调用方须持锁。</summary>
