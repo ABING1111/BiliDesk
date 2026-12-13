@@ -285,21 +285,32 @@ internal static class VideoBackdropInterop
     }
 
     /// <summary>
-    /// 把视频区原生窗口的类背景刷设成**近黑**并立刻擦一次(**兜底**)。
+    /// 把视频区原生窗口的类背景刷设成当前**边带色**并立刻擦一次(**兜底**)。
     ///
     /// ★ 2026-11-03 起主修是 <see cref="EnsureLetterboxVideoHost"/>; 这个方法保留给
     ///   `Vout` 原生回调那种"不能做子类化/SetWindowPos"的线程使用, 以及作为额外兜底。
     /// ★ 用 `SetClassLongPtr`(改类)而不是 `SetWindowLongPtr(GWL_HBRBACKGROUND)`:
     ///   后者只在 Win32 子类化路径里有效, 对 WPF 的 HwndWrapper 不生效(实测)。
-    /// ★ 底色必须是近黑 #010101, 不是纯黑 —— 云母/亚克力下纯黑 GDI 会被 DWM 当透明
-    ///   (见类注释与 <see cref="LetterboxBrush"/>)。
+    /// ★ 底色必须是当前边带色(深色近黑 #010101 / 浅色暖白 #F2F0EB), 不是纯黑 ——
+    ///   云母/亚克力下纯黑 GDI 会被 DWM 当透明(见类注释与 <see cref="LetterboxBrush"/>)。
+    /// ★★★ 2026-12-13(修"浅色应用主题 + 深色控制栏时打开播放器有概率闪白"):
+    ///   这里原来**只**把父窗口(HwndWrapper)的类背景刷设成边带色就返回了 —— 但视频区/
+    ///   边带真正露白的是 `Static` 宿主窗口**自己**的类默认白底(系统 Static 类默认就是白的),
+    ///   它要一直等到 3 秒守护里的 <see cref="EnsureLetterboxVideoHost"/> 才被刷成边带色。
+    ///   深色控制栏 + 浅色应用主题时边带应是近黑, 这段白底就会闪出来;
+    ///   浅色控制栏时边带本身是暖白、与白底接近, 所以这个洞一直没被发现。
+    ///   ⇒ 现在把 `Static` **自己**与父窗口的类背景刷**都**设成边带色, 让 Vout 第一拍
+    ///     (比守护早 ~120ms)就把白底盖掉, 与 EnsureLetterboxVideoHost 的"两边都设"一致。
     /// ★ 失败一律静默: 顶多还是白边, 绝不能因为"修外观"影响播放。
     /// </summary>
     public static void PaintClassBackgroundLetterbox(IntPtr hwnd)
     {
-        var target = GetParent(hwnd);      // 必须改父窗口的类背景刷
-        if (target == IntPtr.Zero) target = hwnd;   // 兜底: 拿不到父级就试自己
-        SetClassBrushLetterbox(target);
+        if (hwnd == IntPtr.Zero) return;
+        // Static 宿主窗口**自己**的类背景刷 —— 白边/白闪的真正来源(见上面的说明)。
+        SetClassBrushLetterbox(hwnd);
+        // 父窗口(HwndWrapper)的类背景刷: 兜住 libvlc 重新显示子窗口/尺寸刚变时的空白。
+        var parent = GetParent(hwnd);
+        if (parent != IntPtr.Zero) SetClassBrushLetterbox(parent);
     }
 
     private static void SetClassBrushLetterbox(IntPtr hwnd)

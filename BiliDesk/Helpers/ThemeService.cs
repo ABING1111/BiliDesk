@@ -426,13 +426,28 @@ public class ThemeService
         {
             // 与 SetMode 同款: 值没变也重放一次, 防止启动/外部流程留下不一致的覆盖字典。
             ApplyPlayerChrome(animate: false);
+            SyncNativeLetterbox();
             return;
         }
         PlayerChrome = mode;
         Svc.Settings.SetPlayerChromeTheme(mode);
         ApplyPlayerChrome(animate: true, newEpoch: true);
+        // ★ 2026-12-13: 同步"视频区边带"的原生 GDI 笔刷, 见 SyncNativeLetterbox 的说明。
+        SyncNativeLetterbox();
         PlayerChromeChanged?.Invoke();
     }
+
+    /// <summary>
+    /// 把"视频区边带"的原生 GDI 笔刷同步成当前播放器配色(2026-12-13)。
+    ///
+    /// ★ 为什么放这里而不是只靠播放器窗口: <see cref="VideoBackdropInterop.LetterboxBrush"/>
+    ///   是**进程级**静态状态, 原来只有开着的 PlayerWindow 在 ApplyVideoBackdropTint 里才会
+    ///   调 <see cref="VideoBackdropInterop.SetLetterboxLight"/>。用户在设置里把控制栏改成
+    ///   深色时若没有播放器窗口, 这支笔刷就停在上一次的旧色(例如浅色暖白) ——
+    ///   下次打开播放器, 原生 Static 会先按旧色刷一下再被纠正, 观感就是"闪白"。
+    ///   这里让它随配色/主题一变就跟着变, 保证任何时刻打开播放器第一拍就是对的颜色。
+    /// </summary>
+    private void SyncNativeLetterbox() => VideoBackdropInterop.SetLetterboxLight(IsPlayerChromeLight);
 
     /// <summary>
     /// 播放器浮层的**覆盖字典**(只建一次, 挂在 <see cref="_dict"/> 之后)。
@@ -568,6 +583,8 @@ public class ThemeService
         ApplyThemeColors(animate);
         ApplyAccentColors();
         ApplyPlayerChrome(animate);
+        // ★ 2026-12-13: 深浅色(跟随主题时)或播放器配色都会改变 IsPlayerChromeLight ⇒ 同步原生边带笔刷。
+        SyncNativeLetterbox();
 
         // 通知所有窗口重建 chrome(标题栏深浅色 / 窗口底色)
         ThemeChanged?.Invoke();
