@@ -105,7 +105,7 @@ public partial class PlayerWindow : FluentWindow
             return;
         }
 
-        // 首批只有 8 条，可能撑不到切换前的深度；接口已返回的全量列表仍在内存里，
+        // 首批只有 5 条，可能撑不到切换前的深度；接口已返回的全量列表仍在内存里，
         // 按现有逐帧节奏补足即可，不重新请求，也不一次性创建 40 张卡。
         if (allowMoreRelated && _relatedItems.Count >= _relatedShown && _relatedShown < _relatedAll.Count)
         {

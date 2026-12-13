@@ -385,7 +385,7 @@ public partial class PlayerWindow : FluentWindow
 
         if (showPanel)
         {
-            // 先挂第一批(与旧行为一致: 打开播放器先看到 8 条, 不一下铺满 40 条)
+            // 先挂第一批(打开播放器先看到 5 条, 不一下铺满 40 条)
             _relatedShown = Math.Min(RelatedPageSize, items.Count);
             AppendRelatedRange(0, _relatedShown);
             if (IsRestoringInfoScrollForCurrentVideo) QueueInfoScrollRestore();
@@ -408,7 +408,7 @@ public partial class PlayerWindow : FluentWindow
     ///   · **按代次丢弃**: 换片后在飞的这批 mid 已经不属于当前视频, 直接跳过;
     ///   · **失败静默**: 未登录时这个接口本来就是 -101, 标签只是装饰。
     ///
-    /// ★ 给**整批 40 条**打标而不是只给首屏 8 条: ShowMoreRelated 后续补的是同一批
+    /// ★ 给**整批 40 条**打标而不是只给首屏 5 条: ShowMoreRelated 后续补的是同一批
     ///   条目对象, 标签已经在数据上, 滚到第 9 条时不会又变回没有。
     /// </summary>
     private async Task MarkRelatedFollowedAsync(IReadOnlyList<VideoItem> items, int gen)
@@ -545,7 +545,10 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>相关视频每批抬高多少目标条数(滚到附近时按这个量往后推)</summary>
-    private const int RelatedPageSize = 8;
+    /// ★ 2026-12-13 由 8 降到 5: 用户要求"少显示几条、把剩下的卡片放大", 卡片从 96×54 长到 128×72
+    ///   以后再挂 8 条, 首屏就只剩半列能看。条数只是"一次挂几张", 接口的 40 条仍在
+    ///   <see cref="_relatedAll"/> 里, 继续往下滚会按同样的步长补上。
+    private const int RelatedPageSize = 5;
 
     /// <summary>当前视频的相关视频**全量**(接口一次给 40 条; 界面最终挂到 <see cref="_relatedShown"/> 条)</summary>
     private List<VideoItem> _relatedAll = new();
@@ -590,7 +593,7 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 把 <see cref="_relatedAll"/> 的 [from, to) 段**一次性**追加到界面集合。
     ///
-    /// ★ 只给首屏用(打开播放器时先看到 8 条, 与旧行为一致): 那一下发生在起播链里,
+    /// ★ 只给首屏用(打开播放器时先看到 5 条): 那一下发生在起播链里,
     ///   用户本来就在等, 40ms 不刺眼。**后续补页走 <see cref="ScheduleRelatedReveal"/>
     ///   逐条加**, 别在这里一次塞一批(理由见 <see cref="_relatedItems"/> 的 ②)。
     /// </summary>
@@ -933,6 +936,8 @@ public partial class PlayerWindow : FluentWindow
         // 换片源(含进直播/开本地文件)立刻作废还挂在 await 里的旧头像回填 ——
         // 否则上一条视频的头像会在新片/本地文件的兜底人形图标上盖回来。
         _upAvatarGen++;
+        // 粉丝/获赞统计同理: 不作废的话, 上一位 UP 的数字会写在直播/本地文件那一行上。
+        _upStatsGen++;
 
         _indexInLib = 0;
         // 换片: 软解恢复的"稳定播放时长"重新计(见 NoteStablePlayback)。
@@ -1399,6 +1404,8 @@ public partial class PlayerWindow : FluentWindow
         // UP 主头像代次(2026-12-10): 换片源时必须 +1, 让上一条视频的头像回填作废。
         //   (它是只增不清的单调计数, 登记在这里是为让自检知道"这个字段有归属"。)
         nameof(_upAvatarGen),
+        // UP 主粉丝/获赞代次(2026-12-13): 与头像同一类, 换片源时 +1, 挡掉慢到的 card 响应。
+        nameof(_upStatsGen),
         // 界面交互态
         nameof(_switchingQuality), nameof(_fillingQualityMenu), nameof(_updatingSlider),
         nameof(_commentsLoaded), nameof(_postingComment), nameof(_longPressFired),
@@ -2500,7 +2507,10 @@ public partial class PlayerWindow : FluentWindow
         // 放在这里(_currentCid/_aid 已就绪)而不是 LoadVideoAsync 开头: 首拉要用真实 cid。
         RestartOnlineViewers();
         UpNameText.Text = string.IsNullOrEmpty(detail.Owner) ? "UP 主" : detail.Owner;
-        UpDescText.Text = "UP 主 mid: " + detail.OwnerMid;
+        // 第二行: 粉丝数 · 总获赞数(2026-12-13 用户要求, 原先是「UP 主 mid: xxx」)。
+        // ★ 先清空再请求: 换片瞬间不能挂着上一位 UP 的数字, 新数据由 LoadUpStatsAsync 回填。
+        UpDescText.Text = "";
+        _ = LoadUpStatsAsync(detail.OwnerMid);
         DescText.Text = string.IsNullOrEmpty(detail.Desc) ? "这个 UP 主很懒, 什么都没写~" : detail.Desc;
         // ★ 换片 ⇒ 折叠态必须复位: 否则在 A 片点开简介, 换到 B 片时它是展开的,
         //   而 B 片简介很短 —— 展开按钮又不显示, 用户会以为"按钮坏了"。
@@ -2577,6 +2587,31 @@ public partial class PlayerWindow : FluentWindow
             _upAvatarBitmap = img;
             if (_endPageVisible) ApplyEndUpAvatar(img);
         });
+    }
+
+    /// <summary>
+    /// 拉取当前 UP 主的粉丝数与总获赞数, 写进信息栏第二行(2026-12-13)。
+    ///
+    /// ★ 代次闸: 换片/进直播/开本地文件都会让 <see cref="_upStatsGen"/> 前进, 慢到的响应直接丢掉 ——
+    ///   否则上一条视频的粉丝数会写在新片上(直播/本地文件那两条路根本不发请求, 最容易被覆盖)。
+    /// ★ 失败静默留空: 这是补充信息, 不值得弹 Toast; 也**不回退显示 mid**
+    ///   (用户明确要求 UID 区域改显示粉丝/获赞)。
+    /// ★ 文案用 FormatCount: 与播放量/点赞数同一套「4.1万」口径。
+    /// </summary>
+    private async Task LoadUpStatsAsync(long mid)
+    {
+        var gen = ++_upStatsGen;
+        if (mid <= 0) return;
+
+        var (ok, _, follower, likes) = await Svc.Api.GetUpCardStatsAsync(mid);
+        if (_closing || gen != _upStatsGen) return;
+        if (!ok) return;
+        // 两个都是 0 说明这条响应没有有效数据(风控/空壳), 宁可留空也不写「0粉丝 · 0获赞」——
+        // 那会被读成"这个 UP 主没有粉丝", 比不显示更糟。
+        if (follower <= 0 && likes <= 0) return;
+
+        UpDescText.Text = VideoItem.FormatCount(follower) + "粉丝 · "
+                        + VideoItem.FormatCount(likes) + "获赞";
     }
 
     private void ShowFail(string msg)

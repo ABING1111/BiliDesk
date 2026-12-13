@@ -796,6 +796,15 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private int _upAvatarGen;
 
+    /// <summary>
+    /// UP 主粉丝/获赞统计的代次(每次发起加载 / 换片源 +1)。
+    ///
+    /// ★ 与 <see cref="_upAvatarGen"/> 同一个思路: 换片后上一条视频的 card 响应可能才回来,
+    ///   不设闸就会把「别人的粉丝数」写进新片的第二行 —— 直播/本地文件尤其明显
+    ///   (那两种根本没发起过请求, 只会被残留结果覆盖)。
+    /// </summary>
+    private int _upStatsGen;
+
     // --- 视频区手势: 单击播放暂停 / 双击全屏 / 长按快进 ---
     private DispatcherTimer? _longPressTimer;     // 检测长按 >= 500ms
     private DispatcherTimer? _singleClickTimer;   // 单击延迟执行(给双击留判定窗口)

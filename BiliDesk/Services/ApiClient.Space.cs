@@ -161,6 +161,37 @@ public partial class ApiClient
         }
     }
 
+    /// <summary>
+    /// 播放器信息栏的 UP 主统计: 粉丝数 + 总获赞数(2026-12-13 用户要求, 替代原来的「UP 主 mid」)。
+    ///
+    /// ★ 只打 <c>/x/web-interface/card</c> 一次: 它同时下发 <c>follower</c> 与 <c>like_num</c>,
+    ///   风控也比 wbi/acc/info 宽松(见 <see cref="GetSpaceInfoAsync"/> 的三路说明)。
+    ///   播放器每换一条视频就要问一次, 没必要像主页那样并三路、只要这两个数字。
+    /// ★ 失败不抛: 粉丝/获赞只是信息栏的装饰, 拿不到就留空(调用方静默处理)。
+    /// </summary>
+    public async Task<(bool ok, string? err, long follower, long likes)> GetUpCardStatsAsync(long mid)
+    {
+        if (mid <= 0) return (false, "mid 无效", 0, 0);
+        try
+        {
+            await EnsureBuvidAsync();
+            var (code, msg, data) = await GetJsonAsync(
+                "https://api.bilibili.com/x/web-interface/card",
+                new Dictionary<string, string> { ["mid"] = mid.ToString() },
+                referer: $"https://space.bilibili.com/{mid}/");
+            if (code != 0 || data == null)
+                return (false, msg ?? "获取 UP 主统计失败", 0, 0);
+
+            var d = data.Value;
+            return (true, null, GetLong(d, "follower"), GetLong(d, "like_num"));
+        }
+        catch (Exception ex)
+        {
+            App.ReportError(ex);
+            return (false, "获取 UP 主统计失败: " + ex.Message, 0, 0);
+        }
+    }
+
     /// <summary>从 acc/info 或 card 里解析大会员标签(接口给的文字与底色原样用)。</summary>
     private static void ParseVip(JsonElement owner, ref string label, ref string color)
     {

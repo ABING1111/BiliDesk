@@ -3365,15 +3365,29 @@
                                    Helpers/PlayerInfoPanelWidth)90%~130% 字号都排得下一行
                                    (分隔点间距从 6 收到 4, 给"超大 130%"多让出 12 DIP);
                                    这层换行是给 140% 字号 / 更宽的自定义界面字体兜底。 -->
+                            <!-- ★ 播放量/弹幕数的「图标 + 数字」(2026-12-13 用户要求, 对标参考图):
+                                 去掉「播放」「弹幕」两个字, 改用与首页/搜索卡片封面角标同一套矢量几何
+                                 (VideoPlayStatIconGeometry / VideoDanmakuStatIconGeometry)。
+                                 ★ 图标 15×13 且不跟字号缩放: 几何按 16×14 画布设计, 放大字号时若跟着
+                                   一起 Stretch, 那条 1.2 的框线会被拉成半像素 —— 与小卡片角标同理。
+                                 ★ 「 · 」分隔点仍挂在各分组末尾, 换行时贴前行行尾, 逻辑不变。 -->
                             <WrapPanel x:Name="MetaRow" Orientation="Horizontal" Margin="0,8,0,0">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock x:Name="ViewCountText" Style="{StaticResource MetaTextStyle}" Text="--" />
-                                    <TextBlock Text=" 播放" Style="{StaticResource MetaTextStyle}" />
+                                    <Path Data="{StaticResource VideoPlayStatIconGeometry}"
+                                          Fill="{DynamicResource TextSecondaryBrush}"
+                                          Width="15" Height="13" Stretch="Uniform"
+                                          VerticalAlignment="Center" IsHitTestVisible="False" />
+                                    <TextBlock x:Name="ViewCountText" Style="{StaticResource MetaTextStyle}"
+                                               Text="--" Margin="4,0,0,0" />
                                     <TextBlock Text=" · " Style="{StaticResource MetaTextStyle}" Margin="4,0" />
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock x:Name="DanmakuCountText" Style="{StaticResource MetaTextStyle}" Text="--" />
-                                    <TextBlock Text=" 弹幕" Style="{StaticResource MetaTextStyle}" />
+                                    <Path Data="{StaticResource VideoDanmakuStatIconGeometry}"
+                                          Fill="{DynamicResource TextSecondaryBrush}"
+                                          Width="15" Height="13" Stretch="Uniform"
+                                          VerticalAlignment="Center" IsHitTestVisible="False" />
+                                    <TextBlock x:Name="DanmakuCountText" Style="{StaticResource MetaTextStyle}"
+                                               Text="--" Margin="4,0,0,0" />
                                     <TextBlock Text=" · " Style="{StaticResource MetaTextStyle}" Margin="4,0" />
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal">
@@ -3392,64 +3406,66 @@
                                                Text="" ToolTip="当前正在观看该视频的人数（约每 30 秒刷新）" />
                                 </StackPanel>
                             </WrapPanel>
-                            <!-- UP 主卡片 -->
-                            <Border Background="{DynamicResource CardBackgroundBrush}"
-                                    BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
-                                    CornerRadius="10" Padding="14,12" Margin="0,16,0,0">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <Border x:Name="UpAvatarBox" Grid.Column="0" Width="40" Height="40"
-                                            CornerRadius="20" Background="{DynamicResource AccentSoftFillBrush}"
-                                            Cursor="Hand" ToolTip="进入 UP 主主页"
-                                            MouseLeftButtonUp="OnUpAvatarClick">
-                                        <Border.ContextMenu>
-                                            <ContextMenu>
-                                                <MenuItem Header="查看头像大图" Click="OnViewUpAvatar">
-                                                    <MenuItem.Icon>
-                                                        <TextBlock Text="&#xE8A7;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                                   FontSize="13" VerticalAlignment="Center" />
-                                                    </MenuItem.Icon>
-                                                </MenuItem>
-                                                <MenuItem Header="下载头像到本地" Click="OnDownloadUpAvatar">
-                                                    <MenuItem.Icon>
-                                                        <TextBlock Text="&#xE896;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                                   FontSize="13" VerticalAlignment="Center" />
-                                                    </MenuItem.Icon>
-                                                </MenuItem>
-                                            </ContextMenu>
-                                        </Border.ContextMenu>
-                                        <TextBlock x:Name="UpAvatarFallback" Text="&#xE77B;"
-                                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="20"
-                                                   Foreground="{DynamicResource AccentTextBrush}"
-                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
-                                        <TextBlock x:Name="UpNameText" FontSize="{DynamicResource Fs140}" FontWeight="SemiBold" Text="UP 主"
-                                                   TextTrimming="CharacterEllipsis"
-                                                   Cursor="Hand" ToolTip="进入 UP 主主页"
-                                                   MouseLeftButtonUp="OnUpAvatarClick" Background="Transparent" />
-                                        <TextBlock x:Name="UpDescText" Style="{StaticResource MetaTextStyle}" Text="" Margin="0,2,0,0"
-                                                   TextTrimming="CharacterEllipsis" />
+                            <!-- UP 主信息(2026-12-13 用户要求: 去掉背后的卡片底色, 与标题直接对齐)。
+                                 三个元素(头像 / 名字+粉丝获赞 / 关注)仍同处一列的 Grid,
+                                 只是不再包一层 CardBackgroundBrush 的圆角卡片 —— 播放器信息栏本身
+                                 已经成为内容区, 再套一张浅底卡片会多出一圈与简介/操作栏不一致的边。 -->
+                            <Grid Margin="0,16,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Border x:Name="UpAvatarBox" Grid.Column="0" Width="40" Height="40"
+                                        CornerRadius="20" Background="{DynamicResource AccentSoftFillBrush}"
+                                        Cursor="Hand" ToolTip="进入 UP 主主页"
+                                        MouseLeftButtonUp="OnUpAvatarClick">
+                                    <Border.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="查看头像大图" Click="OnViewUpAvatar">
+                                                <MenuItem.Icon>
+                                                    <TextBlock Text="&#xE8A7;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                               FontSize="13" VerticalAlignment="Center" />
+                                                </MenuItem.Icon>
+                                            </MenuItem>
+                                            <MenuItem Header="下载头像到本地" Click="OnDownloadUpAvatar">
+                                                <MenuItem.Icon>
+                                                    <TextBlock Text="&#xE896;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                               FontSize="13" VerticalAlignment="Center" />
+                                                </MenuItem.Icon>
+                                            </MenuItem>
+                                        </ContextMenu>
+                                    </Border.ContextMenu>
+                                    <TextBlock x:Name="UpAvatarFallback" Text="&#xE77B;"
+                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="20"
+                                               Foreground="{DynamicResource AccentTextBrush}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock x:Name="UpNameText" FontSize="{DynamicResource Fs140}" FontWeight="SemiBold" Text="UP 主"
+                                               TextTrimming="CharacterEllipsis"
+                                               Cursor="Hand" ToolTip="进入 UP 主主页"
+                                               MouseLeftButtonUp="OnUpAvatarClick" Background="Transparent" />
+                                    <!-- 第二行由粉丝数 + 获赞数组成(2026-12-13, 原先是「UP 主 mid: xxx」)。
+                                         文案与显隐由 PlayerWindow.Loading 的 LoadUpStatsAsync 写入;
+                                         直播/本地文件仍写「B 站直播」「离线缓存」。 -->
+                                    <TextBlock x:Name="UpDescText" Style="{StaticResource MetaTextStyle}" Text="" Margin="0,2,0,0"
+                                               TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <Button Grid.Column="2" x:Name="BtnFollow" Style="{StaticResource PlayerFollowButtonStyle}"
+                                        Click="OnFollowClick" Padding="12,5" VerticalAlignment="Center"
+                                        Tag="follow" ToolTip="关注/取消关注">
+                                    <StackPanel Orientation="Horizontal">
+                                        <!-- 爱心图标(矢量, 不依赖字体)。
+                                             Fill 跟随按钮的 Foreground: 未关注=TextOnAccent(白),
+                                             已关注=TextSecondary(灰) —— 写死 White 会在灰底上糊成一片。 -->
+                                        <Path Width="12" Height="12" Stretch="Uniform"
+                                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                              Data="M 12,21 L 10.55,19.65 C 5.4,15.04 2,12.05 2,8.5 C 2,5.42 4.42,3 7.5,3 C 9.24,3 10.91,3.81 12,5.08 C 13.09,3.81 14.76,3 16.5,3 C 19.58,3 22,5.42 22,8.5 C 22,12.05 18.6,15.04 13.45,19.65 Z" />
+                                        <TextBlock x:Name="FollowLabel" Text="+ 关注" FontSize="{DynamicResource Fs120}" Margin="5,0,0,0" />
                                     </StackPanel>
-                                    <Button Grid.Column="2" x:Name="BtnFollow" Style="{StaticResource PlayerFollowButtonStyle}"
-                                            Click="OnFollowClick" Padding="12,5" VerticalAlignment="Center"
-                                            Tag="follow" ToolTip="关注/取消关注">
-                                        <StackPanel Orientation="Horizontal">
-                                            <!-- 爱心图标(矢量, 不依赖字体)。
-                                                 Fill 跟随按钮的 Foreground: 未关注=TextOnAccent(白),
-                                                 已关注=TextSecondary(灰) —— 写死 White 会在灰底上糊成一片。 -->
-                                            <Path Width="12" Height="12" Stretch="Uniform"
-                                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                                  Data="M 12,21 L 10.55,19.65 C 5.4,15.04 2,12.05 2,8.5 C 2,5.42 4.42,3 7.5,3 C 9.24,3 10.91,3.81 12,5.08 C 13.09,3.81 14.76,3 16.5,3 C 19.58,3 22,5.42 22,8.5 C 22,12.05 18.6,15.04 13.45,19.65 Z" />
-                                            <TextBlock x:Name="FollowLabel" Text="+ 关注" FontSize="{DynamicResource Fs120}" Margin="5,0,0,0" />
-                                        </StackPanel>
-                                    </Button>
-                                </Grid>
-                            </Border>
+                                </Button>
+                            </Grid>
                             <!-- 操作栏(2026-10-06 按设计稿「播放页_v4」重构): "图标 + 数量/文字"一行。
                                  计数来自 view 接口的 stat; 分享 = 复制链接; 离线缓存复用同一条下载链路。
 
@@ -4011,7 +4027,7 @@
                                         <ItemsControl x:Name="RelatedList" Margin="0,10,0,0">
                                             <ItemsControl.ItemContainerStyle>
                                                 <Style TargetType="ContentPresenter">
-                                                    <Setter Property="Margin" Value="0,0,0,8" />
+                                                    <Setter Property="Margin" Value="0,0,0,10" />
                                                 </Style>
                                             </ItemsControl.ItemContainerStyle>
                                             <ItemsControl.ItemTemplate>
@@ -4056,7 +4072,17 @@
                                                                 </ControlTemplate.Triggers>
                                                             </ControlTemplate>
                                                         </Button.Template>
-                                                        <!-- 卡片: 16:9 封面 + 标题 + UP 主 + 播放/弹幕。
+                                                        <!-- 卡片: 16:9 封面 + 标题 + UP 主 + 播放量。
+                                                             ★ 2026-12-13 用户要求"少显示几条、把剩下的卡片放大":
+                                                               封面 96×54 → 128×72, 标题 12.5 → 13.5 号并同步放大行高/限高
+                                                               (13.5 × 1.55 ≈ 21), 作者名可用宽度 120 → 150。
+                                                               一次只挂 5 条(见 RelatedPageSize), 卡片放大后不会一眼挤成一列细条。
+                                                             ★★★ 标题用固定 Height(Mh21x2 = 两行)而不是 MaxHeight(2026-12-13 实测):
+                                                               WPF 的 TextBlock 在 `MaxHeight` 下把 `TextWrapping=Wrap` 裁成省略号时,
+                                                               只要正文超过两行, 就只画第一行 + 「…」, 第二行留空
+                                                               (探针 title0.png 实锤; 同样属性放在独立窗口里却正常 —— 与父级布局有关)。
+                                                               换成固定 Height 后, 文本块按 42.4 布局, 裁剪落在第二行, 省略号正常;
+                                                               代价是一行标题也占两行高度, 但卡片反而更整齐。
                                                              ★★ 封面必须是**多层叠放**(封面 Border / 底部阴影 / 时长)而不是
                                                                两个同尺寸 Border 并排 —— 这是本轮修掉的一个真 bug:
                                                                我给时长角标也写了 Width=96 Height=54,
@@ -4066,29 +4092,29 @@
                                                                 <ColumnDefinition Width="Auto" />
                                                                 <ColumnDefinition Width="*" />
                                                             </Grid.ColumnDefinitions>
-                                                            <Grid Grid.Column="0" Width="96" Height="54">
+                                                            <Grid Grid.Column="0" Width="128" Height="72">
                                                                 <!-- 封面: 圆角必须写在**它自己**身上 —— Border 的圆角只裁自己的
                                                                      背景/边框, 不裁子元素; 图走 Cover 附加属性设在 Background 上,
                                                                      角标是子元素, 不圆角就会把四角顶成直角(同 VideoCard 的说明)。 -->
-                                                                <Border CornerRadius="6" ClipToBounds="True"
+                                                                <Border CornerRadius="8" ClipToBounds="True"
                                                                         Background="{DynamicResource PlaceholderBrush}"
                                                                         behaviors:Cover.Source="{Binding Cover}" />
                                                                 <!-- 底部阴影 + 纯白时长(2026-11-28, 与全站卡片同一套角标画法)。
                                                                      ★ 不写 Width/Height: 阴影只铺底部一条, 靠 Height 收口。 -->
                                                                 <Border VerticalAlignment="Bottom" Height="24"
                                                                         IsHitTestVisible="False"
-                                                                        CornerRadius="0,0,6,6"
+                                                                        CornerRadius="0,0,8,8"
                                                                         Background="{StaticResource CoverBottomScrimBrush}" />
                                                                 <TextBlock HorizontalAlignment="Right"
-                                                                           VerticalAlignment="Bottom" Margin="0,0,5,4"
+                                                                           VerticalAlignment="Bottom" Margin="0,0,6,5"
                                                                            Text="{Binding Duration}" FontSize="{DynamicResource Fs100}"
                                                                            Style="{StaticResource CoverStatTextStyle}"
                                                                            Visibility="{Binding Duration, Converter={StaticResource StrToVis}}" />
                                                             </Grid>
-                                                            <StackPanel Grid.Column="1" Margin="10,0,0,0"
+                                                            <StackPanel Grid.Column="1" Margin="12,0,0,0"
                                                                         VerticalAlignment="Center">
-                                                                <TextBlock Text="{Binding Title}" FontSize="{DynamicResource Fs125}"
-                                                                           TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" MaxHeight="{DynamicResource Mh17x2}"
+                                                                <TextBlock Text="{Binding Title}" FontSize="{DynamicResource Fs135}"
+                                                                           TextWrapping="Wrap" LineHeight="{DynamicResource Lh210}" Height="{DynamicResource Mh21x2}"
                                                                            TextTrimming="CharacterEllipsis"
                                                                            Foreground="{DynamicResource TextPrimaryBrush}" />
                                                                 <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
@@ -4111,7 +4137,7 @@
                                                                                VerticalAlignment="Center"
                                                                                Foreground="{DynamicResource TextTertiaryBrush}" />
                                                                     <TextBlock Text="{Binding Author}" FontSize="{DynamicResource Fs110}"
-                                                                               MaxWidth="120"
+                                                                               MaxWidth="150"
                                                                                TextTrimming="CharacterEllipsis"
                                                                                Foreground="{DynamicResource TextSecondaryBrush}" />
                                                                     <TextBlock Text=" · " FontSize="{DynamicResource Fs110}" Margin="3,0"
