@@ -1454,14 +1454,9 @@
             <Grid>
                 <Grid.Style>
                     <Style TargetType="Grid">
-                        <Setter Property="Margin" Value="16,0" />
-                        <Style.Triggers>
-                            <!-- 关闭键最右, 最大化时撤掉右内边距即可贴到工作区边缘。 -->
-                            <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}"
-                                         Value="Maximized">
-                                <Setter Property="Margin" Value="16,0,0,0" />
-                            </DataTrigger>
-                        </Style.Triggers>
+                        <!-- 左侧留 16, 右侧不留: 最右一颗是关闭键, 它的悬停红底要一直铺到窗口右缘
+                             (留白的话红块右边会露出一条窗口底色)。 -->
+                        <Setter Property="Margin" Value="16,0,0,0" />
                     </Style>
                 </Grid.Style>
                 <Grid.ColumnDefinitions>
@@ -1638,9 +1633,10 @@
                               StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                     </Button>
 
-                    <!-- 最小化 / 最大化 / 关闭。
+                    <!-- 最小化 / 最大化 / 关闭(46×44, 悬停块与顶栏同高)。
                          顶栏底色跟着主题走(浅色主题是浅底), 所以这里用控件的默认色 ——
-                         IconBrush 取 TextPrimaryBrush、悬停取 ControlFillHoverBrush, 深浅都对得上。 -->
+                         IconBrush 取 TextPrimaryBrush、悬停取 ControlFillHoverBrush, 深浅都对得上;
+                         关闭键悬停固定为危险红(#C42B1C) + 白叉, 不跟主题强调色走。 -->
                     <controls:WindowButtons Margin="8,0,0,0" />
                 </StackPanel>
             </Grid>

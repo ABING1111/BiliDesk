@@ -323,7 +323,7 @@
                 </Grid.RowDefinitions>
 
                 <!-- 顶部内边距 44: 内嵌页盖在内容区上、也从窗口最上沿开始,
-                     返回按钮要落到右上角窗口按钮(y=4~36)的下方, 否则和它们叠在一起 -->
+                     返回按钮要落到右上角窗口按钮(y=0~44)的下方, 否则和它们叠在一起 -->
                 <!--
                     DockPanel 而不是 StackPanel: 返回按钮的停靠边由代码按页面类型切换 ——
                     UP 主主页 / 番剧详情 / 合集详情 / 我的空间页都把返回放右上角
@@ -353,7 +353,7 @@
             </Grid>
 
             <!-- Toast 通知。
-                 从 44 起而不是 20: 右上角的窗口按钮占 y=4~36, Toast 放 20 正好叠在它们上面 -->
+                 从 44 起而不是 20: 右上角的窗口按钮占 y=0~44, Toast 放 20 正好叠在它们上面 -->
             <Border x:Name="Toast" HorizontalAlignment="Right" VerticalAlignment="Top"
                     Margin="0,44,24,0" CornerRadius="8" Padding="16,10"
                     Background="{DynamicResource ToastBackgroundBrush}"
@@ -378,19 +378,10 @@
                 往下压一个标题栏的高度, 页面标题就比左侧栏的 logo 低一截, 那正是这次要修的观感。
                 按钮自己带 IsHitTestVisibleInChrome(见 WindowButtons), 不写的话点在按钮上是拖窗口。
             -->
-            <controls:WindowButtons HorizontalAlignment="Right" VerticalAlignment="Top" Panel.ZIndex="20">
-                <controls:WindowButtons.Style>
-                    <Style TargetType="controls:WindowButtons">
-                        <Setter Property="Margin" Value="0,4,4,0" />
-                        <Style.Triggers>
-                            <!-- 最大化时贴住工作区上沿和右沿, 鼠标甩到角上也能点关闭。 -->
-                            <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}"
-                                         Value="Maximized">
-                                <Setter Property="Margin" Value="0" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </controls:WindowButtons.Style>
+            <controls:WindowButtons HorizontalAlignment="Right" VerticalAlignment="Top" Panel.ZIndex="20"
+                                    Margin="0">
+                <!-- 贴住窗口上沿与右沿: 三颗按钮 46×44, 关闭键的悬停红底要一直铺到窗口边缘,
+                     中间不能留白边。最大化时窗口内容已内缩到工作区, 这里同样是 0。 -->
             </controls:WindowButtons>
         </Grid>
 

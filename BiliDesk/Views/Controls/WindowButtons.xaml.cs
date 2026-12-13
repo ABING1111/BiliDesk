@@ -6,7 +6,7 @@ using BiliDesk.Helpers;
 namespace BiliDesk.Views.Controls;
 
 /// <summary>
-/// 窗口右上角的三个自绘按钮(最小化 / 最大化还原 / 关闭)。
+/// 窗口右上角的三个自绘按钮(最小化 / 最大化还原 / 关闭), 46×44 方形悬停块 + 20×20 线性图标。
 ///
 /// 用法: 窗口设 WindowStyle=None + WindowChrome, 在标题栏右侧放一个 &lt;controls:WindowButtons/&gt;。
 /// 最大化状态与图标由它自己跟随窗口的 StateChanged 维护, 宿主不用管。
@@ -61,12 +61,13 @@ public partial class WindowButtons : UserControl
 
     private void OnWindowStateChanged(object? sender, EventArgs e) => UpdateMaxGlyph();
 
-    /// <summary>最大化时图标变成"还原", 提示语也跟着换</summary>
+    /// <summary>最大化时图标变成"还原"(两个方框错开), 提示语也跟着换</summary>
     private void UpdateMaxGlyph()
     {
         var maximized = _win?.WindowState == WindowState.Maximized;
-        // E922 = 最大化, E923 = 还原(两个正方形错开)
-        MaxGlyph.Text = maximized ? "\uE923" : "\uE922";
+        // 两个几何都在 XAML 里: 单方框 = 最大化, 双方框 = 还原
+        MaxGlyph.Data = (Geometry?)FindResource(
+            maximized ? "CaptionRestoreGeometry" : "CaptionMaximizeGeometry");
         BtnMax.ToolTip = maximized ? "向下还原" : "最大化";
     }
 

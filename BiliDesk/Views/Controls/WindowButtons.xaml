@@ -12,20 +12,39 @@
         三个容易踩的点:
           1. 标题栏区域里的元素默认**不接收鼠标**(那块被当成拖动条), 所以每个按钮都要显式写
              WindowChrome.IsHitTestVisibleInChrome="True" —— 漏了就是"点了没反应";
-          2. 关闭键平时与 min/max 观感一致(透明底), **悬停才变粉底白字**(2026-09-24 用户要求,
-             推翻了之前"常驻粉底"的方案): 底色触发器写在模板里, 字色触发器写在 CapGlyphClose
-             的 Style.Triggers 里 —— 字形是调用方内容, 模板触发器够不着它, 只能在它自己的
-             样式上对"祖先 Button 的 IsMouseOver"做 DataTrigger(样式触发器能压过同级的
-             样式 setter, 这正是我们要的优先级);
+          2. 关闭键平时与 min/max 观感一致(透明底), **悬停才变红底白叉**: 底色触发器写在模板里,
+             描边触发器写在关闭图标的 Style.Triggers 里 —— 图标是调用方内容, 模板触发器够不着它,
+             只能在它自己的样式上对"祖先 Button 的 IsMouseOver"做 DataTrigger
+             (样式触发器能压过同级的样式 setter, 这正是我们要的优先级);
           3. 图标色不能靠继承: 全局隐式 TextBlock 样式会压过继承来的前景色(项目里那个老坑),
-             所以每个字形都显式给 Foreground。
+             所以每个图标都显式给 Stroke, 并绑到 IconBrush。
+
+        尺寸: 三颗都是 46×44 —— 与标题栏行高一致, 悬停块整块铺满顶栏高度(方形, 不圆角);
+        图标是 20×20 画布上的线性图形(1.6px 描边、圆头圆角), 与工程其它浮动图标同一套比例。
     -->
+    <UserControl.Resources>
+        <!-- 图标几何: 20×20 画布, 与工程其它线性图标同一套比例(1.6px 描边、圆头圆角)。
+             坐标按 Material 那组图标在 24 视框里的墨迹比例换算到 20 画布:
+             最小化横线 4.2~15.8、关闭叉 4.8~15.2、方框 2.8~17.2。
+             ★ 放在 UserControl.Resources 而不是按钮的 StackPanel.Resources: 代码后置
+               用 FindResource 换最大化/还原图标, 查找只往**上**走 —— 放在子元素的资源字典里找不到。 -->
+        <PathGeometry x:Key="CaptionMinimizeGeometry"
+                      Figures="M 4.2,10 H 15.8" />
+        <PathGeometry x:Key="CaptionMaximizeGeometry"
+                      Figures="M 4.8,2.8 H 15.2 A 2,2 0 0 1 17.2,4.8 V 15.2 A 2,2 0 0 1 15.2,17.2 H 4.8 A 2,2 0 0 1 2.8,15.2 V 4.8 A 2,2 0 0 1 4.8,2.8 Z" />
+        <!-- 还原: 前面一个完整方框, 后面那个只画露出来的上边与右边 —— 两个完整方框会在
+             交叠处画出双线, 看起来像四个角而不是"两个窗口错开"。 -->
+        <PathGeometry x:Key="CaptionRestoreGeometry"
+                      Figures="M 7.8,2.8 H 15.2 A 2,2 0 0 1 17.2,4.8 V 12.2 M 4.8,5.8 H 12.2 A 2,2 0 0 1 14.2,7.8 V 15.2 A 2,2 0 0 1 12.2,17.2 H 4.8 A 2,2 0 0 1 2.8,15.2 V 7.8 A 2,2 0 0 1 4.8,5.8 Z" />
+        <PathGeometry x:Key="CaptionCloseGeometry"
+                      Figures="M 4.8,4.8 L 15.2,15.2 M 15.2,4.8 L 4.8,15.2" />
+    </UserControl.Resources>
     <StackPanel Orientation="Horizontal">
         <StackPanel.Resources>
-            <!-- 最小化/最大化共用模板: 悬停上 HoverBrush, 按下压透明度 -->
+            <!-- 最小化/最大化共用模板: 方形悬停底(不圆角), 按下压透明度 -->
             <Style x:Key="CapBtn" TargetType="Button">
                 <Setter Property="Width" Value="46" />
-                <Setter Property="Height" Value="32" />
+                <Setter Property="Height" Value="44" />
                 <Setter Property="Background" Value="Transparent" />
                 <Setter Property="BorderThickness" Value="0" />
                 <Setter Property="Padding" Value="0" />
@@ -35,7 +54,7 @@
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="Button">
-                            <Border x:Name="Bd" Background="Transparent">
+                            <Border x:Name="Bd" Background="Transparent" CornerRadius="0">
                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <ControlTemplate.Triggers>
@@ -52,80 +71,69 @@
                 </Setter>
             </Style>
 
-            <!-- 关闭键专用模板: 平时透明底(与 min/max 一致), 悬停才上主题色, 按下加深。
-                 ★ 底色走 DynamicResource 而不是写死品牌粉: 用户能把主题色改成任意颜色,
-                   写死的话关闭键会一直是粉的, 和整个界面脱节。
-                   用 DynamicResource 而不是 StaticResource 是必须的 —— 换主题色时
-                   ThemeService 只替换 Application.Resources 里的笔刷对象, 不重建模板;
+            <!-- 关闭键专用模板: 平时透明底(与 min/max 一致), 悬停铺危险红, 按下更深。
+                 ★ 关闭键不跟用户改的主题色走: 它的语义是"关闭", 红色在两套色板里都是 #C42B1C,
+                   悬停时一眼可辨。底色走 DynamicResource 而不是 StaticResource 是必须的 ——
+                   换肤时 ThemeService 只替换 Application.Resources 里的笔刷对象, 不重建模板;
                    StaticResource 在模板解析那一刻就把旧笔刷焊死了。 -->
             <Style x:Key="CapBtnClose" TargetType="Button" BasedOn="{StaticResource CapBtn}">
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="Button">
-                            <Border x:Name="Bd" Background="Transparent" CornerRadius="4">
+                            <Border x:Name="Bd" Background="Transparent" CornerRadius="0">
                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <ControlTemplate.Triggers>
-                                <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}"
-                                             Value="Maximized">
-                                    <Setter TargetName="Bd" Property="CornerRadius" Value="0" />
-                                </DataTrigger>
                                 <Trigger Property="IsMouseOver" Value="True">
                                     <Setter TargetName="Bd" Property="Background"
-                                            Value="{DynamicResource AccentBrush}" />
+                                            Value="{DynamicResource DangerBrush}" />
                                 </Trigger>
                                 <Trigger Property="IsPressed" Value="True">
                                     <Setter TargetName="Bd" Property="Background"
-                                            Value="{DynamicResource AccentPressedBrush}" />
+                                            Value="{DynamicResource DangerPressedBrush}" />
+                                    <Setter TargetName="Bd" Property="Opacity" Value="1" />
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
                     </Setter.Value>
                 </Setter>
-                <!-- 关闭键吃满最大化顶栏的高度, 另外两颗仍按原尺寸居中。 -->
-                <Style.Triggers>
-                    <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}"
-                                 Value="Maximized">
-                        <Setter Property="Height" Value="Auto" />
-                        <Setter Property="MinHeight" Value="32" />
-                    </DataTrigger>
-                </Style.Triggers>
             </Style>
 
-            <Style x:Key="CapGlyph" TargetType="TextBlock">
-                <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
-                <!-- 标题栏按钮的字号就是 10: 这几个码位(E921/E922/E923/E8BB)本来就是
-                     为"撑满 em 框"设计的, 10 号对应约 10px 墨迹, 正是 Windows 的观感 -->
-                <Setter Property="FontSize" Value="10" />
-                <Setter Property="Foreground"
+            <Style x:Key="CapGlyph" TargetType="Path">
+                <Setter Property="Width" Value="20" />
+                <Setter Property="Height" Value="20" />
+                <!-- ★ 不写 Stretch: 几何坐标已经落在 20 画布内。
+                     最小化那条线的高度是 0, Uniform/Fill 拉伸会拿它当分母, 反而画不出来。 -->
+                <Setter Property="Stretch" Value="None" />
+                <Setter Property="StrokeThickness" Value="1.6" />
+                <Setter Property="StrokeLineJoin" Value="Round" />
+                <Setter Property="StrokeStartLineCap" Value="Round" />
+                <Setter Property="StrokeEndLineCap" Value="Round" />
+                <Setter Property="Stroke"
                         Value="{Binding IconBrush, RelativeSource={RelativeSource AncestorType=UserControl}}" />
             </Style>
 
-            <Style x:Key="CapGlyphClose" TargetType="TextBlock" BasedOn="{StaticResource CapGlyph}">
-                <!-- 平时跟 min/max 一样用主题字色; 鼠标悬停到关闭键上时换成"主题色底上的字色"。
-                     用 TextOnAccentBrush 而不是写死 White: 主题色是可以被用户调成亮黄/浅绿的,
-                     那种底上白叉会直接消失(见 ThemeService.OnAccentFor, 它按亮度挑黑或白)。
-                     触发器只能写在这里: 字形是调用方塞进 Button 的内容, 模板触发器摸不到它。 -->
-                <Setter Property="Foreground"
-                        Value="{Binding IconBrush, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+            <Style x:Key="CapGlyphClose" TargetType="Path" BasedOn="{StaticResource CapGlyph}">
+                <!-- 悬停在关闭键上时换成"红底上的字色"。用 TextOnDangerBrush 而不是写死 White:
+                     色板里它本来就是白色, 但语义是"危险色上的前景", 换色时只需改一处。 -->
                 <Style.Triggers>
                     <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}"
                                  Value="True">
-                        <Setter Property="Foreground" Value="{DynamicResource TextOnAccentBrush}" />
+                        <Setter Property="Stroke" Value="{DynamicResource TextOnDangerBrush}" />
                     </DataTrigger>
                 </Style.Triggers>
             </Style>
         </StackPanel.Resources>
 
         <Button x:Name="BtnMin" Style="{StaticResource CapBtn}" Click="OnMinClick" ToolTip="最小化">
-            <TextBlock Text="&#xE921;" Style="{StaticResource CapGlyph}" />
+            <Path Data="{StaticResource CaptionMinimizeGeometry}" Style="{StaticResource CapGlyph}" />
         </Button>
         <Button x:Name="BtnMax" Style="{StaticResource CapBtn}" Click="OnMaxClick" ToolTip="最大化">
-            <TextBlock x:Name="MaxGlyph" Text="&#xE922;" Style="{StaticResource CapGlyph}" />
+            <Path x:Name="MaxGlyph" Data="{StaticResource CaptionMaximizeGeometry}" Style="{StaticResource CapGlyph}" />
         </Button>
         <Button x:Name="BtnClose" Style="{StaticResource CapBtnClose}"
                 Click="OnCloseClick" ToolTip="关闭">
-            <TextBlock Text="&#xE8BB;" Style="{StaticResource CapGlyphClose}" />
+            <Path Data="{StaticResource CaptionCloseGeometry}" Style="{StaticResource CapGlyphClose}" />
         </Button>
     </StackPanel>
 </UserControl>

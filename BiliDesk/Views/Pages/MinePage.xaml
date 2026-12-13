@@ -133,7 +133,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- 标题行(头部撑到 62: 右上角窗口按钮占 y=4~36, 与其它页面同一套规则) -->
+        <!-- 标题行(头部撑到 62: 右上角窗口按钮占 y=0~44, 与其它页面同一套规则) -->
         <Grid x:Name="PageHeader" Grid.Row="0" Margin="36,20,36,0" MinHeight="62">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Top">
                 <TextBlock Text="&#xE77B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
