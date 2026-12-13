@@ -623,6 +623,26 @@ public class SettingsStore
     /// </summary>
     public bool ImageViewerWindowMaximized { get; set; }
 
+    // ------------------------------------------------------------ 鼠标侧键翻页
+
+    /// <summary>
+    /// 鼠标侧键是否用于「返回上一页 / 前进下一页」(默认开)。
+    /// ★ 与 <see cref="Models.AppSettings.SideKeyNavigationEnabled"/> 是读写契约。
+    /// </summary>
+    public bool SideKeyNavigationEnabled { get; set; } = true;
+
+    /// <summary>
+    /// 「返回上一页」绑定的鼠标键 token(默认 XButton1)。
+    /// ★ 与 <see cref="Models.AppSettings.SideKeyBackButton"/> 是读写契约。
+    /// </summary>
+    public string SideKeyBackButton { get; set; } = SideKeyNavigationPolicy.DefaultBackToken;
+
+    /// <summary>
+    /// 「前进下一页」绑定的鼠标键 token(默认 XButton2)。
+    /// ★ 与 <see cref="Models.AppSettings.SideKeyForwardButton"/> 是读写契约。
+    /// </summary>
+    public string SideKeyForwardButton { get; set; } = SideKeyNavigationPolicy.DefaultForwardToken;
+
     /// <summary>主界面窗口记忆尺寸的合法下限(与 MainWindow.xaml 的 MinWidth/MinHeight 一致)</summary>
     public const int MainWindowMinWidth = 840;
 
@@ -955,6 +975,35 @@ public class SettingsStore
     {
         if (ImageViewerWindowMaximized == value) return;
         ImageViewerWindowMaximized = value;
+        Save();
+    }
+
+    /// <summary>
+    /// 改「鼠标侧键翻页」总开关并落盘。
+    /// ★ 不需要广播: 主窗口在每次鼠标按下时现读该值, 改完立即生效。
+    /// </summary>
+    public void SetSideKeyNavigationEnabled(bool value)
+    {
+        if (SideKeyNavigationEnabled == value) return;
+        SideKeyNavigationEnabled = value;
+        Save();
+    }
+
+    /// <summary>改「返回上一页」的鼠标键并落盘(非法 token 回落默认 XButton1)。</summary>
+    public void SetSideKeyBackButton(string token)
+    {
+        var v = SideKeyNavigationPolicy.ToToken(SideKeyNavigationPolicy.ParseBack(token));
+        if (SideKeyBackButton == v) return;
+        SideKeyBackButton = v;
+        Save();
+    }
+
+    /// <summary>改「前进下一页」的鼠标键并落盘(非法 token 回落默认 XButton2)。</summary>
+    public void SetSideKeyForwardButton(string token)
+    {
+        var v = SideKeyNavigationPolicy.ToToken(SideKeyNavigationPolicy.ParseForward(token));
+        if (SideKeyForwardButton == v) return;
+        SideKeyForwardButton = v;
         Save();
     }
 
@@ -1325,6 +1374,12 @@ public class SettingsStore
         ImageViewerWindowTop = hasImageViewerPos ? s.ImageViewerWindowTop : null;
         ImageViewerWindowMaximized = s.ImageViewerWindowMaximized;
 
+        // 鼠标侧键翻页(2026-12-15): 老配置缺字段 ⇒ 初始化值 true / XButton1 / XButton2,
+        // 与改动前一致。token 一律清洗: 手改配置塞进的未知鼠标键会被回落成默认。
+        SideKeyNavigationEnabled = s.SideKeyNavigationEnabled;
+        SideKeyBackButton = SideKeyNavigationPolicy.ToToken(SideKeyNavigationPolicy.ParseBack(s.SideKeyBackButton));
+        SideKeyForwardButton = SideKeyNavigationPolicy.ToToken(SideKeyNavigationPolicy.ParseForward(s.SideKeyForwardButton));
+
         // 网络缓冲: 老配置缺字段 ⇒ AppSettings 的初始化值 1000(与旧版一致)。
         // ★ 这里仍要夹取: 手改配置可能塞进 0(等于关掉缓冲)或十万(白占内存)。
         // ★ 0 不能直接 Math.Clamp 成 300 —— 那会把"坏了的值"悄悄推进最容易卡的那一档。
@@ -1570,6 +1625,9 @@ public class SettingsStore
         ImageViewerWindowLeft = ImageViewerWindowLeft,
         ImageViewerWindowTop = ImageViewerWindowTop,
         ImageViewerWindowMaximized = ImageViewerWindowMaximized,
+        SideKeyNavigationEnabled = SideKeyNavigationEnabled,
+        SideKeyBackButton = SideKeyBackButton,
+        SideKeyForwardButton = SideKeyForwardButton,
         NetworkCachingMs = NetworkCachingMs,
         AutoBufferPolicy = AutoBufferPolicy,
         VideoOutputMode = VideoOutputMode,

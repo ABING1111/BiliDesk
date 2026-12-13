@@ -885,6 +885,67 @@ public class SettingsViewModel : ObservableObject
         _resetAllShortcutsCommand?.RaiseCanExecuteChanged();
     }
 
+    // ---------------- 鼠标侧键翻页(2026-12-15) ----------------
+    //
+    // 侧键不是键盘键, 进不了 ShortcutCatalog(那套只认 Key 枚举); 这里单独一组:
+    // 一个总开关 + 两个方向各自选鼠标键。规则/清洗在 Helpers.SideKeyNavigationPolicy,
+    // 落盘在 SettingsStore, 主窗口在鼠标按下时现读 —— 改完立即生效。
+
+    private static readonly IReadOnlyList<SideKeyChoice> SideKeyChoices = SideKeyNavigationPolicy.CreateChoices();
+
+    /// <summary>鼠标侧键翻页总开关(默认开)。关闭后侧键不再翻页, 但保留各方向已选的键。</summary>
+    public bool SideKeyNavigationEnabled
+    {
+        get => Svc.Settings.SideKeyNavigationEnabled;
+        set
+        {
+            if (value == Svc.Settings.SideKeyNavigationEnabled) return;
+            Svc.Settings.SetSideKeyNavigationEnabled(value);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SideKeyNavigationHint));
+        }
+    }
+
+    /// <summary>开关下面那行说明: 关闭时明确告诉用户侧键不再翻页。</summary>
+    public string SideKeyNavigationHint => Svc.Settings.SideKeyNavigationEnabled
+        ? "用鼠标侧键(默认后侧键返回、前侧键前进)在页面历史里后退 / 前进"
+        : "已关闭: 鼠标侧键不再翻页; 各方向选过的按键会保留, 重新打开即恢复";
+
+    /// <summary>两个下拉框共用的鼠标键选项(含「不使用」)。</summary>
+    public IReadOnlyList<SideKeyChoice> SideKeyButtonOptions => SideKeyChoices;
+
+    /// <summary>「返回上一页」当前选择的鼠标键。</summary>
+    public SideKeyChoice SideKeyBackSelected
+    {
+        get => FindSideKeyChoice(Svc.Settings.SideKeyBackButton, SideKeyButton.XButton1);
+        set
+        {
+            if (value == null || Svc.Settings.SideKeyBackButton == value.Token) return;
+            Svc.Settings.SetSideKeyBackButton(value.Token);
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>「前进下一页」当前选择的鼠标键。</summary>
+    public SideKeyChoice SideKeyForwardSelected
+    {
+        get => FindSideKeyChoice(Svc.Settings.SideKeyForwardButton, SideKeyButton.XButton2);
+        set
+        {
+            if (value == null || Svc.Settings.SideKeyForwardButton == value.Token) return;
+            Svc.Settings.SetSideKeyForwardButton(value.Token);
+            OnPropertyChanged();
+        }
+    }
+
+    private static SideKeyChoice FindSideKeyChoice(string? token, SideKeyButton fallback)
+    {
+        var parsed = SideKeyNavigationPolicy.ParseToken(token, fallback);
+        var canonical = SideKeyNavigationPolicy.ToToken(parsed);
+        return SideKeyChoices.FirstOrDefault(c => string.Equals(c.Token, canonical, StringComparison.Ordinal))
+               ?? SideKeyChoices[0];
+    }
+
     // ---------------- 软件缩放(2026-10-06; 2026-11-29 改拖动提交模型) ----------------
     //
     // ★ 与"系统 DPI 缩放"是两件事: 那个由 Windows 管、作用于所有程序; 这个是本程序自己缩界面。

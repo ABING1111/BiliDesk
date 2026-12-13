@@ -239,6 +239,14 @@ public static class SettingsSearchCatalog
         // 分组直接用目录里的分组名(界面上就是那张卡片的区块标题)。
         list.Add(new SettingsSearchEntry(TabShortcut, TabTitles[TabShortcut], "快捷键", "自定义按键",
             "快捷键 按键 改键 组合键 恢复默认"));
+        // 鼠标侧键翻页(2026-12-15): 与键盘快捷键分开的独立一组, 必须同步进静态索引
+        // (SettingsSearchTests 会数 SettingsTabs.xaml 的标题行数核对)。
+        list.Add(new SettingsSearchEntry(TabShortcut, TabTitles[TabShortcut], "鼠标侧键", "鼠标侧键翻页",
+            "侧键 鼠标 后退 前进 翻页 返回 上一页 下一页 禁用 关闭 开关"));
+        list.Add(new SettingsSearchEntry(TabShortcut, TabTitles[TabShortcut], "鼠标侧键", "后退按键",
+            "侧键 后退 返回 上一页 改键 按键 鼠标键", locateTitle: "后退按键"));
+        list.Add(new SettingsSearchEntry(TabShortcut, TabTitles[TabShortcut], "鼠标侧键", "前进按键",
+            "侧键 前进 下一页 改键 按键 鼠标键", locateTitle: "前进按键"));
         foreach (var d in ShortcutCatalog.All)
         {
             list.Add(new SettingsSearchEntry(

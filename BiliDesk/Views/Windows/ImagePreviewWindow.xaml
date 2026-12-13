@@ -200,7 +200,7 @@
                        LineHeight="{DynamicResource Lh170}" />
         </Border>
 
-        <!-- 顶栏: 标题 + 关闭; 空白处由 WindowChrome 接管拖动/双击最大化 -->
+        <!-- 顶栏: 标题 + 最小化 / 最大化 / 关闭; 空白处由 WindowChrome 接管拖动/双击最大化 -->
         <Grid VerticalAlignment="Top" Height="44">
             <Border IsHitTestVisible="False">
                 <Border.Background>
@@ -213,21 +213,45 @@
 
             <TextBlock x:Name="TitleText"
                        Text="图片预览"
-                       Margin="16,0,64,0" VerticalAlignment="Center"
+                       Margin="16,0,150,0" VerticalAlignment="Center"
                        Foreground="#F0F0F0"
                        FontSize="{DynamicResource Fs130}"
                        TextTrimming="CharacterEllipsis" />
 
-            <Button x:Name="CloseButton"
-                    Style="{StaticResource ViewerIconButtonStyle}"
-                    Width="44" Height="44"
-                    HorizontalAlignment="Right" VerticalAlignment="Top"
-                    shell:WindowChrome.IsHitTestVisibleInChrome="True"
-                    Click="OnCloseClick" ToolTip="关闭 (Esc)">
-                <TextBlock Text="&#xE711;"
-                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                           FontSize="14" Foreground="#F2F2F2" />
-            </Button>
+            <!-- 最小化 / 最大化(还原) / 关闭(2026-12-15 用户要求补上最小化和最大化)。
+                 三颗都是 44×44 的方形悬停块, 与顶栏同高; 每个都要显式
+                 IsHitTestVisibleInChrome —— 顶栏被 WindowChrome 当成拖动条, 漏了就是"点了没反应"。
+                 图标用 Segoe Fluent 的窗口控制字形(与系统按钮同一套观感), 深色画面上固定白色。 -->
+            <StackPanel Orientation="Horizontal"
+                        HorizontalAlignment="Right" VerticalAlignment="Top">
+                <Button x:Name="MinimizeButton"
+                        Style="{StaticResource ViewerIconButtonStyle}"
+                        Width="44" Height="44"
+                        shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                        Click="OnMinimizeClick" ToolTip="最小化">
+                    <TextBlock Text="&#xE921;"
+                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                               FontSize="14" Foreground="#F2F2F2" />
+                </Button>
+                <Button x:Name="MaximizeButton"
+                        Style="{StaticResource ViewerIconButtonStyle}"
+                        Width="44" Height="44"
+                        shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                        Click="OnMaximizeClick" ToolTip="最大化">
+                    <TextBlock x:Name="MaximizeGlyph" Text="&#xE922;"
+                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                               FontSize="14" Foreground="#F2F2F2" />
+                </Button>
+                <Button x:Name="CloseButton"
+                        Style="{StaticResource ViewerIconButtonStyle}"
+                        Width="44" Height="44"
+                        shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                        Click="OnCloseClick" ToolTip="关闭 (Esc)">
+                    <TextBlock Text="&#xE711;"
+                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                               FontSize="14" Foreground="#F2F2F2" />
+                </Button>
+            </StackPanel>
         </Grid>
 
         <!--

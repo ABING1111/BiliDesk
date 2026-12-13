@@ -146,6 +146,9 @@ public partial class ImagePreviewWindow : FluentWindow
 
         PreviewImage.SizeChanged += (_, _) => UpdateZoomText();
         KeyDown += OnKey;
+        // 鼠标侧键 = 退出查看器(2026-12-15 用户要求"补上侧键退出")。挂在窗口隧道上,
+        // 画面/工具条上的控件(会吃掉普通 MouseDown)也挡不住它。
+        PreviewMouseDown += OnViewerPreviewMouseDown;
         Closed += OnClosed;
         UpdateToolbar();
     }
@@ -1079,6 +1082,39 @@ public partial class ImagePreviewWindow : FluentWindow
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
 
+    private void OnMinimizeClick(object sender, RoutedEventArgs e)
+        => WindowState = WindowState.Minimized;
+
+    private void OnMaximizeClick(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState == WindowState.Maximized
+            ? WindowState.Normal
+            : WindowState.Maximized;
+        UpdateMaximizeGlyph();
+    }
+
+    /// <summary>最大化时图标变成"还原"(两个方框), 提示语也跟着换; 与 View/WindowButtons 同一套字形。</summary>
+    private void UpdateMaximizeGlyph()
+    {
+        if (MaximizeGlyph == null) return;
+        var maximized = WindowState == WindowState.Maximized;
+        MaximizeGlyph.Text = maximized ? "\uE923" : "\uE922";
+        MaximizeButton.ToolTip = maximized ? "向下还原" : "最大化";
+    }
+
+    /// <summary>
+    /// 鼠标侧键(拇指键) = 退出查看器(2026-12-15)。两边的侧键都认 —— 用户不必记哪边是"退",
+    /// 看图时随手按一个就能关掉。★ 用隧道(Preview): 画面层自己的 MouseDown 处理会吃掉冒泡事件。
+    /// </summary>
+    private void OnViewerPreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.XButton1 || e.ChangedButton == MouseButton.XButton2)
+        {
+            e.Handled = true;
+            Close();
+        }
+    }
+
     private void OnPrevClick(object sender, RoutedEventArgs e) => Navigate(-1);
 
     private void OnNextClick(object sender, RoutedEventArgs e) => Navigate(+1);
@@ -1404,6 +1440,8 @@ public partial class ImagePreviewWindow : FluentWindow
     protected override void OnStateChanged(EventArgs e)
     {
         base.OnStateChanged(e);
+        // 最大化/还原时切换右上角那颗按钮的图标与提示(与 WindowButtons 同款逻辑)。
+        UpdateMaximizeGlyph();
         if (_closed || !IsLoaded) return;
 
         // 用 Loaded 优先级补采: 状态刚变化时 ActualWidth/Height 可能还是旧值。

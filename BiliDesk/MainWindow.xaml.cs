@@ -295,9 +295,11 @@ public partial class MainWindow : FluentWindow
     /// <summary>
     /// 鼠标侧键 = 页面「返回 / 前进」(2026-11-29 用户要求: 侧键包含前进 + 返回页面)。
     ///
-    /// 按键映射(用户确认的标准映射):
+    /// 默认按键映射(用户确认的标准映射):
     ///   · 后侧键 XButton1 = 返回上一页;
     ///   · 前侧键 XButton2 = 前进到下一页。
+    /// ★ 2026-12-15 起这两颗键可在设置里关闭或改成别的鼠标键(见 Helpers.SideKeyNavigationPolicy),
+    ///   下面用 binding.IsBack / IsForward 判定, 不再写死 XButton1 / XButton2。
     /// 语义是**浏览器式页面历史**(见 MainViewModel / PageHistory): 主窗口里任何切页都会被记住,
     /// 返回能回到上一页(包括首页 / 设置等导航页), 前进能重做刚返回掉的那一页。
     ///
@@ -309,16 +311,34 @@ public partial class MainWindow : FluentWindow
     /// </summary>
     private void OnPreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ChangedButton == MouseButton.XButton1)
+        // 侧键映射自 2026-12-15 起可在设置里关闭或改成别的鼠标键(见 Helpers.SideKeyNavigationPolicy)。
+        // ★ 每次鼠标按下都现读配置: 用户改完设置立刻生效, 不需要重启/事件广播。
+        var binding = SideKeyNavigationPolicy.Resolve(
+            Svc.Settings.SideKeyNavigationEnabled,
+            Svc.Settings.SideKeyBackButton,
+            Svc.Settings.SideKeyForwardButton);
+        if (!binding.Enabled) return;
+
+        var button = ToSideKeyButton(e.ChangedButton);
+        if (binding.IsBack(button))
         {
             if (TrySideBack()) e.Handled = true;
             return;
         }
-        if (e.ChangedButton == MouseButton.XButton2)
+        if (binding.IsForward(button))
         {
             if (TrySideForward()) e.Handled = true;
         }
     }
+
+    /// <summary>WPF 鼠标键 → 侧键策略枚举(与 WPF 的换算只在这里做, 策略本身可单测)。</summary>
+    private static SideKeyButton ToSideKeyButton(MouseButton button) => button switch
+    {
+        MouseButton.XButton1 => SideKeyButton.XButton1,
+        MouseButton.XButton2 => SideKeyButton.XButton2,
+        MouseButton.Middle => SideKeyButton.Middle,
+        _ => SideKeyButton.None,
+    };
 
     /// <summary>侧键「返回」: 先逐层收内层(动态详情 / 分区面板 / 内嵌页), 再退页面历史。</summary>
     private bool TrySideBack()

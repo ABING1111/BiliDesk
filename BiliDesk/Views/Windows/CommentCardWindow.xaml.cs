@@ -54,6 +54,8 @@ public partial class CommentCardWindow : Window
 
         Loaded += OnLoaded;
         PreviewKeyDown += OnPreviewKeyDown;
+        // 鼠标侧键 = 关闭评论卡片(2026-12-15 用户要求"给评论卡片补上侧键退出")。
+        PreviewMouseDown += OnPreviewMouseDown;
         Closed += OnClosed;
 
         if (owner != null)
@@ -209,6 +211,19 @@ public partial class CommentCardWindow : Window
         if (e.Key != Key.Escape) return;
         Dismiss();
         e.Handled = true;
+    }
+
+    /// <summary>
+    /// 鼠标侧键 = 关闭卡片(2026-12-15)。两边的侧键都认, 与图片查看器同一套手感;
+    /// 走隧道(Preview)是为了抢在遮罩/卡片内容的 MouseDown 之前。
+    /// </summary>
+    private void OnPreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.XButton1 || e.ChangedButton == MouseButton.XButton2)
+        {
+            Dismiss();
+            e.Handled = true;
+        }
     }
 
     private void OnClosed(object? sender, EventArgs e)
