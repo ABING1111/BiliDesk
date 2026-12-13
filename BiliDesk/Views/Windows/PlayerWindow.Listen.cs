@@ -274,11 +274,11 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
-    /// 聆听态的视觉开关(**唯一改 ListenOverlay / 顶栏按钮形态的地方**)。
-    /// 收在一个方法里: 顶栏按钮的文案与 ToolTip、遮罩的显隐要跟着状态换,
-    /// 散着写必然出现"按钮文案变了但遮罩没出来"这种半状态。
-    /// ★ 2026-11-22 用户要求去掉聆听态的强调色高亮: 胶囊不再铺底色、耳机图标也不再藏,
-    ///   顶栏唯一的视觉变化就是文案。悬停/按下反馈由样式负责, 与状态无关。
+    /// 聆听态的视觉开关(**唯一改 ListenOverlay / 顶栏按钮 ToolTip 的地方**)。
+    /// 收在一个方法里: 按钮提示、遮罩的显隐要跟着状态换, 散着写必然出现
+    /// "按钮说听视频、实际播的是音轨"这种半状态。
+    /// ★ 2026-12-13 用户要求把「听视频」从胶囊改成图标按钮(与旁边三颗窗口按钮一致),
+    ///   顶栏不再有「正在聆听 m:ss」文字, 状态由整块 ListenOverlay 表达; 秒数只写进 ToolTip。
     /// </summary>
     private void ApplyListenMode(bool on)
     {
@@ -296,10 +296,10 @@ public partial class PlayerWindow : FluentWindow
             ControlBar.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
 
         // 字幕层在聆听态由歌词区代替; 退出时由 RefreshSubtitleNow 的下一跳心跳恢复。
-        if (ListenLabelText != null)
-            ListenLabelText.Text = on ? FormatListenLabel() : "听视频";
         if (BtnListen != null)
-            BtnListen.ToolTip = on ? "退出听视频" : "听视频 (只播声音, 省流量)";
+            BtnListen.ToolTip = on
+                ? "退出听视频 · " + FormatListenLabel()
+                : "听视频 (只播声音, 省流量)";
 
         if (on)
         {
@@ -321,10 +321,9 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
-    /// 聆听中的完整文案: 「正在聆听 m:ss」。秒数取自播放位置, 每秒由 UpdateListenLabel 刷。
+    /// 聆听中的完整文案: 「正在聆听 m:ss」。秒数取自播放位置, 每秒由 UpdateListenLabel 刷进 ToolTip。
     ///
-    /// ★ 2026-10-07: 抽成FormatListenLabel(), 因为胶囊现在只有**一个** TextBlock,
-    ///   初次进入与每秒刷新都必须调同一个函数, 否则两处格式会走偏。
+    /// ★ 抽成 FormatListenLabel(): 进入聆听态与每秒刷新必须调同一个函数, 否则两处格式会走偏。
     /// </summary>
     private string FormatListenLabel()
     {
@@ -343,8 +342,8 @@ public partial class PlayerWindow : FluentWindow
 
     private void UpdateListenLabel()
     {
-        if (ListenLabelText == null || !_isListenMode) return;
-        ListenLabelText.Text = FormatListenLabel();
+        if (BtnListen == null || !_isListenMode) return;
+        BtnListen.ToolTip = "退出听视频 · " + FormatListenLabel();
     }
 
     /// <summary>封面图: 异步取一次(解码宽度按显示尺寸的两倍, 够清晰又不浪费内存)</summary>
@@ -523,8 +522,11 @@ public partial class PlayerWindow : FluentWindow
     {
         if (ListenPlayButton == null) return;
         var playing = _mp?.IsPlaying == true;
-        // ★ 固定白色: 聆听态覆盖层永远是深色底(见 ListenOverlay), 不能跟浅色控制栏一起变深。
-        ListenPlayButton.Content = playing ? CreatePauseIcon(Brushes.White) : CreatePlayIcon(Brushes.White);
+        // ★ 2026-12-13: 聆听态现在也支持浅色底(见 PlayerChromeListenSurfaceBrush), 播放键那颗
+        //   实心圆用的是 AccentBrush —— 图标必须取 TextOnAccentBrush(由 ThemeService 按强调色亮度
+        //   算出来), 不能写死白色; 浅色底/浅强调色下白图标会糊掉。
+        var iconBrush = PlayerChromeBrush("TextOnAccentBrush", Brushes.White);
+        ListenPlayButton.Content = playing ? CreatePauseIcon(iconBrush) : CreatePlayIcon(iconBrush);
         ListenPlayButton.ToolTip = playing ? "暂停" : "播放";
         if (ListenStatusText != null)
             ListenStatusText.Text = playing ? "正在听 · 仅加载音频" : "已暂停 · 仅加载音频";

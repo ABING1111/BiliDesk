@@ -351,7 +351,21 @@
                         <Border x:Name="Bd" Background="Transparent" CornerRadius="8"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"
-                                              TextElement.Foreground="{TemplateBinding Foreground}" />
+                                              TextElement.Foreground="{TemplateBinding Foreground}">
+                                <!-- ★★★ 2026-12-13 修"深色控制栏 + 浅色应用主题时, 听视频页文字糊进背景":
+                                     全局隐式 TextBlock 样式带 Foreground setter, 优先级高于继承 —— 于是
+                                     Content="字幕" 这类字符串生成的 TextBlock、以及按钮里没写 Foreground 的
+                                     内层 TextBlock(±10 / 图标), 全部拿到 **应用主题** 的 TextPrimaryBrush
+                                     (浅色主题=深灰), 压在深色播放器浮层上就等于看不见。
+                                     在这棵子树里放一个同名隐式样式把它挡掉, 让文字重新走
+                                     ContentPresenter 的 TextElement.Foreground(= 按钮 Foreground, 即播放器配色)。
+                                     与 IconButtonStyle 里那个补丁同一个套路, 别再删。 -->
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock" BasedOn="{x:Null}">
+                                        <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -614,8 +628,10 @@
         </Style>
 
         <Style x:Key="ListenProgressBarStyle" TargetType="ProgressBar">
-            <Setter Property="Background" Value="#26FFFFFF" />
-            <Setter Property="Foreground" Value="#F2FFFFFF" />
+            <!-- ★ 2026-12-13: 聆听态补浅色支持 —— 轨道与已播段不能写死白色了, 走播放器浮层色板。
+                 深色下仍是 15% 白 / 95% 白, 浅色下自动变成 16% 黑 / 90% 黑(见 PlayerChromeTrack*)。 -->
+            <Setter Property="Background" Value="{DynamicResource PlayerChromeTrackBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource PlayerChromeTrackFillBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Height" Value="3" />
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -1317,67 +1333,6 @@
             <Setter Property="Margin" Value="0,0,6,0" />
         </Style>
 
-        <!--
-            ============ 「听视频」幽灵按钮(设计稿 听视频.html) ============
-
-            只有一个变体(幽灵)和两种状态(待命 / 聆听中)。要点:
-              · 高度 40 与旁边按钮齐平; 圆角 pill; 图标 18px; 左右内边距 18; 图文间距 9。
-              · **待命**: 透明底 + 次要文字色。**无边框**(2026-10-06 用户要求去除
-                "隐约可见的胶囊边缘" —— 原来 1px 描边在顶栏底色上有对比度, 形成
-                可见的胶囊轮廓; 现在 BorderThickness=0, 只在悬停/按下时给底色)。
-              · **聆听中**: 与待命**同一套底色/前景**, 只有文案换成「正在聆听 m:ss」。
-              · ★ 声波条不能靠 Storyboard 逐条写: 五根条的延迟/高度各不相同, 在 XAML 里要写
-                 五组 BeginStoryboard。这里改成代码驱动的 DispatcherTimer(见 _listenWaveTimer),
-                 顺带解决"退出聆听后动画还在跑"这个必然会被踩的坑 —— 定时器可以一处停掉。
-            ★ 文案只用「听视频 / 正在聆听 m:ss」: 设计稿第 05 节明确不写"AI"二字,
-              且必须能取消(再点一次回到待命)。
-
-            ★★★ 2026-11-22 用户要求: **去掉聆听态的强调色高亮**, 只让文字变化。
-                 原来聆听中是把整颗胶囊铺成主题强调色(再配深色文字), 观感像一颗
-                 "亮着的状态灯"; 用户希望它安静地留在顶栏里, 只靠「正在聆听 m:ss」
-                 这行字表达状态。所以这里**没有** on 态触发器, 待命/聆听共用同一底色;
-                 悬停/按下反馈保留(那是交互反馈, 不是状态高亮)。
-                 强调色仍用在聆听画面的大波纹上(见 ListenBigWaveBar)。
-        -->
-        <Style x:Key="ListenGhostBtn" TargetType="Button">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Height" Value="40" />
-            <Setter Property="Padding" Value="18,0" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" CornerRadius="20"
-                                Background="{TemplateBinding Background}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"
-                                              TextElement.Foreground="{TemplateBinding Foreground}" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <!-- 设计稿: 悬停时墨黑反转。本工程用主题的悬停底色 + 主文字色代替
-                                     (顶栏底色是主题色, 硬写墨黑在深色主题下反而看不见) -->
-                                <Setter TargetName="Bd" Property="Background"
-                                        Value="{DynamicResource ControlFillHoverBrush}" />
-                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background"
-                                        Value="{DynamicResource ControlFillPressedBrush}" />
-                            </Trigger>
-                            <!-- 聆听态不再铺强调色底(2026-11-22 用户要求"只让文字变化"),
-                                 状态仅由 ListenLabelText 的文案表达。 -->
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
         <!-- ============ 播完页动作按钮(2026-12-05) ============
              参考图是"竖排 图标 + 文字"的一排动作: 重播 / 点赞 / 投币 / 收藏 / 分享。
              ★ 底色与文字全部写死白系: 这一整页压在**模糊封面**上, 跟着主题走会在
@@ -1469,71 +1424,27 @@
                            TextTrimming="CharacterEllipsis" Text="播放器" />
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
-                    <!-- 「听视频」入口(2026-10-06 新增, 用户要求放播放器右上角, 设计参考 听视频.html)。
-                         幽灵胶囊: 待命 = 透明底 + 耳机图标 + "听视频";
-                         聆听中 = 同一颗胶囊, 只把文案换成 "正在聆听 m:ss"(由 ApplyListenMode 切换)。
-                         ★ 2026-11-22 用户要求去掉聆听态的强调色高亮: 不再铺实心底、
-                           也不再藏耳机图标, 状态只靠文案表达(见 ListenGhostBtn 的说明)。
-                         ★ 2026-10-06 用户要求"胶囊里的音频波纹去掉, 只保留视频播放器的":
-                           胶囊内原先叠了 5 根小波条(现已删除), 聆听态画面里那组大波纹保留。
-                         ★ 两段文案的宽度差很多("听视频" 3 字 vs "正在聆听 0:00"), 所以用**一个 TextBlock**
-                           整体换文案(见下方说明): 不再叠放, 宽度由当前内容决定。
+                    <!-- 「听视频」入口(2026-10-06 新增; 2026-12-13 用户要求"做成按钮, 不再是胶囊")。
+                         现在与右边三颗窗口按钮同一种控件: 34×34 透明方按钮 + 17px Segoe Fluent 线性图标
+                         (E7F6 耳机), 常态无底、悬停/按下有反馈 —— 一排四颗并排, 尺寸与笔画完全一致。
+                         ★ 状态不再靠顶栏文字表达: 聆听态由整块 ListenOverlay 表达; 按钮的 ToolTip
+                           会显示「退出听视频 · 正在聆听 m:ss」(见 UpdateListenLabel)。
                          ★ 直播 / 本地文件不给这个入口(见 UpdateListenButtonState): 直播是连续流、
                            本地文件没有独立音轨, 点了只会失败。 -->
-                    <Button x:Name="BtnListen" Style="{StaticResource ListenGhostBtn}"
-                            Margin="0,0,8,0"
-                            Click="OnListenToggleClick"
+                    <Button x:Name="BtnListen" Style="{StaticResource BareIconButtonStyle}"
+                            Width="34" Height="34"
+                            ToolTip="听视频 (只播声音, 省流量)" Click="OnListenToggleClick"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <!-- 待命/聆听态都用这一个耳机图标(lucide headphones 路径, 与设计稿一致)。
-                                 ★ 2026-11-22 用户要求"聆听时只让文字变化": 图标不再在聆听态藏起来,
-                                   两种状态都显示, 状态只由文案表达。
-                                 ★ 2026-10-06 用户要求"去掉胶囊里的音频波纹, 只保留视频播放器的":
-                                   这里原来还叠了一个 ListenWavePanel(5 根小波条), 与耳机图标同位切换 ——
-                                   5 根 20px 高的细条挤在 20×18 的格子里, 既看不清又和耳机图标打架。
-                                   现在胶囊里只有耳机图标; 聆听态画面里那组大波纹
-                                   (BigWave1~7, 见下方聆听态区)保留不动。 -->
-                            <Grid Width="20" Height="18" VerticalAlignment="Center">
-                                <Path x:Name="ListenHeadIcon" Width="18" Height="18" Stretch="Uniform"
-                                      HorizontalAlignment="Center"
-                                      Fill="Transparent"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      StrokeThickness="2" StrokeLineJoin="Round"
-                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                      Data="M3,14 L6,14 A2,2 0 0 1 8,16 L8,19 A2,2 0 0 0 10,21 L11,21 A2,2 0 0 0 13,19 L13,16 A2,2 0 0 1 15,14 L18,14 M21,18 L21,12 A9,9 0 0 0 3,12 L3,18" />
-                            </Grid>
-                            <!-- ★★ 2026-10-07 用户要求"整句话视为一个整体元素, 不拆分":
-                                   这里原来把「听视频」与「正在聆听 m:ss」做成**两个 TextBlock 叠放**
-                                   (ListenLabel / ListenLabelOn), 靠切 Opacity 换文案。
-                                   那个做法有两个治不好的毛病:
-                                     ① Grid 宽度取两者最大值, 而「正在聆听 00:01」用 Consolas 等宽字体
-                                        (约 100px) 比「听视频」(约 42px) 宽得多 ⇒ 待命态下胶囊
-                                        一半是空档, 文字被挤在一侧, 深浅色主题下观感都别扭;
-                                     ② 切换瞬间宽度会变, 顶栏右对齐的那排按钮跟着挪一下。
-                                   现在改成**一个 TextBlock**, 文案整体由代码写入(见
-                                   UpdateListenLabel): 布局只管"一个元素居中", 宽度自然由内容决定,
-                                   不再有叠放/对齐/宽度跳变这三件事。
-
-                                   ★ 水平垂直都居中: HorizontalAlignment/VerticalAlignment 写在
-                                     TextBlock 上, 外层 Grid 与 StackPanel 也各自居中 —— 三层都居中才
-                                     不会在 Padding 里偏。
-                                   ★ 深浅色一致: 前景用 Foreground 绑 Button(待命/聆听同一套颜色),
-                                     不写死任何颜色; 等宽字体用 "Consolas, Segoe UI" 带回退,
-                                     Consolas 缺失时退到 Segoe UI 也不会变形。 -->
-                            <TextBlock x:Name="ListenLabelText" Text="听视频"
-                                       FontSize="{DynamicResource Fs140}"
-                                       FontFamily="Consolas, Segoe UI"
-                                       Margin="9,0,0,0"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                                       TextAlignment="Center"
-                                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                        </StackPanel>
+                        <TextBlock Text="&#xE7F6;"
+                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                   FontSize="17" />
                     </Button>
 
                     <!-- 窗口置顶(2026-12-05, 用户要求): 让播放器浮在其它窗口之上, 再点一次取消。
                          ★ 放在「听视频」与「小窗」之间: 三者都是窗口级控件, 排在一起。
-                         ★ 用 Segoe 字形而不是自绘矢量: 专业字体的图钉形状比自绘的好看得多
-                           (2026-12-05 试过自绘矢量, 用户明确反馈"太丑了, 还没有原来的好看")。
+                         ★ 2026-12-13 用户要求"四颗图标风格与大小统一": 图钉/耳机/小窗/铺满全部改用
+                           Segoe Fluent 线性字形, FontSize 一律 17。以前小窗是自绘矢量(1.2px 描边),
+                           与 14px 字形并排时一粗一细、一大一小, 一眼就是两套东西。
                          ★★ 选中态**不换字形**、只换配色 + 加淡底:
                            E842(实心图钉)在 Segoe 里是**没有针的实心块**, 换过去就看不出是图钉了
                            (用户截图: "图钉选中存在问题")。所以两态都用 E718, 区别在:
@@ -1551,26 +1462,25 @@
                             shell:WindowChrome.IsHitTestVisibleInChrome="True">
                         <TextBlock x:Name="AlwaysOnTopGlyph" Text="&#xE718;"
                                    FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                   FontSize="14" />
+                                   FontSize="17" />
                     </Button>
 
                     <!-- 小窗播放(2026-11-25, issue #127): 播放器缩成一颗置顶的 16:9 小窗, 浮在别的
                          窗口上面 —— 给"边打游戏边看攻略视频"用。顶栏与信息栏都收起, 小窗里靠浮层
                          右上角的小窗栏(MiniWindowBar)只留还原 / 关闭, 小窗里按住上边缘拖动, Esc 也能还原。
-                         ★ 图标用自带的矢量(Themes/FloatingIcons.xaml), 描边色绑按钮前景 ——
-                           全局隐式 TextBlock 样式会吃掉字体字形的前景色(铺满窗口按钮踩过的坑)。 -->
+                         ★ 图标用自带的矢量(Themes/FloatingIcons.xaml 的 MiniWindowIconGeometry):
+                           2026-12-13 一度换成 Segoe 字形 E93A, 用户反馈"形状反直觉、没以前好看"
+                           (那个字形的外框缺了左上/右下两个角), 于是改回这颗"大窗口 + 右下角小窗口"的
+                           画中画矢量。尺寸 18 与字形一致, 线宽 1.3 —— 与 17px 字形的实际笔画等粗,
+                           不再是一粗一细。描边色绑按钮前景(字体会被全局隐式 TextBlock 样式吃掉颜色)。 -->
                     <Button x:Name="BtnMiniWindow" Style="{StaticResource BareIconButtonStyle}"
                             Width="34" Height="34"
                             ToolTip="小窗播放（置顶小窗）" Click="OnMiniWindowClick"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True">
-                        <!-- ★ 描边从 1.6 降到 **1.2**(2026-12-05 用户要求三颗图标粗细统一):
-                             同排的图钉/铺满是 14px Segoe 字形, 实测其线宽就是 1px;
-                             矢量 18px/1.6px 实测线宽 2px, 与字形并排时明显一粗一细。
-                             1.2 才是与字形对齐的那一档(实测 1px), 尺寸 18px 保持不变。 -->
                         <Path Data="{StaticResource MiniWindowIconGeometry}" Width="18" Height="18"
                               Stretch="Uniform"
                               Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                              StrokeThickness="1.2" StrokeLineJoin="Round"
+                              StrokeThickness="1.3" StrokeLineJoin="Round"
                               StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                     </Button>
 
@@ -1596,7 +1506,7 @@
                             shell:WindowChrome.IsHitTestVisibleInChrome="True">
                         <TextBlock x:Name="FillWindowGlyph" Text="&#xE9A6;"
                                    FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                   FontSize="14" />
+                                   FontSize="17" />
                     </Button>
 
                     <!-- 上一个 / 下一个视频(2026-11-25, 用户要求: 箭头表示 —— 左 = 上一个, 右 = 下一个;
@@ -1745,17 +1655,14 @@
                                    照常落到 VideoAreaRoot 上; 这层只是"看"的。
                                  ★ 层级: 放在弹幕层之后、加载遮罩之前 —— 弹出的是"正在加载"而不是
                                    垫在它下面。控制栏在它之后声明, 所以仍然压在它上面(可操作)。
-                                 ★ 背景用深色渐变(不跟主题走): 它替代的是视频画面, 浅色主题下
-                                   用浅底会看着像"画面坏了"。 -->
+                                 ★ 2026-12-13 起**跟随播放器浮层配色**(PlayerChromeListenSurfaceBrush):
+                                   它替代的是视频画面, 所以不能直接用页面底色(会和顶栏/信息栏糊成一片);
+                                   但深色模式下必须仍是近黑音乐播放器底, 浅色模式下则是与视频边带同色的
+                                   暖白 —— 用户要求"给听视频加上浅色模式的支持", 白面板上不能再用白字。
+                                   色值在 Themes/Colors.*.xaml, 由 ThemeService 的覆盖字典支持"强制浅/深色"。 -->
                             <Grid x:Name="ListenOverlay" Visibility="Collapsed" IsHitTestVisible="False"
-                                  PreviewMouseLeftButtonDown="OnListenOverlayMouseDown">
-                                <Grid.Background>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0.6,1">
-                                        <GradientStop Color="#1A1A1F" Offset="0" />
-                                        <GradientStop Color="#101013" Offset="0.62" />
-                                        <GradientStop Color="#0B0B0D" Offset="1" />
-                                    </LinearGradientBrush>
-                                </Grid.Background>
+                                  PreviewMouseLeftButtonDown="OnListenOverlayMouseDown"
+                                  Background="{DynamicResource PlayerChromeListenSurfaceBrush}">
                                 <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled"
                                               PanningMode="VerticalOnly">
                                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -1771,7 +1678,7 @@
                                                  HorizontalAlignment="Center" MaxWidth="420">
                                             <Border x:Name="ListenCoverHost" Width="360" Height="203"
                                                     CornerRadius="18" ClipToBounds="True"
-                                                    Background="#1FFFFFFF">
+                                                    Background="{DynamicResource PlayerChromeItemSelectedBrush}">
                                                 <Grid>
                                                     <Border x:Name="ListenCoverBackdrop" Opacity="0.55">
                                                         <Border.Effect>
@@ -1780,7 +1687,8 @@
                                                     </Border>
                                                     <Image x:Name="ListenCover" Stretch="Uniform" />
                                                     <TextBlock x:Name="ListenCoverPlaceholder"
-                                                               Text="正在加载封面…" Foreground="#8F8F9A"
+                                                               Text="正在加载封面…"
+                                                               Foreground="{DynamicResource PlayerChromeTextTertiaryBrush}"
                                                                FontSize="{DynamicResource Fs125}" Cursor="Hand"
                                                                MouseLeftButtonDown="OnListenCoverClick"
                                                                HorizontalAlignment="Center"
@@ -1791,14 +1699,17 @@
 
                                         <TextBlock x:Name="ListenOverlayTitle" Text="" FontSize="{DynamicResource Fs190}"
                                                    FontWeight="SemiBold"
-                                                   Foreground="#F2F2F4" HorizontalAlignment="Center"
+                                                   Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}"
+                                                   HorizontalAlignment="Center"
                                                    Margin="0,20,0,0" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
                                                    MaxHeight="{DynamicResource Mh26x2}" TextAlignment="Center" LineHeight="{DynamicResource Lh260}" />
                                         <TextBlock x:Name="ListenOverlayAuthor" Text="" FontSize="{DynamicResource Fs125}"
-                                                   Foreground="#A9A9B4" HorizontalAlignment="Center"
+                                                   Foreground="{DynamicResource PlayerChromeTextSecondaryBrush}"
+                                                   HorizontalAlignment="Center"
                                                    Margin="0,6,0,0" TextTrimming="CharacterEllipsis" MaxWidth="520" />
                                         <TextBlock x:Name="ListenStatusText" Text="正在听 · 仅加载音频"
-                                                   FontSize="{DynamicResource Fs115}" Foreground="#7F7F8A"
+                                                   FontSize="{DynamicResource Fs115}"
+                                                   Foreground="{DynamicResource PlayerChromeTextMutedBrush}"
                                                    HorizontalAlignment="Center" Margin="0,6,0,0" />
 
                                         <!-- 声波只作为低调的环境动效, 不再是这一屏的唯一视觉。 -->
@@ -1815,9 +1726,11 @@
 
                                         <!-- 歌词/字幕 -->
                                         <Border Margin="0,12,0,0" Padding="14,9" CornerRadius="10"
-                                                Background="#14FFFFFF" MinHeight="46">
+                                                Background="{DynamicResource PlayerChromeItemSelectedBrush}"
+                                                MinHeight="46">
                                             <TextBlock x:Name="ListenLyricsText" Text="字幕已关闭"
-                                                       FontSize="{DynamicResource Fs140}" Foreground="#D8D8DE"
+                                                       FontSize="{DynamicResource Fs140}"
+                                                       Foreground="{DynamicResource PlayerChromeTextSecondaryBrush}"
                                                        TextWrapping="Wrap" TextAlignment="Center"
                                                        LineHeight="{DynamicResource Lh220}" MaxHeight="92" />
                                         </Border>
@@ -1831,7 +1744,8 @@
                                             </Grid.ColumnDefinitions>
                                             <TextBlock x:Name="ListenTimeText" Grid.Column="0" Text="00:00"
                                                        FontFamily="Consolas, Segoe UI"
-                                                       FontSize="{DynamicResource Fs115}" Foreground="#A9A9B4"
+                                                       FontSize="{DynamicResource Fs115}"
+                                                       Foreground="{DynamicResource PlayerChromeTextSecondaryBrush}"
                                                        VerticalAlignment="Center" MinWidth="42" />
                                             <Slider x:Name="ListenProgressSlider" Grid.Column="1"
                                                     Style="{StaticResource ListenProgressSlider}"
@@ -1845,7 +1759,8 @@
                                                     ValueChanged="OnListenProgressValueChanged" />
                                             <TextBlock x:Name="ListenTotalText" Grid.Column="2" Text="00:00"
                                                        FontFamily="Consolas, Segoe UI"
-                                                       FontSize="{DynamicResource Fs115}" Foreground="#A9A9B4"
+                                                       FontSize="{DynamicResource Fs115}"
+                                                       Foreground="{DynamicResource PlayerChromeTextSecondaryBrush}"
                                                        VerticalAlignment="Center" MinWidth="42" TextAlignment="Right" />
                                         </Grid>
 
@@ -1855,13 +1770,13 @@
                                             <Button x:Name="ListenPrevButton" Style="{StaticResource PlayerGhostTextBtn}"
                                                     Width="42" Height="42" Padding="0" ToolTip="上一个"
                                                     Click="OnListenPrevClick">
-                                                <TextBlock Text="&#xE892;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                <TextBlock Text="&#xE892;" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                            FontSize="17" />
                                             </Button>
                                             <Button x:Name="ListenBack10Button" Style="{StaticResource PlayerGhostTextBtn}"
                                                     Width="48" Height="42" Padding="0" Margin="4,0" ToolTip="后退 10 秒"
                                                     Click="OnListenBack10Click">
-                                                <TextBlock Text="−10" FontSize="{DynamicResource Fs130}" />
+                                                <TextBlock Text="−10" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="{DynamicResource Fs130}" />
                                             </Button>
                                             <Button x:Name="ListenPlayButton" Width="58" Height="58" Padding="0"
                                                     Margin="8,0" Cursor="Hand" FocusVisualStyle="{x:Null}"
@@ -1885,12 +1800,12 @@
                                             <Button x:Name="ListenForward10Button" Style="{StaticResource PlayerGhostTextBtn}"
                                                     Width="48" Height="42" Padding="0" Margin="4,0" ToolTip="前进 10 秒"
                                                     Click="OnListenForward10Click">
-                                                <TextBlock Text="+10" FontSize="{DynamicResource Fs130}" />
+                                                <TextBlock Text="+10" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="{DynamicResource Fs130}" />
                                             </Button>
                                             <Button x:Name="ListenNextButton" Style="{StaticResource PlayerGhostTextBtn}"
                                                     Width="42" Height="42" Padding="0" ToolTip="下一个"
                                                     Click="OnListenNextClick">
-                                                <TextBlock Text="&#xE893;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                <TextBlock Text="&#xE893;" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                            FontSize="17" />
                                             </Button>
                                         </StackPanel>
@@ -1901,14 +1816,15 @@
                                                     MinWidth="52" ToolTip="播放速度" Click="OnListenSpeedClick"
                                                     Content="1.0x" />
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0">
-                                                <Button x:Name="ListenVolumeButton"
+                                            <Button x:Name="ListenVolumeButton"
                                                         Style="{StaticResource PlayerGhostTextBtn}"
                                                         Width="28" Height="28" Padding="0" Margin="0,0,-2,0"
                                                         ToolTip="静音" Click="OnListenVolumeClick">
-                                                    <TextBlock x:Name="ListenVolumeIcon" Text="&#xE767;"
-                                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                               FontSize="14" Foreground="#A9A9B4"
-                                                               VerticalAlignment="Center" />
+                                                <TextBlock x:Name="ListenVolumeIcon" Text="&#xE767;"
+                                                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                           FontSize="14"
+                                                           Foreground="{DynamicResource PlayerChromeTextSecondaryBrush}"
+                                                           VerticalAlignment="Center" />
                                                 </Button>
                                                 <!-- ★ 2026-12-12 用户要求"音量调节组件要是播放器的样式":
                                                      改用控制栏同一个 PlayerSlider(3px 细轨道 + 白色圆点),
@@ -1927,7 +1843,7 @@
                                                     Content="返回视频" ToolTip="退出听视频" Click="OnListenReturnClick" />
                                             <Button x:Name="ListenFullscreenButton" Style="{StaticResource PlayerGhostTextBtn}"
                                                     Width="38" ToolTip="全屏" Click="OnFullscreenClick">
-                                                <TextBlock Text="&#xE740;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                <TextBlock Text="&#xE740;" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                            FontSize="15" />
                                             </Button>
                                         </WrapPanel>

@@ -459,7 +459,9 @@ public class ThemeService
         "PlayerChromeChipBrush", "PlayerChromeChipBorderBrush",
         "PlayerChromeInputBrush",
         // 视频区边带(letterbox): 浅色下变暖白, 与"跟随主题"一起换(见 PlayerWindow.ApplyVideoBackdropTint)
-        "PlayerChromeVideoBackdropBrush"
+        "PlayerChromeVideoBackdropBrush",
+        // 聆听态(「听视频」)画布底色: 也是一块"替代画面"的整屏底, 必须能跟着播放器配色换
+        "PlayerChromeListenSurfaceBrush"
     };
 
     /// <summary>

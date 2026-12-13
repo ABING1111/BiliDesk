@@ -94,7 +94,10 @@ public class SessionManager
     public event Action? Changed;
 
     /// <summary>
-    /// 账号列表的快照(按最近使用倒序)。UI 直接绑这个, 不需要自己去读文件。
+    /// 账号列表的快照(启动时按最近使用倒序, 运行期保持稳定)。UI 直接绑这个, 不需要自己去读文件。
+    /// ★ 运行期**不再**按 LastUsedAt 重排(2026-12-13): 切换账号时重排会让面板里的行
+    ///   整体错位 —— 用户点了第二行, 第二行却变成另一个账号(或直接消失到别处)。
+    ///   LastUsedAt 仍然照常更新并落盘, 只是"显示顺序"不再跟着变; 下次启动重新排序。
     /// ★ 每次返回新列表: 与 <see cref="Current"/> 同理, 外部拿不到内部可变引用。
     /// </summary>
     public IReadOnlyList<AccountEntry> Accounts
@@ -510,7 +513,6 @@ public class SessionManager
             _accounts.Add(entry);
         }
         entry.LastUsedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        _accounts = _accounts.OrderByDescending(a => a.LastUsedAt).ToList();
         Store.SaveIndex(_accounts);
     }
 
@@ -584,7 +586,8 @@ public class SessionManager
             if (entry != null)
             {
                 entry.LastUsedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-                _accounts = _accounts.OrderByDescending(a => a.LastUsedAt).ToList();
+                // ★ 只更新时间戳、不重排(2026-12-13): 见 Accounts 的说明 —— 切号时重排会让
+                //   账号面板里正在点的行错位。下次启动 LoadIndex 会按新时间戳排序。
                 Store.SaveIndex(_accounts);
             }
 

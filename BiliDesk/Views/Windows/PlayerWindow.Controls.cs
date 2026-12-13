@@ -1485,5 +1485,13 @@ public partial class PlayerWindow : FluentWindow
         RenderChapterMarks();
         // 视频区边带(letterbox)是原生 GDI 笔刷, 不会跟 DynamicResource 走, 必须显式对齐。
         ApplyVideoBackdropTint();
+        // ★ 聆听态(2026-12-13): 画布底色取的是 PlayerChromeListenSurfaceBrush, 而"强制浅色/
+        //   强制深色"会替换覆盖字典里的**笔刷实例** —— XAML 里的 DynamicResource 会自动跟上,
+        //   但代码里赋给 VideoAreaRoot.Background 的那个旧引用不会。播放键图标的颜色同理。
+        if (_isListenMode)
+        {
+            EnsureListenOverlayBackdropOpaque();
+            UpdateListenPlayButton();
+        }
     }
 }

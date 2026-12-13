@@ -428,28 +428,23 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
-    /// 聆听态下把主窗口的视频区底色压成**不透明近黑**。
+    /// 聆听态下把主窗口的视频区底色压成**不透明的「听视频」画布色**。
     ///
     /// ★ 为什么需要: 面板是子 HWND, 主窗口重绘/子窗口重摆位之间总有几十毫秒的空档,
     ///   那段时间露出来的是 <c>VideoAreaRoot</c> 的 #01000000(近透明) —— 再往下就是
     ///   没有内容的 LibVLC 视频 HWND(白底)。聆听态本来就不显示画面, 所以这里可以
     ///   放心把它压成实色; 退出聆听时由 <see cref="RestoreListenOverlayBackdrop"/> 还原。
+    /// ★ 2026-12-13 起颜色跟着播放器浮层走(PlayerChromeListenSurfaceBrush):
+    ///   深色=近黑(#141418), 浅色=暖白(#F2F0EB, 与视频边带同色)。同一档笔刷也用于
+    ///   ListenOverlay 的背景, 所以两层永远同色, 重摆位期间不会闪出另一种颜色的边。
     /// ★ 用近黑而不是纯黑: 云母/亚克力下 DWM 把 GDI 纯黑当透明(见 VideoBackdropInterop 的说明),
-    ///   这里用的是 WPF 笔刷, 但保持同一个色值以免两处观感不一致。
+    ///   深色档取的 #141418 也不是纯黑, 与本仓库一贯的做法一致。
     /// </summary>
-    private static readonly Brush ListenBackdropBrush = CreateListenBackdropBrush();
-
-    private static Brush CreateListenBackdropBrush()
-    {
-        var b = new SolidColorBrush(Color.FromRgb(0x0B, 0x0B, 0x0D));
-        b.Freeze();
-        return b;
-    }
-
     private void EnsureListenOverlayBackdropOpaque()
     {
         if (VideoAreaRoot == null) return;
-        VideoAreaRoot.Background = ListenBackdropBrush;
+        VideoAreaRoot.Background = PlayerChromeBrush("PlayerChromeListenSurfaceBrush",
+            PlayerChromeBrush("PlayerChromeVideoBackdropBrush", VideoAreaBackBrush));
         // ★ 只压 WPF 那一层还不够(2026-12-12): 聆听态播的是**纯音轨**, libvlc 没有 vout,
         //   视频区底下那个原生宿主窗口(Static)就空着, 露出它自己的类默认背景(白)。
         //   WPF 层与原生层之间的重绘空档里就会闪白, 尺寸一变更明显。

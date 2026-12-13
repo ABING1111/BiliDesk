@@ -129,6 +129,9 @@ public partial class PlayerWindow : FluentWindow
     ///   窗口按钮 3×46 + 左间距 8 = 146; 加上左右各 16 的窗口边距, 窄于约 430 就开始顶出右缘。
     /// ★ 2026-12-05 加了「窗口置顶」图钉(34), 右列变成 ≈431 —— 两个阈值同步 +34,
     ///   保持原来留给标题的那 ≈50 DIP(否则 480 宽时标题只剩十几像素、几乎只剩省略号)。
+    /// ★ 2026-12-13: 听视频从 107 的胶囊改成 34 的图标按钮, 右列实际只需 ≈358。
+    ///   两个阈值**暂不跟着下调**: 少让一次位只是顶栏更早收起一颗次要按钮,
+    ///   而下调阈值会让窄窗里的标题更挤; 这里保留原来的让位余量。
     /// ★ 让位顺序就是"从最不重要开始": 听视频 → 上/下一条(Alt+←/→ 仍然可用) →
     ///   铺满窗口(窗口窄到这个程度时信息栏必然已自动收起, 这颗按钮已是空操作)。
     ///   窗口按钮(最小化/最大化/关闭)与标题永不让位 —— 标题只会被省略号截断。
@@ -145,7 +148,7 @@ public partial class PlayerWindow : FluentWindow
         var tiny = width > 0 && width < TopBarTinyWidth;
         // ★ 「听视频」的显隐有两个来源: 这里(窄窗) 与 UpdateListenButtonState(直播/本地没有音轨)。
         //   两边都收敛到这一句, 判断用 _listenUsable —— 否则谁后调用谁说了算,
-        //   会出现"换成直播后胶囊又冒出来"或反过来。
+        //   会出现"换成直播后按钮又冒出来"或反过来。
         BtnListen.Visibility = !compact && _listenUsable ? Visibility.Visible : Visibility.Collapsed;
         BtnPrevVideo.Visibility = tiny ? Visibility.Collapsed : Visibility.Visible;
         BtnNextVideo.Visibility = tiny ? Visibility.Collapsed : Visibility.Visible;
