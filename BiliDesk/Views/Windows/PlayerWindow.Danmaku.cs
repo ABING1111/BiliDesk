@@ -688,8 +688,13 @@ public partial class PlayerWindow : FluentWindow
 
     // ------------------------------------------------------------ 控制栏自动隐藏
 
-    /// <summary>控制栏从有鼠标活动到自动隐藏的等待时长</summary>
-    private static readonly TimeSpan ControlsHideDelay = TimeSpan.FromMilliseconds(2400);
+    /// <summary>
+    /// 控制栏从有鼠标活动到自动隐藏的等待时长。
+    /// ★ 2026-12-13 从 2400 收到 1800: 用户要求"减轻控制栏对画面的侵入性" —— 显示态本身
+    ///   已经减负(去外发光/收尺寸), 停留时间也一起收短, 看片时画面更快回到干净状态。
+    ///   再短就会"刚移过去就没了", 影响操作; 觉得急就只改这一个常量。
+    /// </summary>
+    private static readonly TimeSpan ControlsHideDelay = TimeSpan.FromMilliseconds(1800);
     private DispatcherTimer? _controlsHideTimer;
     private bool _controlsHidden;
 
@@ -1990,12 +1995,13 @@ public partial class PlayerWindow : FluentWindow
         BtnDanmaku.Opacity = usable ? 1.0 : 0.4;
 
         // ★ 2026-11-14 控制栏图标化: 不再换文案(图标按钮里没有文字位), 状态由**颜色 + 斜线**表达
-        //   —— 开 = 接近纯白且无斜线, 关 = 压暗到 0x99 白并划一道左上→右下的斜线。
-        //   只压暗颜色在深色玻璃上不够显眼, 那道斜线才是"关了"的主信号(与静音图标同一套语义)。
-        //   局部值直接给刷子, 不引资源: 控制栏压在画面上, 颜色要跟主题无关(永远是白系)
-        var iconBrush = new SolidColorBrush(_danmakuOn
-            ? Color.FromArgb(0xF2, 0xFF, 0xFF, 0xFF)   // 开: 接近纯白
-            : Color.FromArgb(0x99, 0xFF, 0xFF, 0xFF)); // 关: 压暗, 一眼看出状态
+        //   —— 开 = 主文字色且无斜线, 关 = 压暗并划一道左上→右下的斜线。
+        //   只压暗颜色不够显眼, 那道斜线才是"关了"的主信号(与静音图标同一套语义)。
+        // ★ 2026-12-13: 颜色改从 PlayerChrome* 取(控制栏有深浅两套配色), 不再写死白系 ——
+        //   浅色控制栏上白图标等于看不见。PlayerChromeChanged 时会重跑本方法。
+        var iconBrush = _danmakuOn
+            ? PlayerChromeBrush("PlayerChromeTextPrimaryBrush", Brushes.White)
+            : PlayerChromeBrush("PlayerChromeIconOffBrush", Brushes.Gray);
         DanmakuBtnText.Foreground = iconBrush;
         if (DanmakuOffSlash != null)
         {

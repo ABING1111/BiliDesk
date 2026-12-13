@@ -102,6 +102,42 @@
     <SolidColorBrush x:Key="DangerTextBrush" Color="#FF7B6E" />
     <SolidColorBrush x:Key="TextOnDangerBrush" Color="#FFFFFF" />
 
+    <!-- ============ 播放器浮层色板(2026-12-13) ============
+         控制栏 / 弹层 / 进度与音量气泡 / 音量与倍速 OSD / 小窗栏这一整套压在视频画面上的
+         控件, 颜色全部走这里的键, 不再写死在 PlayerWindow.xaml 里。
+
+         ★ 为什么这些键必须进**主题色板**而不是留在窗口资源里:
+           它们要能跟着深浅色切换(2026-12-13 新增"播放器浅色模式")。而控制栏住在
+           VideoView.Content 的浮层窗口、弹层又是另一棵 Popup 可视树, 窗口级资源与
+           RelativeSource 在那里都解析不到 —— 只有 Application 级 DynamicResource 能覆盖
+           这三棵树。ThemeService 的 ReadPalette 只收 SolidColorBrush, 所以这一组全是纯色,
+           原来的"上亮下暗"渐变底换成单一半透明色(渐变不参与换色)。
+
+         ★ 深浅两套的键名必须完全一致, 少一个就会在另一套主题下退化成"找不到资源"。
+         ★ 字幕层与弹幕层**不在此列**: 它们压在任意画面上, 永远是深底白字(见 PlayerWindow.xaml)。 -->
+    <SolidColorBrush x:Key="PlayerChromePanelBrush" Color="#A6121319" />
+    <SolidColorBrush x:Key="PlayerChromePanelBorderBrush" Color="#1FFFFFFF" />
+    <SolidColorBrush x:Key="PlayerChromePopupBrush" Color="#F218191E" />
+    <SolidColorBrush x:Key="PlayerChromePopupBorderBrush" Color="#1FFFFFFF" />
+    <SolidColorBrush x:Key="PlayerChromeTextPrimaryBrush" Color="#F2FFFFFF" />
+    <SolidColorBrush x:Key="PlayerChromeTextSecondaryBrush" Color="#E6FFFFFF" />
+    <SolidColorBrush x:Key="PlayerChromeTextTertiaryBrush" Color="#99FFFFFF" />
+    <SolidColorBrush x:Key="PlayerChromeTextMutedBrush" Color="#80FFFFFF" />
+    <SolidColorBrush x:Key="PlayerChromeIconOffBrush" Color="#99FFFFFF" />
+    <SolidColorBrush x:Key="PlayerChromeHoverFillBrush" Color="#1AFFFFFF" />
+    <SolidColorBrush x:Key="PlayerChromePressedFillBrush" Color="#2EFFFFFF" />
+    <SolidColorBrush x:Key="PlayerChromeItemHoverBrush" Color="#1FFFFFFF" />
+    <SolidColorBrush x:Key="PlayerChromeItemSelectedBrush" Color="#26FFFFFF" />
+    <SolidColorBrush x:Key="PlayerChromeDividerBrush" Color="#1FFFFFFF" />
+    <SolidColorBrush x:Key="PlayerChromeTrackBrush" Color="#26FFFFFF" />
+    <SolidColorBrush x:Key="PlayerChromeTrackFillBrush" Color="#F2FFFFFF" />
+    <SolidColorBrush x:Key="PlayerChromeChipBrush" Color="#CC000000" />
+    <SolidColorBrush x:Key="PlayerChromeChipBorderBrush" Color="#26FFFFFF" />
+    <SolidColorBrush x:Key="PlayerChromeInputBrush" Color="#33000000" />
+    <!-- 视频上下/左右边带(letterbox)。深色是近黑而不是纯黑 —— 云母/亚克力下 DWM 把 GDI 纯黑当透明,
+         会露出材质并随 resize 闪烁(见 Helpers/VideoBackdropInterop)。 -->
+    <SolidColorBrush x:Key="PlayerChromeVideoBackdropBrush" Color="#010101" />
+
     <!-- 说明: 强调色(Accent*)一律由 ThemeService 注入品牌粉, 见 App.xaml 里的兜底定义。
          这里不放任何固定的强调色, 否则会和品牌色打架。 -->
 

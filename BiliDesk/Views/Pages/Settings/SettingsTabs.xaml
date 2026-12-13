@@ -917,6 +917,30 @@
                                   IsChecked="{Binding ThreadClickOpensCard, Mode=TwoWay}" />
                     </Grid>
 
+                    <Border Style="{StaticResource SettingsRowDivider}" />
+
+                    <!-- 控制栏配色(2026-12-13): 播放器底部控制栏/弹层/提示气泡的深浅配色。
+                         ★ 与「通用」Tab 里的颜色模式是两件事: 那一项管整个界面, 这一项只管
+                           压在视频画面上的浮层 —— 两块的可读性场景不同, 绑在一起就总有一方
+                           拿不到想要的组合。
+                         ★ 默认「跟随主题」, 老配置缺字段时就是这个值, 观感与改动前一致。
+                         ★ 已打开的播放器会立即生效(见 ThemeService.PlayerChromeChanged)。 -->
+                    <Grid Style="{StaticResource SettingsRowStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="控制栏配色" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="{Binding PlayerChromeHint}"
+                                       Style="{StaticResource SettingsRowDescStyle}" />
+                        </StackPanel>
+                        <ComboBox Grid.Column="1" Style="{StaticResource SettingsComboStyle}"
+                                  Width="130" VerticalAlignment="Center"
+                                  ItemsSource="{Binding PlayerChromeOptions}"
+                                  SelectedItem="{Binding PlayerChromeSelected, Mode=TwoWay}" />
+                    </Grid>
+
                     <!-- ★ 组五: 字幕(2026-11-15)
                          B 站的 CC/AI 字幕是"有人要"的增强功能, 默认关 —— 想要的用户
                          在播放器点一次 CC 就会记住语言, 这里给"找回入口"一个总开关。 -->

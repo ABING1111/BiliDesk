@@ -46,14 +46,21 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private const double ChapterCompactWidth = 820;
 
-    /// <summary>章节刻度笔刷(建一次冻结复用: 每次重绘都要用, 别每次 new)。</summary>
-    private static readonly Brush ChapterTickBrush = CreateChapterTickBrush();
+    /// <summary>
+    /// 章节刻度笔刷(建一次复用: 每次重绘都要用, 别每次 new)。
+    /// ★ 2026-12-13 起跟着 PlayerChrome 走(原来是写死的白): 浅色控制栏上白刻度等于没画。
+    ///   配色变化时由 OnPlayerChromeChanged 置空, 下次重绘重新取 —— 不能缓存死一个颜色。
+    /// </summary>
+    private Brush? _chapterTickBrush;
 
-    private static Brush CreateChapterTickBrush()
+    private Brush ChapterTickBrush => _chapterTickBrush ??= CreateChapterTickBrush();
+
+    private Brush CreateChapterTickBrush()
     {
-        var b = new SolidColorBrush(Color.FromArgb(0xB3, 0xFF, 0xFF, 0xFF));
-        b.Freeze();
-        return b;
+        // 0xB3 不透明度与原来的白色刻度一致: 刻度要看得见, 但不能比进度条本身更抢眼。
+        if (TryFindResource("PlayerChromeTextPrimaryBrush") is SolidColorBrush src)
+            return new SolidColorBrush(Color.FromArgb(0xB3, src.Color.R, src.Color.G, src.Color.B));
+        return new SolidColorBrush(Color.FromArgb(0xB3, 0xFF, 0xFF, 0xFF));
     }
 
     /// <summary>够不够撑起章节功能(≥ 2 章)。</summary>

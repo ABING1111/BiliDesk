@@ -199,35 +199,42 @@ public partial class PlayerWindow : FluentWindow
         if (_closing || BtnPlay == null) return;
         // 标准语义: 正在播放时显示"暂停"图标(双竖条), 停止/暂停时显示"播放"图标(三角)
         // 用矢量 Path 而非字体图标, 彻底避免字体缺失时显示为方块的问题
-        BtnPlay.Content = _mp.IsPlaying ? CreatePauseIcon() : CreatePlayIcon();
+        // ★ 2026-12-13: 填充色跟着 PlayerChrome 走(控制栏有深浅两套配色), 见 PlayerChromeBrush()。
+        var iconBrush = PlayerChromeBrush("PlayerChromeTextPrimaryBrush", Brushes.White);
+        BtnPlay.Content = _mp.IsPlaying ? CreatePauseIcon(iconBrush) : CreatePlayIcon(iconBrush);
         UpdateListenPlayButton();
         // 主窗口的「播放页」按钮靠这条通知切换声波律动(暂停时停在静态高度)。
         // 它只在值真的变了时才发事件, 所以放在这里不会跟着进度心跳反复触发。
         NotifyPlaybackStateChanged();
     }
 
-    private static System.Windows.Shapes.Path CreatePlayIcon()
+    /// <summary>
+    /// 播放/暂停图标。填充色由调用方给: 控制栏那颗跟 PlayerChrome 走,
+    /// 「听视频」覆盖层里那颗永远是白(那块底恒为深色, 见 UpdateListenPlayButton)。
+    /// </summary>
+    private static System.Windows.Shapes.Path CreatePlayIcon(Brush fill)
     {
         var geo = System.Windows.Media.Geometry.Parse("M 7,4 L 18,11 L 7,18 Z");
         geo.Freeze();
         return new System.Windows.Shapes.Path
         {
             Data = geo,
-            Fill = Brushes.White,
+            Fill = fill,
             Width = 15,
             Height = 15,
             Stretch = System.Windows.Media.Stretch.Uniform
         };
     }
 
-    private static System.Windows.Shapes.Path CreatePauseIcon()
+    /// <inheritdoc cref="CreatePlayIcon"/>
+    private static System.Windows.Shapes.Path CreatePauseIcon(Brush fill)
     {
         var geo = System.Windows.Media.Geometry.Parse("M 5,4 L 9,4 L 9,18 L 5,18 Z M 12,4 L 16,4 L 16,18 L 12,18 Z");
         geo.Freeze();
         return new System.Windows.Shapes.Path
         {
             Data = geo,
-            Fill = Brushes.White,
+            Fill = fill,
             Width = 15,
             Height = 15,
             Stretch = System.Windows.Media.Stretch.Uniform

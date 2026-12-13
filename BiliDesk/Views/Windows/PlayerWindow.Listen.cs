@@ -523,7 +523,8 @@ public partial class PlayerWindow : FluentWindow
     {
         if (ListenPlayButton == null) return;
         var playing = _mp?.IsPlaying == true;
-        ListenPlayButton.Content = playing ? CreatePauseIcon() : CreatePlayIcon();
+        // ★ 固定白色: 聆听态覆盖层永远是深色底(见 ListenOverlay), 不能跟浅色控制栏一起变深。
+        ListenPlayButton.Content = playing ? CreatePauseIcon(Brushes.White) : CreatePlayIcon(Brushes.White);
         ListenPlayButton.ToolTip = playing ? "暂停" : "播放";
         if (ListenStatusText != null)
             ListenStatusText.Text = playing ? "正在听 · 仅加载音频" : "已暂停 · 仅加载音频";

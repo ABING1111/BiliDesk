@@ -641,6 +641,37 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private void StartVideoBackdropFix() => RunVideoBackdropGuard();
 
+    /// <summary>
+    /// 把视频区边带(letterbox)的颜色对齐到当前播放器配色(2026-12-13)。
+    ///
+    /// ★ 要改的是**三处**, 少一处就会留一条不同色的边:
+    ///   ① libvlc 那个 `Static` 宿主窗口的类背景刷 + `WM_ERASEBKGND` 填色
+    ///      (<see cref="VideoBackdropInterop.SetLetterboxLight"/>) —— 真正盖住边带的那层;
+    ///   ② 视频列容器(PlayerWindow.xaml 里那个 `Grid Grid.Column="0"`)的底色 ——
+    ///      XAML 里已经绑了 DynamicResource, 这里不用管;
+    ///   ③ 全屏时的窗口/根网格底色 —— 全屏走的是纯色硬切(见 ApplyFullscreenLayout),
+    ///      浅色下必须一起变白, 否则画面四周仍是一圈黑框。
+    /// ★ 之后必须再套一次 <see cref="ApplyHwndHostLetterboxBackground"/>: 类背景刷换了新笔刷,
+    ///   但窗口还停在旧色上, 得让它重绘一次才会真的变。
+    /// ★ EOF 那层"手势层压黑"不动: 它盖的是 vout 被拆掉后露出的白底, 与配色无关。
+    /// </summary>
+    private void ApplyVideoBackdropTint()
+    {
+        if (_closing) return;
+        var light = ThemeService.Instance.IsPlayerChromeLight;
+        VideoBackdropInterop.SetLetterboxLight(light);
+
+        // 全屏期间窗口与根网格是纯色硬切的(ApplyFullscreenLayout 里赋的 Black),
+        // 配色一变就要跟着重切; 非全屏时它们跟主题走, 不归这里管。
+        if (_isFullscreen)
+        {
+            Background = FullscreenBackdropBrush;
+            RootGrid.Background = FullscreenBackdropBrush;
+        }
+
+        ApplyHwndHostLetterboxBackground();
+    }
+
     // ------------------------------------------------------------ resize 期间临时停用材质
     //
     // ★★★ 2026-11-16(用户第二次报"云母/亚克力下改窗口大小画面依然会闪"):

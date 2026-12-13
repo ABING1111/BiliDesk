@@ -149,6 +149,38 @@
     <SolidColorBrush x:Key="DangerTextBrush" Color="#C42B1C" />
     <SolidColorBrush x:Key="TextOnDangerBrush" Color="#FFFFFF" />
 
+    <!-- ============ 播放器浮层色板(2026-12-13) ============
+         控制栏 / 弹层 / 进度与音量气泡 / 音量与倍速 OSD / 小窗栏这一整套压在视频画面上的
+         控件, 颜色全部走这里的键。用途与"为什么必须放主题色板"见 Colors.Dark.xaml 的说明。
+
+         ★ 浅色下是**白底深字**: 面板 95% 不透明白, 比深色玻璃更能压住亮画面;
+           文字用 90% 黑, 在纯白与纯黑视频画面上都读得清(与深色下 95% 白同一档对比度)。
+         ★ 进度条反过来: 已播段用深色、未播段用 16% 黑 —— 白底上白线等于没画。 -->
+    <SolidColorBrush x:Key="PlayerChromePanelBrush" Color="#F2FFFFFF" />
+    <SolidColorBrush x:Key="PlayerChromePanelBorderBrush" Color="#1A000000" />
+    <SolidColorBrush x:Key="PlayerChromePopupBrush" Color="#FAFFFFFF" />
+    <SolidColorBrush x:Key="PlayerChromePopupBorderBrush" Color="#1A000000" />
+    <SolidColorBrush x:Key="PlayerChromeTextPrimaryBrush" Color="#E61A1A1A" />
+    <SolidColorBrush x:Key="PlayerChromeTextSecondaryBrush" Color="#E6202020" />
+    <SolidColorBrush x:Key="PlayerChromeTextTertiaryBrush" Color="#99202020" />
+    <SolidColorBrush x:Key="PlayerChromeTextMutedBrush" Color="#80202020" />
+    <SolidColorBrush x:Key="PlayerChromeIconOffBrush" Color="#66202020" />
+    <SolidColorBrush x:Key="PlayerChromeHoverFillBrush" Color="#0F000000" />
+    <SolidColorBrush x:Key="PlayerChromePressedFillBrush" Color="#1A000000" />
+    <SolidColorBrush x:Key="PlayerChromeItemHoverBrush" Color="#0D000000" />
+    <SolidColorBrush x:Key="PlayerChromeItemSelectedBrush" Color="#17000000" />
+    <SolidColorBrush x:Key="PlayerChromeDividerBrush" Color="#1F000000" />
+    <SolidColorBrush x:Key="PlayerChromeTrackBrush" Color="#29000000" />
+    <SolidColorBrush x:Key="PlayerChromeTrackFillBrush" Color="#E61A1A1A" />
+    <SolidColorBrush x:Key="PlayerChromeChipBrush" Color="#E6FFFFFF" />
+    <SolidColorBrush x:Key="PlayerChromeChipBorderBrush" Color="#1F000000" />
+    <SolidColorBrush x:Key="PlayerChromeInputBrush" Color="#0F000000" />
+    <!-- 视频上下/左右边带(letterbox)。浅色下用**护眼暖白 #F2F0EB 而不是纯白**:
+         用户反馈纯白在暗环境里看片太刺眼(边带占的面积不小, 一块纯白等于屏幕边上放了个光源)。
+         这个值与 Helpers/VideoBackdropInterop 里的浅色 GDI 笔刷(COLORREF 0xEBF0F2)必须一致,
+         否则 WPF 层与原生层之间会露出色差。 -->
+    <SolidColorBrush x:Key="PlayerChromeVideoBackdropBrush" Color="#F2F0EB" />
+
     <!-- 说明: 强调色(Accent*)一律由 ThemeService 注入品牌粉, 见 App.xaml 里的兜底定义。
          这里不放任何固定的强调色, 否则会和品牌色打架。 -->
 

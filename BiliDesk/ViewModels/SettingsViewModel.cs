@@ -450,6 +450,41 @@ public class SettingsViewModel : ObservableObject
         }
     }
 
+    // ---------------- 播放器浮层配色(2026-12-13) ----------------
+    //
+    // ★ 与上面的"颜色模式"独立: 播放器控制栏压在视频画面上, 可读性场景与界面不同 ——
+    //   有人要"深色界面 + 深色控制栏", 也有人要"亮色界面 + 浅色控制栏"。
+    //   默认「跟随主题」, 老配置缺字段时就是这个值, 行为与新增本设置项之前一致。
+
+    /// <summary>下拉框的 ItemsSource。顺序必须与 <see cref="PlayerChromeTheme"/> 的枚举值一致。</summary>
+    public string[] PlayerChromeOptions { get; } = { "跟随主题", "深色", "浅色" };
+
+    /// <summary>
+    /// 播放器控制栏配色(字符串投影, 写法同 <see cref="ThemeSelected"/>)。
+    /// ★ 必须显式通知: ComboBox 的 SelectedItem 显示的是 getter 的返回值, TwoWay 回写时
+    ///   WPF 不会重新读一遍 —— 不推通知的话方框里会停在旧值(与主题下拉框同一个坑)。
+    /// </summary>
+    public string PlayerChromeSelected
+    {
+        get => PlayerChromeOptions[(int)Svc.Theme.PlayerChrome];
+        set
+        {
+            var idx = Array.IndexOf(PlayerChromeOptions, value);
+            if (idx < 0 || (int)Svc.Theme.PlayerChrome == idx) return;
+            Svc.Theme.SetPlayerChrome((PlayerChromeTheme)idx);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(PlayerChromeHint));
+        }
+    }
+
+    /// <summary>副标题: 说清这一项管的是哪块界面, 以及为什么它与"颜色模式"分开。</summary>
+    public string PlayerChromeHint => Svc.Theme.PlayerChrome switch
+    {
+        PlayerChromeTheme.Dark => "控制栏、弹层与提示气泡始终用深色半透明底 + 白字",
+        PlayerChromeTheme.Light => "控制栏、弹层与提示气泡始终用白底 + 深字, 适合亮色画面",
+        _ => "跟随上面的颜色模式; 深色主题下是半透明深底, 浅色主题下是白底"
+    };
+
     // ---------------- 窗口背景材质(2026-10-06 合并为四选一) ----------------
     //
     // ★★★ 为什么合并: 原来"亚克力背景"是个开关、云母/云母Alt 是它下面的子选项 ——

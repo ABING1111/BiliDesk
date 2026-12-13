@@ -74,6 +74,22 @@ public class ThemeService
     /// <summary>主题切换事件(所有窗口监听以更新自身)</summary>
     public event Action? ThemeChanged;
 
+    /// <summary>
+    /// 播放器浮层配色变化(强制深色 / 强制浅色 / 跟随主题)。
+    ///
+    /// ★ 与 <see cref="ThemeChanged"/> 分开: 播放器里有几处颜色是**代码取资源**算出来的
+    ///   (播放/暂停图标、弹幕与字幕开关的灰态、章节刻度), 它们不会因为 DynamicResource
+    ///   自动刷新, 需要订阅方自己重刷一遍。普通窗口不需要关心这个事件。
+    /// </summary>
+    public event Action? PlayerChromeChanged;
+
+    /// <summary>
+    /// 播放器浮层的配色模式(2026-12-13)。默认跟随应用主题。
+    /// ★ 生效方式见 <see cref="ApplyPlayerChrome"/>: 它用一本优先级更高的字典覆盖
+    ///   `PlayerChrome*` 这几个键, 所以"强制浅色"在深色主题下也能成立。
+    /// </summary>
+    public PlayerChromeTheme PlayerChrome { get; private set; } = PlayerChromeTheme.FollowApp;
+
     public AppTheme Mode { get; private set; } = AppTheme.System;
     public bool IsDark { get; private set; }
     public bool IsSystemDark { get; private set; }
@@ -273,6 +289,8 @@ public class ThemeService
         }
         ReadSystemTheme();
         LoadPalettes();
+        // 播放器浮层配色(2026-12-13): 必须在 Apply 之前读, Apply 里会按它铺覆盖字典。
+        PlayerChrome = Svc.Settings.PlayerChromeTheme;
         Apply(animate: false);
         HookSystemEvents();
     }
@@ -383,6 +401,146 @@ public class ThemeService
         Apply();
     }
 
+    /// <summary>
+    /// 当前播放器浮层**实际**是不是浅色(把「跟随主题」解析成具体结果)。
+    ///
+    /// ★ 播放器用它决定视频区边带(letterbox)填白还是填近黑: 那是原生 GDI 笔刷,
+    ///   没法绑 DynamicResource, 只能由代码判断。★ 别去读 `PlayerChromeVideoBackdropBrush`
+    ///   的颜色来判断 —— 换肤期间那支笔刷正被 ColorAnimation 插值, 读到的会是中间色。
+    /// </summary>
+    public bool IsPlayerChromeLight => PlayerChrome switch
+    {
+        PlayerChromeTheme.Light => true,
+        PlayerChromeTheme.Dark => false,
+        _ => !IsDark
+    };
+
+    /// <summary>
+    /// 改播放器浮层配色并落盘(2026-12-13)。
+    /// ★ 立即生效: 已打开的播放器靠 <see cref="PlayerChromeChanged"/> 重刷代码取色的那几处,
+    ///   XAML 里的 DynamicResource 则跟着覆盖字典自动刷新。
+    /// </summary>
+    public void SetPlayerChrome(PlayerChromeTheme mode)
+    {
+        if (mode == PlayerChrome)
+        {
+            // 与 SetMode 同款: 值没变也重放一次, 防止启动/外部流程留下不一致的覆盖字典。
+            ApplyPlayerChrome(animate: false);
+            return;
+        }
+        PlayerChrome = mode;
+        Svc.Settings.SetPlayerChromeTheme(mode);
+        ApplyPlayerChrome(animate: true, newEpoch: true);
+        PlayerChromeChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// 播放器浮层的**覆盖字典**(只建一次, 挂在 <see cref="_dict"/> 之后)。
+    ///
+    /// ★ 为什么需要单独一本: `PlayerChrome*` 这套键在两张色板里各有一份(跟随应用主题),
+    ///   但"强制浅色/强制深色"要能压过当前主题 —— 只有再叠一本**更晚加入**的字典才行
+    ///   (MergedDictionaries 后添加的优先级更高, 与 <see cref="_dict"/> 同一条规则)。
+    /// ★ 不参与材质覆盖(ComputeSurfaceColors): 播放器浮层与亚克力/云母无关。
+    /// </summary>
+    private ResourceDictionary? _playerDict;
+
+    /// <summary>播放器浮层那套键名。两套色板必须都有, 少一个就会在另一套主题下露底。</summary>
+    private static readonly string[] PlayerChromeKeys =
+    {
+        "PlayerChromePanelBrush", "PlayerChromePanelBorderBrush",
+        "PlayerChromePopupBrush", "PlayerChromePopupBorderBrush",
+        "PlayerChromeTextPrimaryBrush", "PlayerChromeTextSecondaryBrush",
+        "PlayerChromeTextTertiaryBrush", "PlayerChromeTextMutedBrush",
+        "PlayerChromeIconOffBrush",
+        "PlayerChromeHoverFillBrush", "PlayerChromePressedFillBrush",
+        "PlayerChromeItemHoverBrush", "PlayerChromeItemSelectedBrush",
+        "PlayerChromeDividerBrush",
+        "PlayerChromeTrackBrush", "PlayerChromeTrackFillBrush",
+        "PlayerChromeChipBrush", "PlayerChromeChipBorderBrush",
+        "PlayerChromeInputBrush",
+        // 视频区边带(letterbox): 浅色下变暖白, 与"跟随主题"一起换(见 PlayerWindow.ApplyVideoBackdropTint)
+        "PlayerChromeVideoBackdropBrush"
+    };
+
+    /// <summary>
+    /// 把播放器浮层的配色写进覆盖字典。
+    ///
+    /// ★ `FollowApp` 时**清空**覆盖项(而不是写一份与当前主题相同的值): 清空之后这些键
+    ///   会重新落到色板上, 切主题时自动跟着走; 写死一份就等于把跟随关系断掉了。
+    /// ★ 清空只 Remove 键、不替换整本字典: 换字典会让还持有旧字典引用的控件停在旧色上
+    ///   (与类注释里那套"改 Color 不改结构"的教训同源)。
+    /// </summary>
+    private void ApplyPlayerChrome(bool animate, bool newEpoch = false)
+    {
+        var app = Application.Current;
+        if (app == null) return;
+        EnsureDictionary(app);
+
+        if (_playerDict == null)
+        {
+            _playerDict = new ResourceDictionary();
+            app.Resources.MergedDictionaries.Add(_playerDict);
+        }
+
+        if (PlayerChrome == PlayerChromeTheme.FollowApp)
+        {
+            // 跟随主题: 撤掉覆盖项, 键重新由色板决定(切主题会自动刷新)。
+            if (_playerDict.Count > 0)
+            {
+                foreach (var key in PlayerChromeKeys) _playerDict.Remove(key);
+            }
+            return;
+        }
+
+        var palette = PlayerChrome == PlayerChromeTheme.Dark ? _dark : _light;
+        // ★ 默认沿用当前代号: 从 Apply() 进来时 ApplyThemeColors 刚递增过, 再递增会让
+        //   主题笔刷的收尾回调被判"已过期"而不落定。单独改播放器配色时才需要新代号,
+        //   由 SetPlayerChrome 传 newEpoch 打开(作废上一次还在跑的过渡)。
+        if (newEpoch) ++_fadeEpoch;
+        var epoch = _fadeEpoch;
+        foreach (var key in PlayerChromeKeys)
+        {
+            if (!palette.TryGetValue(key, out var target)) continue;
+            if (!_playerDict.Contains(key))
+            {
+                // ★ 新笔刷同样要挂恒等动画防冻结(它会被 Style Setter 消费), 见 CreateLiveBrush。
+                _playerDict[key] = CreateLiveBrush(target);
+                continue;
+            }
+            // 已存在的笔刷直接改色: 引用不变, 所有绑着它的元素自动重绘。
+            if (_playerDict[key] is SolidColorBrush b) AnimateBrush(b, target, animate, epoch);
+        }
+    }
+
+    /// <summary>
+    /// 给一支已存在的笔刷换色(带过渡), 并把收尾落定。
+    /// ★ 与 <see cref="SetColor"/> 的区别: 那边管的是共享字典里的键, 这边是覆盖字典里的笔刷,
+    ///   所以不经过 `_brushes` 索引 —— 但动画与落定的写法必须一致(防冻结 + 连点不跳)。
+    /// </summary>
+    private void AnimateBrush(SolidColorBrush brush, Color target, bool animate, int epoch)
+    {
+        if (!animate)
+        {
+            brush.BeginAnimation(SolidColorBrush.ColorProperty, IdentityAnimation(target));
+            brush.Color = target;
+            return;
+        }
+        var from = brush.Color;
+        if (from == target) return;
+        var anim = new ColorAnimation(from, target, TimeSpan.FromMilliseconds(FadeMs))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.HoldEnd
+        };
+        anim.Completed += (_, _) =>
+        {
+            if (epoch != _fadeEpoch) return;
+            brush.BeginAnimation(SolidColorBrush.ColorProperty, IdentityAnimation(target));
+            brush.Color = target;
+        };
+        brush.BeginAnimation(SolidColorBrush.ColorProperty, anim);
+    }
+
     /// <summary>应用主题: 把当前色板 + 材质覆盖色插值到笔刷上</summary>
     public void Apply() => Apply(animate: true);
 
@@ -407,9 +565,12 @@ public class ThemeService
         EnsureDictionary(app);
         ApplyThemeColors(animate);
         ApplyAccentColors();
+        ApplyPlayerChrome(animate);
 
         // 通知所有窗口重建 chrome(标题栏深浅色 / 窗口底色)
         ThemeChanged?.Invoke();
+        // 播放器浮层配色可能变了(代码里取色的那几处要重刷, 见 PlayerWindow 的订阅)
+        PlayerChromeChanged?.Invoke();
     }
 
     /// <summary>建好那本**唯一**的动态字典(只做一次), 挂在 MergedDictionaries 最后。</summary>

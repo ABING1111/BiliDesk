@@ -195,6 +195,10 @@ public partial class PlayerWindow : FluentWindow
         Svc.Settings.AutoPlayNextChanged += OnAutoPlayNextSettingChanged;
         // 详情栏展开把手(2026-11-28): 开关一变, 已打开的播放器立刻显示/隐藏那条把手
         Svc.Settings.InfoExpandGripChanged += OnInfoExpandGripSettingChanged;
+        // 播放器浮层配色(2026-12-13): 设置里切「跟随主题 / 深色 / 浅色」时,
+        // XAML 里的 DynamicResource 会自己刷新, 但**代码取色**的那几处(播放/暂停图标、
+        // 弹幕与字幕开关的灰态、章节刻度)必须显式重刷 —— 见 OnPlayerChromeChanged。
+        Helpers.ThemeService.Instance.PlayerChromeChanged += OnPlayerChromeChanged;
         if (DanmakuAreaSlider != null) DanmakuAreaSlider.Value = Svc.Settings.DanmakuAreaPercent;
         // ★ 到这里四个滑杆都已经同步成"用户的真实设置", 才打开回灌闸门。
         //   在这之前的所有 ValueChanged 都只刷文字、不落库 —— 否则 XAML 里的初始

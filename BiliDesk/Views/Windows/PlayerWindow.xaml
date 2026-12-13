@@ -61,9 +61,11 @@
             </PathGeometry.Transform>
         </PathGeometry>
 
-        <!-- 播放器滑条(进度/音量): 细轨道 + 白色圆点, 深底更清晰 -->
+        <!-- 播放器滑条(进度/音量): 细轨道 + 圆点。
+             ★ 2026-12-13: 颜色改走 PlayerChrome*(深浅两套), 不再写死白色 ——
+               浅色控制栏上白轨道等于没画。 -->
         <Style x:Key="PlayerSlider" TargetType="Slider">
-            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Foreground" Value="{DynamicResource PlayerChromeTrackFillBrush}" />
             <Setter Property="IsMoveToPointEnabled" Value="True" />
             <!-- 不吃键盘焦点, 保证空格键始终控制播放/暂停 -->
             <Setter Property="Focusable" Value="False" />
@@ -78,7 +80,8 @@
                                             <ControlTemplate TargetType="RepeatButton">
                                                 <Grid Background="Transparent" Height="18">
                                                     <Border Height="3" CornerRadius="1.5"
-                                                            Background="#F2FFFFFF" VerticalAlignment="Center" />
+                                                            Background="{DynamicResource PlayerChromeTrackFillBrush}"
+                                                            VerticalAlignment="Center" />
                                                 </Grid>
                                             </ControlTemplate>
                                         </RepeatButton.Template>
@@ -90,7 +93,8 @@
                                             <ControlTemplate TargetType="RepeatButton">
                                                 <Grid Background="Transparent" Height="18">
                                                     <Border Height="3" CornerRadius="1.5"
-                                                            Background="#4DFFFFFF" VerticalAlignment="Center" />
+                                                            Background="{DynamicResource PlayerChromeTrackBrush}"
+                                                            VerticalAlignment="Center" />
                                                 </Grid>
                                             </ControlTemplate>
                                         </RepeatButton.Template>
@@ -110,7 +114,8 @@
                                                      (见 VolumeThumbWidth / TrackMetrics)。所以放大走
                                                      RenderTransform(不参与布局), Thumb 槽仍是 11px。 -->
                                                 <Grid Background="Transparent">
-                                                    <Ellipse x:Name="Dot" Width="11" Height="11" Fill="White"
+                                                    <Ellipse x:Name="Dot" Width="11" Height="11"
+                                                             Fill="{DynamicResource PlayerChromeTrackFillBrush}"
                                                              RenderTransformOrigin="0.5,0.5">
                                                         <Ellipse.RenderTransform>
                                                             <ScaleTransform ScaleX="1" ScaleY="1" />
@@ -177,26 +182,24 @@
             </Setter>
         </Style>
 
-        <!-- ============ 播放器玻璃风资源(2026-11-14 控制栏重绘) ============
+        <!-- ============ 播放器浮层资源(2026-11-14 控制栏重绘; 2026-12-13 接入深浅色) ============
 
              ★ 为什么是"拟态"而不是真模糊: WPF 的 BlurEffect 只能糊自己的内容, 糊不到背后;
                视频又是 LibVLC 的 HwndHost(原生 HWND), 根本不在 WPF 合成器里 ——
                浏览器那句 `backdrop-filter: blur(20px)` 在这里没有等价物。
-               所以玻璃感靠三层叠出来: 半透明深底 + 1px 高光边 + 外层高斯模糊的黑色圆角(外发光)。
+               所以玻璃感靠"半透明底 + 1px 高光边"两层叠出来。
 
-             ★ 颜色一律写死白系, 不引主题刷子: 这块永远浮在视频上, 浅色主题下
-               跟着主题走就是"深字压亮画面", 直接看不见(项目里踩过多次)。 -->
-
-        <!-- 玻璃面板底色: 上亮下暗, 模拟玻璃受光 -->
-        <LinearGradientBrush x:Key="PlayerGlassPanelBrush" StartPoint="0,0" EndPoint="0,1">
-            <GradientStop Color="#A8181A21" Offset="0" />
-            <GradientStop Color="#990B0C10" Offset="1" />
-        </LinearGradientBrush>
+             ★ 2026-12-13 起颜色一律走 `PlayerChrome*` 键(见 Themes/Colors.Light.xaml /
+               Colors.Dark.xaml), 深浅两套各自给值, 由 ThemeService 在 Application 级下发 ——
+               控制栏在 VideoView 的浮层窗口里、弹层在独立 Popup 可视树里, 只有 Application 级
+               DynamicResource 能同时解析到。用户可以在设置里强制浅色/深色(见 PlayerChromeTheme)。
+             ★ 原来那层"外层高斯模糊的黑色圆角(外发光)"已删除: 它是视觉重量最大、也最容易
+               糊到画面上的一块, 与"减少对画面的侵入"直接冲突。 -->
 
         <!-- 玻璃弹层底(倍速/清晰度/弹幕设置共用) -->
         <Style x:Key="PlayerGlassPopupStyle" TargetType="Border">
-            <Setter Property="Background" Value="#F218191E" />
-            <Setter Property="BorderBrush" Value="#1FFFFFFF" />
+            <Setter Property="Background" Value="{DynamicResource PlayerChromePopupBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PlayerChromePopupBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="12" />
             <Setter Property="Padding" Value="6" />
@@ -215,7 +218,7 @@
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Padding" Value="10,6" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Foreground" Value="#F2FFFFFF" />
+            <Setter Property="Foreground" Value="{DynamicResource PlayerChromeTextPrimaryBrush}" />
             <!-- ★★★ 文字颜色必须靠这里的 ContentTemplate 落到一个**显式 TextBlock** 上(2026-11-14 修
                  "弹层里全是黑字, 看不见写的是什么"):
                  代码往列表里塞的是 `new ListBoxItem { Content = "1080P" }` —— 项**本身就是容器**,
@@ -227,7 +230,7 @@
             <Setter Property="ContentTemplate">
                 <Setter.Value>
                     <DataTemplate>
-                        <TextBlock Text="{Binding}" Foreground="#F2FFFFFF" />
+                        <TextBlock Text="{Binding}" Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" />
                     </DataTemplate>
                 </Setter.Value>
             </Setter>
@@ -240,10 +243,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1FFFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PlayerChromeItemHoverBrush}" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#26FFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PlayerChromeItemSelectedBrush}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -279,10 +282,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1FFFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PlayerChromeItemHoverBrush}" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1FFFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PlayerChromeItemHoverBrush}" />
                                 <Setter TargetName="Bar" Property="Background"
                                         Value="{DynamicResource AccentBrush}" />
                             </Trigger>
@@ -299,7 +302,7 @@
         <Style x:Key="PlayerIconBtn" TargetType="Button">
             <Setter Property="Width" Value="30" />
             <Setter Property="Height" Value="30" />
-            <Setter Property="Foreground" Value="#F2FFFFFF" />
+            <Setter Property="Foreground" Value="{DynamicResource PlayerChromeTextPrimaryBrush}" />
             <Setter Property="Focusable" Value="False" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -318,10 +321,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1AFFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PlayerChromeHoverFillBrush}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#2EFFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PlayerChromePressedFillBrush}" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.4" />
@@ -335,7 +338,7 @@
         <!-- 播放器文字按钮(倍速/清晰度): 幽灵态, 平时无底, 悬停浮一层淡白。
              ★ 与 PlayerTextBtn 分开: 那个还带着"半透明黑胶囊"的老观感, 给跳过提示的「撤回」按钮用。 -->
         <Style x:Key="PlayerGhostTextBtn" TargetType="Button">
-            <Setter Property="Foreground" Value="#F2FFFFFF" />
+            <Setter Property="Foreground" Value="{DynamicResource PlayerChromeTextPrimaryBrush}" />
             <Setter Property="FontSize" Value="{DynamicResource Fs120}" />
             <Setter Property="Padding" Value="8,4" />
             <Setter Property="Focusable" Value="False" />
@@ -352,10 +355,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1AFFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PlayerChromeHoverFillBrush}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#2EFFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PlayerChromePressedFillBrush}" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.4" />
@@ -381,7 +384,7 @@
             <Setter Property="Cursor" Value="Hand" />
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#1AFFFFFF" />
+                    <Setter Property="Background" Value="{DynamicResource PlayerChromeHoverFillBrush}" />
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -478,7 +481,7 @@
                                  这里垫一整条底衬, 颜色与"未播段"完全一致, 断开处就被填满;
                                  悬停加粗也一起跟上, 所以任何状态下都看不出接缝。 -->
                             <Border x:Name="TrackBg" Height="3" CornerRadius="1.5"
-                                    Background="#26FFFFFF" VerticalAlignment="Center"
+                                    Background="{DynamicResource PlayerChromeTrackBrush}" VerticalAlignment="Center"
                                     IsHitTestVisible="False" />
                             <Track x:Name="PART_Track">
                                 <Track.DecreaseRepeatButton>
@@ -487,7 +490,7 @@
                                             <ControlTemplate TargetType="RepeatButton">
                                                 <Grid Background="Transparent">
                                                     <Border x:Name="Bar" Height="3" CornerRadius="1.5"
-                                                            Background="#F2FFFFFF" VerticalAlignment="Center" />
+                                                            Background="{DynamicResource PlayerChromeTrackFillBrush}" VerticalAlignment="Center" />
                                                 </Grid>
                                                 <ControlTemplate.Triggers>
                                                     <DataTrigger Value="True"
@@ -527,7 +530,7 @@
                                                      时刻气泡的换算会全部跟着漂移。 -->
                                                 <Grid Width="11" Background="Transparent">
                                                     <Ellipse x:Name="Dot" Width="10" Height="10"
-                                                             Fill="White" Opacity="0"
+                                                             Fill="{DynamicResource PlayerChromeTextPrimaryBrush}" Opacity="0"
                                                              RenderTransformOrigin="0.5,0.5">
                                                         <Ellipse.RenderTransform>
                                                             <ScaleTransform ScaleX="1" ScaleY="1" />
@@ -669,7 +672,7 @@
                                             <ControlTemplate TargetType="Thumb">
                                                 <Grid Width="1" Background="Transparent">
                                                     <Ellipse x:Name="Dot" Width="10" Height="10"
-                                                             Fill="White" Opacity="0" />
+                                                             Fill="{DynamicResource PlayerChromeTextPrimaryBrush}" Opacity="0" />
                                                 </Grid>
                                                 <ControlTemplate.Triggers>
                                                     <DataTrigger Value="True"
@@ -701,17 +704,17 @@
         </Style>
 
         <!-- 弹幕外观弹层里的两行文字(2026-10-12 新增): 标签左 / 数值右。
-             ★ 颜色必须**写死**成白系而不是用主题刷子: 这块弹层永远浮在视频画面上,
-               跟着主题走的话浅色主题下会变成深色字压在亮画面上, 直接看不见。
+             ★ 颜色走 PlayerChrome*(2026-12-13): 弹层有深浅两套(见 PlayerChromeTheme),
+               所以不能再写死白系 —— 浅色弹层上白字直接看不见。
              ★ 必须显式设 Foreground(项目里那条全局隐式 TextBlock 样式带 Foreground setter,
                优先级高于继承) —— 这是本项目的老坑, 省略就等于什么都没写。 -->
         <Style x:Key="DanmakuRowLabelStyle" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#E6FFFFFF" />
+            <Setter Property="Foreground" Value="{DynamicResource PlayerChromeTextSecondaryBrush}" />
             <Setter Property="FontSize" Value="{DynamicResource Fs120}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
         <Style x:Key="DanmakuRowValueStyle" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#99FFFFFF" />
+            <Setter Property="Foreground" Value="{DynamicResource PlayerChromeTextTertiaryBrush}" />
             <Setter Property="FontSize" Value="{DynamicResource Fs110}" />
             <Setter Property="TextAlignment" Value="Right" />
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -729,7 +732,7 @@
              ★ 观感照抄 PlayerTextBtn(半透明黑底 + 细白边 + 圆角), 因为它俩挨着放,
                长得不一样会像是两种东西。 -->
         <Style x:Key="DanmakuPillToggleStyle" TargetType="Border">
-            <Setter Property="Background" Value="#40000000" />
+            <Setter Property="Background" Value="{DynamicResource PlayerChromeItemSelectedBrush}" />
             <!-- 与控制栏按钮保持一致: 去描边 -->
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="CornerRadius" Value="5" />
@@ -737,18 +740,19 @@
             <Setter Property="Cursor" Value="Hand" />
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#5C000000" />
+                    <Setter Property="Background" Value="{DynamicResource PlayerChromeItemHoverBrush}" />
                 </Trigger>
             </Style.Triggers>
         </Style>
 
         <!-- 播放器文字按钮(清晰度/倍速等): 半透明底衬, 与任意视频画面区分开。
              ★ 2026-11-14 起控制栏改用 PlayerGhostTextBtn(幽灵态), 这份只剩「跳过提示」里的
-               撤回按钮在用 —— 它压在深色胶囊上, 仍然需要一层实底才看得清, 别顺手删。 -->
+               撤回按钮在用 —— 它压在提示胶囊上, 仍然需要一层实底才看得清, 别顺手删。
+             ★ 2026-12-13: 底衬与文字改走 PlayerChrome*(提示胶囊本身也是双配色)。 -->
         <Style x:Key="PlayerTextBtn" TargetType="Button">
             <Setter Property="Focusable" Value="False" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Foreground" Value="#F2FFFFFF" />
+            <Setter Property="Foreground" Value="{DynamicResource PlayerChromeTextPrimaryBrush}" />
             <Setter Property="FontSize" Value="{DynamicResource Fs120}" />
             <Setter Property="Padding" Value="8,4" />
             <Setter Property="Template">
@@ -756,17 +760,18 @@
                     <ControlTemplate TargetType="Button">
                         <!-- ★ 2026-11-12 去掉 1px 描边(用户反馈控制栏按钮有边框影响观感):
                              只保留半透明底衬 + 圆角, 悬停/按下只加深底色。 -->
-                        <Border x:Name="Bd" Background="#40000000" CornerRadius="5"
+                        <Border x:Name="Bd" Background="{DynamicResource PlayerChromeItemSelectedBrush}" CornerRadius="5"
                                 BorderThickness="0"
                                 Padding="{TemplateBinding Padding}">
-                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"
+                                              TextElement.Foreground="{TemplateBinding Foreground}" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#5C000000" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PlayerChromeItemHoverBrush}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#66000000" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PlayerChromePressedFillBrush}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -1664,7 +1669,12 @@
                   - LoadingOverlay / FailOverlay 模态遮罩
                   - 覆盖 Grid 本身承担单击/双击/长按手势
             -->
-            <Grid Grid.Column="0" Background="Black">
+            <!-- ★ 视频列底色(2026-12-13): 跟着播放器配色走 —— 浅色模式下视频上下/左右的
+                 边带变白, 与浅色控制栏是一套观感; 深色模式仍是近黑。
+                 这一层只是"兜底": 真正盖住边带的是 libvlc 那个 Static 宿主窗口的类背景刷
+                 (见 Helpers/VideoBackdropInterop), 两者颜色必须一致, 由 ApplyVideoBackdropTint 同步。 -->
+            <Grid x:Name="VideoColumnHost" Grid.Column="0"
+                  Background="{DynamicResource PlayerChromeVideoBackdropBrush}">
                 <vlc:VideoView x:Name="VideoView">
                     <!-- ★★ 底色必须是 **#01000000(近透明, 不是纯黑!)** —— 2026-10-13 的教训:
                          我曾把它改成 Background="Black" 想盖住 letterbox 白底, 结果**整个画面全黑**
@@ -1714,12 +1724,12 @@
                                    就是深字压亮画面, 直接看不见(音量/倍速提示的老坑)。
                                  ★ 字号/最大宽/边距由代码按视频区尺寸算(见 ApplySubtitleStyle),
                                    全屏与铺满窗口下自动放大, XAML 里只给初值。
-                                 ★ 悬挂高度 92: 控制栏(悬浮玻璃面板)高约 76 + 底部外边距 14,
-                                   再留一点呼吸空隙; 控制栏隐藏时字幕会显得偏上, 但
+                                 ★ 悬挂高度 82: 控制栏(悬浮面板, 2026-12-13 减负后)高约 62 +
+                                   底部外边距 10, 再留一点呼吸空隙; 控制栏隐藏时字幕会显得偏上, 但
                                    "字幕跟着控制栏跳上跳下"更糟, 固定不动。 -->
                             <Border x:Name="SubtitleLayer" HorizontalAlignment="Center"
                                     VerticalAlignment="Bottom"
-                                    Margin="24,0,24,92" Padding="12,6"
+                                    Margin="24,0,24,82" Padding="12,6"
                                     CornerRadius="6" Background="#B30A0B0F"
                                     BorderBrush="#1FFFFFFF" BorderThickness="1"
                                     IsHitTestVisible="False" Visibility="Collapsed">
@@ -1934,15 +1944,15 @@
                                     "拼音的时候字在左上角")。把输入框放回视频浮层本身 —— 与控制栏
                                     同一个 HwndSource —— IME 才能正常跟随光标。
                                  ★ 层级: 放在加载/失败/播完遮罩**之前**, 那些全屏遮罩会自然盖住它;
-                                    空间位置在控制栏上方(底边距 92 ≈ 控制栏高 + 外边距 + 呼吸位)。
+                                    空间位置在控制栏上方(底边距 82 ≈ 控制栏高 + 外边距 + 呼吸位)。
                                  ★ 显隐由代码开关: OpenDanmakuSendPanel / CloseDanmakuSendPanel。 -->
                             <Border x:Name="DanmakuSendPanel"
                                     HorizontalAlignment="Center" VerticalAlignment="Bottom"
-                                    Margin="24,0,24,92" Width="360"
+                                    Margin="24,0,24,82" Width="360"
                                     Style="{StaticResource PlayerGlassPopupStyle}"
                                     Padding="12,10" Visibility="Collapsed">
                                 <StackPanel>
-                                    <TextBlock Text="发送弹幕" Foreground="#E6FFFFFF"
+                                    <TextBlock Text="发送弹幕" Foreground="{DynamicResource PlayerChromeTextSecondaryBrush}"
                                                FontSize="{DynamicResource Fs120}" />
                                     <Grid Margin="0,8,0,0">
                                         <TextBox x:Name="DanmakuDraft"
@@ -1969,10 +1979,10 @@
                                         <StackPanel Grid.Column="0" Orientation="Horizontal"
                                                     VerticalAlignment="Center">
                                             <TextBlock x:Name="DanmakuDraftCount" Text="0/100"
-                                                       Foreground="#80FFFFFF"
+                                                       Foreground="{DynamicResource PlayerChromeTextMutedBrush}"
                                                        FontSize="{DynamicResource Fs110}" />
                                             <TextBlock Text=" · Enter 发送"
-                                                       Foreground="#66FFFFFF"
+                                                       Foreground="{DynamicResource PlayerChromeTextTertiaryBrush}"
                                                        FontSize="{DynamicResource Fs110}" />
                                         </StackPanel>
                                         <!-- ★ Border 而不是 Button: ButtonBase 按下会抢鼠标捕获,
@@ -1991,8 +2001,12 @@
                                 </StackPanel>
                             </Border>
 
-                            <!-- 加载遮罩: 转圈 + 轮换颜文字 + 文案(颜文字由后台定时器驱动, 见 ShowLoading) -->
-                            <Border x:Name="LoadingOverlay" Background="Black"
+                            <!-- 加载遮罩: 转圈 + 轮换颜文字 + 文案(颜文字由后台定时器驱动, 见 ShowLoading)
+                                 ★ 2026-12-13: 底色与文字跟着播放器配色走。浅色模式下这里如果还是
+                                   纯黑, 起播那一两秒就是整块黑闪一下 —— 与"浅色视频区"完全冲突。
+                                   深色下仍是纯黑(与改动前一致), 浅色下是白底 + 深灰字。 -->
+                            <Border x:Name="LoadingOverlay"
+                                    Background="{DynamicResource PlayerChromeVideoBackdropBrush}"
                                     Visibility="Collapsed">
                                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <controls:LoadingRing Width="40" Height="40" HorizontalAlignment="Center" />
@@ -2000,16 +2014,21 @@
                                                Margin="0,18,0,0" HorizontalAlignment="Center"
                                                Foreground="{DynamicResource AccentTextBrush}" />
                                     <TextBlock x:Name="LoadingText" Text="正在加载视频…" Margin="0,8,0,0"
-                                               Foreground="#999" FontSize="{DynamicResource Fs130}" HorizontalAlignment="Center" />
+                                               Foreground="{DynamicResource PlayerChromeTextTertiaryBrush}"
+                                               FontSize="{DynamicResource Fs130}" HorizontalAlignment="Center" />
                                 </StackPanel>
                             </Border>
-                            <!-- 失败遮罩 -->
-                            <Border x:Name="FailOverlay" Background="Black" Visibility="Collapsed">
+                            <!-- 失败遮罩。配色同上(浅色下白底深灰字, 深色下不变)。 -->
+                            <Border x:Name="FailOverlay"
+                                    Background="{DynamicResource PlayerChromeVideoBackdropBrush}"
+                                    Visibility="Collapsed">
                                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <TextBlock Text="&#xE783;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                               FontSize="34" Foreground="#666" HorizontalAlignment="Center" />
+                                               FontSize="34" Foreground="{DynamicResource PlayerChromeTextTertiaryBrush}"
+                                               HorizontalAlignment="Center" />
                                     <TextBlock x:Name="FailText" Text="播放器初始化失败" Margin="0,12,0,0"
-                                               Foreground="#999" FontSize="{DynamicResource Fs130}" />
+                                               Foreground="{DynamicResource PlayerChromeTextTertiaryBrush}"
+                                               FontSize="{DynamicResource Fs130}" />
                                     <Button Content="重试" Style="{StaticResource AccentButtonStyle}"
                                             HorizontalAlignment="Center" Margin="0,16,0,0" Padding="24,7"
                                             Click="OnRetryClick" />
@@ -2394,15 +2413,15 @@
                                  保证它不吃掉视频区的手势与滚轮。 -->
                             <Border x:Name="VolumeOsd" HorizontalAlignment="Center" VerticalAlignment="Center"
                                     Padding="14,10" CornerRadius="12"
-                                    Background="#CC0A0B0F" BorderBrush="#24FFFFFF" BorderThickness="1"
+                                    Background="{DynamicResource PlayerChromeChipBrush}" BorderBrush="{DynamicResource PlayerChromeDividerBrush}" BorderThickness="1"
                                     IsHitTestVisible="False"
                                     Visibility="Collapsed" Opacity="0" Panel.ZIndex="98">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock x:Name="VolumeOsdIcon" Text="&#xE767;"
                                                FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                               FontSize="16" Foreground="White" VerticalAlignment="Center" />
+                                               FontSize="16" Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" VerticalAlignment="Center" />
                                     <TextBlock x:Name="VolumeOsdText" Text="80%" Margin="9,0,0,0"
-                                               FontSize="{DynamicResource Fs140}" Foreground="White" VerticalAlignment="Center" />
+                                               FontSize="{DynamicResource Fs140}" Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Border>
 
@@ -2422,14 +2441,14 @@
                                  ★ ZIndex=98 与音量提示同级: 位置不重叠, 不必分高下。 -->
                             <Border x:Name="SpeedOsd" HorizontalAlignment="Center" VerticalAlignment="Top"
                                     Margin="0,90,0,0" Padding="12,6" CornerRadius="12"
-                                    Background="#CC0A0B0F" BorderBrush="#24FFFFFF" BorderThickness="1"
+                                    Background="{DynamicResource PlayerChromeChipBrush}" BorderBrush="{DynamicResource PlayerChromeDividerBrush}" BorderThickness="1"
                                     IsHitTestVisible="False"
                                     Visibility="Collapsed" Opacity="0" Panel.ZIndex="98">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="&#xE7C1;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                               FontSize="16" Foreground="White" VerticalAlignment="Center" />
+                                               FontSize="16" Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" VerticalAlignment="Center" />
                                     <TextBlock x:Name="SpeedOsdLabel" Text="倍速播放中" Margin="9,0,0,0"
-                                               FontSize="{DynamicResource Fs140}" Foreground="White" VerticalAlignment="Center" />
+                                               FontSize="{DynamicResource Fs140}" Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" VerticalAlignment="Center" />
                                     <!-- 竖排倍速选择器(2026-11-21 用户指定): 只在"按住"期间显示,
                                          松手收起、提示缩回成"已恢复 x"的小胶囊。
                                          ★ 不写"用 ↑↓ 切换"的提示, 也不写「倍速选择」标题:
@@ -2448,7 +2467,7 @@
                                     <StackPanel x:Name="SpeedOsdSelector" Orientation="Horizontal"
                                                 Margin="12,0,0,0" VerticalAlignment="Center"
                                                 Visibility="Collapsed">
-                                        <Border Width="1" Height="34" Background="#33FFFFFF"
+                                        <Border Width="1" Height="34" Background="{DynamicResource PlayerChromeDividerBrush}"
                                                 Margin="0,0,10,0" VerticalAlignment="Center" />
                                         <StackPanel Orientation="Vertical" VerticalAlignment="Center">
                                             <!-- ★ 文字写死 1.5x/2x/3x(不是 FormatRate 的 2.0x):
@@ -2458,17 +2477,17 @@
                                             <TextBlock x:Name="SpeedOsdChip15Text" Text="1.5x"
                                                        FontSize="{DynamicResource Fs100}" LineHeight="{DynamicResource Lh120}"
                                                        LineStackingStrategy="BlockLineHeight"
-                                                       Foreground="#FFFFFF" Opacity="0.35"
+                                                       Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" Opacity="0.35"
                                                        HorizontalAlignment="Center" />
                                             <TextBlock x:Name="SpeedOsdChip20Text" Text="2x"
                                                        FontSize="{DynamicResource Fs140}" FontWeight="Bold" LineHeight="{DynamicResource Lh170}"
                                                        LineStackingStrategy="BlockLineHeight"
-                                                       Foreground="#FFFFFF" Opacity="1"
+                                                       Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" Opacity="1"
                                                        HorizontalAlignment="Center" />
                                             <TextBlock x:Name="SpeedOsdChip30Text" Text="3x"
                                                        FontSize="{DynamicResource Fs100}" LineHeight="{DynamicResource Lh120}"
                                                        LineStackingStrategy="BlockLineHeight"
-                                                       Foreground="#FFFFFF" Opacity="0.35"
+                                                       Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" Opacity="0.35"
                                                        HorizontalAlignment="Center" />
                                         </StackPanel>
                                     </StackPanel>
@@ -2483,40 +2502,46 @@
                                  ZIndex=97: 在控制栏(默认 0)之上、音量提示(98)之下。 -->
                             <Border x:Name="SkipNoticeBorder" HorizontalAlignment="Left" VerticalAlignment="Top"
                                     Margin="14,14,0,0" Padding="12,6" CornerRadius="10"
-                                    Background="#CC0A0B0F" BorderBrush="#24FFFFFF" BorderThickness="1"
+                                    Background="{DynamicResource PlayerChromeChipBrush}" BorderBrush="{DynamicResource PlayerChromeDividerBrush}" BorderThickness="1"
                                     Visibility="Collapsed" Opacity="0"
                                     Panel.ZIndex="97">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                               FontSize="12" Foreground="#F2FFFFFF" VerticalAlignment="Center" />
+                                               FontSize="12" Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" VerticalAlignment="Center" />
                                     <TextBlock x:Name="SkipNoticeText" Margin="8,0,0,0" FontSize="{DynamicResource Fs120}"
-                                               Foreground="#F2FFFFFF" VerticalAlignment="Center" />
+                                               Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" VerticalAlignment="Center" />
                                     <!-- 撤回按钮复用控制栏那个 PlayerTextBtn: 它本来就是为"压在视频上"定的
                                          (深色半透明底 + 白字 + 悬停加深)。文字必须写成显式 TextBlock ——
                                          全局隐式 TextBlock 样式的 Foreground 会吃掉 Button.Foreground。 -->
                                     <Button x:Name="SkipUndoButton" Margin="12,0,0,0"
                                             Style="{StaticResource PlayerTextBtn}" Click="OnSkipUndoClick">
-                                        <TextBlock Text="撤回" Foreground="#F2FFFFFF" />
+                                        <TextBlock Text="撤回" Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" />
                                     </Button>
                                 </StackPanel>
                             </Border>
 
-                            <!-- ============ 播放控制栏(2026-11-14 重绘) ============
+                            <!-- ============ 播放控制栏(2026-11-14 重绘; 2026-12-13 减负 + 双配色) ============
                                  设计要点(改的时候别丢):
-                                   · **悬浮圆角玻璃面板**, 不再是贴底通栏的黑色渐变。四边距 14,
-                                     圆角 14, 70% 半透明深底 + 1px 白色描边 —— 视频从底下透出来,
-                                     就是"毛玻璃"的观感。
+                                   · **悬浮圆角面板**, 不再是贴底通栏的黑色渐变。四边距 10、圆角 12,
+                                     半透明底 + 1px 描边 —— 视频从底下透出来, 就是"毛玻璃"的观感。
+                                     ★ 2026-12-13 用户要求"减轻对画面的侵入性":
+                                       外边距 14→10、圆角 14→12、内边距 10,8→10,7、
+                                       进度行高 14→12、进度行与操作行间距 6→4,
+                                       并**删掉了原来那层 24px 高斯模糊外发光** ——
+                                       它是视觉重量最大、也最容易糊到画面上的一块。
+                                       整条高度从约 76 DIP 降到约 62 DIP(字幕/发弹幕面板的
+                                       悬挂高度也跟着从 92 调到 82, 见 SubtitleLayer / DanmakuSendPanel)。
                                    · ★ 为什么做不出真正的 backdrop-filter:
                                      WPF 的 BlurEffect 只糊自己的内容, 糊不到背后的东西; 而视频是
                                      LibVLC 的 HwndHost(原生 HWND), 更在 WPF 合成器之外。浏览器里
                                      一句 `backdrop-filter: blur(20px)` 在这里没有等价物。
-                                     所以用"多层半透明 + 高光边 + 外发光"拟态, 见下方资源。
-                                   · ★ 外发光单独一层(Border + DropShadowEffect), **不包内容**:
-                                     Effect 会把整棵子树烧成位图再糊, 文字会失去 ClearType 变得发虚。
+                                     所以用"半透明底 + 高光边"拟态, 见上方资源段。
+                                   · ★ 颜色全部走 PlayerChrome*(2026-12-13): 控制栏有深/浅两套配色,
+                                     由设置项 PlayerChromeTheme 决定, 见 Themes/Colors.*.xaml。
                                    · 进度条压在面板顶部, 3px 细线; 悬停整条加粗到 5px 并浮出圆点。
                                    · 布局: 左(播放/时间/音量) —— 弹性空隙 —— 右(弹幕/弹幕区域│倍速/清晰度│全屏)。
                                      图标化后整行约 540 DIP, 窄窗由 OnVideoAreaSizeChanged 收起次要项。 -->
-                            <Grid x:Name="ControlBar" VerticalAlignment="Bottom" Margin="14,0,14,14"
+                            <Grid x:Name="ControlBar" VerticalAlignment="Bottom" Margin="10,0,10,10"
                                   Background="Transparent" RenderTransformOrigin="0.5,0.5">
                                 <!-- 隐藏/唤出的上滑位移由代码动画(见 HideControls / ShowControls)。
                                      ★ 必须是 XAML 里这一份实打实的 TranslateTransform: 代码每次拿它
@@ -2526,25 +2551,17 @@
                                     <TranslateTransform x:Name="ControlBarShift" Y="0" />
                                 </Grid.RenderTransform>
 
-                                <!-- 外发光层: 只画一块被高斯模糊的黑圆角矩形, 不承载任何内容 -->
-                                <Border CornerRadius="14" Background="#59000000">
-                                    <Border.Effect>
-                                        <DropShadowEffect BlurRadius="24" ShadowDepth="5"
-                                                          Direction="270" Opacity="0.45" Color="Black" />
-                                    </Border.Effect>
-                                </Border>
-
-                                <!-- 玻璃面板本体 -->
-                                <Border CornerRadius="14"
-                                        Background="{StaticResource PlayerGlassPanelBrush}"
-                                        BorderBrush="#1FFFFFFF" BorderThickness="1"
-                                        Padding="10,8,10,8">
+                                <!-- 面板本体 -->
+                                <Border CornerRadius="12"
+                                        Background="{DynamicResource PlayerChromePanelBrush}"
+                                        BorderBrush="{DynamicResource PlayerChromePanelBorderBrush}" BorderThickness="1"
+                                        Padding="10,7,10,7">
                                     <StackPanel>
                                         <!-- 进度条(按住任意位置即可拖动/跳转, 2026-11-20)。
                                              ★ 外面套一层 Grid 是为了把"章节刻度"和进度条压在一起,
                                                它们必须严丝合缝地对齐, 放同一个格子里最省事。
-                                             ★ 这一格高度 14 就是轨道的点击热区: 细线只有 3px, 但鼠标
-                                               不必精确戳中那 3px(可用性优先, 与旧版 18px 热区一致)。
+                                             ★ 这一格高度(2026-12-13 从 14 收到 12)就是轨道的点击热区:
+                                               细线只有 3px, 但鼠标不必精确戳中那 3px。
                                              ★ 事件接线的分工(改动前务必读 PlayerWindow.Controls.cs 的
                                                "进度条拖动"整段):
                                                  · PreviewMouseLeftButtonDown: 按下就接管, 按住轨道**任意位置**
@@ -2553,7 +2570,7 @@
                                                  · PreviewMouseLeftButtonUp / LostMouseCapture: 松手才发**一次** seek。
                                                ValueChanged 保留: 程序化回写(心跳/seek 钉值)仍会走它,
                                                拖动期间由 _isSeeking 挡住, 不会被当成跳转。 -->
-                                        <Grid Height="14">
+                                        <Grid Height="12">
                                             <Slider x:Name="ProgressSlider" Style="{StaticResource PlayerProgressSlider}"
                                                     Minimum="0" Maximum="1000" Value="0"
                                                     PreviewMouseLeftButtonDown="OnProgressSliderPreviewMouseDown"
@@ -2612,21 +2629,20 @@
                                                                          ★ 同样要显式圆角裁剪: 它是 Border 的子元素, 而
                                                                            Border.CornerRadius + ClipToBounds 只做矩形裁剪,
                                                                            不裁的话占位块的四个直角会戳出圆角框(与 Image 同坑)。 -->
-                                                                    <Grid>
+                                                                    <Grid Background="{DynamicResource PlayerChromeItemSelectedBrush}">
                                                                         <Grid.Clip>
                                                                             <RectangleGeometry Rect="0,0,192,108"
                                                                                                RadiusX="9" RadiusY="9" />
                                                                         </Grid.Clip>
-                                                                        <Grid.Background>
-                                                                            <LinearGradientBrush StartPoint="0,0"
-                                                                                                 EndPoint="0,1">
-                                                                                <GradientStop Color="#33FFFFFF" Offset="0" />
-                                                                                <GradientStop Color="#0DFFFFFF" Offset="1" />
-                                                                            </LinearGradientBrush>
-                                                                        </Grid.Background>
+                                                                        <!-- ★ 占位层底色改走 PlayerChrome*(2026-12-13): 原来是一层白色渐变,
+                                                                             浅色弹层上会整块发白、连图标都看不见。
+                                                                             ★ 必须直接写 Background, 不能包一层
+                                                                               `<SolidColorBrush Color="{DynamicResource …}"/>` ——
+                                                                               那个键是**笔刷**不是颜色, 赋给 Color 会在加载 XAML 时抛
+                                                                               InvalidOperationException(整窗起不来)。 -->
                                                                         <TextBlock Text="&#xE714;"
                                                                                    FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                                                   FontSize="22" Foreground="#4DFFFFFF"
+                                                                                   FontSize="22" Foreground="{DynamicResource PlayerChromeIconOffBrush}"
                                                                                    HorizontalAlignment="Center"
                                                                                    VerticalAlignment="Center" />
                                                                     </Grid>
@@ -2668,11 +2684,11 @@
                                                                             Margin="0,0,0,7"
                                                                             Padding="9,3"
                                                                             CornerRadius="6"
-                                                                            Background="#CC000000"
-                                                                            BorderBrush="#26FFFFFF"
+                                                                            Background="{DynamicResource PlayerChromeChipBrush}"
+                                                                            BorderBrush="{DynamicResource PlayerChromeDividerBrush}"
                                                                             BorderThickness="1">
                                                                         <TextBlock x:Name="ProgressHintTimeOverlay" Text="00:00"
-                                                                                   Foreground="White" FontSize="{DynamicResource Fs130}"
+                                                                                   Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" FontSize="{DynamicResource Fs130}"
                                                                                    FontWeight="SemiBold"
                                                                                    FontFamily="Consolas, Segoe UI" />
                                                                     </Border>
@@ -2685,11 +2701,11 @@
                                                                自带深色胶囊, 否则白字直接压在亮画面上会看不清。
                                                              ★ 与 ProgressHintTimeOverlay 互斥(见 SetThumbFrameVisible)。 -->
                                                         <Border x:Name="ProgressHintTextChip"
-                                                                Background="#CC000000" BorderBrush="#33FFFFFF"
+                                                                Background="{DynamicResource PlayerChromeChipBrush}" BorderBrush="{DynamicResource PlayerChromeDividerBrush}"
                                                                 BorderThickness="1" CornerRadius="6"
                                                                 Padding="9,3" HorizontalAlignment="Center">
                                                             <TextBlock x:Name="ProgressHintText" Text="00:00"
-                                                                       Foreground="White" FontSize="{DynamicResource Fs130}"
+                                                                       Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" FontSize="{DynamicResource Fs130}"
                                                                        FontWeight="SemiBold"
                                                                        FontFamily="Consolas, Segoe UI" />
                                                         </Border>
@@ -2701,12 +2717,12 @@
                                                                视频上几乎不可读(2026-12-04)。 -->
                                                         <Border x:Name="ProgressHintChapterChip"
                                                                 Visibility="Collapsed"
-                                                                Background="#B3000000" BorderBrush="#26FFFFFF"
+                                                                Background="{DynamicResource PlayerChromeChipBrush}" BorderBrush="{DynamicResource PlayerChromeDividerBrush}"
                                                                 BorderThickness="1" CornerRadius="6"
                                                                 Padding="8,2" Margin="0,4,0,0"
                                                                 MaxWidth="192" HorizontalAlignment="Center">
                                                             <TextBlock x:Name="ProgressHintChapter" Text=""
-                                                                       Foreground="#E6FFFFFF" FontSize="{DynamicResource Fs110}"
+                                                                       Foreground="{DynamicResource PlayerChromeTextSecondaryBrush}" FontSize="{DynamicResource Fs110}"
                                                                        TextTrimming="CharacterEllipsis" />
                                                         </Border>
                                                     </StackPanel>
@@ -2715,7 +2731,7 @@
                                         </Grid>
 
                                         <!-- 操作行 -->
-                                        <Grid Margin="0,6,0,0">
+                                        <Grid Margin="0,4,0,0">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="Auto" />
@@ -2735,7 +2751,7 @@
                                                  仍然是 Path, 跟旧版一样, 换成图标字体反而要多维护一套字形。 -->
                                             <Button Grid.Column="0" x:Name="BtnPlay" Style="{StaticResource PlayerIconBtn}"
                                                     Click="OnPlayPauseClick" ToolTip="播放/暂停 (空格)">
-                                                <Path Fill="White" Width="15" Height="15" Stretch="Uniform"
+                                                <Path Fill="{DynamicResource PlayerChromeTextPrimaryBrush}" Width="15" Height="15" Stretch="Uniform"
                                                       Data="M 7,4 L 18,11 L 7,18 Z" />
                                             </Button>
                                             <!-- 时间 + 章节胶囊(2026-11-21)。
@@ -2746,7 +2762,7 @@
                                                  ★ 窄窗(<820px)由 SetChapterCompact 收成图标: 只换形态, 不收入口。 -->
                                             <StackPanel Grid.Column="1" Orientation="Horizontal"
                                                         VerticalAlignment="Center" Margin="8,0,0,0">
-                                                <TextBlock x:Name="TimeText" Foreground="#E6FFFFFF"
+                                                <TextBlock x:Name="TimeText" Foreground="{DynamicResource PlayerChromeTextSecondaryBrush}"
                                                            FontFamily="Consolas, Segoe UI" FontSize="{DynamicResource Fs120}"
                                                            VerticalAlignment="Center"
                                                            Text="00:00 / 00:00" />
@@ -2759,15 +2775,15 @@
                                                              Win10 上叫 MDL2 Assets, 两个族名都要列, 缺一个就变豆腐块。 -->
                                                         <TextBlock x:Name="ChapterGlyph" Text="&#xE8FD;"
                                                                    FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                                   FontSize="12" Foreground="#F2FFFFFF"
+                                                                   FontSize="12" Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}"
                                                                    Margin="0,0,6,0" VerticalAlignment="Center"
                                                                    Visibility="Collapsed" />
                                                         <TextBlock x:Name="ChapterCapsuleText" Text=""
-                                                                   FontSize="{DynamicResource Fs115}" Foreground="#E6FFFFFF"
+                                                                   FontSize="{DynamicResource Fs115}" Foreground="{DynamicResource PlayerChromeTextSecondaryBrush}"
                                                                    MaxWidth="132" TextTrimming="CharacterEllipsis"
                                                                    VerticalAlignment="Center" />
                                                         <TextBlock x:Name="ChapterCaret" Text="&#x2304;"
-                                                                   FontSize="{DynamicResource Fs110}" Foreground="#99FFFFFF"
+                                                                   FontSize="{DynamicResource Fs110}" Foreground="{DynamicResource PlayerChromeTextTertiaryBrush}"
                                                                    Margin="5,0,0,0" VerticalAlignment="Center" />
                                                     </StackPanel>
                                                 </Button>
@@ -2781,17 +2797,17 @@
                                                             Width="304" Padding="12,10">
                                                         <StackPanel>
                                                             <Grid>
-                                                                <TextBlock Text="章节" Foreground="#E6FFFFFF"
+                                                                <TextBlock Text="章节" Foreground="{DynamicResource PlayerChromeTextSecondaryBrush}"
                                                                            FontSize="{DynamicResource Fs120}" VerticalAlignment="Center" />
                                                                 <TextBlock x:Name="ChapterMetaText" Text=""
                                                                            HorizontalAlignment="Right"
-                                                                           Foreground="#80FFFFFF" FontSize="{DynamicResource Fs110}"
+                                                                           Foreground="{DynamicResource PlayerChromeTextMutedBrush}" FontSize="{DynamicResource Fs110}"
                                                                            VerticalAlignment="Center" />
                                                             </Grid>
                                                             <!-- ListBox 而非 ItemsControl: 靠 SelectedItem 给"正在播的
                                                                  那一章"高亮, 且自带 BringIntoView(打开时滚到当前章)。 -->
                                                             <ListBox x:Name="ChapterList" Background="Transparent"
-                                                                     BorderThickness="0" Foreground="White"
+                                                                     BorderThickness="0" Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}"
                                                                      ItemContainerStyle="{StaticResource PlayerChapterItemStyle}"
                                                                      MaxHeight="380" Margin="0,8,0,0"
                                                                      ScrollViewer.VerticalScrollBarVisibility="Auto"
@@ -2809,19 +2825,19 @@
                                                                                  地址形如 bfs/vchapter/<cid>_<秒>.jpg, 走统一的
                                                                                  CoverLoader(内存/磁盘缓存 + 后台解码)。 -->
                                                                             <Border Grid.Column="0" Width="76" Height="43"
-                                                                                    CornerRadius="6" Background="#26FFFFFF"
+                                                                                    CornerRadius="6" Background="{DynamicResource PlayerChromeItemSelectedBrush}"
                                                                                     helpers:Cover.Source="{Binding ImageUrl}" />
                                                                             <TextBlock Grid.Column="1" Text="{Binding Content}"
                                                                                        Margin="10,0,10,0" FontSize="{DynamicResource Fs125}"
                                                                                        VerticalAlignment="Center"
                                                                                        TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" MaxHeight="{DynamicResource Mh17x2}"
                                                                                        TextTrimming="CharacterEllipsis"
-                                                                                       Foreground="#F2FFFFFF" />
+                                                                                       Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" />
                                                                             <TextBlock Grid.Column="2" Text="{Binding TimeText}"
                                                                                        FontSize="{DynamicResource Fs110}" Margin="0,0,2,0"
                                                                                        FontFamily="Consolas, Segoe UI"
                                                                                        VerticalAlignment="Center"
-                                                                                       Foreground="#80FFFFFF" />
+                                                                                       Foreground="{DynamicResource PlayerChromeTextMutedBrush}" />
                                                                         </Grid>
                                                                     </DataTemplate>
                                                                 </ListBox.ItemTemplate>
@@ -2857,7 +2873,7 @@
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                     <TextBlock x:Name="VolumeIcon" Text="&#xE767;"
                                                                FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                               Foreground="#E6FFFFFF" FontSize="14"
+                                                               Foreground="{DynamicResource PlayerChromeTextSecondaryBrush}" FontSize="14"
                                                                VerticalAlignment="Center" />
                                                     <Border x:Name="VolumeSliderHost" Width="0"
                                                             ClipToBounds="True" VerticalAlignment="Center">
@@ -2884,7 +2900,7 @@
                                                     Click="OnDanmakuSendClick" ToolTip="发弹幕">
                                                 <TextBlock Text="&#xE724;"
                                                            FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                           FontSize="15" Foreground="#F2FFFFFF" />
+                                                           FontSize="15" Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" />
                                             </Button>
 
                                             <!-- 弹幕开关。★ 图标态: 开=接近纯白, 关=压暗(0x99 白),
@@ -2897,9 +2913,9 @@
                                                     <TextBlock x:Name="DanmakuBtnText" Text="&#xE90A;"
                                                                HorizontalAlignment="Center" VerticalAlignment="Center"
                                                                FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                               FontSize="15" Foreground="#F2FFFFFF" />
+                                                               FontSize="15" Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" />
                                                     <Line x:Name="DanmakuOffSlash" X1="1.5" Y1="1.5" X2="14.5" Y2="14.5"
-                                                          Stroke="#99FFFFFF" StrokeThickness="1.4"
+                                                          Stroke="{DynamicResource PlayerChromeIconOffBrush}" StrokeThickness="1.4"
                                                           StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                                           Visibility="Collapsed" />
                                                 </Grid>
@@ -2912,10 +2928,10 @@
                                                     Margin="2,0,0,0" Click="OnDanmakuAreaClick" ToolTip="弹幕显示区域占比">
                                                 <Grid Width="16" Height="14">
                                                     <Path Data="M 1.6,1.6 H 14.4 V 12.4 H 1.6 Z"
-                                                          Stroke="#F2FFFFFF" StrokeThickness="1.3"
+                                                          Stroke="{DynamicResource PlayerChromeTextPrimaryBrush}" StrokeThickness="1.3"
                                                           StrokeLineJoin="Round" Fill="Transparent" />
                                                     <Path Data="M 1.6,5.4 H 14.4"
-                                                          Stroke="#F2FFFFFF" StrokeThickness="1.3" />
+                                                          Stroke="{DynamicResource PlayerChromeTextPrimaryBrush}" StrokeThickness="1.3" />
                                                 </Grid>
                                             </Button>
 
@@ -2930,9 +2946,9 @@
                                                     <TextBlock x:Name="SubtitleBtnText" Text="CC"
                                                                HorizontalAlignment="Center" VerticalAlignment="Center"
                                                                FontSize="{DynamicResource Fs105}" FontWeight="SemiBold"
-                                                               Foreground="#F2FFFFFF" />
+                                                               Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" />
                                                     <Line x:Name="SubtitleOffSlash" X1="1.5" Y1="1.5" X2="14.5" Y2="14.5"
-                                                          Stroke="#99FFFFFF" StrokeThickness="1.4"
+                                                          Stroke="{DynamicResource PlayerChromeIconOffBrush}" StrokeThickness="1.4"
                                                           StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                                           Visibility="Collapsed" />
                                                 </Grid>
@@ -2942,16 +2958,16 @@
                                                    PopupAnimation="Fade">
                                                 <Border Style="{StaticResource PlayerGlassPopupStyle}" Width="250" Padding="12,10">
                                                     <StackPanel>
-                                                        <TextBlock Text="字幕" Foreground="#E6FFFFFF" FontSize="{DynamicResource Fs120}" />
+                                                        <TextBlock Text="字幕" Foreground="{DynamicResource PlayerChromeTextSecondaryBrush}" FontSize="{DynamicResource Fs120}" />
                                                         <ListBox x:Name="SubtitleList" Background="Transparent"
-                                                                 BorderThickness="0" Foreground="White"
+                                                                 BorderThickness="0" Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}"
                                                                  ItemContainerStyle="{StaticResource PlayerPopupItemStyle}"
                                                                  MaxHeight="220" Margin="0,6,0,0"
                                                                  ScrollViewer.VerticalScrollBarVisibility="Auto"
                                                                  SelectionChanged="OnSubtitleSelected">
                                                         </ListBox>
 
-                                                        <Border Height="1" Background="#1FFFFFFF" Margin="2,8" />
+                                                        <Border Height="1" Background="{DynamicResource PlayerChromeDividerBrush}" Margin="2,8" />
 
                                                         <!-- 字号: 与弹幕外观那组同款排版(标签 | 滑杆 | 数值) -->
                                                         <Grid>
@@ -2960,7 +2976,7 @@
                                                                 <ColumnDefinition Width="*" />
                                                                 <ColumnDefinition Width="42" />
                                                             </Grid.ColumnDefinitions>
-                                                            <TextBlock Text="字号" Foreground="#E6FFFFFF" FontSize="{DynamicResource Fs120}"
+                                                            <TextBlock Text="字号" Foreground="{DynamicResource PlayerChromeTextSecondaryBrush}" FontSize="{DynamicResource Fs120}"
                                                                        VerticalAlignment="Center" />
                                                             <Slider Grid.Column="1" x:Name="SubtitleFontSlider"
                                                                     Style="{StaticResource PlayerSlider}"
@@ -2968,7 +2984,7 @@
                                                                     IsSnapToTickEnabled="True" TickFrequency="10"
                                                                     Margin="8,0,8,0" ValueChanged="OnSubtitleFontChanged" />
                                                             <TextBlock Grid.Column="2" x:Name="SubtitleFontValue" Text="100%"
-                                                                       Foreground="#99FFFFFF" FontSize="{DynamicResource Fs110}"
+                                                                       Foreground="{DynamicResource PlayerChromeTextTertiaryBrush}" FontSize="{DynamicResource Fs110}"
                                                                        HorizontalAlignment="Right" VerticalAlignment="Center" />
                                                         </Grid>
 
@@ -2980,7 +2996,7 @@
                                                                 <ColumnDefinition Width="*" />
                                                                 <ColumnDefinition Width="Auto" />
                                                             </Grid.ColumnDefinitions>
-                                                            <TextBlock Text="延迟" Foreground="#E6FFFFFF" FontSize="{DynamicResource Fs120}"
+                                                            <TextBlock Text="延迟" Foreground="{DynamicResource PlayerChromeTextSecondaryBrush}" FontSize="{DynamicResource Fs120}"
                                                                        VerticalAlignment="Center" />
                                                             <!-- ★ 这两个也必须是 Border + PreviewDown: 同一个 StaysOpen=False 弹层里的 Button
                                                                  会被 ButtonBase 抢走鼠标捕获(Click 不触发 + 捕获卡住整窗失灵), 实测点「+0.2s」
@@ -2989,21 +3005,21 @@
                                                                     Style="{StaticResource PlayerGhostBorder}"
                                                                     Padding="8,2" PreviewMouseLeftButtonDown="OnSubtitleDelayMinusPreviewMouseDown"
                                                                     ToolTip="字幕提前(画面还没说到, 字幕先出)">
-                                                                <TextBlock Text="−0.2s" Foreground="#F2FFFFFF" FontSize="{DynamicResource Fs110}" />
+                                                                <TextBlock Text="−0.2s" Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" FontSize="{DynamicResource Fs110}" />
                                                             </Border>
                                                             <TextBlock Grid.Column="2" x:Name="SubtitleDelayValue" Text="0.0s"
-                                                                       Foreground="#99FFFFFF" FontSize="{DynamicResource Fs110}"
+                                                                       Foreground="{DynamicResource PlayerChromeTextTertiaryBrush}" FontSize="{DynamicResource Fs110}"
                                                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                             <Border Grid.Column="3" x:Name="SubtitleDelayPlus"
                                                                     Style="{StaticResource PlayerGhostBorder}"
                                                                     Padding="8,2" PreviewMouseLeftButtonDown="OnSubtitleDelayPlusPreviewMouseDown"
                                                                     ToolTip="字幕延后(声音说完了字幕才出)">
-                                                                <TextBlock Text="+0.2s" Foreground="#F2FFFFFF" FontSize="{DynamicResource Fs110}" />
+                                                                <TextBlock Text="+0.2s" Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" FontSize="{DynamicResource Fs110}" />
                                                             </Border>
                                                         </Grid>
 
                                                         <TextBlock x:Name="SubtitleHintText" Text=""
-                                                                   Foreground="#99FFFFFF" FontSize="{DynamicResource Fs105}"
+                                                                   Foreground="{DynamicResource PlayerChromeTextTertiaryBrush}" FontSize="{DynamicResource Fs105}"
                                                                    Margin="2,8,2,0" TextWrapping="Wrap" LineHeight="{DynamicResource Lh160}" MaxWidth="226" />
                                                         <!-- ★ Border 而不是 Button: 见 PlayerGhostBorder 的说明 ——
                                                              StaysOpen=False 弹层里 ButtonBase 会抢鼠标捕获导致 Click 不触发且整窗失灵。 -->
@@ -3013,7 +3029,7 @@
                                                                 PreviewMouseLeftButtonDown="OnExportSubtitlePreviewMouseDown"
                                                                 ToolTip="选择字幕轨后可保存为 SRT 或 TXT"
                                                                 ToolTipService.ShowOnDisabled="True">
-                                                            <TextBlock Text="导出字幕…" Foreground="#F2FFFFFF" />
+                                                            <TextBlock Text="导出字幕…" Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" />
                                                         </Border>
                                                     </StackPanel>
                                                 </Border>
@@ -3022,14 +3038,14 @@
                                             <!-- 分隔线(2026-11-29 加名字: 窄窗里与倍速/清晰度一起收起,
                                                  只剩图标按钮时它们就成了多余的竖线)。 -->
                                             <Border x:Name="ControlBarSep1" Grid.Column="7"
-                                                    Width="1" Height="16" Background="#1FFFFFFF"
+                                                    Width="1" Height="16" Background="{DynamicResource PlayerChromeDividerBrush}"
                                                     Margin="7,0,7,0" VerticalAlignment="Center" />
 
                                             <!-- 倍速: 点开弹层选预设或输入自定义值(0.25x ~ 4.0x)。
                                                  文字按钮保留 —— 当前倍速必须一眼可读, 图标表达不了 "1.5x"。 -->
                                             <Button Grid.Column="8" x:Name="SpeedBtn" Style="{StaticResource PlayerGhostTextBtn}"
                                                     Click="OnSpeedClick" ToolTip="设置播放速度">
-                                                <TextBlock x:Name="SpeedText" Text="1.0x" Foreground="#F2FFFFFF" />
+                                                <TextBlock x:Name="SpeedText" Text="1.0x" Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" />
                                             </Button>
                                             <Popup x:Name="SpeedPopup"
                                                    Placement="Top" StaysOpen="False" AllowsTransparency="True"
@@ -3037,7 +3053,7 @@
                                                 <Border Style="{StaticResource PlayerGlassPopupStyle}" Width="190">
                                                     <StackPanel>
                                                         <ListBox x:Name="SpeedList" Background="Transparent"
-                                                                 BorderThickness="0" Foreground="White"
+                                                                 BorderThickness="0" Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}"
                                                                  ItemContainerStyle="{StaticResource PlayerPopupItemStyle}"
                                                                  MaxHeight="230"
                                                                  ScrollViewer.VerticalScrollBarVisibility="Auto"
@@ -3045,18 +3061,18 @@
                                                         </ListBox>
 
                                                         <!-- 自定义倍速: 输入 1.15 / 1.15x 都可以, Enter 应用, Esc 关闭 -->
-                                                        <Border Height="1" Background="#1FFFFFFF" Margin="4,4" />
+                                                        <Border Height="1" Background="{DynamicResource PlayerChromeDividerBrush}" Margin="4,4" />
                                                         <StackPanel Margin="4,2,4,2">
                                                             <TextBlock Text="自定义倍速 (0.25 – 4.0x)"
-                                                                       Foreground="#B3FFFFFF" FontSize="{DynamicResource Fs110}" />
+                                                                       Foreground="{DynamicResource PlayerChromeTextMutedBrush}" FontSize="{DynamicResource Fs110}" />
                                                             <Grid Margin="0,6,0,0">
                                                                 <Grid.ColumnDefinitions>
                                                                     <ColumnDefinition Width="*" />
                                                                     <ColumnDefinition Width="Auto" />
                                                                 </Grid.ColumnDefinitions>
                                                                 <TextBox x:Name="SpeedCustomText"
-                                                                         Background="#33000000" Foreground="#F2FFFFFF"
-                                                                         BorderBrush="#33FFFFFF" CaretBrush="White"
+                                                                         Background="{DynamicResource PlayerChromeInputBrush}" Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}"
+                                                                         BorderBrush="{DynamicResource PlayerChromeDividerBrush}" CaretBrush="{DynamicResource PlayerChromeTextPrimaryBrush}"
                                                                          FontSize="{DynamicResource Fs120}" Padding="6,4"
                                                                          VerticalContentAlignment="Center"
                                                                          KeyDown="OnSpeedCustomKeyDown" />
@@ -3064,11 +3080,11 @@
                                                                         Style="{StaticResource PlayerGhostTextBtn}"
                                                                         Margin="6,0,0,0" Padding="10,4"
                                                                         Click="OnSpeedCustomApply">
-                                                                    <TextBlock Text="应用" Foreground="#F2FFFFFF" />
+                                                                    <TextBlock Text="应用" Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" />
                                                                 </Button>
                                                             </Grid>
                                                             <TextBlock x:Name="SpeedCustomHint" Text=""
-                                                                       Foreground="#FFFF7B7B" FontSize="{DynamicResource Fs110}"
+                                                                       Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource Fs110}"
                                                                        Margin="0,4,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource Lh170}" />
                                                         </StackPanel>
                                                     </StackPanel>
@@ -3078,14 +3094,14 @@
                                             <!-- 清晰度: 文字按钮(1080P / 4K / 直播 / 本地 都必须可读) -->
                                             <Button Grid.Column="9" x:Name="BtnQuality" Style="{StaticResource PlayerGhostTextBtn}"
                                                     Margin="2,0,0,0" Click="OnQualityClick" ToolTip="切换清晰度">
-                                                <TextBlock x:Name="QualityText" Text="1080P" Foreground="#F2FFFFFF" />
+                                                <TextBlock x:Name="QualityText" Text="1080P" Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" />
                                             </Button>
                                             <Popup x:Name="QualityPopup"
                                                    Placement="Top" StaysOpen="False" AllowsTransparency="True"
                                                    PopupAnimation="Fade">
                                                 <Border Style="{StaticResource PlayerGlassPopupStyle}" MinWidth="110">
                                                     <ListBox x:Name="QualityList" Background="Transparent"
-                                                             BorderThickness="0" Foreground="White"
+                                                             BorderThickness="0" Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}"
                                                              ItemContainerStyle="{StaticResource PlayerPopupItemStyle}"
                                                              SelectionChanged="OnQualitySelected">
                                                     </ListBox>
@@ -3093,7 +3109,7 @@
                                             </Popup>
 
                                             <Border x:Name="ControlBarSep2" Grid.Column="10"
-                                                    Width="1" Height="16" Background="#1FFFFFFF"
+                                                    Width="1" Height="16" Background="{DynamicResource PlayerChromeDividerBrush}"
                                                     Margin="7,0,7,0" VerticalAlignment="Center" />
 
                                             <!-- 全屏(2026-11-28 用户要求: 全屏时箭头改朝里)。
@@ -3105,7 +3121,7 @@
                                                     Click="OnFullscreenClick" ToolTip="全屏 (F)">
                                                 <TextBlock x:Name="FullscreenGlyph" Text="&#xE740;"
                                                            FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                           FontSize="15" Foreground="White" />
+                                                           FontSize="15" Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" />
                                             </Button>
                                         </Grid>
 
@@ -3119,10 +3135,10 @@
                                         <Canvas x:Name="VolumePctLayer" IsHitTestVisible="False"
                                                 ClipToBounds="False">
                                             <Border x:Name="VolumePctHint" Visibility="Collapsed"
-                                                    Background="#E6121318" BorderBrush="#26FFFFFF"
+                                                    Background="{DynamicResource PlayerChromeChipBrush}" BorderBrush="{DynamicResource PlayerChromeDividerBrush}"
                                                     BorderThickness="1" CornerRadius="8" Padding="8,3">
                                                 <TextBlock x:Name="VolumePctText" Text="80%"
-                                                           Foreground="White" FontSize="{DynamicResource Fs120}"
+                                                           Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" FontSize="{DynamicResource Fs120}"
                                                            HorizontalAlignment="Center" />
                                             </Border>
                                         </Canvas>
@@ -3139,18 +3155,18 @@
                                          「不透明度 100%」这类标签+数值挤到一行放不下。 -->
                                     <Border Style="{StaticResource PlayerGlassPopupStyle}" Width="240" Padding="12,10">
                                         <StackPanel>
-                                            <TextBlock Text="弹幕显示区域" Foreground="#E6FFFFFF" FontSize="{DynamicResource Fs120}" />
+                                            <TextBlock Text="弹幕显示区域" Foreground="{DynamicResource PlayerChromeTextSecondaryBrush}" FontSize="{DynamicResource Fs120}" />
                                             <Slider x:Name="DanmakuAreaSlider" Style="{StaticResource PlayerSlider}"
                                                     Minimum="25" Maximum="100" Value="25"
                                                     Margin="0,10,0,4" IsSnapToTickEnabled="True"
                                                     TickFrequency="5" ValueChanged="OnDanmakuAreaChanged" />
                                             <TextBlock x:Name="DanmakuAreaValue" Text="25%"
-                                                       Foreground="#99FFFFFF" FontSize="{DynamicResource Fs110}" HorizontalAlignment="Right" />
+                                                       Foreground="{DynamicResource PlayerChromeTextTertiaryBrush}" FontSize="{DynamicResource Fs110}" HorizontalAlignment="Right" />
 
                                             <!-- ============ 弹幕外观三项 ============
                                                  排版照用户给的截图来: 每行都是「标签 | 滑杆 | 数值」,
                                                  标签左对齐固定宽(70), 滑杆撑开, 数值右对齐(50)。 -->
-                                            <Border Height="1" Margin="0,12,0,12" Background="#1FFFFFFF" />
+                                            <Border Height="1" Margin="0,12,0,12" Background="{DynamicResource PlayerChromeDividerBrush}" />
 
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
@@ -3208,7 +3224,7 @@
                                                    —— 点完之后整个应用都点不动(实测)。Border 不捕获鼠标。
                                                  ★ 用 PreviewMouseLeftButtonDown 而不是 Up: 弹层握着捕获时
                                                     Up 根本送不进可视树(实测 PreviewDown=1 / PreviewUp=0)。 -->
-                                            <Border Height="1" Margin="0,14,0,10" Background="#1FFFFFFF" />
+                                            <Border Height="1" Margin="0,14,0,10" Background="{DynamicResource PlayerChromeDividerBrush}" />
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="70" />
@@ -3222,7 +3238,7 @@
                                                         PreviewMouseLeftButtonDown="OnDanmakuPillClick"
                                                         ToolTip="半透明圆角底衬, 压在亮画面上也能看清; 关掉恢复纯文字">
                                                     <TextBlock x:Name="DanmakuPillButtonText" Text="开"
-                                                               Foreground="#F2FFFFFF" FontSize="{DynamicResource Fs120}" />
+                                                               Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" FontSize="{DynamicResource Fs120}" />
                                                 </Border>
                                             </Grid>
                                         </StackPanel>
@@ -3259,18 +3275,18 @@
 
                             <Border x:Name="MiniWindowBar" VerticalAlignment="Top" HorizontalAlignment="Right"
                                     Margin="10,10,10,0" Visibility="Collapsed" Cursor="Arrow"
-                                    CornerRadius="8" Background="#C0121318"
-                                    BorderBrush="#26FFFFFF" BorderThickness="1">
+                                    CornerRadius="8" Background="{DynamicResource PlayerChromeChipBrush}"
+                                    BorderBrush="{DynamicResource PlayerChromeDividerBrush}" BorderThickness="1">
                                 <StackPanel Orientation="Horizontal">
                                     <Button x:Name="BtnMiniRestore" Style="{StaticResource PlayerIconBtn}"
                                             Click="OnMiniRestoreClick" ToolTip="还原 (Esc)">
                                         <TextBlock Text="&#xE73F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                   FontSize="13" Foreground="White" />
+                                                   FontSize="13" Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" />
                                     </Button>
                                     <Button x:Name="BtnMiniClose" Style="{StaticResource PlayerIconBtn}"
                                             Click="OnMiniCloseClick" ToolTip="关闭">
                                         <TextBlock Text="&#xE711;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                   FontSize="12" Foreground="White" />
+                                                   FontSize="12" Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" />
                                     </Button>
                                 </StackPanel>
                             </Border>

@@ -1455,4 +1455,35 @@ public partial class PlayerWindow : FluentWindow
             _switchingQuality = false;
         }
     }
+
+    // ------------------------------------------------------------ 浮层配色(2026-12-13)
+
+    /// <summary>
+    /// 取一支播放器浮层配色笔刷(见 Themes/Colors.*.xaml 的 PlayerChrome*)。
+    ///
+    /// ★ 为什么需要它: XAML 里的颜色可以写 `DynamicResource` 自动跟随, 但**代码里算出来的**
+    ///   那几处(播放/暂停矢量图标、弹幕与字幕开关的灰态、章节刻度)拿不到动态刷新,
+    ///   只能在每次重算时现取一次。
+    /// ★ 找不到资源时退回 <paramref name="fallback"/> 而不是抛异常: 播放器是核心路径,
+    ///   宁可颜色难看一档, 也不能因为一次资源查找失败让整个窗口起不来。
+    /// </summary>
+    private Brush PlayerChromeBrush(string key, Brush fallback)
+        => TryFindResource(key) as Brush ?? fallback;
+
+    /// <summary>
+    /// 播放器浮层配色变了(设置里切了「跟随主题 / 深色 / 浅色」)。
+    /// ★ XAML 那边靠 DynamicResource 自动刷新; 这里只补**代码取色**的那几处。
+    /// ★ 章节刻度笔刷是缓存的, 必须置空让它下次重绘重新取色。
+    /// </summary>
+    private void OnPlayerChromeChanged()
+    {
+        if (_closing) return;
+        _chapterTickBrush = null;
+        UpdatePlayButton();
+        UpdateDanmakuButton();
+        UpdateSubtitleButton();
+        RenderChapterMarks();
+        // 视频区边带(letterbox)是原生 GDI 笔刷, 不会跟 DynamicResource 走, 必须显式对齐。
+        ApplyVideoBackdropTint();
+    }
 }

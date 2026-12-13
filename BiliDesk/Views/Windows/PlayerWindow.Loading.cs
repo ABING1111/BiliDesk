@@ -1875,7 +1875,9 @@ public partial class PlayerWindow : FluentWindow
         //   拿不到句柄也没关系, Vout/Playing 还会再调(见 StartVideoBackdropFix)。
         _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
-            if (!_closing) ApplyHwndHostLetterboxBackground();
+            if (_closing) return;
+            // ★ 2026-12-13: 先按当前配色把边带定色(浅色模式要填白), 再刷宿主窗口。
+            ApplyVideoBackdropTint();
         }));
         // ★ 不重复启动: 新窗口第一次打开时 PlayerService 已经先调过 PlayVideo(→LoadVideoAsync),
         //   Loaded 事件随后才到。没有这个闸门就会跑两遍详情/取流/测速, 甚至

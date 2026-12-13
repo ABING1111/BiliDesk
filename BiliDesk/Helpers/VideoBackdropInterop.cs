@@ -70,16 +70,49 @@ internal static class VideoBackdropInterop
     private delegate IntPtr WindowProc(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
     /// <summary>
-    /// 进程级唯一的「视频区边带」GDI 笔刷。类背景刷要求笔刷长期有效, 不能用完就删。
+    /// 「视频区边带」(letterbox 黑边/白边)当前用的 GDI 笔刷。
     ///
-    /// ★★★ 为什么是 **近黑 #010101 而不是纯黑 #000000**(2026-11-16):
+    /// ★ 类背景刷要求笔刷长期有效, 不能用完就删 —— 所以两套笔刷都建一次就常驻,
+    ///   切换时只换引用(见 <see cref="SetLetterboxLight"/>)。
+    ///
+    /// ★★★ 为什么深色是 **近黑 #010101 而不是纯黑 #000000**(2026-11-16):
     ///   云母/亚克力开启时整个客户区是 DWM 玻璃区(见 <see cref="EnsureLetterboxVideoHost"/>
     ///   的类注释)。DWM 把 GDI 绘制的**纯黑**(0x00000000)视为**全透明**,
     ///   于是视频上下/左右的黑边会露出材质, 并在 resize 时反复闪。
     ///   RGB(1,1,1) 肉眼与纯黑无差别, 但不会命中 DWM 的透明色。
     ///   ★ 这是 GDI 在玻璃上的固有坑 —— 换成 <c>FillRect</c> 的任意纯黑笔刷都会复发。
+    ///
+    /// ★ 2026-12-13 新增**浅色**一套(护眼暖白, 见 <see cref="LightLetterboxBrush"/>):
+    ///   播放器控制栏有了浅色模式, 视频上下/左右的边带也要跟着变浅, 否则"浅色控制栏 +
+    ///   黑边"仍然是一块压不住的深色。浅色不会命中 DWM 的透明色(那一条只针对纯黑)。
     /// </summary>
-    private static readonly IntPtr LetterboxBrush = CreateSolidBrush(0x010101);
+    private static readonly IntPtr DarkLetterboxBrush = CreateSolidBrush(0x010101);
+
+    /// <summary>
+    /// 浅色模式的边带色: **护眼暖白 #F2F0EB**, 不是纯白。
+    /// ★ 用户反馈(2026-12-13): 纯白在暗环境里看片太刺眼 —— 边带占的画面面积不小,
+    ///   一块纯白等于在屏幕边上放了个光源。暖白比纯白低约 6% 亮度, 观感接近纸张,
+    ///   与浅色控制栏(#F2F2F2 系)也能衔接得上。
+    /// ★ 注意 CreateSolidBrush 的入参是 **COLORREF(0x00BBGGRR)**, 不是 RGB ——
+    ///   #F2F0EB 要写成 0xEBF0F2。
+    /// </summary>
+    private static readonly IntPtr LightLetterboxBrush = CreateSolidBrush(0xEBF0F2);
+
+    /// <summary>当前生效的边带笔刷(深色近黑 / 浅色暖白)。默认深色, 与改动前一致。</summary>
+    private static IntPtr LetterboxBrush = DarkLetterboxBrush;
+
+    /// <summary>
+    /// 切换边带颜色: true = 浅色(暖白) / false = 深色(近黑)。
+    /// ★ 只换引用并重刷一次, 不重建笔刷 —— 类背景刷是**长期引用**, 每次新建会把旧笔刷
+    ///   留在窗口类上, 迟早泄漏 GDI 对象。
+    /// ★ 调用方(播放器窗口)在配色变化后要再走一遍
+    ///   <see cref="EnsureLetterboxVideoHost"/>, 否则类背景刷已经换新、窗口却还停在旧色上。
+    /// </summary>
+    public static void SetLetterboxLight(bool light)
+        => LetterboxBrush = light ? LightLetterboxBrush : DarkLetterboxBrush;
+
+    /// <summary>当前边带是不是浅色(供播放器窗口判断"要不要给 WPF 那两层也换成白")。</summary>
+    public static bool IsLetterboxLight => LetterboxBrush == LightLetterboxBrush;
 
     /// <summary>子类化用的委托必须静态持有, 否则 GC 后窗口过程会指向已释放的托管对象。</summary>
     private static readonly WindowProc SubclassProcDelegate = SubclassWndProc;
@@ -201,8 +234,54 @@ internal static class VideoBackdropInterop
 
             // ③ 子类化 Static: 它的客户区被擦/重绘时填近黑。
             EnsureSubclassed(staticHwnd);
+
+            // ④ libvlc 自己在 Static 下还建了一层铺满视频区的 `VLC video main`,
+            //    它的**窗口类背景刷是纯黑**。改窗口大小/重建 vout 时, 那一层先擦一遍,
+            //    画面与边带的交界处就会露出一条黑缝(浅色模式下尤其明显: 白边里夹一道黑线)。
+            //    把它也换成边带色, 擦出来的就是"该有的颜色"。
+            PaintVlcBackdropChildren(staticHwnd);
         }
         catch { /* 外观修复失败不影响播放 */ }
+    }
+
+    /// <summary>
+    /// 把 libvlc 那几个**铺满视频区**的原生子窗口的类背景刷也换成边带色。
+    ///
+    /// ★ 只改 `VLC video main`(整块视频区的底), **不改** `VLC video output`(真正出画面的那层):
+    ///   给 vout 设背景刷会在"帧还没画上去"的瞬间把它擦成边带色 —— 画面区域闪一下白,
+    ///   比黑缝更难接受。
+    /// ★ 这些是 libvlc 的窗口**类**, `SetClassLongPtr` 改的是进程内的类属性,
+    ///   所以下一次 vout 重建出来的同类窗口会自动继承, 不用逐个追踪句柄。
+    /// </summary>
+    private static void PaintVlcBackdropChildren(IntPtr parent)
+    {
+        if (parent == IntPtr.Zero) return;
+        try
+        {
+            EnumChildWindows(parent, (child, _) =>
+            {
+                if (GetClassName(child, out var name) && name.StartsWith("VLC video main", StringComparison.Ordinal))
+                    SetClassBrushLetterbox(child);
+                return true;
+            }, IntPtr.Zero);
+        }
+        catch { /* 外观修复失败不影响播放 */ }
+    }
+
+    private delegate bool EnumChildProc(IntPtr hwnd, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumChildWindows(IntPtr hWnd, EnumChildProc lpEnumFunc, IntPtr lParam);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetClassNameW")]
+    private static extern int GetClassNameRaw(IntPtr hWnd, System.Text.StringBuilder lpClassName, int nMaxCount);
+
+    private static bool GetClassName(IntPtr hwnd, out string name)
+    {
+        var sb = new System.Text.StringBuilder(256);
+        var n = GetClassNameRaw(hwnd, sb, sb.Capacity);
+        name = n > 0 ? sb.ToString(0, n) : "";
+        return n > 0;
     }
 
     /// <summary>

@@ -62,6 +62,29 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
+    /// 全屏时窗口/根网格的底色(2026-12-13 跟随播放器配色)。
+    /// ★ 深色下仍是纯黑 —— 全屏要求所有缝隙"看不见", 近黑反而会在材质关闭时露出一点灰。
+    ///   云母/亚克力下纯黑被 DWM 当透明的那个坑只影响 GDI 笔刷(视频边带),
+    ///   WPF 笔刷画的是 DWM 合成后的位图, 不受那条规则约束。
+    /// </summary>
+    private static Brush FullscreenBackdropBrush =>
+        ThemeService.Instance.IsPlayerChromeLight ? FullscreenLightBrush : Brushes.Black;
+
+    /// <summary>
+    /// 浅色全屏的底色: 与视频边带同一个**护眼暖白**(#F2F0EB), 不是纯白。
+    /// ★ 三处(全屏窗口底 / 根网格 / 视频边带)必须是同一个值 —— 差一点点,
+    ///   全屏时画面四周就会看出"两种白"的接缝。
+    /// </summary>
+    private static readonly Brush FullscreenLightBrush = CreateFullscreenLightBrush();
+
+    private static Brush CreateFullscreenLightBrush()
+    {
+        var b = new SolidColorBrush(Color.FromRgb(0xF2, 0xF0, 0xEB));
+        b.Freeze();
+        return b;
+    }
+
+    /// <summary>
     /// 改布局与窗口状态。**全屏唯一改动布局的地方**。
     ///
     /// 顺序仍然有讲究: 进全屏时**先把窗口底色改成黑**, 再收顶栏/信息栏、最后最大化 ——
@@ -88,8 +111,12 @@ public partial class PlayerWindow : FluentWindow
             //   ★★ 要切的是**两层**—— 窗口 Background 只是最底下那层, 上面还压着根网格
             //   RootGrid 的 AppBackgroundBrush(浅色主题 = 白), 它不被一起切掉,
             //   全屏期间露出来的任何缝隙就是一块白(2026-10-01 用户报"浅色全屏全白")。
-            Background = Brushes.Black;
-            RootGrid.Background = Brushes.Black;
+            //   ★ 2026-12-13: 颜色跟着播放器配色走 —— 播放器控制栏选了浅色时, 全屏四周
+            //   也应该是同一个暖白, 否则"浅色控制栏 + 黑边"仍然是一块压不住的深色。
+            //   ★ 必须用**冻结的**纯色笔刷(见 FullscreenBackdropBrush): 每次 new 一支
+            //     半透明以下的笔刷无妨, 但这里是逐次切换的热路径, 能省就省。
+            Background = FullscreenBackdropBrush;
+            RootGrid.Background = FullscreenBackdropBrush;
             // ★★★ 上面那两层**都盖不住视频区**:
             //   VideoView 是 HwndHost(airspace), 画在所有 WPF 元素之上, 而"视频区那层
             //   黑底 Grid"是它的**父容器** —— 父容器画不到子 HWND 上面。

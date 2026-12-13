@@ -25,6 +25,16 @@ public class SettingsStore
     public AppTheme ThemeMode { get; set; } = AppTheme.System;
 
     /// <summary>
+    /// 播放器浮层(控制栏 / 弹层 / 气泡 / OSD / 小窗栏)的配色(2026-12-13, 默认跟随应用主题)。
+    ///
+    /// ★ 与 <see cref="ThemeMode"/> 独立: 播放器浮层压在视频画面上, 可读性场景与界面不同 ——
+    ///   有人要"深色界面 + 深色控制栏", 也有人要"亮色界面 + 浅色控制栏"。
+    /// ★ 老配置缺这个字段 ⇒ 反序列化保留初始化值 FollowApp ⇒ 行为与新增前一致。
+    /// ★ 与 <see cref="Models.AppSettings.PlayerChromeTheme"/> 是读写契约, 两处必须一致。
+    /// </summary>
+    public PlayerChromeTheme PlayerChromeTheme { get; set; } = PlayerChromeTheme.FollowApp;
+
+    /// <summary>
     /// 窗口背景材质的**可选定值**(设置页那四个胶囊; 顺序就是界面顺序)。
     /// ★ 把"无"放在第一个: 它等价于以前的"亚克力开关关掉", 用户一眼能找到关闭项。
     /// </summary>
@@ -884,6 +894,18 @@ public class SettingsStore
     /// </summary>
     public event Action? InfoExpandGripChanged;
 
+    /// <summary>
+    /// 改播放器浮层配色并落盘(2026-12-13)。
+    /// ★ 不需要这里广播: 生效走 <see cref="Helpers.ThemeService.SetPlayerChrome"/>,
+    ///   由 ThemeService 的 PlayerChromeChanged 通知已打开的播放器。设置页只调它。
+    /// </summary>
+    public void SetPlayerChromeTheme(PlayerChromeTheme mode)
+    {
+        if (PlayerChromeTheme == mode) return;
+        PlayerChromeTheme = mode;
+        Save();
+    }
+
     public void Load()
     {
         try
@@ -939,6 +961,11 @@ public class SettingsStore
     private void ApplySanitized(AppSettings s)
     {
         ThemeMode = s.ThemeMode;
+        // ★ 枚举也要校验: 手改配置可能写成不存在的值(或旧版本留下的数字),
+        //   直接赋给枚举会变成"未定义成员", 下游 switch 全部落进默认分支。
+        PlayerChromeTheme = Enum.IsDefined(typeof(PlayerChromeTheme), s.PlayerChromeTheme)
+            ? s.PlayerChromeTheme
+            : PlayerChromeTheme.FollowApp;
 
         // ★★★ 材质迁移(2026-10-06: 旧的"亚克力开关 + 材质变体"合并成一个选择器):
         //   · 新配置带 AcrylicMaterial(可空) ⇒ 校验合法性后直接用;
@@ -1323,6 +1350,7 @@ public class SettingsStore
     private AppSettings Snapshot() => new()
     {
         ThemeMode = ThemeMode,
+        PlayerChromeTheme = PlayerChromeTheme,
         AcrylicMaterial = AcrylicMaterial,
         AcrylicBackground = AcrylicBackground,
         AcrylicOpacityLight = AcrylicOpacityLight,

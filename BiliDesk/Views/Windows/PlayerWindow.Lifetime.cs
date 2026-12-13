@@ -259,6 +259,8 @@ public partial class PlayerWindow : FluentWindow
         Svc.Settings.AutoPlayNextChanged -= OnAutoPlayNextSettingChanged;
         // 详情栏展开把手: 退订(纯显隐同步, 没有在途任务要收)
         Svc.Settings.InfoExpandGripChanged -= OnInfoExpandGripSettingChanged;
+        // 播放器浮层配色: 退订(否则关闭过的窗口无法 GC, 与 ThemeChanged 那条同一个坑)
+        Helpers.ThemeService.Instance.PlayerChromeChanged -= OnPlayerChromeChanged;
         CancelAutoPlayCountdown();
         // 字幕: 退订 + 掐掉还没回来的请求(在飞的下载不能留着写已关闭窗口的状态)
         Svc.Settings.SubtitleSettingsChanged -= OnSubtitleSettingsChanged;

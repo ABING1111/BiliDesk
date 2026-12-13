@@ -349,9 +349,10 @@ public partial class PlayerWindow : FluentWindow
         // 直播/本地/还没拉到轨道: 整颗置灰 —— 留一个按了没反应的按钮不如没有(与弹幕按钮同款)
         BtnSubtitle.IsEnabled = usable;
         BtnSubtitle.Opacity = usable ? 1.0 : 0.4;
-        var brush = new System.Windows.Media.SolidColorBrush(_subtitleOn
-            ? System.Windows.Media.Color.FromArgb(0xF2, 0xFF, 0xFF, 0xFF)
-            : System.Windows.Media.Color.FromArgb(0x99, 0xFF, 0xFF, 0xFF));
+        // ★ 2026-12-13: 与弹幕按钮同款 —— 颜色从 PlayerChrome* 取, 深浅两套配色各自可读。
+        var brush = _subtitleOn
+            ? PlayerChromeBrush("PlayerChromeTextPrimaryBrush", System.Windows.Media.Brushes.White)
+            : PlayerChromeBrush("PlayerChromeIconOffBrush", System.Windows.Media.Brushes.Gray);
         SubtitleBtnText.Foreground = brush;
         if (SubtitleOffSlash != null)
         {
