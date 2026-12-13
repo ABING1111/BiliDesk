@@ -73,6 +73,13 @@
     <SolidColorBrush x:Key="InfoBarBackgroundBrush" Color="#D92E2E2E" />
     <SolidColorBrush x:Key="PlaceholderBrush" Color="#14FFFFFF" />
 
+    <!-- ===== 骨架屏占位块(2026-12-13) =====
+         与 Colors.Light.xaml 的三档灰**一一对应**, 说明见那边。
+         深色下用白色加透明度: 黑块压在深底上完全看不出来。 -->
+    <SolidColorBrush x:Key="SkeletonBaseBrush" Color="#1FFFFFFF" />
+    <SolidColorBrush x:Key="SkeletonStrongBrush" Color="#2EFFFFFF" />
+    <SolidColorBrush x:Key="SkeletonCardBackgroundBrush" Color="#33202020" />
+
     <!-- 热搜徽章(新 / 热 / 独家)。语义色, 与主题无关 —— 与 Colors.Light.xaml 保持同一组值。 -->
     <SolidColorBrush x:Key="HotBadgeNewBrush" Color="#ED8F1A" />
     <SolidColorBrush x:Key="HotBadgeHotBrush" Color="#E5484D" />

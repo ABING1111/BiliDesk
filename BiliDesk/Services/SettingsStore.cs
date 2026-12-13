@@ -454,6 +454,16 @@ public class SettingsStore
     public bool ShowRelatedVideos { get; set; } = true;
 
     /// <summary>
+    /// 骨架屏占位动效档位(2026-12-13, 默认跟随系统)。
+    ///
+    /// ★ FollowSystem 读的是 <c>SystemParameters.ClientAreaAnimation</c>, 与项目里
+    ///   已有的系统动效判据一致(见 ImagePreviewWindow.AnimateSlideAsync)。
+    /// ★ 老配置缺这个字段 ⇒ 反序列化保留 FollowSystem ⇒ 与新增本设置项之前一致。
+    /// ★ 与 <see cref="Models.AppSettings.SkeletonMotionMode"/> 是读写契约。
+    /// </summary>
+    public SkeletonMotionMode SkeletonMotionMode { get; set; } = SkeletonMotionMode.FollowSystem;
+
+    /// <summary>
     /// 播放器右侧详情栏左缘那条「展开/收起」把手是否显示(默认**开**)。
     ///
     /// ★ 关掉之后那条 14×88 的窄条不再出现(详情栏仍是常规的 400 宽),
@@ -1216,6 +1226,9 @@ public class SettingsStore
         OpenVideoOnComments = s.OpenVideoOnComments;
         ShowRelatedVideos = s.ShowRelatedVideos;
 
+        // 骨架屏动效档位(2026-12-13): 老配置缺字段 ⇒ AppSettings 的初始化值 FollowSystem。
+        SkeletonMotionMode = s.SkeletonMotionMode;
+
         // 详情栏展开把手(2026-11-28): 老配置缺字段 ⇒ AppSettings 的初始化值 true(默认开启)。
         ShowInfoExpandGrip = s.ShowInfoExpandGrip;
 
@@ -1507,6 +1520,7 @@ public class SettingsStore
         AutoResume = AutoResume,
         OpenVideoOnComments = OpenVideoOnComments,
         ShowRelatedVideos = ShowRelatedVideos,
+        SkeletonMotionMode = SkeletonMotionMode,
         ShowInfoExpandGrip = ShowInfoExpandGrip,
         ThreadClickOpensCard = ThreadClickOpensCard,
         AutoPlayNext = AutoPlayNext,
@@ -1743,6 +1757,21 @@ public class SettingsStore
         ShowRelatedVideos = value;
         Save();
         RelatedVideosChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// 改骨架屏动效档位并落盘。
+    ///
+    /// ★ 不广播事件: 每个 <see cref="Views.Controls.SkeletonHost"/> 在"该不该播动效"时
+    ///   现读本属性(<c>SkeletonPolicy.ShouldAnimate(Svc.Settings.SkeletonMotionMode, ...)</c>),
+    ///   下一次显形/呼吸重启就自动生效 —— 骨架只存在于加载期间(通常一两秒),
+    ///   为了"改设置的瞬间连正在跑的那一轮呼吸也换档"去维护一个全局订阅表不值得。
+    /// </summary>
+    public void SetSkeletonMotionMode(SkeletonMotionMode mode)
+    {
+        if (SkeletonMotionMode == mode) return;
+        SkeletonMotionMode = mode;
+        Save();
     }
 
     /// <summary>

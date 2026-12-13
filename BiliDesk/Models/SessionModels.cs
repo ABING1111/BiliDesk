@@ -119,6 +119,17 @@ public class AppSettings
     public bool ShowRelatedVideos { get; set; } = true;
 
     /// <summary>
+    /// 骨架屏占位动效档位(2026-12-13, 默认跟随系统)。
+    ///
+    /// ★ 三档而不是 bool: "跟随系统"是最重要的默认语义 —— 用户在 Windows 里已经关掉了
+    ///   「动画效果」(辅助功能), 程序再强制播呼吸动画就是逆行。详见 <see cref="Models.SkeletonMotionMode"/>。
+    /// ★ 老配置没有这个字段 ⇒ 反序列化保留 FollowSystem ⇒ 行为与新增本设置项之前一致
+    ///   (之前根本没有骨架屏, 所以"跟随系统"就是最保守的默认)。
+    /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
+    /// </summary>
+    public SkeletonMotionMode SkeletonMotionMode { get; set; } = SkeletonMotionMode.FollowSystem;
+
+    /// <summary>
     /// 播放器右侧详情栏左缘那条「展开/收起」把手是否显示(默认**开**)。
     ///
     /// ★ 它把详情栏(标题/UP 主/操作栏/简介或评论)铺满整个窗口、盖住视频,

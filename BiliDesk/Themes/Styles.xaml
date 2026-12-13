@@ -2907,4 +2907,44 @@
         <Setter Property="Padding" Value="10,0" />
     </Style>
 
+    <!-- ============ 骨架屏占位块(2026-12-13) ============
+
+         ★ 只做"灰块"这一件事: 位置/尺寸/圆角由各处骨架控件的 XAML 给, 这里统一底色与像素对齐。
+         ★ SnapsToDevicePixels + UseLayoutRounding 都开: 灰块的边缘全是水平/垂直线,
+           不吸附到设备像素网格时在 125% 缩放下会出现"上边实、下边虚"的半像素发毛,
+           与真实封面(整块位图)放在一起会显得骨架比内容"脏"。
+         ★ 骨架里**不写任何文字**(见 SkeletonResourceContractTests 的约定): 占位块不排版文字,
+           所以这些样式刻意不碰 FontSize / LineHeight。行高只借 Lh190 这个**尺寸**令牌。 -->
+
+    <Style x:Key="SkeletonBlockStyle" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource SkeletonBaseBrush}" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="UseLayoutRounding" Value="True" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+
+    <!-- 标题那一档: 更实一点的底色 + 更小的圆角(短条用大圆角会像胶囊) -->
+    <Style x:Key="SkeletonTitleStyle" TargetType="Border" BasedOn="{StaticResource SkeletonBlockStyle}">
+        <Setter Property="Background" Value="{DynamicResource SkeletonStrongBrush}" />
+        <Setter Property="CornerRadius" Value="3" />
+    </Style>
+
+    <!-- 一行文字占位: 高度跟着"行距档位"的令牌走, 而不是写死 19px ——
+         用户把行距调到 130% 时, 骨架的行间距要跟着变松, 否则与真实版式明显对不上。 -->
+    <Style x:Key="SkeletonLineStyle" TargetType="Border" BasedOn="{StaticResource SkeletonBlockStyle}">
+        <Setter Property="Height" Value="{DynamicResource Lh190}" />
+        <Setter Property="CornerRadius" Value="3" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+
+    <!-- 占位卡的外壳: 一圈极淡的底 + 圆角, 让"这里将来会是一张卡"的边界读得出来 -->
+    <Style x:Key="SkeletonCardShellStyle" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource SkeletonCardBackgroundBrush}" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="UseLayoutRounding" Value="True" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+
 </ResourceDictionary>

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -157,6 +157,8 @@ public static class SettingsSearchCatalog
                 "默认评论 显示简介 详情栏 右栏 标签页"),
             new(TabPlayback, TabTitles[TabPlayback], "播放页", "显示相关视频",
                 "相关视频 推荐 信息栏 右侧"),
+            new(TabPlayback, TabTitles[TabPlayback], "播放页", "骨架屏动效",
+                "骨架屏 占位 加载 呼吸 动效 动画 减少动效 无障碍"),
             new(TabPlayback, TabTitles[TabPlayback], "播放页", "自动连播",
                 "连播 自动播放 下一条 队列"),
             new(TabPlayback, TabTitles[TabPlayback], "播放页", "详情栏展开把手",

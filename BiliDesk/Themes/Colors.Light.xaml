@@ -114,6 +114,20 @@
     <SolidColorBrush x:Key="InfoBarBackgroundBrush" Color="#E6FFFFFF" />
     <SolidColorBrush x:Key="PlaceholderBrush" Color="#0D000000" />
 
+    <!-- ===== 骨架屏占位块(2026-12-13) =====
+         三档灰: Base(封面/普通块) / Strong(标题这类"更实一档"的块) / CardBackground(占位卡的外壳底)。
+         ★ 为什么不用 PlaceholderBrush 一个键: 骨架要同时画出"封面""标题行""卡片壳"三种层次,
+           共用一个键就全糊成一片灰, 看不出是版式占位。
+         ★ 为什么**不进** ThemeService 的亚克力覆盖表(与 PlaceholderBrush 同策略):
+           骨架只是加载期间的临时占位, 亚克力下让它保持"半透明灰"就够 —— 底下透出的是页面底,
+           不会像卡片正文那样需要"更实一档"才不糊字(骨架里根本没有字)。
+         ★ 键必须与 Colors.Dark.xaml **一一对应**, 少一个 = 深色下那块骨架彻底看不见,
+           而且 WPF 查不到 DynamicResource 是**静默回落**(不报错), 肉眼极难发现。
+           单测 SkeletonResourceContractTests 钉着这条对称性。 -->
+    <SolidColorBrush x:Key="SkeletonBaseBrush" Color="#14000000" />
+    <SolidColorBrush x:Key="SkeletonStrongBrush" Color="#1F000000" />
+    <SolidColorBrush x:Key="SkeletonCardBackgroundBrush" Color="#66FFFFFF" />
+
     <!-- 热搜徽章(新 / 热 / 独家)。这是**语义色**(和"这就是新/热/独家"绑定), 与深浅色主题无关 ——
          两张色板里刻意写同一组值, 和 Danger 那组红一样。徽章上固定白字。 -->
     <SolidColorBrush x:Key="HotBadgeNewBrush" Color="#ED8F1A" />
