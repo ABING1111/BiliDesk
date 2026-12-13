@@ -1,0 +1,155 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using Xunit;
+
+namespace BiliDesk.Tests;
+
+/// <summary>
+/// 骨架屏(2026-12-13)的 **XAML 文本契约**测试。
+///
+/// 这套功能里有一批约束是"写错了不会报错、只会静默失效"的:
+///   · 笔刷键只加在浅色里, 深色主题下 DynamicResource 查不到键 → **不报错**, 回落成透明,
+///     于是深色模式骨架整个消失;
+///   · 骨架笔刷被塞进 ThemeService 的材质覆盖表 → 亚克力下骨架块被染成半透明, 和卡片糊在一起;
+///   · 骨架里写死 FontSize 字面量 → 不跟字号缩放走(项目里字号必须走 FsN 动态资源);
+///   · x:Class 与文件名不一致 → 编译能过, 但 FindResource / 反射找不到对应类型。
+/// 这些都没有运行时异常, 只能靠把 XAML 当文本对一遍。
+/// </summary>
+public class SkeletonResourceContractTests
+{
+    private static string RepoRoot { get; } = FindRepoRoot();
+
+    private static string FindRepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "BiliDesk.sln")))
+            dir = dir.Parent;
+        return dir?.FullName ?? throw new InvalidOperationException("找不到 BiliDesk.sln, 无法定位仓库根");
+    }
+
+    /// <summary>骨架相关的三个笔刷键(见 Themes/Colors.Light.xaml)。</summary>
+    private static readonly string[] SkeletonBrushKeys =
+    {
+        "SkeletonBaseBrush",
+        "SkeletonStrongBrush",
+        "SkeletonCardBackgroundBrush",
+    };
+
+    private static string ReadTheme(string file)
+        => File.ReadAllText(Path.Combine(RepoRoot, "BiliDesk", "Themes", file));
+
+    /// <summary>全部 XAML(排除 bin/obj)的文本内容。</summary>
+    private static IEnumerable<(string Path, string Name, string Text)> AllXaml()
+    {
+        var dir = Path.Combine(RepoRoot, "BiliDesk");
+        foreach (var f in Directory.EnumerateFiles(dir, "*.xaml", SearchOption.AllDirectories))
+        {
+            if (f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar) ||
+                f.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar))
+                continue;
+            yield return (f, Path.GetFileName(f), File.ReadAllText(f));
+        }
+    }
+
+    /// <summary>骨架自己的那几个 XAML(Skeleton*.xaml)。</summary>
+    private static IEnumerable<(string Path, string Name, string Text)> SkeletonXaml()
+        => AllXaml().Where(x => x.Name.StartsWith("Skeleton", StringComparison.Ordinal));
+
+    // ------------------------------------------------------------ 笔刷键
+
+    [Fact]
+    public void 三个骨架笔刷在浅色与深色里都定义了()
+    {
+        // ★ 这是本套最容易漏的一处: 只往 Colors.Light.xaml 里加键, 深色主题下
+        //   {DynamicResource SkeletonBaseBrush} 查不到 → WPF 静默回落成透明,
+        //   骨架在深色模式下**整个消失**, 而且没有任何警告。
+        var light = ReadTheme("Colors.Light.xaml");
+        var dark = ReadTheme("Colors.Dark.xaml");
+
+        foreach (var key in SkeletonBrushKeys)
+        {
+            Assert.True(light.Contains($"x:Key=\"{key}\""), $"浅色色板缺少 {key}");
+            Assert.True(dark.Contains($"x:Key=\"{key}\""), $"深色色板缺少 {key}");
+        }
+    }
+
+    [Fact]
+    public void 骨架笔刷不参与材质覆盖()
+    {
+        // ★ 理由同 PlaceholderBrush: 骨架块是"内容还没来"的占位, 它必须保持一个中性的灰度。
+        //   一旦被亚克力/云母的覆盖色染上, 它就会和底下的真实卡片糊成一片, 反而看不出在加载。
+        var theme = File.ReadAllText(Path.Combine(RepoRoot, "BiliDesk", "Helpers", "ThemeService.cs"));
+        var surfaceKeys = ExtractSurfaceKeys(theme);
+        Assert.NotEmpty(surfaceKeys);
+
+        foreach (var key in SkeletonBrushKeys)
+            Assert.DoesNotContain(key, surfaceKeys);
+    }
+
+    /// <summary>把 ThemeService 里 SurfaceKeys 那个字符串数组的内容抠出来。</summary>
+    private static List<string> ExtractSurfaceKeys(string source)
+    {
+        var m = Regex.Match(source, @"SurfaceKeys\s*=\s*\{(?<body>[^}]*)\}");
+        Assert.True(m.Success, "没在 ThemeService 里找到 SurfaceKeys 数组");
+        return Regex.Matches(m.Groups["body"].Value, "\"(?<k>[A-Za-z]+Brush)\"")
+                    .Select(x => x.Groups["k"].Value)
+                    .ToList();
+    }
+
+    // ------------------------------------------------------------ 骨架 XAML 自身
+
+    [Fact]
+    public void 每个骨架XAML的类名与文件名一致()
+    {
+        var all = SkeletonXaml().ToList();
+        Assert.NotEmpty(all);
+
+        foreach (var (_, name, text) in all)
+        {
+            var expected = "BiliDesk.Views.Controls." + Path.GetFileNameWithoutExtension(name);
+            var m = Regex.Match(text, @"x:Class=""(?<c>[^""]+)""");
+            Assert.True(m.Success, $"{name} 没有 x:Class");
+            Assert.Equal(expected, m.Groups["c"].Value);
+        }
+    }
+
+    [Fact]
+    public void 骨架XAML里不写字号字面量()
+    {
+        // ★ 项目约定: 字号一律走 {DynamicResource FsN}, 由 UiTextScale 在运行时写值。
+        //   骨架里其实不该有文字, 但一旦有人往里加"加载中…", 写死的 FontSize 就不会跟着缩放。
+        foreach (var (_, name, text) in SkeletonXaml())
+            Assert.False(Regex.IsMatch(text, @"\bFontSize\s*=\s*"""), $"{name} 里出现了 FontSize 字面量");
+    }
+
+    [Fact]
+    public void 骨架XAML里不含文字节点()
+    {
+        // ★ 骨架屏的意义是"还没有内容", 往占位块里写"加载中…"会把灰度版式变成一块真的提示条,
+        //   既挡住了它本来要模拟的布局, 又和页面自己的文案重复。
+        foreach (var (_, name, text) in SkeletonXaml())
+            Assert.False(Regex.IsMatch(text, @"<TextBlock\b"), $"{name} 里出现了 TextBlock");
+    }
+
+    [Fact]
+    public void 骨架宿主被页面引用()
+    {
+        // SkeletonHost 是唯一的入口控件; 一个页面都没引用它说明接线漏了。
+        var referenced = AllXaml().Count(x => x.Text.Contains("SkeletonHost", StringComparison.Ordinal));
+        Assert.True(referenced >= 10, $"只有 {referenced} 个 XAML 引用了 SkeletonHost, 接线看起来漏了");
+    }
+
+    [Fact]
+    public void 骨架动效三档在设置页有入口()
+    {
+        var tabs = File.ReadAllText(Path.Combine(
+            RepoRoot, "BiliDesk", "Views", "Pages", "Settings", "SettingsTabs.xaml"));
+        Assert.Contains("骨架屏动效", tabs);
+        Assert.Contains("IsSkeletonMotionFollowSystem", tabs);
+        Assert.Contains("IsSkeletonMotionAlways", tabs);
+        Assert.Contains("IsSkeletonMotionNever", tabs);
+    }
+}
