@@ -73,23 +73,18 @@ public partial class SearchPage : UserControl, IRefreshable
     {
         InitializeComponent();
 
-        // 排序胶囊展开/收起时, 让搜索框让位(见 UpdateSearchCardForSortExpanded)
+        // 排序胶囊展开/收起时, 让搜索框让位(见 UpdateSearchCardForExpandedCapsules)
         SortPill.ExpandedChanged += OnSortPillExpandedChanged;
-        // 排序圆的直径跟着类别胶囊的高度走(两者等高才对得齐, 见 SyncSortPillHeight)
-        // 排序圆的直径跟着类别胶囊的高度走(两者等高才对得齐, 见 SyncSortPillHeight)
-        KindTabs.SizeChanged += (_, _) =>
-        {
-            if (KindTabs.Visibility == Visibility.Visible && KindTabs.ActualWidth > 0.5)
-                _kindWidth = KindTabs.ActualWidth;
-            SyncSortPillHeight();
-            UpdateFilterRowVisibility();
-        };
+        // 分类胶囊点开后同样可能压到搜索框(2026-12-13 用户要求"展开位置不够就隐藏搜索框")
+        KindTabs.ExpandedChanged += OnKindTabsExpandedChanged;
+        // 排序圆的直径跟着分类胶囊的高度走(两者等高才对得齐, 见 SyncSortPillHeight)
+        KindTabs.SizeChanged += (_, _) => UpdateFilterRowVisibility();
         Loaded += (_, _) => { SyncSortPillHeight(); UpdateFilterRowVisibility(); };
         // 展开态下窗口变窄 / 变宽: 重新判一次"还装不装得下", 装不下就继续藏搜索框
         SizeChanged += (_, _) =>
         {
             UpdateFilterRowVisibility();
-            if (SortPill.IsExpanded) UpdateSearchCardForSortExpanded();
+            UpdateSearchCardForExpandedCapsules();
         };
 
         // 历史增删(自己搜一次 / 点掉一条 / 清空)都会改变展开高度, 也可能让历史变空。
@@ -147,33 +142,30 @@ public partial class SearchPage : UserControl, IRefreshable
                 return;
             }
             ResetCard();
-            // 排序圆同理: 离开页面时收起来, 切回来不会还挂着一个展开的胶囊
+            // 分类圆钮 / 排序圆同理: 离开页面时收起来, 切回来不会还挂着展开的胶囊
+            KindTabs.Collapse();
             SortPill.Collapse();
             RestoreSearchCard();
         };
     }
 
-    // ------------------------------------------------------------ 排序胶囊展开时给搜索框让位
+    // ------------------------------------------------------------ 左上角筛选行: 分类胶囊 / 排序圆的让位
 
     /// <summary>
-    /// 类别胶囊的高度(缓存)。排序圆的直径要跟它一致 —— 2026-12-04 用户反馈"圆比胶囊大一圈"。
-    /// 窄档类胶囊被收起后量不到高度, 就沿用上一次的量值; 从没量到过时用这个兜底
-    /// (SettingsTabStyle 内边距 20,8 实测胶囊约 44.5 高)。
+    /// 分类胶囊的高度。排序圆的直径要跟它一致 —— 2026-12-04 用户反馈"圆比胶囊大一圈"。
+    /// 值由 <see cref="Controls.KindTabsBox"/> 自己按内容自然高度算好(CapsuleHeight),
+    /// 收成圆钮时也是同一个值, 所以两者永远等高。
     /// </summary>
-    private double _capsuleHeight = 44.5;
+    private double CapsuleHeight => KindTabs.CapsuleHeight > 0.5 ? KindTabs.CapsuleHeight : 44.5;
 
-    /// <summary>让排序圆的直径 = 类别胶囊的实际高度, 收起/展开、宽窄切换、切页回来都调它。</summary>
+    /// <summary>让排序圆的直径 = 分类胶囊的高度, 收起/展开、宽窄切换、切页回来都调它。</summary>
     private void SyncSortPillHeight()
     {
-        var hgt = KindTabs.ActualHeight;
-        if (hgt > 0.5) _capsuleHeight = hgt;   // 胶囊被收起(窄档)时是 0, 不要拿 0 去压扁圆
-        if (_capsuleHeight > 0.5) SortPill.Height = _capsuleHeight;
+        var hgt = CapsuleHeight;
+        if (hgt > 0.5) SortPill.Height = hgt;
     }
 
-    /// <summary>类别胶囊的实测宽度(含容器内边距与描边, 不含外边距)。收起后量不到, 用缓存。</summary>
-    private double _kindWidth;
-
-    /// <summary>防止 UpdateFilterRowVisibility 里改 Visibility → 触发 SizeChanged → 再进来。</summary>
+    /// <summary>防止 UpdateFilterRowVisibility 改形态 → 触发 SizeChanged → 再进来。</summary>
     private bool _updatingFilterRow;
 
     private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -191,39 +183,60 @@ public partial class SearchPage : UserControl, IRefreshable
     }
 
     /// <summary>
-    /// 决定左上角这一行里**类别胶囊**露不露。
+    /// 决定左上角这一行里**分类胶囊**摊开还是收成圆钮, 以及排序圆还留不留。
     ///
-    /// ★ 除了窄档(Compact)整行放不下要收起(与 2026-11-07 的原有行为一致), 还要处理一个新情况:
-    ///   排序圆常驻在类别胶囊右边, 两者加起来在"较窄的 Medium"里会撞到居中搜索框的左缘
-    ///   (窗口 1180 时类别胶囊右缘已到 x≈336, 再排 8+44.5 的排序圆就到 x≈388, 而搜索框左缘在 334)。
-    ///   ⇒ 撞到时把类别胶囊收起、只留排序圆(它会回到 x=36, 离搜索框很远), 这样搜索框始终可用。
-    ///     排序圆展开时若还装不下, 再按用户要求藏搜索框(见 UpdateSearchCardForSortExpanded)。
-    ///   容差 4px: 原设计里类别胶囊本来就会和搜索框擦边 1~2px(一直如此), 不能因此就把它收起。
+    /// ★★ 2026-12-13 用户要求: "搜索页位置不够时, 把搜索分类也做成一个按钮而不是直接隐藏,
+    ///   点击后展开。展开位置不够就隐藏搜索框"。
+    ///   改造前这里是 <c>KindTabs.Visibility = Collapsed</c> —— 窄窗口下分类整个消失, 用户既看不到
+    ///   当前类别也切不了。现在改成 <see cref="Controls.KindTabsBox.IsCompact"/>:
+    ///   放不下就收成一颗与排序圆等高的圆钮(常驻, 永远不消失), 点开才长成整条胶囊。
+    ///
+    /// 判据(<see cref="SearchFilterRowPolicy"/>, 纯函数有单测):
+    ///   ① 整条胶囊 + 排序圆都放得下 ⇒ 摊开;
+    ///   ② 放不下 ⇒ 分类收圆钮;
+    ///   ③ 圆钮 + 排序圆在最窄窗口里也挤 ⇒ 把**排序圆**让掉(排序只在视频类别下有意义,
+    ///      优先级低于分类)。这是唯一会"消失"的东西, 且收起的是排序而不是分类。
+    ///   容差 4px: 原设计里分类胶囊本来就会和搜索框擦边 1~2px(一直如此), 不能因此就收成圆钮。
     /// ★ 2026-12-10: 搜索卡自身也会从 440 展开到 520, 左缘左移 40px。判断时必须用
     ///   <see cref="GetSearchLeftForFilterLayout"/> 的**目标左缘**, 且搜索卡开始展开时重判一次 ——
-    ///   否则"收起放得下、展开放不下"的窗口宽度里, 排序圆会被展开后的搜索框压住。
+    ///   否则"收起放得下、展开放不下"的窗口宽度里, 圆钮会被展开后的搜索框压住。
     /// </summary>
     private void UpdateFilterRowVisibility()
     {
         if (_updatingFilterRow || !SearchCard.IsLoaded) return;
-        // 可见时顺手刷新一次实测宽度(首次布局 / 切页回来)
-        if (KindTabs.Visibility == Visibility.Visible && KindTabs.ActualWidth > 0.5)
-            _kindWidth = KindTabs.ActualWidth;
         var searchLeft = GetSearchLeftForFilterLayout();
         if (searchLeft <= SearchFilterRowPolicy.LeftMargin) return;   // 布局还没跑完
 
-        var circleVisible = SortPill.Visibility == Visibility.Visible;
-        var fits = SearchFilterRowPolicy.KindTabsFit(
-            searchLeft, _kindWidth, _capsuleHeight, circleVisible,
-            Responsive.GetClass(this) == WidthClass.Compact);
-
-        var target = fits ? Visibility.Visible : Visibility.Collapsed;
-        if (KindTabs.Visibility == target) return;
-
         _updatingFilterRow = true;
-        KindTabs.Visibility = target;
-        _updatingFilterRow = false;
-        SyncedAfterKindVisibility();
+        try
+        {
+            // ★ 读 SortPill 自己的 Visibility(绑定结果是 VM.ShowVideoSort): 那是"想不想显示",
+            //   这里只决定"放不放得下"。★ 不要直接读 Vm.ShowVideoSort —— 探针会绕过绑定直接把
+            //   SortPill 置为 Visible 来模拟"已搜过视频", 读 VM 就漏掉那种情形。
+            var sortWanted = SortPill.Visibility == Visibility.Visible;
+            var kindWidth = KindTabs.FullWidth;   // 收成圆钮时也要拿全宽来判"摊开放不放得下"
+            var height = CapsuleHeight;
+
+            var mode = SearchFilterRowPolicy.ModeFor(searchLeft, kindWidth, height, sortWanted);
+            if (KindTabs.IsCompact != (mode == SearchFilterRowPolicy.RowMode.Compact))
+                KindTabs.IsCompact = mode == SearchFilterRowPolicy.RowMode.Compact;
+
+            // 摊开时排序圆照旧; 收成圆钮时还要看两颗圆挤不挤
+            var sortVisible = sortWanted &&
+                              (mode == SearchFilterRowPolicy.RowMode.Full ||
+                               SearchFilterRowPolicy.SortFits(searchLeft, height, height));
+            var targetVis = sortVisible ? Visibility.Visible : Visibility.Collapsed;
+            // ★ 改的是**宿主** SortHost 的显隐: SortPill 自己的 Visibility 绑着 VM.ShowVideoSort,
+            //   直接赋值会把绑定顶掉(之后切类别就不动了)。
+            if (SortHost.Visibility != targetVis) SortHost.Visibility = targetVis;
+        }
+        finally
+        {
+            _updatingFilterRow = false;
+        }
+
+        SyncSortPillHeight();
+        UpdateSearchCardForExpandedCapsules();
     }
 
     /// <summary>
@@ -234,57 +247,68 @@ public partial class SearchPage : UserControl, IRefreshable
     ///   还是 440, 但下一帧起会一路长到 520 —— 左缘要向左让 40px。用当前值判断会得出
     ///   "放得下", 等动画追上来左侧排序圆/类别胶囊已经压在搜索框左缘上了。
     ///   _open 期间统一按展开目标宽预判, 筛选行在聚焦那一刻就让位;
-    ///   收起期间 _open 已是 false, 仍按当前实际左缘算, 收完由 ResetCard 恢复。
+    ///   收起期间 _open 已是 false, 但卡片还宽着 —— 取 max(目标宽, 实际宽), 于是
+    ///   开合两个方向都按"更宽的那一个"算, 永远偏保守。
+    ///
+    /// ★ 用 <see cref="SearchFilterRowPolicy.SearchLeft"/> 从页面宽度算, 而不是 TranslatePoint:
+    ///   卡片被藏起来(展开胶囊时)后 Visibility=Collapsed, 它不再参与布局, TranslatePoint
+    ///   取到的是过期的变换 —— 用它判断会让"该不该恢复搜索框"得出错误结论。
+    ///   卡片是 HorizontalAlignment=Center 的, 左缘 = (页面宽 - 卡片宽) / 2, 几何上就是确定的。
     /// </summary>
     private double GetSearchLeftForFilterLayout()
     {
-        var left = SearchCard.TranslatePoint(new Point(0, 0), this).X;
-        if (_open && SearchCard.ActualWidth > 0.5)
-            left -= Math.Max(0, SearchCardW - SearchCard.ActualWidth) / 2;
-        return left;
+        var targetWidth = _open ? SearchCardW : SearchBoxW;
+        var effectiveWidth = Math.Max(targetWidth, SearchCard.ActualWidth);
+        var left = SearchFilterRowPolicy.SearchLeft(ActualWidth, effectiveWidth);
+        // 页面还没布局(ActualWidth = 0): 退回布局值, 交给调用方按 NaN 处理
+        return double.IsNaN(left) ? SearchCard.TranslatePoint(new Point(0, 0), this).X : left;
     }
 
-    /// <summary>类别胶囊显隐变了之后, 圆的直径 / 搜索框让位判断都可能变, 补一次。</summary>
-    private void SyncedAfterKindVisibility()
-    {
-        SyncSortPillHeight();
-        if (SortPill.IsExpanded) UpdateSearchCardForSortExpanded();
-    }
-
-    /// <summary>
-    /// 排序胶囊展开 / 收起。展开时若**位置不够**(展开态的右缘会盖到搜索框), 就把搜索框整个藏起来,
-    /// 收起后再放出来 —— 2026-12-04 用户要求"展开时若位置不够显示就隐藏搜索框"。
-    ///
-    /// 为什么是"藏搜索框"而不是"缩小排序胶囊": 搜索框是页面的主入口, 但用户此刻在选排序、
-    /// 不会同时打字; 而排序胶囊展开是一次短暂操作, 收起后搜索框原样回来。反过来把排序胶囊
-    /// 缩到只露出一半更难看, 也点不准。
-    /// </summary>
+    /// <summary>排序胶囊展开 / 收起: 展开时若位置不够就藏搜索框(见 UpdateSearchCardForExpandedCapsules)。</summary>
     private void OnSortPillExpandedChanged(object? sender, bool expanded)
-    {
-        if (!expanded) { RestoreSearchCard(); return; }
-        UpdateSearchCardForSortExpanded();
-    }
+        => UpdateSearchCardForExpandedCapsules();
+
+    /// <summary>分类圆钮展开 / 收起: 同上(2026-12-13 用户要求"展开位置不够就隐藏搜索框")。</summary>
+    private void OnKindTabsExpandedChanged(object? sender, bool expanded)
+        => UpdateSearchCardForExpandedCapsules();
 
     /// <summary>
-    /// 按"排序胶囊展开后的右缘 vs 搜索框左缘"决定藏不藏搜索框。
+    /// 按"这一行展开后的右缘 vs 搜索框左缘"决定藏不藏搜索框。
+    /// 两个可展开的东西(分类圆钮 / 排序圆钮)共用这一份判断 —— 它们同处一行, 谁展开都向右长。
+    ///
     /// ★ 只在**真的会重叠**时才藏(2026-12-04 用户要求"位置足够时就不隐藏搜索框"):
     ///   之前多留了 8px 安全余量, 结果窗口 1536 时胶囊展开到 x≈510、搜索框从 x≈512 开始,
     ///   明明还有空隙也被判成不够、把搜索框藏了 —— 那个余量是过度保守, 已去掉。
     ///   这里允许贴边(留 1px 抗取整误差), 只要没压上就不藏。
+    /// ★ 为什么是"藏搜索框"而不是"缩胶囊": 搜索框是页面主入口, 但用户此刻在选类别 / 排序、
+    ///   不会同时打字; 展开是一次短暂操作, 收起后搜索框原样回来。把胶囊缩到只露一半更难看也点不准。
     /// </summary>
-    private void UpdateSearchCardForSortExpanded()
+    private void UpdateSearchCardForExpandedCapsules()
     {
-        // 没展开 / 被隐藏(例如切到直播间类别)时不该藏搜索框
-        if (!SortPill.IsExpanded || !SortPill.IsVisible)
+        if (!KindTabs.IsExpanded && !SortPill.IsExpanded)
         {
             RestoreSearchCard();
             return;
         }
-        // 胶囊左缘固定(它只向右长), 所以展开后右缘 = 当前左缘 + 目标宽度
-        var pillLeft = SortPill.TranslatePoint(new Point(0, 0), this).X;
-        var expandedRight = pillLeft + SortPill.ExpandedWidth;
+
+        // 两个胶囊左缘都固定(只向右长), 取"各自展开后右缘"的最大值
+        var right = SearchFilterRowPolicy.LeftMargin;
+        if (KindTabs.IsExpanded && KindTabs.IsVisible)
+        {
+            var left = KindTabs.TranslatePoint(new Point(0, 0), this).X;
+            right = Math.Max(right, left + KindTabs.ExpandedWidth);
+        }
+        if (SortPill.IsExpanded && SortPill.IsVisible)
+        {
+            var left = SortPill.TranslatePoint(new Point(0, 0), this).X;
+            right = Math.Max(right, left + SortPill.ExpandedWidth);
+        }
+
         var searchLeft = GetSearchLeftForFilterLayout();
-        if (expandedRight > searchLeft + 1) HideSearchCard();
+        if (double.IsNaN(searchLeft)) { RestoreSearchCard(); return; }
+        // 容差 0.5(半 DIP): 探针实测 1024 窗口下排序胶囊展开后正好压 0.5 DIP —— 那是真重叠,
+        // 不能因为"看着像取整误差"就放过。半 DIP 是 WPF 布局的取整单位, 再小就是噪声了。
+        if (right > searchLeft + 0.5) HideSearchCard();
         else RestoreSearchCard();
     }
 
@@ -320,6 +344,19 @@ public partial class SearchPage : UserControl, IRefreshable
     }
 
     private void OnSearchGoClick(object sender, RoutedEventArgs e) => RunSearch();
+
+    /// <summary>
+    /// 点了一枚类别 tab(视频 / 直播间 / 番剧 / UP主 / 专栏)。
+    ///
+    /// 选中状态由 RadioButton 的绑定写进 VM(Kind setter 会重搜一次), 这里只做两件事:
+    ///   ① 圆钮形态下停一下再收回成圆 —— 选中态的淡入(180ms)要看得见;
+    ///   ② 收起后这一行变窄, 原本为它让位的搜索框可以放回来了(见 UpdateSearchCardForExpandedCapsules)。
+    /// ★ 收起动作走控件的延迟收回, 这里不立刻 Collapse: 立刻收会让用户看不到自己点中了哪一枚。
+    /// </summary>
+    private void OnKindTabClick(object sender, RoutedEventArgs e)
+    {
+        KindTabs.NotifyTabPicked();
+    }
 
     /// <summary>
     /// 点历史词条: 命令(填回关键词并重搜)由 XAML 绑定执行, 这里只负责把卡片收起来。

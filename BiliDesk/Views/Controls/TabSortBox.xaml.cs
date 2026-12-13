@@ -200,6 +200,9 @@ public partial class TabSortBox : UserControl
     {
         // 展开那一拍: OpenButton 被收起会引发一次失焦, 不能当成"用户离开了"(见 _ignoreFocusLoss)
         if (_ignoreFocusLoss) return;
+        // 焦点被**程序化清掉**不是"用户点到了别处": 搜索卡让位时会调 Keyboard.ClearFocus(),
+        // 新焦点是 null, 那时收起会把用户刚要展开的排序胶囊自己关掉(探针偶发"没有展开")。
+        if (e.NewFocus == null) return;
         // 焦点只是在两枚 tab 之间换手时不该收
         if (IsKeyboardFocusWithin) return;
         Collapse();

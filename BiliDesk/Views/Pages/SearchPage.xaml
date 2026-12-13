@@ -5,24 +5,8 @@
              xmlns:controls="clr-namespace:BiliDesk.Views.Controls"
              Background="{DynamicResource AppBackgroundBrush}"
              PreviewMouseDown="OnPagePreviewMouseDown">
-    <UserControl.Resources>
-        <!-- 类别胶囊的**内容层**: 底色透明(磨砂底与投影都由下面那颗空投影底层 CapsuleShadowLayerStyle 画),
-             描边、圆角、内边距仍写这一处。排序圆(TabSortBox)内部用同一套磨砂底 + CapsuleShadowEffect。
-             ★ 显隐不在这里用 DataTrigger 绑档位, 而是由 code-behind 的 UpdateFilterRowVisibility 决定:
-               除了窄档要收起, 还要处理"类别胶囊 + 排序圆"横向撞到搜索框的情况(见那个方法的说明)。 -->
-        <Style x:Key="FilterCapsuleStyle" TargetType="Border">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderBrush" Value="{DynamicResource TabCapsuleBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="22" />
-            <Setter Property="Padding" Value="5" />
-        </Style>
-        <!-- 类别 tab 用全局 SettingsTabStyle(内边距 20,8 的原始尺寸), 2026-12-04 用户要求
-             "tab 大小改为与原来一致" —— 之前为了塞下排序圆把它收窄到 12, 那是错的取法:
-             空间不够时该让排序胶囊展开时让位(藏搜索框), 而不是永久压小类别 tab。 -->
-    </UserControl.Resources>
     <Grid>
-        <!-- ===== 左上角筛选行(与搜索框同一行): 类别胶囊 + 可折叠排序圆 =====
+        <!-- ===== 左上角筛选行(与搜索框同一行): 可折叠类别胶囊 + 可折叠排序圆 =====
              2026-12-04 用户要求: 放回左上角与搜索框同行, 「综合排序 / 最新发布」默认收起成一颗圆钮
              (参考设置页那颗可折叠搜索, 见 controls:TabSortBox)。
 
@@ -33,9 +17,11 @@
                搜索框整个藏起来(2026-12-04 用户要求"位置不够就隐藏搜索框"), 收起后原样放回;
                只要展开后**不重叠**就不藏 —— 窗口足够宽(约 ≥1532)时搜索框保持显示。
              ★ 类别仍然**不在搜索卡里**: 搜索卡要聚焦才展开, 类别必须常驻可见(2026-10-03 的要求)。
-             ★ 窄档(Compact)没有地方放类别胶囊, 整个收起; 排序圆单独留在左上角, 排序仍然可用。
-               较窄的 Medium 里"类别胶囊 + 排序圆"也会撞到搜索框 —— 同样由 code-behind 收起类别胶囊,
-               只留排序圆(见 UpdateFilterRowVisibility)。
+             ★★ 2026-12-13 用户要求: "位置不够时, 把搜索分类也做成一个按钮而不是直接隐藏, 点击后展开。
+                展开位置不够就隐藏搜索框"。所以类别胶囊不再被 Visibility=Collapsed 直接藏掉, 而是由
+                controls:KindTabsBox 收成一颗圆钮(IsCompact=True, 分类图标), 点击后宽度动画展开;
+                展开后若压到居中的搜索框, 同样由 code-behind 把搜索框藏起来
+                (见 UpdateSearchCardForExpandedCapsules)。窄档 / 较窄 Medium 都走这条路。
              ★ 四类内容来自**完全不同的接口**(search_type=video / live_room / bangumi / bili_user),
                切换时必须重搜一次 —— 由 VM 的 Kind setter 负责。
                番剧这一档是 2026-10-11 用户要求加的; UP主 是 2026-11-06 修 issue #47 加的。
@@ -48,44 +34,55 @@
 
             <!-- ★ 与排序圆之间的 8px 写在胶囊自己的右外边距上(不写在排序圆左边): 窄档胶囊收起后
                  它的外边距不占位, 排序圆就贴到 x=36, 不会在左边凭空多出 8px。 -->
-            <!-- 投影底层(2026-12-04): 空 Border 承载磨砂底 + 投影, 类别胶囊内容层透明 ⇒
-                 投影不会把 Tab 文字栅格化; 填充只在这一层, 亚克力半透明度不叠实。 -->
-            <Grid Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
-                <Border Style="{StaticResource CapsuleShadowLayerStyle}" />
-                <Border x:Name="KindTabs" Style="{StaticResource FilterCapsuleStyle}">
+            <!-- 类别胶囊(2026-12-13 起是控件 KindTabsBox): 全宽时就是原来那颗常驻胶囊,
+                 放不下时收成一颗圆钮、点击展开。磨砂底 + 投影 + 描边都在控件内部,
+                 与排序圆同一套(CapsuleShadowLayerStyle / CapsuleShadowEffect / TabCapsuleBorderBrush)。 -->
+            <controls:KindTabsBox x:Name="KindTabs" Grid.Column="0"
+                                  VerticalAlignment="Center" Margin="0,0,8,0">
+                <controls:KindTabsBox.Tabs>
                     <StackPanel Orientation="Horizontal">
                         <RadioButton GroupName="SearchKind" Style="{StaticResource SettingsTabStyle}"
-                                     Content="视频" IsChecked="{Binding IsVideoKind, Mode=TwoWay}" />
+                                     Content="视频" IsChecked="{Binding IsVideoKind, Mode=TwoWay}"
+                                     Click="OnKindTabClick" />
                         <RadioButton GroupName="SearchKind" Style="{StaticResource SettingsTabStyle}"
                                      Content="直播间" Margin="2,0,0,0"
-                                     IsChecked="{Binding IsLiveKind, Mode=TwoWay}" />
+                                     IsChecked="{Binding IsLiveKind, Mode=TwoWay}"
+                                     Click="OnKindTabClick" />
                         <RadioButton GroupName="SearchKind" Style="{StaticResource SettingsTabStyle}"
                                      Content="番剧" Margin="2,0,0,0"
-                                     IsChecked="{Binding IsBangumiKind, Mode=TwoWay}" />
+                                     IsChecked="{Binding IsBangumiKind, Mode=TwoWay}"
+                                     Click="OnKindTabClick" />
                         <!-- 用户 / UP 主(2026-11-06 新增, issue #47):
                              B 站网页版把"用户"单列一档, 程序里以前完全没有这一类 —— 按 UP 主名字搜索
                              只能搜到 TA 的视频、搜不到账号本身。走 search_type=bili_user。 -->
                         <RadioButton GroupName="SearchKind" Style="{StaticResource SettingsTabStyle}"
                                      Content="UP主" Margin="2,0,0,0"
-                                     IsChecked="{Binding IsUserKind, Mode=TwoWay}" />
+                                     IsChecked="{Binding IsUserKind, Mode=TwoWay}"
+                                     Click="OnKindTabClick" />
                         <RadioButton GroupName="SearchKind" Style="{StaticResource SettingsTabStyle}"
                                      Content="专栏" Margin="2,0,0,0"
-                                     IsChecked="{Binding IsArticleKind, Mode=TwoWay}" />
+                                     IsChecked="{Binding IsArticleKind, Mode=TwoWay}"
+                                     Click="OnKindTabClick" />
                     </StackPanel>
-                </Border>
-            </Grid>
+                </controls:KindTabsBox.Tabs>
+            </controls:KindTabsBox>
 
             <!-- 排序圆: 只在"已提交关键词的视频搜索"里出现(VM.ShowVideoSort) ——
                  直播间 / 番剧 / UP主 的接口没有排序参数, 没搜过关键词时也没有可排的结果。
                  ★ 直径**由 code-behind 设成类别胶囊的实际高度**(见 SyncSortPillHeight), 与胶囊等高;
                    不要在 XAML 里写死 / 用 MinHeight: 之前写死 46, 而胶囊实际只有 44.5,
                    圆比胶囊大一圈, 用户一眼就看出来了(2026-12-04 反馈)。
-                 ★ 2026-11-29 曾按用户要求改成圆角 8 的矩形 chip, 2026-12-04 改成可折叠圆钮。 -->
-            <controls:TabSortBox x:Name="SortPill" Grid.Column="1"
-                                 VerticalAlignment="Center"
-                                 Visibility="{Binding ShowVideoSort, Converter={StaticResource BoolToVis}}"
-                                 IsComprehensive="{Binding IsComprehensiveSort, Mode=TwoWay}"
-                                 IsLatest="{Binding IsLatestSort, Mode=TwoWay}" />
+                 ★ 2026-11-29 曾按用户要求改成圆角 8 的矩形 chip, 2026-12-04 改成可折叠圆钮。
+                 ★ 外面这层 SortHost 是给"横向让位"用的: 极窄窗口里分类圆钮 + 排序圆也挤,
+                   这时把整颗圆让掉(排序优先级低于分类, 见 UpdateFilterRowVisibility)。
+                   ★★ 让位必须改**宿主**的 Visibility, 不能改 SortPill 自己的 —— 它的 Visibility
+                      绑着 VM.ShowVideoSort, 直接赋值会把绑定顶掉, 之后切类别就再也不变了。 -->
+            <Grid x:Name="SortHost" Grid.Column="1" VerticalAlignment="Center">
+                <controls:TabSortBox x:Name="SortPill"
+                                     Visibility="{Binding ShowVideoSort, Converter={StaticResource BoolToVis}}"
+                                     IsComprehensive="{Binding IsComprehensiveSort, Mode=TwoWay}"
+                                     IsLatest="{Binding IsLatestSort, Mode=TwoWay}" />
+            </Grid>
         </Grid>
 
         <!-- 结果区。顶部空出的 76 = 16(上边距) + 48(收起态搜索框高) + 12(间隙) ——
