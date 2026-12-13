@@ -1,0 +1,105 @@
+<UserControl x:Class="BiliDesk.Views.Controls.SkeletonDynamicCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:helpers="clr-namespace:BiliDesk.Helpers"
+             Focusable="False" IsHitTestVisible="False"
+             HorizontalAlignment="Stretch">
+    <!-- ===== 综合动态卡的骨架(2026-12-14) =====
+         与 DynamicCard 的版式**逐块同构**: 卡片外壳 + 圆头像/昵称行 + 整宽 16:9 封面 + 底部三等分操作栏。
+
+         ★★★ 为什么必须单独开一套版式, 而不是复用 SkeletonListRow(通用列表行):
+           用户报"骨架屏与动态卡的实际位置不符, 加载出来很割裂"。根因是两者根本不是一套版式 ——
+             真实卡: MaxWidth=720 居中 / Margin=0,0,0,12 / CornerRadius=12 / Padding=18,16 /
+                     40×40 圆头像 + 昵称两行 + 整宽 16:9 封面(高可到 405) + 底部操作栏;
+             列表行: 头像块 + 右侧三条线, 高 84。
+           于是"一屏铺满"这件事在两边算出完全不同的结果: 真实卡一屏 2~3 张, 列表行一屏十几条,
+           骨架消失的瞬间高度从"十几条扁行"塌成"两三张高卡" —— 这就是割裂感的来源。
+
+         ★★★ 三个"必须与 DynamicCard 一致"的度量(改一处要改两处, 有契约测试钉着):
+           ① 外壳: MaxWidth=720 + HorizontalAlignment=Center + Margin=0,0,0,12 +
+              CornerRadius=12 + Padding=18,16 —— 连 1px 描边都保留:
+              SkeletonCardBackgroundBrush 在浅色下是 #66FFFFFF, 白底上单靠底色读不出卡片边界。
+           ② 头部: 40×40 圆头像(CornerRadius=20) + 昵称/时间两行, 右侧留出「更多」按钮的位置。
+           ③ 封面: 整宽 16:9, 圆角 8, 封顶 405 —— 与 DynamicCard.FitVideoHost(host, 405) 同一个封顶值。
+
+         ★ 封面高度走现成的 helpers:AspectRatioDecorator(它的注释就写着"放进任何宽度受限的容器都能用"),
+           不必在这里再抄一遍 DynamicCard 的 SizeChanged 定高逻辑; 两者算出的高度是同一个式子。
+         ★ 骨架里**不写任何文字**: 灰块本身就是"内容还没来"的语义(见 SkeletonResourceContractTests
+           的「骨架XAML里不含文字节点」)。所以每块灰条都显式给 Height —— 没有子元素的 Border
+           在 StackPanel 里会被量成 0 高。 -->
+    <Border MaxWidth="720" HorizontalAlignment="Center" Margin="0,0,0,12"
+            CornerRadius="12" Padding="18,16" BorderThickness="1"
+            BorderBrush="{DynamicResource SkeletonBaseBrush}"
+            Style="{StaticResource SkeletonCardShellStyle}">
+        <StackPanel>
+            <!-- ===== 头部: 40×40 圆头像 + 昵称/时间两行 + 「更多」按钮位 ===== -->
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Width="40" Height="40" CornerRadius="20"
+                        Background="{DynamicResource SkeletonBaseBrush}"
+                        SnapsToDevicePixels="True" UseLayoutRounding="True" />
+
+                <StackPanel Grid.Column="1" Margin="10,0,8,0" VerticalAlignment="Center">
+                    <!-- 昵称行: 约六成宽(真实昵称很少撑满整行) -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="3*" />
+                            <ColumnDefinition Width="2*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Height="13" CornerRadius="3"
+                                Background="{DynamicResource SkeletonStrongBrush}"
+                                SnapsToDevicePixels="True" UseLayoutRounding="True" />
+                    </Grid>
+                    <!-- 时间 · 发布动作行: 比昵称矮一档、底色更淡 -->
+                    <Grid Margin="0,6,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="2*" />
+                            <ColumnDefinition Width="3*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Height="10" CornerRadius="3"
+                                Background="{DynamicResource SkeletonBaseBrush}"
+                                SnapsToDevicePixels="True" UseLayoutRounding="True" />
+                    </Grid>
+                </StackPanel>
+
+                <!-- 右上角「更多」按钮的位置: 真实卡是一枚 20 出头的图标按钮 -->
+                <Border Grid.Column="2" Width="20" Height="20" CornerRadius="4"
+                        VerticalAlignment="Top"
+                        Background="{DynamicResource SkeletonBaseBrush}"
+                        SnapsToDevicePixels="True" UseLayoutRounding="True" />
+            </Grid>
+
+            <!-- ===== 封面: 整宽 16:9(封顶 405), 圆角 8 ===== -->
+            <helpers:AspectRatioDecorator Ratio="1.7778" MaxHeight="405" Margin="0,12,0,0">
+                <Border CornerRadius="8"
+                        Background="{DynamicResource SkeletonBaseBrush}"
+                        SnapsToDevicePixels="True" UseLayoutRounding="True" />
+            </helpers:AspectRatioDecorator>
+
+            <!-- ===== 底部操作栏: 转发 / 评论 / 点赞, 三等分 =====
+                 ★ 位置与 DynamicCard 的操作栏同一处(Margin=0,14,0,0 + 三列 *): 骨架消失后
+                   这三块灰条正落在三个按钮上, 不会左右跳。 -->
+            <Grid Margin="0,14,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Width="52" Height="20" CornerRadius="4" HorizontalAlignment="Left"
+                        Background="{DynamicResource SkeletonBaseBrush}"
+                        SnapsToDevicePixels="True" UseLayoutRounding="True" />
+                <Border Grid.Column="1" Width="52" Height="20" CornerRadius="4" HorizontalAlignment="Center"
+                        Background="{DynamicResource SkeletonBaseBrush}"
+                        SnapsToDevicePixels="True" UseLayoutRounding="True" />
+                <Border Grid.Column="2" Width="52" Height="20" CornerRadius="4" HorizontalAlignment="Center"
+                        Background="{DynamicResource SkeletonBaseBrush}"
+                        SnapsToDevicePixels="True" UseLayoutRounding="True" />
+            </Grid>
+        </StackPanel>
+    </Border>
+</UserControl>

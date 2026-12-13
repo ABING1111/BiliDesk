@@ -267,10 +267,16 @@
 
             <!-- ===== 整页骨架(2026-12-13) =====
                  取代原来的居中大菊花。判据与 ShowFullLoading 一致(见 FollowViewModel.ShowSkeleton):
-                 只在"右栏还没有任何内容"时铺, 切 UP 主时旧内容留着、不遮。 -->
+                 只在"右栏还没有任何内容"时铺, 切 UP 主时旧内容留着、不遮。
+                 ★ 2026-12-14: 判据再加一层"**首屏还没跑完**"(见 SkeletonPolicy.ShouldCoverPage)。
+                   以前切 UP 主也会满足"内容为空"(reset 分支先清空再请求), 于是整页骨架 +
+                   主体整块 Collapsed, 用户看到"空白一下再刷新"。现在切选择只由下面的
+                   右栏局部骨架表达, 这里专管首屏。 -->
             <controls:SkeletonHost Kind="ListRow" IsActive="{Binding ShowSkeleton}" />
 
-            <!-- ===== 主体: 左 UP 列表 + 右内容 ===== -->
+            <!-- ===== 主体: 左 UP 列表 + 右内容 =====
+                 ★ 2026-12-14: 这里绑的 ShowFullLoading 现在**只在首屏**为真(见上面的说明),
+                   所以切 UP / 换排版 / 刷新时左栏与标题不会再整块消失。 -->
             <Grid Visibility="{Binding ShowFullLoading, Converter={StaticResource InvBoolToVis}}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="252" />
@@ -649,6 +655,29 @@
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
+
+                            <!-- ===== 右栏局部骨架(2026-12-14) =====
+                                 ★★★ 用户报"选 UP 主时画面突然空白一下再刷新":
+                                   原来"切选择"被当成了"首屏加载" —— reset 分支先清空集合再发请求,
+                                   整页判定为"没有内容" ⇒ 上面那个主体 Grid 整块 Collapsed +
+                                   整页骨架铺满, 接口回来再整块重画。
+                                 ★ 现在首屏与切选择分开: 整页骨架只在**首屏**铺(ShowSkeleton),
+                                   之后换 UP / 换排版 / 刷新都只在这里铺**内容区局部骨架**,
+                                   左栏、标题、排版按钮全程留在原地不动。
+                                 ★ Panel.ZIndex=4: 压在两个列表之上, 但在页内搜索空态(6)与
+                                   底部状态浮层(5)之下 —— 骨架不该盖住"已到底/加载更多"这些提示。
+                                 ★ 本控件 IsHitTestVisible=False 且是叠加浮层, 不进滚动流,
+                                   真实列表的 extent 与滚动偏移全程不动(见 SkeletonHost 的说明)。
+                                 ★ Kind 跟随当前排版(FeedSkeletonKind): 卡片墙铺视频卡,
+                                   动态卡铺**专用动态卡骨架**(SkeletonDynamicCard, 与 DynamicCard
+                                   同构: MaxWidth=720 居中 + 圆头像 + 整宽 16:9 封面 + 三等分操作栏),
+                                   不会出现"骨架 4 列、内容 5 列"。
+                                 ★★ 2026-12-14: 动态卡这一路以前借的是通用 ListRow, 扁行 84 高
+                                   ⇒ 一屏铺十几条, 而真实动态卡一屏只有 2~3 张 ⇒ 骨架消失时
+                                   高度骤变。用户原话"骨架屏与动态卡的实际位置不符, 加载出来很割裂"。 -->
+                            <controls:SkeletonHost Kind="{Binding FeedSkeletonKind}"
+                                                   IsActive="{Binding ShowFeedSwitching}"
+                                                   Panel.ZIndex="4" />
 
                             <!-- 页内搜索空态(2026-11-25, issue #127): 有筛选词、但已加载的动态里
                                  一条都没命中。浮在列表区域中央, 不占布局高度。 -->

@@ -177,8 +177,7 @@ public class FollowViewModel : ObservableObject
         private set
         {
             if (!SetProperty(ref _loading, value)) return;
-            OnPropertyChanged(nameof(ShowFullLoading));
-            OnPropertyChanged(nameof(ShowSkeleton));
+            RaiseFeedVisibilityChanged();
         }
     }
 
@@ -187,7 +186,8 @@ public class FollowViewModel : ObservableObject
     /// 切 UP / 回全部动态时右栏换血, 若还整页盖 spinner 会闪烁 —— 那种情况
     /// 让旧内容留着、右栏自己呈现加载状态更稳。
     /// </summary>
-    public bool ShowFullLoading => Loading && CurrentContentCount == 0;
+    public bool ShowFullLoading =>
+        SkeletonPolicy.ShouldCoverPage(Loading, _hasLoadedOnceFeed, CurrentContentCount);
 
     /// <summary>
     /// 整页骨架(2026-12-13): 与 <see cref="ShowFullLoading"/> 同一判据。
@@ -198,6 +198,59 @@ public class FollowViewModel : ObservableObject
     ///   于是骨架盖在一屏已加载的卡片上。
     /// </summary>
     public bool ShowSkeleton => ShowFullLoading;
+
+    /// <summary>
+    /// 首屏是否已经成功加载过一轮内容(2026-12-14)。
+    ///
+    /// ★★★ 为什么需要它 —— 用户报"选 UP 主时画面突然空白一下再刷新":
+    ///   <see cref="ShowFullLoading"/> 的原判据是"Loading 且当前内容为 0", 而切选择的
+    ///   reset 分支会**先清空集合再发请求**(不留上一个 UP 的内容是刻意需求), 于是每次点
+    ///   UP 主都满足"内容为 0" ⇒ 主体整块 Collapsed + 整页骨架铺满 ⇒ 接口回来再整块重画。
+    ///   加了这个标记之后: 只有**首屏**(一次都没加载完)才允许整页遮住, 之后所有的
+    ///   "空"都只是"正在换内容", 由内容区的局部骨架(<see cref="ShowFeedSwitching"/>)表达,
+    ///   页面框架(左栏 / 标题 / 排版按钮)全程不消失。
+    /// ★ 置位时机见 MarkFeedLoadedOnce(): 必须在 Loading=false **之前**, 否则那一拍
+    ///   仍以"没加载过"求值, 会多闪一次。
+    /// </summary>
+    private bool _hasLoadedOnceFeed;
+
+    /// <summary>
+    /// 右栏内容区的**局部骨架**(2026-12-14): 已经首屏加载过, 但现在又空了(正在换 UP /
+    /// 换排版 / 刷新)。与 <see cref="ShowSkeleton"/> 互斥 —— 两者不会同时为真。
+    /// </summary>
+    public bool ShowFeedSwitching => Loading && _hasLoadedOnceFeed && CurrentContentCount == 0;
+
+    /// <summary>右栏局部骨架的版式: 卡片墙铺视频卡, 动态卡铺**专用动态卡骨架**。
+    /// ★ 绑到 SkeletonHost.Kind 上, 切排版时若骨架正在显示, 控件自己会按新 Kind 重建
+    ///   (见 SkeletonHost.OnKindChanged), 不需要页面额外处理。
+    /// ★★★ 2026-12-14: 动态卡这一路原来借的是通用的 SkeletonKind.ListRow, 结果骨架与真实
+    ///   动态卡**根本不是一套版式**(扁行 84 高 vs 高卡 300~500), 一屏铺出来的数量差五六倍,
+    ///   骨架消失瞬间高度骤变 —— 用户报"骨架屏与动态卡的实际位置不符, 加载出来很割裂"。
+    ///   现在改用 DynamicCard(与 DynamicCard.xaml 同构, 见 SkeletonDynamicCard.xaml)。</summary>
+    public SkeletonKind FeedSkeletonKind => UseCardWall ? SkeletonKind.Video : SkeletonKind.DynamicCard;
+
+    /// <summary>
+    /// 把"整页/局部加载态"这四个投影一起通知。
+    ///
+    /// ★ 它们全是计算属性, WPF 不会自动重算 —— <see cref="Loading"/> 的 setter **和**
+    ///   集合的 CollectionChanged **两处**都要发(与 HomeViewModel.RaiseSkeletonChanged
+    ///   同一套范式)。漏一处的表现: "加载完灰块还压着"或"数据到了才闪一下"。
+    /// </summary>
+    private void RaiseFeedVisibilityChanged()
+    {
+        OnPropertyChanged(nameof(ShowFullLoading));
+        OnPropertyChanged(nameof(ShowSkeleton));
+        OnPropertyChanged(nameof(ShowFeedSwitching));
+        OnPropertyChanged(nameof(FeedSkeletonKind));
+    }
+
+    /// <summary>首屏那一轮加载已经跑完(成功或失败都算, 只要不再是"页面还没初始化")。</summary>
+    private void MarkFeedLoadedOnce()
+    {
+        if (_hasLoadedOnceFeed) return;
+        _hasLoadedOnceFeed = true;
+        RaiseFeedVisibilityChanged();
+    }
 
     /// <summary>当前排版实际使用的数据源条数(用于加载遮罩与空态, 不能只看 FeedItems)。</summary>
     private int CurrentContentCount => UseCardWall && SelectedUp != null
@@ -497,7 +550,17 @@ public class FollowViewModel : ObservableObject
         //   (每次 Clear + 重新 Add 最多 300 条) —— 用户连续下滑加载时 UI 线程被这堆
         //   容器生成/销毁拖住, 内存曲线也一节一节往上跳, 极端情况下直接把进程拖崩。
         //   现在改为在"一批加载真正落地后"调一次 SyncWallItems(增量追加), 见 LoadSelectionAsync。
+        // ★ 2026-12-14: 但**加载态的投影**必须跟着集合走 —— ShowFullLoading / ShowFeedSwitching
+        //   都是"Loading × 当前条数"的计算属性, 集合变空/变满时若没人通知, 骨架就会
+        //   "数据到了还压着"或"内容落地才闪一下"。这里只发属性通知(O(1), 不碰 SyncWallItems、
+        //   不建任何容器), 与上面那条"不要逐条重建卡片墙"的告诫不冲突。
+        FeedItems.CollectionChanged += OnFeedCollectionChanged;
+        WallItems.CollectionChanged += OnFeedCollectionChanged;
     }
+
+    /// <summary>集合增删后重算加载态投影(见构造函数里的说明: 只发通知, 不重建卡片墙)。</summary>
+    private void OnFeedCollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+        => RaiseFeedVisibilityChanged();
 
     private void OnNotifyUpdated()
     {
@@ -529,6 +592,10 @@ public class FollowViewModel : ObservableObject
             TotalFollowings = 0;
             HasMoreUsers = false;
             SelectedUp = null;
+            // ★ 2026-12-14: 换了账号就等于回到"还没加载过"的状态, 下一个人进来时
+            //   该看到的是整页骨架, 而不是内容区局部骨架(那时左栏也是空的, 局部骨架会很怪)。
+            _hasLoadedOnceFeed = false;
+            RaiseFeedVisibilityChanged();
             OnPropertyChanged(nameof(Count));
             OnPropertyChanged(nameof(FollowingsSummary));
             OnPropertyChanged(nameof(HasAnyUnread));
@@ -763,7 +830,7 @@ public class FollowViewModel : ObservableObject
             _upWallVideos.Clear();
             _upWallPage = 0;
             _upWallEmptyPages = 0;
-            OnPropertyChanged(nameof(ShowFullLoading));
+            RaiseFeedVisibilityChanged();
             // 右栏换血时卡片墙也要立刻空掉(不然加载期间会留着上一个 UP / 上一轮的内容)。
             // 这里是**一次性**清空, 不是逐条事件, 代价只有一次。
             if (UseCardWall) SyncWallItems();
@@ -776,7 +843,9 @@ public class FollowViewModel : ObservableObject
             Error = "";
             // 换内容 ⇒ 不在底部了, 「已经到底啦」先收起来(等用户真滑到底再出现)
             SetAtFeedBottom(false);
-            // (ShowFullLoading 的通知已由 Loading 的 setter 连带发出, 不再手动 raise)
+            // ★ 2026-12-14: 这里的通知不能省 —— 清空集合发生在 Loading=true **之后**,
+            //   setter 那一拍求值时 CurrentContentCount 还是旧值(不为 0), 只有清完再发一次,
+            //   局部骨架(ShowFeedSwitching)才会按"真的空了"重算。
         }
         else
         {
@@ -852,6 +921,9 @@ public class FollowViewModel : ObservableObject
                 // ★ 期间发生过 reset(刷新/切选择): 本次结果整批丢弃, **连 Loading 状态都不要碰** ——
                 //   现在这两个标记属于新的那次加载, 旧请求无权清掉(否则刷新遮罩会提前消失)。
                 if (generation != _feedGeneration) return;
+                // ★ 2026-12-14: 先记"首屏跑完了"再收 Loading。顺序反过来的话, Loading=false
+                //   那一拍仍以 _hasLoadedOnceFeed=false 求值, 整页骨架会再多压一帧(闪一下)。
+                MarkFeedLoadedOnce();
                 Loading = false;
                 LoadingMore = false;
                 if (SelectedUp != forUp) return;   // 选择已变, 丢弃本次结果
@@ -972,6 +1044,8 @@ public class FollowViewModel : ObservableObject
         await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
         {
             if (generation != _feedGeneration || SelectedUp != forUp) return;
+            // 与 LoadSelectionAsync 同一个顺序要求: 先记首屏跑完, 再收 Loading。
+            MarkFeedLoadedOnce();
             Loading = false;
             LoadingMore = false;
             if (!ok || videos == null)
@@ -1024,7 +1098,7 @@ public class FollowViewModel : ObservableObject
 
             if (_upWallVideos.Count == 0) Error = "该 UP 暂时没有投稿视频";
             if (!hasMore && _upWallVideos.Count > 0) SetAtFeedBottom(true);
-            OnPropertyChanged(nameof(ShowFullLoading));
+            RaiseFeedVisibilityChanged();
             OnPropertyChanged(nameof(ShowFeedSearchEmpty));
             ApplyNotifyStates();
         });
@@ -1054,7 +1128,9 @@ public class FollowViewModel : ObservableObject
             if (!SetProperty(ref _useCardWall, value)) return;
             Svc.Settings.FollowCardWall = value;
             Svc.Settings.Save();
-            OnPropertyChanged(nameof(ShowFullLoading));
+            // ★ 2026-12-14: 排版变了, 局部骨架的版式(FeedSkeletonKind)和"当前内容条数"
+            //   (CurrentContentCount 按排版取不同集合)都跟着变, 必须一起重算。
+            RaiseFeedVisibilityChanged();
             if (SelectedUp != null)
             {
                 // 单个 UP 的两种排版使用不同数据源: 动态卡看综合动态, 卡片墙看全部投稿。

@@ -65,6 +65,15 @@
             <!-- 行式版式(列表条目 / 评论 / 正文行) -->
             <StackPanel x:Name="RowHost" Visibility="Collapsed" Margin="12,4" />
 
+            <!-- 动态卡版式(2026-12-14): 与 DynamicCard 同构的高卡, 见 SkeletonDynamicCard.xaml。
+                 ★ 为什么不复用上面的 RowHost: 那 12,4 的内边距是给"评论 / 私信 / UP 列表"
+                   那类通用行定的, 而动态卡自己是 MaxWidth=720 居中 + 外层列表还有 4,0,8,0,
+                   两套边距叠加会让灰卡明显偏右、也偏窄。
+                 ★ 右边 20 = 列表的右外边距 8 + 垂直滚动条 12: 骨架是浮层、本身没有滚动条,
+                   不补这 12px 的话, MaxWidth=720 的居中卡会比真实卡**偏右 6px** ——
+                   这正是用户说的"骨架与动态卡位置不符"里最直观的那一半。 -->
+            <StackPanel x:Name="DynamicHost" Visibility="Collapsed" Margin="4,0,20,0" />
+
             <!-- 详情页头版式(番剧详情) -->
             <ContentControl x:Name="HeaderHost" Visibility="Collapsed" IsHitTestVisible="False">
                 <controls:SkeletonDetailHeader />

@@ -77,6 +77,24 @@ public static class SkeletonPolicy
     public static bool ShouldShow(bool isLoading, int itemCount) => isLoading && itemCount <= 0;
 
     /// <summary>
+    /// 该不该用骨架/遮罩**盖住整页**(而不是只盖住内容区)。
+    ///
+    /// ★★★ 2026-12-14 用户报"动态页选 UP 主时画面突然空白一下再刷新":
+    ///   `ShouldShow` 只说"在加载且列表空", 但**切选择**时列表是被我们自己清空的
+    ///   (见 FollowViewModel.LoadSelectionAsync 的 reset 分支: 不清就会留着上一个 UP 的内容)。
+    ///   两者叠在一起, 每次点 UP 主都等于"整页判定为空" ⇒ 左栏 + 右栏整块 Collapsed,
+    ///   接口回来再整块重画 —— 用户看到的就是空白闪一下。
+    /// ★ 所以要再区分一次"这是不是首屏": 只有**一次都还没加载完**时, 空列表才代表
+    ///   "页面还没初始化, 没有旧内容可留", 整页遮住才是对的; 之后所有的空列表都只是
+    ///   "正在换内容", 该由内容区的局部骨架表达, 页面框架不许消失。
+    /// </summary>
+    /// <param name="isLoading">是否正在加载。</param>
+    /// <param name="hasLoadedOnce">本次会话里是否已经成功加载过一轮内容(首屏是否已跑完)。</param>
+    /// <param name="itemCount">当前排版实际使用的数据源条数。</param>
+    public static bool ShouldCoverPage(bool isLoading, bool hasLoadedOnce, int itemCount)
+        => ShouldShow(isLoading, itemCount) && !hasLoadedOnce;
+
+    /// <summary>
     /// 算出该建几个占位块: 铺满一屏即可(多出来的看不见, 只是白花布局时间)。
     /// </summary>
     /// <param name="columns">卡片墙当前列数(<see cref="CardWall.ColumnsForWidth"/> 的结果)。</param>

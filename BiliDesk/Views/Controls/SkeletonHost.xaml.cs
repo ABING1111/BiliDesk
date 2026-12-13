@@ -338,13 +338,26 @@ public partial class SkeletonHost : UserControl
         var wall = kind is SkeletonKind.Video or SkeletonKind.Poster;
         var rows = kind is SkeletonKind.ListRow or SkeletonKind.CommentRow or SkeletonKind.Lines;
         var header = kind == SkeletonKind.DetailHeader;
+        var dynamicCards = kind == SkeletonKind.DynamicCard;
 
         WallHost.Visibility = wall ? Visibility.Visible : Visibility.Collapsed;
         RowHost.Visibility = rows ? Visibility.Visible : Visibility.Collapsed;
         HeaderHost.Visibility = header ? Visibility.Visible : Visibility.Collapsed;
+        DynamicHost.Visibility = dynamicCards ? Visibility.Visible : Visibility.Collapsed;
 
         // 详情页头是固定版式(与 BangumiPage 顶部同构), 只有一块, 不需要算数量
         if (header) return true;
+
+        // 动态卡: 与 DynamicCard 同构的高卡, 按"卡片真实高度"决定铺几张(不是 84 那种扁行)
+        if (dynamicCards)
+        {
+            DynamicHost.Children.Clear();
+            var cardHeight = ItemHeight > 0 ? ItemHeight : EstimateDynamicCardHeight();
+            var cardCount = SkeletonPolicy.PlaceholderCount(1, AvailableHeight(), cardHeight);
+            for (var i = 0; i < cardCount; i++)
+                DynamicHost.Children.Add(new SkeletonDynamicCard());
+            return true;
+        }
 
         if (wall)
         {
@@ -418,6 +431,34 @@ public partial class SkeletonHost : UserControl
         SkeletonKind.Lines => 27,
         _ => 76,
     };
+
+    /// <summary>
+    /// 动态卡占位块的高度估算(只用于算"铺满一屏要几张", 不影响真实排版)。
+    ///
+    /// ★★★ 这里**绝不能**再退回 <see cref="EstimateRowHeight"/> 那个 76/84: 动态卡是
+    ///   "外壳 + 头像行 + 整宽 16:9 封面 + 操作栏"的高卡, 实测 300~500+, 而扁行只有 84。
+    ///   用 84 会算出"一屏十几张", 铺出来的灰卡数量是真实卡的五六倍 ——
+    ///   骨架消失的瞬间高度骤变, 用户看到的就是"骨架与内容位置不符, 很割裂"。
+    ///
+    /// ★ 逐项对应 SkeletonDynamicCard.xaml 的度量(改那边要同步这里):
+    ///   上 padding 16 + 头像 40 + 封面之上间距 12 + 封面高 + 操作栏之上间距 14
+    ///   + 操作栏 20 + 下 padding 16 + 卡片下外边距 12。
+    /// ★ 宽度同样要减掉 DynamicHost 自己的外边距(4 + 20)才等于卡片可用宽度;
+    ///   MaxWidth=720 是封顶, 窗口很宽时卡片不再变宽(封面高度也就不再涨)。
+    /// ★ 封面一律按"有 16:9 封面"估: 纯文字动态落地后会比骨架矮, 属于刻意偏大 ——
+    ///   估算偏大只会少建一两张, 偏小才会多建并溢出视口(与 EstimateItemHeight 同一取向)。
+    /// </summary>
+    private double EstimateDynamicCardHeight()
+    {
+        var hostWidth = AvailableWidth() - 24; // DynamicHost 的 4 + 20 外边距
+        if (hostWidth <= 0 || double.IsNaN(hostWidth)) hostWidth = 720;
+
+        var cardWidth = Math.Min(hostWidth, 720);   // DynamicCard 的 MaxWidth
+        var coverWidth = Math.Max(cardWidth - 36, 1); // 左右各 18 的 Padding
+        var coverHeight = Math.Min(coverWidth * 9 / 16, 405); // 与 FitVideoHost(host, 405) 同式同封顶
+
+        return 16 + 40 + 12 + coverHeight + 14 + 20 + 16 + 12;
+    }
 
     /// <summary>宿主可用宽度。首帧 ActualWidth 还是 0 时退回父元素宽度。</summary>
     private double AvailableWidth()

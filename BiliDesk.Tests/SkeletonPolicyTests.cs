@@ -65,6 +65,30 @@ public class SkeletonPolicyTests
         Assert.True(SkeletonPolicy.ShouldShow(true, -1));
     }
 
+    // ------------------------------------------------------------ 整页遮罩的"首屏"判据
+
+    [Theory]
+    [InlineData(true, false, 0, true)]     // 首屏: 加载中 + 空 ⇒ 整页遮住(原来的行为)
+    [InlineData(true, false, 7, false)]    // 首屏但已有内容 ⇒ 不遮
+    [InlineData(false, false, 0, false)]   // 没在加载 ⇒ 不遮
+    [InlineData(true, true, 0, false)]     // ★ 已加载过 + 加载中 + 空 ⇒ **不遮**(本 bug 的钉子)
+    [InlineData(true, true, 7, false)]     // 已加载过 + 有内容 ⇒ 不遮
+    [InlineData(false, true, 0, false)]    // 已加载过 + 没在加载 ⇒ 不遮
+    public void 只有首屏的空列表才允许盖住整页(bool loading, bool loadedOnce, int count, bool expected)
+        => Assert.Equal(expected, SkeletonPolicy.ShouldCoverPage(loading, loadedOnce, count));
+
+    [Fact]
+    public void 切选择时的空列表不会被当成整页空白()
+    {
+        // ★★★ 2026-12-14 用户报"动态页选 UP 主时画面突然空白一下再刷新":
+        //   reset 分支会先清空集合再发请求, 于是每次点 UP 主都满足"Loading 且内容为 0"。
+        //   旧判据(ShouldShow)在这里返回 true ⇒ 主体整块 Collapsed + 整页骨架铺满。
+        //   加上"首屏"这一项之后, 同样的输入必须返回 false —— 改回旧写法这条会立刻红。
+        Assert.True(SkeletonPolicy.ShouldShow(true, 0));                  // 只看条数确实"像首屏"
+        Assert.False(SkeletonPolicy.ShouldCoverPage(true, true, 0));      // 但已经加载过 ⇒ 不整页遮
+        Assert.True(SkeletonPolicy.ShouldCoverPage(true, false, 0));      // 真首屏 ⇒ 仍然遮
+    }
+
     // ------------------------------------------------------------ 占位块数量
 
     [Theory]
