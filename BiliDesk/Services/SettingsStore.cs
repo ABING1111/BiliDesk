@@ -315,6 +315,30 @@ public class SettingsStore
     public bool CloseToTray { get; set; } = true;
 
     /// <summary>
+    /// 用户**已看过**设置向导的标记（空串 = 从没看过，非空 = 看过）。
+    ///
+    /// ★ 2026-12-13 起**不再存版本号**：只记"看过没有"，与版本无关（用户要求"任意版本都用同一个向导"）。
+    /// ★ 落盘键名仍是历史字段名 <c>OnboardingSeenVersion</c>（见 Models.AppSettings.OnboardingSeen 上的
+    ///   JsonPropertyName）—— 老配置里的版本号字符串读进来仍然非空，等价于"看过"，不需要迁移。
+    /// ★ 与 <see cref="Models.AppSettings.OnboardingSeen"/> 是读写契约，两处必须一致。
+    /// </summary>
+    public string OnboardingSeen { get; set; } = "";
+
+    /// <summary>
+    /// 是否需要弹设置向导：没看过就弹，看过就不再弹（不看版本号，见 OnboardingCatalog.IsDue）。
+    /// </summary>
+    public bool NeedsOnboarding => Models.OnboardingCatalog.IsDue(OnboardingSeen);
+
+    /// <summary>标记已看过并同步落盘（关掉向导 = 完成，点 × / Esc / 末页按钮都走这里）。</summary>
+    public void MarkOnboardingSeen()
+    {
+        if (!NeedsOnboarding) return;
+        OnboardingSeen = Models.OnboardingCatalog.SeenMarker;
+        // ★ 同步落盘：向导随时会被关掉，异步写盘排在"下次启动之后"就等于没写。
+        SaveNow();
+    }
+
+    /// <summary>
     /// 点击正文里的链接时用系统默认浏览器打开。
     ///
     /// 默认 **false**(用应用内置浏览器): 内置 WebView2 共用登录态, 打开 B 站页面不用再登录。
@@ -1172,6 +1196,8 @@ public class SettingsStore
 
         // 以下几项老配置都缺字段, 靠属性初始化值兜底(true / false / 空串), 不需要版本号兼容。
         CloseToTray = s.CloseToTray;
+        // 设置向导(2026-12-13): 老配置没有这个字段 ⇒ 空串 ⇒ 升级后弹一次, 正是需求要的。
+        OnboardingSeen = s.OnboardingSeen ?? "";
         OpenLinksInExternalBrowser = s.OpenLinksInExternalBrowser;
         AutoCheckUpdate = s.AutoCheckUpdate;
         var mirrorState = ResolveUpdateMirrorState(s);
@@ -1499,6 +1525,7 @@ public class SettingsStore
         UiFontFamily = UiFontFamily,
         Shortcuts = new Dictionary<string, string>(Shortcuts),
         CloseToTray = CloseToTray,
+        OnboardingSeen = OnboardingSeen,
         OpenLinksInExternalBrowser = OpenLinksInExternalBrowser,
         AutoCheckUpdate = AutoCheckUpdate,
         UpdateMirror = UpdateMirror,

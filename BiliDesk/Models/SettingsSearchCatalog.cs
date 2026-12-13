@@ -225,6 +225,8 @@ public static class SettingsSearchCatalog
                 "镜像 自定义 地址 前缀 模板 url 代理", locateTitle: "使用更新镜像源"),
             new(TabAbout, TabTitles[TabAbout], "更新", "版本号",
                 "版本 版本号 version"),
+            new(TabAbout, TabTitles[TabAbout], "软件", "设置向导",
+                "向导 引导 首次 欢迎 onboarding 设置 引导页"),
             new(TabAbout, TabTitles[TabAbout], "问题诊断", "导出诊断报告",
                 "诊断 报告 日志 导出 zip 反馈"),
             new(TabAbout, TabTitles[TabAbout], "问题诊断", "界面卡住检测",

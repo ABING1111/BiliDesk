@@ -1,0 +1,89 @@
+<views:FluentWindow x:Class="BiliDesk.Views.Windows.OnboardingWindow"
+                    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:views="clr-namespace:BiliDesk.Views"
+                    xmlns:controls="clr-namespace:BiliDesk.Views.Controls"
+                    xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+                    Title="设置向导"
+                    Width="960" Height="640" MinWidth="880" MinHeight="600"
+                    WindowStartupLocation="CenterOwner"
+                    WindowStyle="None" ResizeMode="CanResize" UseLayoutRounding="True"
+                    ShowInTaskbar="False">
+    <!--
+        「首次启动设置向导」(2026-12-13)。
+
+        骨架: 自绘标题栏 / 14 段进度条 / 中间页面主体 / 底部「跳过 · 上一步 · 下一步」。
+        页面主体由 OnboardingPageRenderer 按 Models/OnboardingCatalog 的数据渲染 —— 四种选项形态
+        (卡片 / 色板 / 竖排行 / 胶囊) 要数据驱动，写在 XAML 里得靠一堆模板选择器。
+
+        ★ WindowStyle="None" + WindowChrome: 和主窗口一样**去掉系统标题栏**，
+          最小化 / 最大化 / 关闭用项目自己的 WindowButtons（2026-12-13 用户要求，
+          早先是系统标题栏，和主窗口的观感不一致）。
+          CaptionHeight=44 = 标题栏高度: 整条都能拖动、双击最大化，按钮自己带
+          IsHitTestVisibleInChrome（见 WindowButtons），所以不会被拖动区吃掉点击。
+        ★ 关掉向导(点 × / Esc / 完成)都算"完成"，见 OnClosing。
+        ★ 整个向导不参与软件缩放(见 OnboardingWindow.ScaleRoot 的覆写)。
+    -->
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="44" ResizeBorderThickness="6"
+                            CornerRadius="8" GlassFrameThickness="0"
+                            UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
+
+    <Grid Background="{DynamicResource AppBackgroundBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="44" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- ==================== 自绘标题栏 ==================== -->
+        <Grid Grid.Row="0" Background="{DynamicResource AppBackgroundBrush}">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,0,0"
+                        IsHitTestVisible="False">
+                <TextBlock Text="设置向导" FontSize="{DynamicResource Fs120}" Margin="0"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
+            </StackPanel>
+
+            <controls:WindowButtons HorizontalAlignment="Right" VerticalAlignment="Top" Panel.ZIndex="20" />
+
+            <Border Height="1" VerticalAlignment="Bottom" Background="{DynamicResource DividerBrush}" />
+        </Grid>
+
+        <!-- ==================== 内容 ==================== -->
+        <!--
+            MaxWidth: 最大化时不让两栏被拉到屏幕两端(1920 下中间会空出一大片)。
+            正常尺寸(960)比 1104 窄, 这个上限不生效, 版式与设计图一致。
+        -->
+        <Border Grid.Row="1" MaxWidth="1104" HorizontalAlignment="Stretch">
+            <Grid Margin="32,16,32,24">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- 14 段进度条 -->
+                <StackPanel x:Name="ProgressBars" Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,28" />
+
+                <!-- 页面主体 -->
+                <ContentControl x:Name="BodyHost" Grid.Row="1" Focusable="False"
+                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+
+                <!-- 底部按钮栏 -->
+                <Grid Grid.Row="2" Margin="0,24,0,0">
+                    <TextBlock x:Name="SkipLink" Text="跳过" FontSize="{DynamicResource Fs140}" Cursor="Hand"
+                               VerticalAlignment="Center" HorizontalAlignment="Left"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               MouseLeftButtonUp="OnSkipClick" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button x:Name="BackButton" Content="上一步" Style="{StaticResource SubtleButtonStyle}"
+                                Margin="0,0,10,0" Padding="18,9" Click="OnBackClick" />
+                        <Button x:Name="NextButton" Content="开始设置" Style="{StaticResource AccentButtonStyle}"
+                                Padding="20,9" Click="OnNextClick" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</views:FluentWindow>

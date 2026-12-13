@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -1382,6 +1382,9 @@ public class SettingsViewModel : ObservableObject
     /// <summary>立即把主界面收进托盘(等价于点关闭键的效果, 方便先试一下手感)</summary>
     public ICommand MinimizeToTrayCommand { get; }
 
+    /// <summary>重新打开设置向导(设置 → 关于 → 软件「重新打开」)。</summary>
+    public ICommand ShowOnboardingCommand { get; }
+
     // ----------------- 链接打开方式(issue #111) -----------------
 
     /// <summary>
@@ -2735,6 +2738,20 @@ public class SettingsViewModel : ObservableObject
 
         // 立即收进托盘(按钮点一下就能验证"关闭到托盘"是什么效果, 不用真的去点关闭键)
         MinimizeToTrayCommand = new RelayCommand(() => TrayService.Instance.MinimizeToTray());
+
+        // 设置向导入口(2026-12-13): 用户主动打开, 模态没问题(与首次启动的非模态弹出不同)。
+        // 向导只有一套文案(2026-12-13 用户要求)，从设置页重开 = 把同一份引导再看一遍；
+        // 版本号没变，所以关掉之后也不会因为这次重开又"待看"。
+        ShowOnboardingCommand = new RelayCommand(() =>
+        {
+            var win = new BiliDesk.Views.Windows.OnboardingWindow();
+            if (System.Windows.Application.Current?.MainWindow is { } owner)
+            {
+                win.Owner = owner;
+                win.WindowStartupLocation = System.Windows.WindowStartupLocation.CenterOwner;
+            }
+            win.ShowDialog();
+        });
 
         // 快捷键: 全部恢复默认(没有覆盖项时按钮置灰)
         _resetAllShortcutsCommand = new RelayCommand(

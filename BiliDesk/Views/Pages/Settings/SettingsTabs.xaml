@@ -1597,6 +1597,24 @@
                         <TextBlock Text="本应用为非官方软件, 视频内容与版权归哔哩哔哩所有。"
                                    Style="{StaticResource SettingsRowDescStyle}" Margin="0,4,0,0" />
                     </StackPanel>
+                    <!-- 设置向导入口(2026-12-13): 重新走一遍首启动引导。
+                         ★ 加这一行必须同时加 SettingsSearchCatalog 的索引条目,
+                           否则 SettingsSearchTests.静态索引与SettingsTabs的行标题一致 会直接红。 -->
+                    <Border Style="{StaticResource SettingsRowDivider}" />
+                    <Grid Style="{StaticResource SettingsRowStyle}" Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="设置向导" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="重新走一遍首次启动时的引导，把常用选项一次调好"
+                                       Style="{StaticResource SettingsRowDescStyle}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="重新打开" Style="{StaticResource SubtleButtonStyle}"
+                                VerticalAlignment="Center"
+                                Command="{Binding ShowOnboardingCommand}" />
+                    </Grid>
                 </StackPanel>
             </Border>
 

@@ -588,6 +588,17 @@ public class AppSettings
     public bool CloseToTray { get; set; } = true;
 
     /// <summary>
+    /// 用户已看过设置向导的标记(2026-12-13)。空串 = 从没看过, 非空 = 看过。
+    ///
+    /// ★ 只记"看过没有", 不记版本号: 向导对任何版本都是同一份, 是否再弹与版本无关。
+    /// ★ 落盘键名沿用历史字段名 <c>OnboardingSeenVersion</c> —— 老配置里存的版本号读进来仍然非空,
+    ///   等价于"看过", 所以升级上来的用户不会因为改名又被弹一次。
+    /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
+    /// </summary>
+    [System.Text.Json.Serialization.JsonPropertyName("OnboardingSeenVersion")]
+    public string OnboardingSeen { get; set; } = "";
+
+    /// <summary>
     /// 点击链接时用系统默认浏览器打开(默认 false = 用应用内置浏览器)。
     /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
     /// 老配置缺这个字段时保持初始化值 false, 行为与新增本设置项之前一致。

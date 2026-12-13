@@ -1,0 +1,260 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using BiliDesk.Models;
+using Xunit;
+
+namespace BiliDesk.Tests;
+
+/// <summary>
+/// 设置向导的纯逻辑测试（2026-12-13）。
+///
+/// ★ 全程用 <see cref="FakeTarget"/>，**不碰 Svc / 不落盘**：
+///   OnboardingCatalog 的 Apply / IsSelected 都绑在 IOnboardingTarget 上，正是为了这个。
+/// ★ 测试工程不 UseWPF，所以这里只能测不碰 Brush/Window 的代码 —— 预览图元留在窗口层。
+/// </summary>
+public class OnboardingCatalogTests
+{
+    // ------------------------------------------------------------ 结构
+
+    [Fact]
+    public void 页面数是14()
+    {
+        Assert.Equal(14, OnboardingCatalog.PageCount);
+        Assert.Equal(14, OnboardingCatalog.Build(new FakeTarget()).Count);
+    }
+
+    [Fact]
+    public void 页面顺序与slug固定()
+    {
+        var slugs = OnboardingCatalog.Build(new FakeTarget()).Select(p => p.Slug).ToArray();
+        Assert.Equal(new[]
+        {
+            "welcome", "theme", "accent", "font", "adskip", "textscale", "uiscale",
+            "columns", "quality", "danmaku", "autonext", "related", "close", "done",
+        }, slugs);
+    }
+
+    [Fact]
+    public void 每页都有标题与正文()
+    {
+        foreach (var page in OnboardingCatalog.Build(new FakeTarget()))
+        {
+            Assert.False(string.IsNullOrWhiteSpace(page.Title), page.Slug + " 没有标题");
+            Assert.False(string.IsNullOrWhiteSpace(page.Body), page.Slug + " 没有正文");
+            Assert.False(string.IsNullOrWhiteSpace(page.Eyebrow), page.Slug + " 没有 eyebrow");
+        }
+    }
+
+    /// <summary>
+    /// 每组恰好一个选中项。
+    /// ★ 这条能挡住两类错：默认值写错（零个选中，用户看不出现在是什么）、
+    ///   以及"两个都算选中"（例如强调色同时命中默认粉和跟随系统）。
+    /// </summary>
+    [Fact]
+    public void 每组恰好一个选中项()
+    {
+        foreach (var page in OnboardingCatalog.Build(new FakeTarget()))
+        {
+            foreach (var group in page.Groups)
+            {
+                var selected = group.Options.Where(o => o.IsSelected()).ToList();
+                Assert.True(selected.Count == 1,
+                    $"{page.Slug} 有 {selected.Count} 个选中项（应为 1）");
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ 写入语义
+
+    /// <summary>
+    /// 每个选项 Apply 之后自己必须变成选中项。
+    /// ★ 这条同时钉住"选中态是现读设置、不是构建时缓存"：一旦有人把 IsSelected 改成缓存字段，
+    ///   这里就会立刻红（缓存的话 Apply 之后读到的还是旧值）。
+    /// </summary>
+    [Fact]
+    public void 每个选项Apply后IsSelected为真()
+    {
+        var pages = OnboardingCatalog.Build(new FakeTarget());
+        foreach (var page in pages)
+        {
+            foreach (var option in page.Groups.SelectMany(g => g.Options))
+            {
+                option.Apply();
+                Assert.True(option.IsSelected(), page.Slug + " 的「" + option.Id + "」Apply 后没有变成选中");
+            }
+        }
+    }
+
+    /// <summary>
+    /// 弹幕页四项互不覆盖：依次改四组，最后四个值都要对。
+    /// ★ 这是最容易写错的一页 —— UpdateDanmakuSettings 有"传 null = 不改"的语义，
+    ///   但如果某一项 Apply 时把别的项写成常量，用户就会被"调字号顺手关掉底衬"。
+    /// </summary>
+    [Fact]
+    public void 弹幕页四项互不覆盖()
+    {
+        var target = new FakeTarget();
+        var page = OnboardingCatalog.Build(target).Single(p => p.Slug == "danmaku");
+        Assert.Equal(4, page.Groups.Count);
+
+        // 依次点：关弹幕 / 关底衬 / 不透明度 60 / 字号 120
+        // （真实默认是「开 + 开 + 80% + 100%」，所以这四步每一组都换了值）
+        OptionById(page, "danmaku:off").Apply();
+        OptionById(page, "pill:off").Apply();
+        OptionById(page, "opacity:60").Apply();
+        OptionById(page, "dfont:120").Apply();
+
+        Assert.False(target.DanmakuEnabled);
+        Assert.False(target.DanmakuPillBackground);
+        Assert.Equal(60, target.DanmakuOpacityPercent);
+        Assert.Equal(120, target.DanmakuFontScalePercent);
+
+        // 再把弹幕打开：另外三项必须原样保留
+        OptionById(page, "danmaku:on").Apply();
+        Assert.True(target.DanmakuEnabled);
+        Assert.False(target.DanmakuPillBackground);
+        Assert.Equal(60, target.DanmakuOpacityPercent);
+        Assert.Equal(120, target.DanmakuFontScalePercent);
+    }
+
+    /// <summary>默认色点下去要落成空串（"从没自定义过"），而不是写死 #FB7299。</summary>
+    [Fact]
+    public void 强调色默认档落空串()
+    {
+        var target = new FakeTarget();
+        var page = OnboardingCatalog.Build(target).Single(p => p.Slug == "accent");
+
+        OptionById(page, "accent:00AEEC").Apply();
+        Assert.Equal("#00AEEC", target.AccentValue);
+
+        OptionById(page, "accent:default").Apply();
+        Assert.Equal("", target.AccentValue);
+        Assert.Equal("#FB7299", target.AccentHex);
+
+        OptionById(page, "accent:system").Apply();
+        Assert.True(target.IsAccentSystem);
+    }
+
+    // ------------------------------------------------------------ 弹窗判定
+
+    /// <summary>
+    /// 只看"看过没有"，与版本号无关（2026-12-13 用户要求：任意版本都用同一个向导）。
+    /// ★ 谁把版本比较加回来，这条就会红。
+    /// </summary>
+    [Fact]
+    public void 向导只看是否看过()
+    {
+        Assert.True(OnboardingCatalog.IsDue(""));
+        Assert.True(OnboardingCatalog.IsDue(null));
+        Assert.False(OnboardingCatalog.IsDue("1.9.5"));
+        Assert.False(OnboardingCatalog.IsDue(BiliDesk.App.AppVersion));
+        Assert.False(OnboardingCatalog.IsDue(OnboardingCatalog.SeenMarker));
+    }
+
+    /// <summary>
+    /// 第 1 页**只有一套文案**（2026-12-13 用户要求：新装与老用户看到同一个界面）。
+    /// ★ 版本号只用来决定"弹不弹"（<see cref="OnboardingCatalog.IsDue"/>），不再参与首屏文案；
+    ///   一旦有人把岔路加回来，这条会红。
+    /// </summary>
+    [Fact]
+    public void 第一页只有一套文案()
+    {
+        var page = OnboardingCatalog.Build(new FakeTarget())[0];
+        Assert.Equal("welcome", page.Slug);
+        Assert.Equal("欢迎", page.Eyebrow);
+        Assert.Equal("欢迎使用 BiliDesk", page.Title);
+        Assert.Equal(3, page.Points.Count);
+        Assert.DoesNotContain(BiliDesk.App.AppVersion, page.Eyebrow);
+    }
+
+    private static OnboardingOption OptionById(OnboardingPage page, string id)
+        => page.Groups.SelectMany(g => g.Options).Single(o => o.Id == id);
+
+    // ------------------------------------------------------------ 假目标
+
+    /// <summary>
+    /// 纯内存的设置替身：默认值**逐项对齐 SettingsStore 的真实默认**
+    /// （字号 110 / 画质 80 / 弹幕开 + 底衬开 + 80% + 100% / 连播开 / 关闭到托盘 / 广告跳过关）。
+    /// 强调色的落库语义也照着 ThemeService 抄：空串 = 默认粉，"system" = 跟随系统。
+    /// </summary>
+    private sealed class FakeTarget : IOnboardingTarget
+    {
+        public const string DefaultAccentHex = "#FB7299";
+        public const string SystemAccentHex = "#0078D4";
+
+        /// <summary>落盘值："" = 默认，"system" = 跟随系统，其余 = "#RRGGBB"</summary>
+        public string AccentValue { get; private set; } = "";
+
+        public AppTheme ThemeMode { get; private set; } = AppTheme.System;
+
+        public void SetThemeMode(AppTheme mode) => ThemeMode = mode;
+
+        public bool IsAccentSystem => string.Equals(AccentValue, "system", StringComparison.OrdinalIgnoreCase);
+
+        public string AccentHex => IsAccentSystem
+            ? SystemAccentHex
+            : AccentValue.Length == 0 ? DefaultAccentHex : AccentValue;
+
+        public void SetAccent(string value) => AccentValue = value ?? "";
+
+        public string UiFont { get; private set; } = "";
+
+        public void SetUiFont(string stored) => UiFont = stored ?? "";
+
+        public int UiTextScalePercent { get; private set; } = 110;
+
+        public void SetUiTextScalePercent(int percent) => UiTextScalePercent = percent;
+
+        public int UiScalePercent { get; private set; } = 100;
+
+        public void SetUiScalePercent(int percent) => UiScalePercent = percent;
+
+        public int CardColumns { get; private set; }
+
+        public void SetCardColumns(int columns) => CardColumns = columns <= 0 ? 0 : columns;
+
+        public int PreferredQualityQn { get; private set; } = 80;
+
+        public void SetPreferredQuality(int qn) => PreferredQualityQn = qn;
+
+        /// <summary>显示区域比例：向导**不该动**它，弹幕页的 Apply 必须原样带回去。</summary>
+        public int DanmakuAreaPercent { get; private set; } = 25;
+
+        /// <summary>智能屏蔽：同上，向导不该动它。</summary>
+        public bool DanmakuSmartFilter { get; private set; } = true;
+
+        public bool DanmakuEnabled { get; private set; } = true;
+
+        public bool DanmakuPillBackground { get; private set; } = true;
+
+        public int DanmakuOpacityPercent { get; private set; } = 80;
+
+        public int DanmakuFontScalePercent { get; private set; } = 100;
+
+        public void SetDanmakuLook(bool enabled, int opacityPercent, int fontScalePercent, bool pillBackground)
+        {
+            DanmakuEnabled = enabled;
+            DanmakuOpacityPercent = opacityPercent;
+            DanmakuFontScalePercent = fontScalePercent;
+            DanmakuPillBackground = pillBackground;
+        }
+
+        public bool AutoPlayNext { get; private set; } = true;
+
+        public void SetAutoPlayNext(bool value) => AutoPlayNext = value;
+
+        public bool CloseToTray { get; private set; } = true;
+
+        public void SetCloseToTray(bool value) => CloseToTray = value;
+
+        public bool SponsorBlockEnabled { get; private set; }
+
+        public void SetSponsorBlock(bool enabled) => SponsorBlockEnabled = enabled;
+
+        /// <summary>相关视频(真实默认开)。</summary>
+        public bool ShowRelatedVideos { get; private set; } = true;
+
+        public void SetShowRelatedVideos(bool value) => ShowRelatedVideos = value;
+    }
+}

@@ -209,6 +209,23 @@ public partial class App : Application
         // 系统托盘: 双击回主界面, 右键可退出(失败只记日志, 不影响启动)
         TrayService.Instance.Initialize();
 
+        // ★★★ 首次启动 / 版本更新的设置向导(2026-12-13)。
+        //   ★ 必须在 main.Show() **之后**: App.xaml 是 ShutdownMode=OnMainWindowClose,
+        //     WPF 会把"第一个创建的窗口"认成 Application.MainWindow —— 向导若先于主窗口弹出,
+        //     用户一关它进程就直接退出(当年免责声明窗口踩过这个坑, 当时的绕行是改
+        //     ShutdownMode=OnExplicitShutdown, 那段代码已随免责声明一起删除)。
+        //   ★ 用 Show() 而不是 ShowDialog(): 向导是可跳过的引导, 不该把主界面锁死;
+        //     模态会挡住托盘/更新检查等已有流程。非模态期间主窗口照常可用(改完的设置立刻反映过去)。
+        //   ★ Owner = main 不能省: 少了它向导会跑到屏幕中央、主窗口最小化时它不跟着收,
+        //     关闭主窗口后它还挂在屏幕上(托盘里点退出时, 这个窗口会阻止进程退出)。
+        if (Svc.Settings.NeedsOnboarding)
+        {
+            new Views.Windows.OnboardingWindow()
+            {
+                Owner = main,
+            }.Show();
+        }
+
         // UP 主动态新消息: 应用级轮询, 不依赖动态页是否打开。
         // 启动后立刻拉一次, 之后每 60 秒一次; 导航栏红点与动态页左栏共用这份状态。
         DynamicNotifyService.Instance.Start();
