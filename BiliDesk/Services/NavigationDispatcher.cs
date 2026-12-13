@@ -223,6 +223,41 @@ public class NavigationDispatcher
     }
 
     /// <summary>
+    /// 打开私信: 切到「消息」页并直接打开与指定 UP 的会话(UP 主主页「私信」入口)。
+    ///
+    /// 与 <see cref="OpenUserSpace"/> 同款: 优先走主窗口的导航体系(切页, 不新开窗口);
+    /// 主窗口不可用时(应用正在退出的边缘场景)才退回独立消息窗口。
+    /// </summary>
+    public void OpenMessageToUser(long mid, string name = "", string face = "")
+    {
+        if (mid <= 0) return;
+        UiThread.Run(() =>
+        {
+            var main = SvcWindow.Main;
+            if (main != null && main.IsLoaded)
+            {
+                main.NavigateToMessageUser(mid, name, face);
+                return;
+            }
+
+            var page = new MessagesPage { DataContext = new ViewModels.MessagesViewModel() };
+            if (page.DataContext is ViewModels.MessagesViewModel vm)
+                _ = vm.OpenConversationAsync(mid, name, face);
+
+            var host = new Window
+            {
+                Title = "消息",
+                Width = 1000,
+                Height = 720,
+                Background = ThemeBackground(),
+                Content = page
+            };
+            host.Owner = _owner;
+            host.Show();
+        });
+    }
+
+    /// <summary>
     /// 打开番剧选集页。
     ///
     /// 与 <see cref="OpenUserSpace"/> 同款做法: 在**主窗口内容区里内嵌打开**(盖一层带返回

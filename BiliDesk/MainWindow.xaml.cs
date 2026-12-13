@@ -705,6 +705,28 @@ public partial class MainWindow : FluentWindow
     }
 
     /// <summary>
+    /// 切到「消息」页并直接打开与指定 UP 的私信会话(UP 主主页「私信」入口)。
+    ///
+    /// 与 <see cref="NavigateToSearch"/> 同一套路 —— 不新开窗口, 走导航栏那套切页。
+    /// 先切页(同步上屏), 再把"要打开哪个会话"交给消息页的 VM:
+    /// 会话列表还没加载过时由 VM 记下目标, LoadAsync 拉完会话后选中它。
+    /// </summary>
+    public void NavigateToMessageUser(long mid, string name = "", string face = "")
+    {
+        if (mid <= 0) return;
+
+        _vm.Navigate(PageKey.Messages);
+        if (PageOf(PageKey.Messages) is MessagesPage page &&
+            page.DataContext is MessagesViewModel vm)
+        {
+            _ = vm.OpenConversationAsync(mid, name, face);
+        }
+
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+    }
+
+    /// <summary>
     /// 切到某个分区页并加载数据。入口: 左上角 logo 的分区面板。
     /// 与 NavigateToSearch 同一套路 —— 不新开窗口, 走导航栏那套切页。
     /// 返回 Task 而不是 async void: 调用方(分区面板点击)不关心结果, 但异常必须能顺着

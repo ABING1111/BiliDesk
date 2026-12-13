@@ -445,6 +445,16 @@ public partial class UserSpacePage : UserControl
             ViewModels.UserCenterTab.Followers);
     }
 
+    /// <summary>
+    /// 顶部「私信」入口(2026-12-13): 切到消息页并直接打开与该 UP 的会话。
+    /// ★ 会话不存在(从未聊过)时由 MessagesViewModel 造一条占位会话, 照常可发消息。
+    /// </summary>
+    private void OnSendMessageClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not UserSpaceViewModel vm || vm.Mid <= 0) return;
+        Svc.Navigate?.OpenMessageToUser(vm.Mid, vm.Name, vm.Face);
+    }
+
     // ------------------------------------------------------------ 头像右键菜单
 
     private void OnViewAvatar(object sender, RoutedEventArgs e)

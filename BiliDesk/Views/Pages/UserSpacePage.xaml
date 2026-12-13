@@ -255,12 +255,30 @@
                      ★ 2026-11-18(issue #90): 看**自己**主页时整块隐藏 ——
                        显示了会渲染出「+ 关注」, 点了 B 站直接报"不能关注自己"。
                        判定见 UserSpaceViewModel.IsSelf。 -->
-                <Button Grid.Column="3" Command="{Binding ToggleFollowCommand}" Padding="22,8"
-                        Margin="14,0,0,0" VerticalAlignment="Center" ToolTip="关注 / 取消关注该 UP 主"
-                        Style="{StaticResource FollowToggleButtonStyle}"
-                        Visibility="{Binding ShowFollowButton, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="{Binding FollowLabel}" FontSize="{DynamicResource Fs120}" />
-                </Button>
+                <!-- 关注 + 私信(2026-12-13): 两枚按钮并排。私信是次要操作(透明底),
+                     放在强调色的「关注」左侧; 看自己主页时两枚都隐藏(不能关注/私信自己)。 -->
+                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center"
+                            Margin="14,0,0,0">
+                    <Button Click="OnSendMessageClick" Padding="16,8" VerticalAlignment="Center"
+                            ToolTip="给 TA 发私信" Style="{StaticResource SubtleButtonStyle}"
+                            Visibility="{Binding ShowMessageButton, Converter={StaticResource BoolToVis}}">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{StaticResource MessageIconGeometry}"
+                                  Stroke="{DynamicResource TextPrimaryBrush}"
+                                  StrokeThickness="1.6" StrokeLineJoin="Round"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" />
+                            <TextBlock Text="私信" FontSize="{DynamicResource Fs120}"
+                                       Margin="6,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Command="{Binding ToggleFollowCommand}" Padding="22,8"
+                            Margin="10,0,0,0" VerticalAlignment="Center" ToolTip="关注 / 取消关注该 UP 主"
+                            Style="{StaticResource FollowToggleButtonStyle}"
+                            Visibility="{Binding ShowFollowButton, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{Binding FollowLabel}" FontSize="{DynamicResource Fs120}" />
+                    </Button>
+                </StackPanel>
             </Grid>
         </Border>
 

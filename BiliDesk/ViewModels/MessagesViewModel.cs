@@ -358,16 +358,30 @@ public class MessagesViewModel : ObservableObject
 
             // 重建列表时尽量保持"原来打开的那个会话"还开着, 而不是粗暴跳回第一个
             var keepId = _current?.TalkerId ?? 0;
+            // ★ 外部入口(UP 主页「私信」): 指定的会话优先。先把 pending 存成快照,
+            //   下面 Sessions.Clear / 重建期间不会被改动。
+            var pendingId = _pendingTalkerId;
+            var pendingName = _pendingTalkerName;
+            var pendingFace = _pendingTalkerFace;
 
             Sessions.Clear();
             foreach (var s in sessions.OrderByDescending(x => x.TimeText)) Sessions.Add(s);
+
+            // ★ 指定的会话可能还没在列表里(从未聊过): 造一条占位插到最前,
+            //   不能被下面的"默认选第一个会话"覆盖掉。
+            MsgSession? pending = null;
+            if (pendingId > 0)
+                pending = Sessions.FirstOrDefault(s => s.TalkerId == pendingId)
+                          ?? EnsureSession(pendingId, pendingName, pendingFace);
+            ClearPendingTalker();
+
             if (Sessions.Count == 0)
             {
                 Error = "没有会话记录";
                 return;
             }
 
-            reload = Sessions.FirstOrDefault(s => s.TalkerId == keepId) ?? Sessions[0];
+            reload = pending ?? Sessions.FirstOrDefault(s => s.TalkerId == keepId) ?? Sessions[0];
             Current = reload;
         }
         catch (Exception ex)
@@ -425,6 +439,87 @@ public class MessagesViewModel : ObservableObject
         catch { /* 角标失败不影响列表 */ }
     }
 
+    /// <summary>
+    /// 外部入口(UP 主页「私信」): 打开与指定 UP 的私信会话。
+    ///
+    /// ★ 会话可能还不在列表里(从未聊过) —— 那就先造一条占位会话插到最前面,
+    ///   打开后照常拉历史; 没有历史会显示"还没有聊过, 发条消息打个招呼吧"。
+    /// ★ 会话列表还没加载过时不要凭空塞(稍后的 LoadAsync 会 Sessions.Clear 覆盖),
+    ///   改记到 _pendingTalkerId, 交给 LoadAsync 填充完会话后选中目标。
+    /// </summary>
+    public async Task OpenConversationAsync(long mid, string name = "", string face = "")
+    {
+        if (mid <= 0) return;
+        if (!Svc.Session.HasLogin) { Svc.Toast.Show("私信需要先登录"); return; }
+
+        // 确保停在「聊天」Tab: 用户上次可能停在「回复我的」等互动 Tab, 那上面看不到会话栏。
+        Tab = MsgTab.Chat;
+
+        // 正在拉会话列表: 记下目标, 等这次加载收尾时选中(若它已过了选择阶段, 再自己补一次)
+        if (Loading)
+        {
+            SetPendingTalker(mid, name, face);
+            while (Loading) await Task.Delay(50);
+            if (_pendingTalkerId == mid)
+            {
+                ClearPendingTalker();
+                var s = EnsureSession(mid, name, face);
+                Current = s;
+                await LoadThreadAsync(s);
+            }
+            return;
+        }
+
+        // 还没加载过会话列表: 走正常首屏加载, 由它消费 pending
+        if (Sessions.Count == 0)
+        {
+            SetPendingTalker(mid, name, face);
+            await LoadAsync();
+            return;
+        }
+
+        var session = EnsureSession(mid, name, face);
+        Current = session;
+        await LoadThreadAsync(session);
+    }
+
+    private void SetPendingTalker(long mid, string name, string face)
+    {
+        _pendingTalkerId = mid;
+        _pendingTalkerName = name ?? "";
+        _pendingTalkerFace = face ?? "";
+    }
+
+    private void ClearPendingTalker()
+    {
+        _pendingTalkerId = 0;
+        _pendingTalkerName = "";
+        _pendingTalkerFace = "";
+    }
+
+    /// <summary>取(没有就新建一条插到最前)某 UP 的会话项。</summary>
+    private MsgSession EnsureSession(long mid, string name, string face)
+    {
+        var existing = Sessions.FirstOrDefault(s => s.TalkerId == mid);
+        if (existing != null)
+        {
+            // 服务端会话偶尔缺昵称/头像: 用调用方知道的信息补上(不覆盖已有值)
+            if (!string.IsNullOrEmpty(name) && string.IsNullOrEmpty(existing.Name)) existing.Name = name;
+            if (!string.IsNullOrEmpty(face) && string.IsNullOrEmpty(existing.Face)) existing.Face = face;
+            return existing;
+        }
+
+        var created = new MsgSession
+        {
+            TalkerId = mid,
+            Name = name ?? "",
+            Face = face ?? "",
+            Preview = "还没有聊过, 发条消息打个招呼吧",
+        };
+        Sessions.Insert(0, created);
+        return created;
+    }
+
     private async Task OnTabChangedAsync()
     {
         var feed = CurrentFeed;
@@ -465,6 +560,12 @@ public class MessagesViewModel : ObservableObject
 
     /// <summary>当前正在加载的那个会话</summary>
     private MsgSession? _loadingThread;
+
+    // ★ 外部入口(UP 主页「私信」)指定要打开的会话: 会话列表还没加载好时先记下来,
+    //   等 LoadAsync 拉完会话再选中它 —— 否则会被"默认选第一个会话"覆盖掉。
+    private long _pendingTalkerId;
+    private string _pendingTalkerName = "";
+    private string _pendingTalkerFace = "";
 
     /// <summary>
     /// 加载某个会话的私信内容。

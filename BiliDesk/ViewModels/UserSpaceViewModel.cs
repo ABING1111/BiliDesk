@@ -618,12 +618,18 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
         private set
         {
             if (SetProperty(ref _isSelf, value))
+            {
                 OnPropertyChanged(nameof(ShowFollowButton));
+                OnPropertyChanged(nameof(ShowMessageButton));
+            }
         }
     }
 
     /// <summary>「关注」按钮是否该显示(看别人时显示, 看自己时隐藏)。</summary>
     public bool ShowFollowButton => !IsSelf;
+
+    /// <summary>「私信」按钮是否该显示(与关注按钮一致: 看自己时隐藏 —— 不能给自己发私信)。</summary>
+    public bool ShowMessageButton => !IsSelf;
 
     /// <summary>
     /// 取当前登录用户的 mid。
