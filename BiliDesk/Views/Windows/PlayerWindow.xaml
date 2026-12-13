@@ -4169,6 +4169,14 @@
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
                                     </StackPanel>
+
+                                    <!-- ===== 相关视频骨架(2026-12-13) =====
+                                         右栏窄(400px 信息栏), 列表是"左 96×54 封面 + 右标题/UP 名"的行式版式,
+                                         所以用 ListRow 而不是 Video 卡墙 —— 后者会按 CardWall 算列宽, 在这里没意义。
+                                         ★ 显隐由代码驱动(与上面的 RelatedLoadingRing 同一批赋值点), 不走绑定:
+                                           播放器整套面板的可见性本来就是 code-behind 说了算。 -->
+                                    <controls:SkeletonHost x:Name="RelatedSkeleton" Kind="ListRow"
+                                                           IsActive="False" Margin="0,10,0,0" />
                                 </StackPanel>
                                 <StackPanel x:Name="CommentsPanel" Visibility="Collapsed">
                                     <!-- ★★ 2026-11-01 评论输入改为右下角悬浮按钮(FAB):
@@ -4210,6 +4218,12 @@
                                     </DockPanel>
                                     <ItemsControl x:Name="CommentList"
                                                   ItemTemplate="{StaticResource CommentCardTemplate}" />
+
+                                    <!-- ===== 评论首屏骨架(2026-12-13) =====
+                                         只在"正在拉评论 + 一条都还没上屏"时显形(见 PlayerWindow.Comments.cs)。
+                                         补页时列表已有评论, 那时走下方 CommentMoreLoading 的小转圈。 -->
+                                    <controls:SkeletonHost x:Name="CommentSkeleton" Kind="CommentRow"
+                                                           IsActive="False" />
 
                                     <!-- ===== 评论翻页状态(2026-11-08, 修 issue #55) =====
                                          评论是无限向下加载的, 底部必须有三态之一:
@@ -4819,6 +4833,11 @@
                     <Border Grid.Row="2" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0"
                             Padding="20,10,20,14">
                         <StackPanel Orientation="Horizontal">
+                            <!-- 合集/分P 首屏骨架(2026-12-13): 选集条目同样是"封面 + 标题"的行式版式。
+                                 ★ 放在底部提示条里而不是盖住整个 ListBox: 这一栏的列表在加载前本来就是空的,
+                                   骨架铺在提示条高度里即可, 不必遮住上面的 tab 与标题。 -->
+                            <controls:SkeletonHost x:Name="SeasonSkeleton" Kind="ListRow"
+                                                   IsActive="False" Width="280" Margin="0,0,12,0" />
                             <controls:LoadingRing x:Name="SeasonLoadingRing" Width="14" Height="14"
                                                   Visibility="Collapsed" />
                             <TextBlock x:Name="SeasonHint" Style="{StaticResource MetaTextStyle}"

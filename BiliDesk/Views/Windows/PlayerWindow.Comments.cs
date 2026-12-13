@@ -471,6 +471,9 @@ public partial class PlayerWindow : FluentWindow
         _commentPending.Clear();
         _commentLoadMoreFailed = false;
         CommentLoadingRing.Visibility = Visibility.Visible;
+        // 骨架(2026-12-13): 只在"列表里一条都没有"时铺 —— 刷新(force)时旧评论还在,
+        // 把一屏评论遮成灰块比转圈更糟。判据与 SkeletonPolicy.ShouldShow 一致。
+        CommentSkeleton.IsActive = _commentItems.Count == 0;
         CommentHint.Text = force ? "正在刷新评论…" : "加载评论中…";
         // 重拉期间先把两个词收起来: 否则"正在刷新评论…"右边还挂着可点的排序词, 会出现
         // "点一下又刷新一次"的连点窗口期。
@@ -558,6 +561,9 @@ public partial class PlayerWindow : FluentWindow
                 // 否则按钮亮的是「时间」, 眼前回复还是「热门」序。
                 if (IsCommentDetailOpen) SortDetailReplies();
                 CommentLoadingRing.Visibility = Visibility.Collapsed;
+                // 骨架收掉: 数据(或"暂无评论"/失败提示)已经上屏, 灰块该退场了。
+                // ★ 不判 list.Count: 空评论也要收, 否则一屏假评论会盖在"暂无评论"上面。
+                CommentSkeleton.IsActive = false;
                 // ★ 命中 IP 限流: 不要再把裸错误文案丢给用户, 进入冷却并显示倒计时。
                 //   冷却结束后由 OnCommentCooldownTick 自动重试(见字段区说明)。
                 if (!cmtOk && IsCommentRateLimitError(cmtErr))
@@ -593,6 +599,7 @@ public partial class PlayerWindow : FluentWindow
         {
             if (_closing || _aid != aidAtStart || _commentListVersion != versionAtStart) return;
             CommentLoadingRing.Visibility = Visibility.Collapsed;
+            CommentSkeleton.IsActive = false;
             CommentHint.Text = "评论加载失败";
             _commentLoadingMore = false;
             // 详情页里切换排序失败时保留两个排序词: 否则用户被卡在详情页,
@@ -645,6 +652,7 @@ public partial class PlayerWindow : FluentWindow
         if (!CommentCooldownActive(out var seconds)) return;
 
         CommentLoadingRing.Visibility = Visibility.Collapsed;
+        CommentSkeleton.IsActive = false;
         // 列表还没加载成功时把排序入口收起(避免用户点来点去又触发请求);
         // 已经有旧列表时不动它, 只是提示暂时刷不了。
         if (!_commentsLoaded) UpdateCommentSortUi(visible: false);

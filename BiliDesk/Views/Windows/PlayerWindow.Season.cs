@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -363,6 +363,7 @@ public partial class PlayerWindow : FluentWindow
         // 定位不上当前集时给一句明确说明: 好过列表里一个高亮都没有, 用户会以为坏了
         SeasonHint.Text = _currentSeasonEpisode == null ? "没能在合集里定位到当前这一集" : "";
         SeasonLoadingRing.Visibility = Visibility.Collapsed;
+        SeasonSkeleton.IsActive = false;
         UpdateSeasonButtonState();
         // 面板本来开着(用户连看几集)就保持开着 —— 换片不该把面板收起来。
         // ★ 播放全部会话期间合集面板一律收起(与「播放顺序」互斥, 2026-12-06)。

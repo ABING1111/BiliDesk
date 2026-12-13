@@ -384,6 +384,9 @@ public partial class PlayerWindow : FluentWindow
                 RelatedList.ItemsSource = _relatedItems;
             RelatedPanel.Visibility = Visibility.Visible;
             RelatedLoadingRing.Visibility = Visibility.Visible;
+            // 骨架(2026-12-13): 面板刚被清空过(见上面的 ClearRelatedItems), 这里必为空,
+            // 所以直接置 true; 与右上角那只小转圈并存 —— 转圈占标题行, 骨架占列表区, 不冲突。
+            RelatedSkeleton.IsActive = true;
             RelatedHint.Text = "正在加载…";
         }
 
@@ -394,6 +397,7 @@ public partial class PlayerWindow : FluentWindow
         if (showPanel)
         {
             RelatedLoadingRing.Visibility = Visibility.Collapsed;
+            RelatedSkeleton.IsActive = false;
             RelatedHint.Text = "";
         }
 
@@ -897,6 +901,8 @@ public partial class PlayerWindow : FluentWindow
         ClearRelatedItems();
         if (RelatedPanel != null) RelatedPanel.Visibility = Visibility.Collapsed;
         if (RelatedLoadingRing != null) RelatedLoadingRing.Visibility = Visibility.Collapsed;
+        // ★ 骨架也要收: 这条路径是"换片/切直播"的清场, 漏了会让上一片的骨架一直呼吸到新数据到达
+        if (RelatedSkeleton != null) RelatedSkeleton.IsActive = false;
         if (RelatedHint != null) RelatedHint.Text = "";
     }
 
@@ -1334,6 +1340,8 @@ public partial class PlayerWindow : FluentWindow
         {
             if (SeasonHint != null) SeasonHint.Text = "正在获取合集…";
             if (SeasonLoadingRing != null) SeasonLoadingRing.Visibility = Visibility.Visible;
+            // 骨架(2026-12-13): 上面刚 ClearSeasonUi 过, 列表必为空, 直接铺。
+            if (SeasonSkeleton != null) SeasonSkeleton.IsActive = true;
         }
         UpdateSeasonButtonState();
 
@@ -1364,6 +1372,7 @@ public partial class PlayerWindow : FluentWindow
         if (SeasonMetaText != null) SeasonMetaText.Text = "";
         if (SeasonHint != null) SeasonHint.Text = "";
         if (SeasonLoadingRing != null) SeasonLoadingRing.Visibility = Visibility.Collapsed;
+        if (SeasonSkeleton != null) SeasonSkeleton.IsActive = false;
         // ★★ 必须把 ItemsSource 也清掉, 不能只清 SelectedIndex(2026-10-02 探针实测出来的):
         //   换片时不关面板(见上面 collapsePanel 的说明), 于是从"点了下一集"到
         //   LoadVideoAsync 真正灌回新数据之间有几秒的窗口期 —— 那段时间面板是**开着**的。
