@@ -83,10 +83,23 @@ public partial class PlayerWindow : FluentWindow
     private long _pendingFocusRootRpid;
 
     /// <summary>
+    /// 待定位的分P 序号(链接带 <c>?p=N</c> 时由 <see cref="PlayVideo"/> 写入, 2026-12-13)。
+    /// 0 = 没有指定。分P 的 cid 要等详情回来才知道, 所以这里只存序号,
+    /// 由 <see cref="LoadVideoAsync"/> 在拿到 pages 之后换算成 cid。
+    /// ★ 属于"这一片": <see cref="ResetForNewMedia"/> 清零, PlayVideoCore 在它之后重新写入。
+    /// </summary>
+    private int _pendingPage;
+
+    /// <summary>
     /// 切换视频(用于 PlayerService 复用窗口场景): 停止当前播放, 加载新 bvid。
     /// </summary>
-    public void PlayVideo(string bvid, BangumiPlaylist? bangumi = null)
-        => PlayVideoCore(bvid, bangumi, 0, 0);
+    /// <param name="page">
+    /// 要播的分P 序号(1 起; 0 = 第一个 P)。链接带 <c>?p=N</c> 时由
+    /// <see cref="Services.BiliMediaRouter"/> 传进来 —— 具体 cid 要等详情回来才知道,
+    /// 所以这里只记下序号, 由 <see cref="LoadVideoAsync"/> 解析。
+    /// </param>
+    public void PlayVideo(string bvid, BangumiPlaylist? bangumi = null, int page = 0)
+        => PlayVideoCore(bvid, bangumi, 0, 0, page);
 
     /// <summary>
     /// 播放视频并定位到某条评论(消息页卡片点「回复」时调用)。
@@ -114,12 +127,32 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// <see cref="PlayVideo"/> / <see cref="PlayVideoAndFocusComment"/> 的共同实现。
     /// ★ 聚焦目标必须在 <see cref="ResetForNewMedia"/> **之后**写: 那个方法会把每片状态清空。
+    /// ★ <paramref name="page"/> 同理: 它属于"这一片", 必须在本方法里(ResetForNewMedia 之后)
+    ///   重新写入, 否则会被重置清掉。
     /// </summary>
     private void PlayVideoCore(string bvid, BangumiPlaylist? bangumi,
-        long focusRpid, long focusRootRpid)
+        long focusRpid, long focusRootRpid, int page = 0)
     {
         if (_closing || string.IsNullOrEmpty(bvid)) return;
-        if (bvid == _currentBvid && _mp.IsPlaying) return;
+        if (bvid == _currentBvid && _mp.IsPlaying)
+        {
+            // 同一条视频已经在播: 带 ?p=N 且目标 P 与当前不同才换段, 否则什么都不用做
+            // (重载会把正在看的位置冲掉)。
+            if (page > 0)
+            {
+                foreach (var p in _pages)
+                {
+                    if (p.Page != page) continue;
+                    if (p.Cid != _currentCid) _ = SwitchToPageAsync(p);
+                    return;
+                }
+                // 分P 列表还没加载出来: 退回重载, 由 LoadVideoAsync 按 _pendingPage 解析
+            }
+            else
+            {
+                return;
+            }
+        }
         // 普通换片: 丢弃可能残留的「播放全部」待装配队列, 并结束上一次播放全部会话(2026-12-06)。
         ResetAutoPlaySession();
         EndPlayOrderSessionUi();
@@ -135,6 +168,7 @@ public partial class PlayerWindow : FluentWindow
         ResetForNewMedia();
         _pendingFocusRpid = focusRpid;
         _pendingFocusRootRpid = focusRootRpid;
+        _pendingPage = page > 0 ? page : 0;
         _ = LoadVideoAsync();
     }
 
@@ -1056,6 +1090,8 @@ public partial class PlayerWindow : FluentWindow
         // ★ PlayVideoAndFocusComment 会在本方法**之后**重新写入, 不会被这里误清。
         _pendingFocusRpid = 0;
         _pendingFocusRootRpid = 0;
+        // 链接里 ?p=N 指定的分P 同属"这一片": PlayVideoCore 会在本方法之后重新写入。
+        _pendingPage = 0;
         // 评论翻页状态属于"上一条视频": 游标必须清, 否则新片会拿旧游标去要第二页,
         // 拿回来的是别人家评论。失败标记/防重入闸也一起复位。
         // ★ 代次 +1: 上一条视频在途的首屏/翻页请求回来时必须被丢弃。
@@ -1364,6 +1400,9 @@ public partial class PlayerWindow : FluentWindow
         nameof(_isLocalPlayback), nameof(_isLive), nameof(_liveRoomId), nameof(_liveQn), nameof(_currentCid),
         nameof(_aid), nameof(_ownerMid), nameof(_ownerName), nameof(_ownerFace),
         nameof(_videoTitle), nameof(_currentQn), nameof(_currentBvid),
+        // 链接 ?p=N 指定的分P 序号(2026-12-13): 属于"这一片", 换片必须清 ——
+        // 留着会把下一条视频莫名播到第 N 个 P。
+        nameof(_pendingPage),
         nameof(_coverUrl),           // 封面属于"这一片"(聆听态的画面锚点)
         // 「听视频」的音轨地址与恢复进度: 换片后要重新取, 留着上一条的会播错东西
         nameof(_listenAudioUrl), nameof(_listenResumeMs), nameof(_listenWaveTick),
@@ -2089,10 +2128,24 @@ public partial class PlayerWindow : FluentWindow
                 if (IsRestoringInfoScrollForCurrentVideo) QueueInfoScrollRestore(allowMoreRelated: false);
                 return;
             }
-            // ★ cid 优先级: 调用方指定的分P > pages[0]。
+            // ★ cid 优先级: 调用方指定的分P > 链接里的 ?p=N > pages[0]。
             //   合集换片那条路不传 cid(它是"换 bvid", 落回 pages[0] 与原行为完全一致),
             //   分P 换段那条路传具体 cid。
-            _currentCid = cid > 0 ? cid : detail.Cid;
+            //   2026-12-13: 链接带 ?p=N 时调用方只给得出序号, cid 在这里按 pages 换算。
+            var resolvedCid = cid;
+            if (resolvedCid <= 0 && _pendingPage > 0)
+            {
+                foreach (var page in detail.Pages)
+                {
+                    if (page.Page != _pendingPage) continue;
+                    resolvedCid = page.Cid;
+                    break;
+                }
+                // ★ 用完即清: 它只描述"这次打开要落在哪个 P"。留着的话, 用户之后手动
+                //   切到别的 P 再触发一次重试(重试传 cid=0), 会被它拉回原来的 P。
+                _pendingPage = 0;
+            }
+            _currentCid = resolvedCid > 0 ? resolvedCid : detail.Cid;
             _aid = detail.Aid;
             // 进度条悬停预览(2026-11-29): 与后面的取流**并行**去拉快照, 不 await、不挡起播;
             // 失败静默(没有预览而已)。用当前代次 gen, 换片后旧响应自动作废。
@@ -2207,7 +2260,9 @@ public partial class PlayerWindow : FluentWindow
             //   "换了集还是上一段的内容"。长视频本来就超预算走不到这里,
             //   所以这个坑平时碰不到, 但短视频多P 一做分P 就会踩。
             //   与其给缓存 API 加 cid 参数(要动文件命名/清理/落盘三处), 不如认准"只缓存首 P"。
-            var isFirstPage = cid <= 0 || cid == detail.Cid;
+            //   ★ 2026-12-13: 改用解析后的 _currentCid 判定 —— 链接 ?p=2 时 cid 形参是 0,
+            //     旧判据 `cid <= 0` 会把第 2 个 P 误当成首 P 去命中缓存。
+            var isFirstPage = _currentCid == detail.Cid;
             var local = isFirstPage ? ShortVideoCache.TryGet(_currentBvid, actualQn) : null;
             if (local == null && isFirstPage && ShortVideoCache.WorthCaching(remux))
                 local = await PrepareShortVideoAsync(remux!, actualQn);

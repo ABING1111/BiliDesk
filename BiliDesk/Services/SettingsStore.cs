@@ -319,8 +319,10 @@ public class SettingsStore
     ///
     /// 默认 **false**(用应用内置浏览器): 内置 WebView2 共用登录态, 打开 B 站页面不用再登录。
     /// 但有些用户更想要系统浏览器(插件 / 下载 / 密码管理都在那边), 所以给一个开关。
-    /// 只影响 <see cref="LinkLauncher.OpenInBrowser"/> 的入口; 内置浏览器里的
+    /// 只影响 <see cref="LinkLauncher.OpenWebBrowser"/> 的入口; 内置浏览器里的
     /// "在浏览器中打开"按钮始终走系统浏览器, 不受它影响。
+    /// ★ 2026-12-13 起 B 站视频 / 番剧 / 直播链接**不经过这个开关**: 它们由
+    ///   <see cref="BiliMediaRouter"/> 直接在应用内播放(见 <see cref="LinkLauncher.OpenInBrowser"/>)。
     /// ★ 与 <see cref="Models.AppSettings.OpenLinksInExternalBrowser"/> 是读写契约。
     /// </summary>
     public bool OpenLinksInExternalBrowser { get; set; }

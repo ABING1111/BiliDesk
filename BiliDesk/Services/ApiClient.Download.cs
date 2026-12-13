@@ -613,26 +613,36 @@ public partial class ApiClient
     ///   把它们串起来当"选集"会让用户从第 307 话一路翻到花絮区去。
     /// </summary>
     public async Task<(bool ok, string? err, BangumiDetail? data)>
-        GetBangumiDetailAsync(long seasonId)
+        GetBangumiDetailAsync(long seasonId, long epId = 0)
     {
-        if (seasonId <= 0) return (false, "番剧 ID 无效", null);
+        if (seasonId <= 0 && epId <= 0) return (false, "番剧 ID 无效", null);
         try
         {
             // ★ payloadKey: "result" —— 这个接口把内容放在根级 result 下, 没有 data。
             //   照常取 data 会拿到 null, 而 code 是 0、message 是 success(接口完全正常)。
+            // ★ 2026-12-13: 也接受 ep_id(正文里的 /bangumi/play/epNNN 链接) ——
+            //   实测这个接口两种参数都认, 返回的都是整季(含 season_id 与全部集),
+            //   调用方据此既能定位到那一集, 也能把整季选集表交给播放器。
+            var ps = new Dictionary<string, string>();
+            if (epId > 0) ps["ep_id"] = epId.ToString();
+            else ps["season_id"] = seasonId.ToString();
+
             var (code, msg, data) = await GetJsonAsync(
                 "https://api.bilibili.com/pgc/view/web/season",
-                new Dictionary<string, string> { ["season_id"] = seasonId.ToString() },
+                ps,
                 referer: "https://www.bilibili.com/",
                 payloadKey: "result");
 
             if (code != 0 || data == null) return (false, msg ?? $"加载番剧详情失败({code})", null);
 
             var res = data.Value;
+            // 按 ep 查时入参 seasonId 是 0, 真正的季号在返回里
+            var realSeasonId = GetLong(res, "season_id");
+            if (realSeasonId <= 0) realSeasonId = seasonId;
 
             var detail = new BangumiDetail
             {
-                SeasonId = seasonId,
+                SeasonId = realSeasonId,
                 Title = GetStr(res, "title").StripHtml(),
                 Cover = UrlUtil.Normalize(GetStr(res, "cover")),
                 Subtitle = GetStr(res, "subtitle").StripHtml(),

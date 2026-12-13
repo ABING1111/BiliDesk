@@ -61,9 +61,12 @@ public class PlayerService
     /// ★ <paramref name="bangumi"/>: 番剧选集页把整季分集表带进来(2026-11-19)。
     ///   播放器据此在信息栏里给出「选集」入口与"播完自动下一集"。
     ///   普通视频传 null ⇒ 自动清掉上一个番剧的选集上下文。
+    /// ★ <paramref name="page"/>: 链接里带 <c>?p=N</c> 时指定分P 序号(2026-12-13)。
+    ///   0 = 默认第一个 P。
     /// </summary>
-    public void PlayVideo(string bvid, string? title = null, BiliDesk.Models.BangumiPlaylist? bangumi = null)
-        => Play(title, win => win.PlayVideo(bvid, bangumi));
+    public void PlayVideo(string bvid, string? title = null, BiliDesk.Models.BangumiPlaylist? bangumi = null,
+        int page = 0)
+        => Play(title, win => win.PlayVideo(bvid, bangumi, page));
 
     /// <summary>
     /// 「播放全部」(2026-12-06): 按给定顺序连续播放整份清单。

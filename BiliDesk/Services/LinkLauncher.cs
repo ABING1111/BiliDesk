@@ -10,6 +10,10 @@ namespace BiliDesk.Services;
 /// 正文里的链接 → 按设置打开: 默认用**内置浏览器**(WebView2 的 <see cref="BrowserWindow"/>),
 /// 用户在设置里选了"系统浏览器"则交给 Windows 默认浏览器。
 ///
+/// ★ 2026-12-13: 入口 <see cref="OpenInBrowser"/> 会**先**把 B 站视频 / 番剧 / 直播链接
+///   交给 <see cref="BiliMediaRouter"/> 在应用内播放, 只有它接管不了时才走浏览器。
+///   真正的"打开网页"逻辑在 <see cref="OpenWebBrowser"/>。
+///
 /// ★ 默认用内置浏览器: 内置浏览器共用同一个 WebView2 Profile, B 站页面里是**已登录**状态,
 ///   跳过去不用再登一次。
 /// ★ 为什么单独抽一层: 评论区、简介、图文正文三处都要这个动作, 各自 new 一个
@@ -31,11 +35,31 @@ public static class LinkLauncher
     private static readonly Dictionary<string, long> Recent = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// 按设置打开一个链接(默认内置浏览器, 设置里可改成系统浏览器)。
+    /// 正文链接的统一入口: 先问 <see cref="BiliMediaRouter"/> 能不能在应用内播,
+    /// 接管不了才按设置打开浏览器。
+    ///
+    /// ★ 2026-12-13(用户要求"简介/评论里的视频链接直接在 BiliDesk 里播放"):
+    ///   B 站视频 / 番剧 / 直播链接交给原生播放器或内嵌选集页, 不再开内置浏览器窗口。
+    ///   短链(b23.tv)由路由层后台跟随 302 后决定 —— 解析失败或断网时它自己回落到这里,
+    ///   所以点击永远有结果。
     /// </summary>
     /// <param name="url">已归一化的 http/https 地址(见 <c>LinkParser</c>)。</param>
     /// <param name="owner">宿主窗口; 传 null 时退回主窗口, 再不行就不挂 Owner。</param>
     public static void OpenInBrowser(string? url, Window? owner = null)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return;
+        if (!IsWebUrl(url)) return;
+
+        if (BiliMediaRouter.TryOpen(url, owner)) return;
+
+        OpenWebBrowser(url, owner);
+    }
+
+    /// <summary>
+    /// 按设置打开一个网页(默认内置浏览器, 设置里可改成系统浏览器)。
+    /// 正文链接请走 <see cref="OpenInBrowser"/>: 那一个会先把 B 站媒体链接交给播放器。
+    /// </summary>
+    public static void OpenWebBrowser(string? url, Window? owner = null)
     {
         if (string.IsNullOrWhiteSpace(url)) return;
         if (!IsWebUrl(url)) return;

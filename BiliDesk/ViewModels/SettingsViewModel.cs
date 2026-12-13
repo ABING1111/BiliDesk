@@ -1386,8 +1386,9 @@ public class SettingsViewModel : ObservableObject
 
     /// <summary>
     /// 点击正文里的链接时用系统默认浏览器打开(默认关 = 用内置浏览器)。
-    /// ★ 只影响链接点击入口(<see cref="LinkLauncher.OpenInBrowser"/>); 内置浏览器里的
+    /// ★ 只影响**网页**链接(<see cref="LinkLauncher.OpenWebBrowser"/>); 内置浏览器里的
     ///   "在浏览器中打开"按钮始终走系统浏览器, 不受这个开关影响。
+    /// ★ B 站视频 / 番剧 / 直播链接不走这里 —— 它们在应用内播放(见 <see cref="Services.BiliMediaRouter"/>)。
     /// </summary>
     public bool OpenLinksInExternalBrowser
     {
@@ -1403,8 +1404,8 @@ public class SettingsViewModel : ObservableObject
     }
 
     public string OpenLinksInExternalBrowserHint => Svc.Settings.OpenLinksInExternalBrowser
-        ? "链接交给系统默认浏览器打开; 内置浏览器里的「在浏览器中打开」也照旧可用"
-        : "链接在应用内置浏览器中打开, 共用 B 站登录态; 需要插件或下载时可改用系统浏览器";
+        ? "普通网页链接交给系统默认浏览器打开; B 站视频 / 番剧 / 直播链接始终在应用内播放"
+        : "普通网页链接在应用内置浏览器中打开, 共用 B 站登录态; B 站视频 / 番剧 / 直播链接始终在应用内播放";
 
     // ----------------- 免登录 1080P -----------------
 
