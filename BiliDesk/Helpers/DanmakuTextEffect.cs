@@ -9,17 +9,17 @@ namespace BiliDesk.Helpers;
 ///   配置里可能存着档位名(settings.json 用字符串枚举), 也可能被手改成数字;
 ///   数值一旦发布就不能再动, 新增档位只能往后加(不能插在中间)。
 /// ★ 默认档与枚举值**解耦**: 默认由 <see cref="DanmakuTextEffects.Default"/> 和两处
-///   属性初始化值决定(现在是「描边」)。老配置缺字段时反序列化保留属性初始化值,
+///   属性初始化值决定(现在是「重墨」)。老配置缺字段时反序列化保留属性初始化值,
 ///   所以"默认值改档"不需要迁移老配置, 也不会动已经显式保存过档位的用户。
 /// ★ 枚举名与界面文案分开: 界面文案在 <see cref="DanmakuTextEffects.Labels"/>,
 ///   改文案不会动存取的值。
 /// </summary>
 public enum DanmakuTextEffect
 {
-    /// <summary>重墨: 明显加粗的深色外圈, 压在亮画面上最清楚。</summary>
+    /// <summary>重墨(默认): 明显加粗的深色外圈, 压在亮画面上最清楚。</summary>
     HeavyInk = 0,
 
-    /// <summary>描边(默认): 细深色外圈, 比重墨轻一档, 也是没有历史配置时的落地档位。</summary>
+    /// <summary>描边: 细深色外圈, 比重墨轻一档。</summary>
     Outline = 1,
 
     /// <summary>45°投影: 只在右下方投一道硬阴影, 不加外圈, 观感最轻。</summary>
@@ -44,11 +44,12 @@ public enum DanmakuTextEffect
 public static class DanmakuTextEffects
 {
     /// <summary>
-    /// 默认效果(2026-12-14 由「重墨」调成「描边」)。
+    /// 默认效果 = 「重墨」(2026-12-14 用户定稿: 弹幕默认配置为
+    /// 区域 25% / 不透明度 80% / 字号 100% / 速度适中 / 胶囊底衬关 / 重墨)。
     /// ★ 它是**新配置/缺字段配置**的落地值, 由 AppSettings 与 SettingsStore 的属性初始化值引用;
     ///   Normalize 遇到非法档位也回落到这里。已显式保存过档位的用户不受影响。
     /// </summary>
-    public const DanmakuTextEffect Default = DanmakuTextEffect.Outline;
+    public const DanmakuTextEffect Default = DanmakuTextEffect.HeavyInk;
 
     /// <summary>四档的中文文案, 下标与枚举值一一对应(设置页/播放器弹层共用)。</summary>
     public static readonly string[] Labels = { "重墨", "描边", "45°投影", "关" };

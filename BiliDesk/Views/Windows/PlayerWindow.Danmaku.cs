@@ -975,12 +975,12 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 是否给弹幕加**半透明圆角胶囊底衬**(2026-11-05 新增)。
     ///
-    /// ★ 默认开 —— 纯白字压在明亮画面上会看不清, 这正是底衬要解决的问题。
-    ///   关掉就回到 2026-10-07 之后的纯文字观感(那时用户明确要求去掉长方形底衬)。
+    /// ★ 默认**关**(2026-12-14 用户定稿: 默认走「重墨」描边, 不再垫胶囊);
+    ///   打开就是 2026-11-05 加回来的半透明圆角底衬, 关闭是 2026-10-07 之后的纯文字观感。
     /// ★ 它是**用户偏好** ⇒ 必须登记在 PersistentFields 里(换片保持),
     ///   否则启动自检会点名, 且换片后设置会被重置。
     /// </summary>
-    private bool _danmakuPill = true;
+    private bool _danmakuPill = false;
 
     /// <summary>
     /// 弹幕文字的墨色效果(2026-12-14 新增): 重墨 / 描边 / 45°投影 / 关。
@@ -1011,12 +1011,12 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 默认泳道高(字号 × 系数)。字段初始化器要用到, 所以给个静态入口。
     ///
-    /// ★ 按"**开胶囊**"算(2026-11-05): 胶囊是默认状态, 而这个值只是给
+    /// ★ 按"**关胶囊**"算(2026-12-14 用户定稿默认: 底衬关 + 重墨描边): 这个值只是给
     ///   "设置还没读进来之前"的极短窗口用的 —— 真正生效的泳道高由 ApplyDanmakuLook
     ///   无条件同步(它必须无条件, 否则设置等于默认值时会早退, 泳道高就停在旧值上)。
     /// </summary>
     private static double DefaultLaneHeight()
-        => Helpers.DanmakuMotion.LaneHeight(DanmakuBaseFontSize, pill: true);
+        => Helpers.DanmakuMotion.LaneHeight(DanmakuBaseFontSize, pill: false);
 
 
     // ★★★ 滚动/固定弹幕的时长不再是常量(2026-10-12 加了「弹幕速度」设置),
@@ -1742,7 +1742,7 @@ public partial class PlayerWindow : FluentWindow
         };
 
         // ★★★ 2026-12-14 帧率优化: 给这条弹幕挂**位图缓存**(BitmapCache)。
-        //   起因: 新增的「弹幕描边」默认档是**几何**绘制(FormattedText.BuildGeometry + 描边笔),
+        //   起因: 新增的「弹幕描边」档(2026-12-14 定稿默认: 重墨)是**几何**绘制(FormattedText.BuildGeometry + 描边笔),
         //   WPF 逐帧平移它时每一帧都要把整段字形轮廓重新光栅化 —— 用与产品同构的透明浮层探针
         //   (danmakuprobe: 960×540 透明窗口 + Canvas + 真实 DanmakuOutlinedText + 逐帧 TranslateTransform.X)
         //   实测: 30 条同屏 34fps → 挂缓存后 111fps; 60 条 17fps → 106fps; CPU/帧 55ms → 4ms。
@@ -2184,8 +2184,9 @@ public partial class PlayerWindow : FluentWindow
 
         // ★★★ 泳道高是"字号 × 胶囊开关"的**派生量**, 所以这里**无条件**同步 ——
         //   放在早退之前是关键: 否则"设置恰好等于默认值"时会早退, 泳道高就停在字段
-        //   初始值上(那个初始值按"无胶囊"算的), 于是默认配置(胶囊开)下相邻胶囊
-        //   会上下压在一起 —— 正是"字号改了泳道没跟着改"那类历史 bug 的同一形状。
+        //   初始值上(那个初始值必须与默认配置一致 —— 2026-12-14 起默认底衬关, 按无胶囊算)。
+        //   一旦初始值与默认配置对不上(例如默认胶囊开却按无胶囊算), 相邻胶囊会上下压在一起
+        //   —— 正是"字号改了泳道没跟着改"那类历史 bug 的同一形状。
         _laneHeight = Helpers.DanmakuMotion.LaneHeight(nextFont, nextPill);
 
         if (!opacityChanged && !fontChanged && !speedChanged && !pillChanged

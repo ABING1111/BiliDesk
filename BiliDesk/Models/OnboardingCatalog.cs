@@ -689,7 +689,7 @@ public interface IOnboardingTarget
     int DanmakuOpacityPercent { get; }
     int DanmakuFontScalePercent { get; }
 
-    /// <summary>弹幕文字效果：重墨 / 描边 / 45°投影 / 关（默认描边）。</summary>
+    /// <summary>弹幕文字效果：重墨 / 描边 / 45°投影 / 关（默认重墨）。</summary>
     DanmakuTextEffect DanmakuTextEffect { get; }
 
     /// <summary>一次写入弹幕外观四项；区域比例与智能屏蔽等其余项保持不变。</summary>

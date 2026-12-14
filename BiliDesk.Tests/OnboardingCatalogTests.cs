@@ -99,32 +99,32 @@ public class OnboardingCatalogTests
         var page = OnboardingCatalog.Build(target).Single(p => p.Slug == "danmaku");
         Assert.Equal(5, page.Groups.Count);
 
-        // 依次点：关弹幕 / 关底衬 / 不透明度 60 / 字号 120 / 描边→重墨
-        // （真实默认是「开 + 开 + 80% + 100% + 描边」，所以这五步每一组都换了值）
+        // 依次点：关弹幕 / 开底衬 / 不透明度 60 / 字号 120 / 重墨→45°投影
+        // （2026-12-14 定稿默认是「开 + 关 + 80% + 100% + 重墨」，所以这五步每一组都换了值）
         OptionById(page, "danmaku:off").Apply();
-        OptionById(page, "pill:off").Apply();
+        OptionById(page, "pill:on").Apply();
         OptionById(page, "opacity:60").Apply();
         OptionById(page, "dfont:120").Apply();
-        OptionById(page, "effect:heavy").Apply();
+        OptionById(page, "effect:shadow").Apply();
 
         Assert.False(target.DanmakuEnabled);
-        Assert.False(target.DanmakuPillBackground);
-        Assert.Equal(60, target.DanmakuOpacityPercent);
-        Assert.Equal(120, target.DanmakuFontScalePercent);
-        Assert.Equal(DanmakuTextEffect.HeavyInk, target.DanmakuTextEffect);
-
-        // 再把弹幕打开、描边改成投影：另外四项必须原样保留
-        OptionById(page, "danmaku:on").Apply();
-        OptionById(page, "effect:shadow").Apply();
-        Assert.True(target.DanmakuEnabled);
-        Assert.False(target.DanmakuPillBackground);
+        Assert.True(target.DanmakuPillBackground);
         Assert.Equal(60, target.DanmakuOpacityPercent);
         Assert.Equal(120, target.DanmakuFontScalePercent);
         Assert.Equal(DanmakuTextEffect.Shadow45, target.DanmakuTextEffect);
+
+        // 再把弹幕打开、描边改成描边：另外四项必须原样保留
+        OptionById(page, "danmaku:on").Apply();
+        OptionById(page, "effect:outline").Apply();
+        Assert.True(target.DanmakuEnabled);
+        Assert.True(target.DanmakuPillBackground);
+        Assert.Equal(60, target.DanmakuOpacityPercent);
+        Assert.Equal(120, target.DanmakuFontScalePercent);
+        Assert.Equal(DanmakuTextEffect.Outline, target.DanmakuTextEffect);
     }
 
     /// <summary>
-    /// 弹幕描边组：固定四档、文案/顺序与枚举值一一对应，默认落在「描边」。
+    /// 弹幕描边组：固定四档、文案/顺序与枚举值一一对应，默认落在「重墨」。
     /// ★ 与 Helpers/DanmakuTextEffectTests 的存储契约对齐：向导里写的就是设置页存的那个值。
     /// </summary>
     [Fact]
@@ -135,12 +135,12 @@ public class OnboardingCatalogTests
         var group = page.Groups.Single(g => g.Title == "弹幕描边");
 
         Assert.Equal(new[] { "重墨", "描边", "45°投影", "关" }, group.Options.Select(o => o.Label).ToArray());
-        Assert.Equal(DanmakuTextEffect.Outline, DanmakuTextEffects.Default);
-        Assert.True(OptionById(page, "effect:outline").IsSelected());
-
-        OptionById(page, "effect:heavy").Apply();
-        Assert.Equal(DanmakuTextEffect.HeavyInk, target.DanmakuTextEffect);
+        Assert.Equal(DanmakuTextEffect.HeavyInk, DanmakuTextEffects.Default);
         Assert.True(OptionById(page, "effect:heavy").IsSelected());
+
+        OptionById(page, "effect:outline").Apply();
+        Assert.Equal(DanmakuTextEffect.Outline, target.DanmakuTextEffect);
+        Assert.True(OptionById(page, "effect:outline").IsSelected());
 
         OptionById(page, "effect:off").Apply();
         Assert.Equal(DanmakuTextEffect.Off, target.DanmakuTextEffect);
@@ -255,13 +255,13 @@ public class OnboardingCatalogTests
 
         public bool DanmakuEnabled { get; private set; } = true;
 
-        public bool DanmakuPillBackground { get; private set; } = true;
+        public bool DanmakuPillBackground { get; private set; } = false;
 
         public int DanmakuOpacityPercent { get; private set; } = 80;
 
         public int DanmakuFontScalePercent { get; private set; } = 100;
 
-        /// <summary>文字效果(真实默认「描边」)。</summary>
+        /// <summary>文字效果(真实默认「重墨」)。</summary>
         public DanmakuTextEffect DanmakuTextEffect { get; private set; } = DanmakuTextEffects.Default;
 
         public void SetDanmakuLook(bool enabled, int opacityPercent, int fontScalePercent, bool pillBackground)

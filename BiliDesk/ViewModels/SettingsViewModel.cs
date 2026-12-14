@@ -2412,8 +2412,8 @@ public class SettingsViewModel : ObservableObject
     /// <summary>
     /// 弹幕是否带半透明圆角胶囊底衬(2026-11-05 新增)。
     ///
-    /// ★ 默认开: 纯白字压在明亮画面上会看不清, 底衬正是为了解决这个问题。
-    ///   关掉就回到 2026-10-07 之后的纯文字观感(那时用户明确要求去掉长方形底衬)。
+    /// ★ 2026-12-14 起默认**关**(用户定稿默认配置: 胶囊底衬关 + 重墨描边);
+    ///   打开就是 2026-11-05 加回来的半透明圆角底衬, 关掉是 2026-10-07 之后的纯文字观感。
     /// ★ 走"只把自己这一项作为可选覆盖传下去"的写法, 与上面三个外观项完全一致。
     /// </summary>
     public bool DanmakuPillBackground
@@ -2435,14 +2435,14 @@ public class SettingsViewModel : ObservableObject
     //   中间没有现成转换器, 所以每个档位给一个"读枚举、判等号、转发 setter"的投影属性。
     //   四条都走 SetDanmakuTextEffect, 落库与广播只有一处。
 
-    /// <summary>是否选中「重墨」</summary>
+    /// <summary>是否选中「重墨」(默认档)</summary>
     public bool DanmakuTextEffectIsHeavyInk
     {
         get => Svc.Settings.DanmakuTextEffect == Helpers.DanmakuTextEffect.HeavyInk;
         set { if (value) SetDanmakuTextEffect(Helpers.DanmakuTextEffect.HeavyInk); }
     }
 
-    /// <summary>是否选中「描边」(默认档)</summary>
+    /// <summary>是否选中「描边」</summary>
     public bool DanmakuTextEffectIsOutline
     {
         get => Svc.Settings.DanmakuTextEffect == Helpers.DanmakuTextEffect.Outline;

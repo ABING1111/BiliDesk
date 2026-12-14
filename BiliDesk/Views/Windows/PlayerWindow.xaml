@@ -3202,13 +3202,13 @@
                                                 <Border x:Name="DanmakuEffectHeavyChip"
                                                         Style="{StaticResource DanmakuEffectChipStyle}"
                                                         PreviewMouseLeftButtonDown="OnDanmakuEffectClick"
-                                                        ToolTip="重墨: 加粗的深色外圈, 压在亮画面上最清楚">
+                                                        ToolTip="重墨(默认): 加粗的深色外圈, 压在亮画面上最清楚">
                                                     <TextBlock Text="重墨" Style="{StaticResource DanmakuEffectChipTextStyle}" />
                                                 </Border>
                                                 <Border x:Name="DanmakuEffectOutlineChip"
                                                         Style="{StaticResource DanmakuEffectChipStyle}"
                                                         PreviewMouseLeftButtonDown="OnDanmakuEffectClick"
-                                                        ToolTip="描边(默认): 细深色外圈, 比重墨轻一档">
+                                                        ToolTip="描边: 细深色外圈, 比重墨轻一档">
                                                     <TextBlock Text="描边" Style="{StaticResource DanmakuEffectChipTextStyle}" />
                                                 </Border>
                                                 <Border x:Name="DanmakuEffectShadowChip"

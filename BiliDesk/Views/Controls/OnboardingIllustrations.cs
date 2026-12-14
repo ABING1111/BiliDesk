@@ -619,7 +619,7 @@ internal static class OnboardingIllustrations
     }
 
     public static FrameworkElement DanmakuPreview(bool enabled, bool pill, int opacityPercent, int fontScalePercent,
-        DanmakuTextEffect textEffect = DanmakuTextEffect.Outline)
+        DanmakuTextEffect textEffect = DanmakuTextEffects.Default)
     {
         var frame = new Border
         {
