@@ -1734,7 +1734,8 @@ public class SettingsViewModel : ObservableObject
 
     /// <summary>
     /// 当前重采样档位(默认「兼容模式」)。
-    /// ★ 兼容模式完全交给 libvlc; Auto 按默认输出端点决定, Speex 强制高质量重采样。
+    /// ★ 2026-12-15(issue #171): 旧版 Auto 已停用并从选项里移除(读盘归一成兼容模式);
+    ///   现在只剩 兼容模式 / 强制 Speex(用户主动选择, 文案写明稳定性代价)。
     /// </summary>
     public string AudioResamplerSelected
     {

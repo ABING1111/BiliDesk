@@ -124,6 +124,13 @@ internal static class VideoBackdropInterop
     private static readonly Dictionary<IntPtr, IntPtr> OriginalProcs = new();
 
     /// <summary>
+    /// HWND → 上一次已经刷到它类背景上的边带笔刷(2026-12-15, 修浅色播放器"闪几下")。
+    /// ★ 只用来判断"这次需不需要重刷" —— 值相同就完全不做任何重绘请求。
+    /// ★ 与 <see cref="OriginalProcs"/> 同样要清理死 HWND, 否则每次 vout 重建留一条。
+    /// </summary>
+    private static readonly Dictionary<IntPtr, IntPtr> PaintedBrushes = new();
+
+    /// <summary>
     /// <see cref="OriginalProcs"/> 超过多少条时顺手清一次死 HWND。
     ///
     /// ★★★ 为什么必须有清理(2026-12-05): 这个表的 key 是 libvlc 每次重建 vout 时
@@ -146,9 +153,11 @@ internal static class VideoBackdropInterop
     /// </summary>
     private static void SweepDeadHwndsLocked()
     {
-        if (OriginalProcs.Count <= OriginalProcsSweepAt) return;
+        if (OriginalProcs.Count <= OriginalProcsSweepAt && PaintedBrushes.Count <= OriginalProcsSweepAt) return;
         foreach (var k in HwndPrune.PickDeadKeys(OriginalProcs.Keys, IsWindow))
             OriginalProcs.Remove(k);
+        foreach (var k in HwndPrune.PickDeadKeys(PaintedBrushes.Keys, IsWindow))
+            PaintedBrushes.Remove(k);
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -174,9 +183,6 @@ internal static class VideoBackdropInterop
 
     [DllImport("user32.dll")]
     private static extern bool InvalidateRect(IntPtr hWnd, IntPtr lpRect, bool bErase);
-
-    [DllImport("user32.dll")]
-    private static extern bool UpdateWindow(IntPtr hWnd);
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetParent(IntPtr hWnd);
@@ -315,13 +321,27 @@ internal static class VideoBackdropInterop
 
     private static void SetClassBrushLetterbox(IntPtr hwnd)
     {
-        if (hwnd == IntPtr.Zero || LetterboxBrush == IntPtr.Zero) return;
+        var brush = LetterboxBrush;
+        if (hwnd == IntPtr.Zero || brush == IntPtr.Zero) return;
         try
         {
-            SetClassLongPtr(hwnd, GclpHbrBackground, LetterboxBrush);
-            // 立刻擦一次: 用户报的就是"一直白着", 不能等下一次重绘
+            lock (Gate)
+            {
+                // ★★ 2026-12-15(issue #169 / #171「浅色模式闪几下」的根因):
+                //   这里原来每次调用都 `InvalidateRect(hwnd, null, true)` + `UpdateWindow(hwnd)`。
+                //   而 StartVideoBackdropFix 的 3 秒守护每 120ms 调一次 EnsureLetterboxVideoHost,
+                //   它会同时刷 Static / 父窗口 / VLC video main ⇒ 起播、加载结束、进出全屏后
+                //   各有 ~25 次强制擦除。每次 WM_ERASEBKGND 都把整块客户区涂成当前边带色 ——
+                //   深色时是近黑、不显眼; 换成浅色播放器后就是暖白, 于是"闪几下才恢复"。
+                //   ⇒ 按 HWND 记住上次刷过的笔刷: 同色重复调用直接返回(零重绘请求);
+                //     只有首次见到这个 HWND(新 vout)或主题色真的变了, 才更新类笔刷并擦一次。
+                if (PaintedBrushes.TryGetValue(hwnd, out var painted) && painted == brush) return;
+                SweepDeadHwndsLocked();
+                PaintedBrushes[hwnd] = brush;
+            }
+            SetClassLongPtr(hwnd, GclpHbrBackground, brush);
+            // 首次/换色只擦一次就够(不再同步 UpdateWindow: 可能从 VLC 的 Vout 线程进来).
             InvalidateRect(hwnd, IntPtr.Zero, true);
-            UpdateWindow(hwnd);
         }
         catch { /* 外观修复失败不影响播放 */ }
     }

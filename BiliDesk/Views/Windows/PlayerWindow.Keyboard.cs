@@ -370,8 +370,14 @@ public partial class PlayerWindow : FluentWindow
     private void SeekRelative(double seconds)
     {
         if (_mp.Length <= 0) return;
-        // ★ 走统一入口(分段跳 / 重建后跳), 见 SeekTo 的说明
-        SeekTo((long)(_mp.Time + seconds * 1000));
+        // ★ 走统一入口(连发合并 / 频繁跳转重建), 见 SeekTo 的说明。
+        // ★★ 2026-12-15(issue #171 第 3 条): 基准必须是**最新请求的目标** —— pending / 排队中的
+        //   目标还在等 libvlc 落地时 `_mp.Time` 只是上一次的回执(不会跟着连按累加)。
+        //   不看这两个字段的话, 连按 5 下会全部算成同一个 +5s, 用户会觉得快进键"吞了"。
+        var baseMs = _queuedSeekMs >= 0
+            ? _queuedSeekMs
+            : (_pendingSeekMs >= 0 ? _pendingSeekMs : _mp.Time);
+        SeekTo((long)(baseMs + seconds * 1000));
     }
 
     // ------------------------------------------------------------ 全屏

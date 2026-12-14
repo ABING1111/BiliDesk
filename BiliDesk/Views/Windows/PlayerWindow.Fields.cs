@@ -988,4 +988,27 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>片段剩余不足这么多毫秒时不跳: 跳到片段末尾只前进一点点, 反而像画面抽了一下</summary>
     private const long SponsorMinRemainMs = 500;
+
+    // ------------------------------------------------------------ 播放稳定性(2026-12-15, issue #171)
+
+    /// <summary>
+    /// pending 期间连发 seek 的"静默期"(毫秒): 最后一笔到来后等这么久没有新目标,
+    /// 才把最终目标发出去。键盘连按 5 下会被合并成一次, 不再把 libvlc 的解复用器反复打断。
+    /// </summary>
+    private const long SeekCoalesceQuietMs = 200;
+
+    /// <summary>pending 期间排队的最新 seek 目标(-1 = 无)。由进度心跳的 FlushQueuedSeek 提交。</summary>
+    private long _queuedSeekMs = -1;
+
+    /// <summary>排队目标进入"静默期"的截止时刻(TickCount64)。</summary>
+    private long _queuedSeekQuietUntil;
+
+    /// <summary>频繁原地 seek 的止血策略(引用类型, 换片时 Reset)。见 SeekStabilityPolicy。</summary>
+    private readonly SeekStabilityPolicy _seekStormPolicy = new();
+
+    /// <summary>本次暂停开始的时刻(TickCount64; 0 = 当前未暂停)。用于长暂停恢复判定。</summary>
+    private long _pausedAtTick;
+
+    /// <summary>长暂停恢复的重建正在进行中(防重入)。</summary>
+    private bool _longPauseResumeInFlight;
 }

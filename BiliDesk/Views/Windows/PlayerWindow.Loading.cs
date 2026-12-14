@@ -1189,6 +1189,12 @@ public partial class PlayerWindow : FluentWindow
         _seekBounceAt = -1;
         _seekIssuedAt = -1;
         _lastSeekTargetMs = -1;
+        // 2026-12-15(issue #171): 连发 seek 的合并队列 / 频繁跳转预算 / 长暂停恢复态一律属于"这一片"。
+        _queuedSeekMs = -1;
+        _queuedSeekQuietUntil = 0;
+        _seekStormPolicy.Reset();
+        _pausedAtTick = 0;
+        _longPauseResumeInFlight = false;
         // ★★★ 2026-11-19(issue #93): 这条字段登记在 PerMediaStateFields 里, 但以前**从来没清过**。
         //   上一条视频残留的续播目标会被新片的 Playing 事件消费 —— 轻则跳错位置("播放记录对不上"),
         //   重则目标超过新视频长度, seek 直接落到流尾触发假 EOF("一打开就提示已播完")。
@@ -1448,6 +1454,10 @@ public partial class PlayerWindow : FluentWindow
         nameof(_seekRebuildTried), nameof(_seekBounceSeenMs), nameof(_seekBounceAt),
         nameof(_seekIssuedAt), nameof(_lastSeekTargetMs), nameof(_resumeByStartTime),
         nameof(_eofSeekRebuildTried), nameof(_progressDragStartValue),
+        // 连发 seek 的合并队列与频繁跳转预算(2026-12-15, issue #171)
+        nameof(_queuedSeekMs), nameof(_queuedSeekQuietUntil),
+        // 长暂停后的恢复重建(2026-12-15, issue #171)
+        nameof(_pausedAtTick), nameof(_longPauseResumeInFlight),
         // ":start-time 定位没生效"的补救预算(2026-11-20): 属于"这一次重建"的态,
         // 换片必须复位, 否则下一条视频会少给一次兜底机会。
         nameof(_startTimeRebuildRetried), nameof(_rebuiltViaStartTime),
@@ -2447,6 +2457,9 @@ public partial class PlayerWindow : FluentWindow
             //   不会再把"上一条播完了/上一条的时间"写到新片身上。
             _mediaEpoch++;
             // 首帧计时只用于诊断日志: 每次起播(含切清晰度/重播/直播)都会重置。
+            // 新 input 起来后, 上一轮还在静默期里排队的 seek 目标已经过时(2026-12-15)。
+            _queuedSeekMs = -1;
+            _queuedSeekQuietUntil = 0;
             _playWatch = Stopwatch.StartNew();
             var ok = _mp.Play(media);
             if (!ok) _playWatch = null;   // 没播起来就别留一个永远等不到 Playing 的计时器

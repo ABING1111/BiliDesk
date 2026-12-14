@@ -39,14 +39,82 @@ public partial class PlayerWindow : FluentWindow
             return;
         }
 
-        if (_mp.IsPlaying) _mp.Pause();
-        else _mp.Play();
+        if (_mp.IsPlaying)
+        {
+            _mp.Pause();
+            // 记下暂停起点: Paused 事件还没派发到 UI 线程时这里先落账, 长暂停恢复判定不会漏。
+            _pausedAtTick = Environment.TickCount64;
+            UpdatePlayButton();
+            // 暂停是一次"自然的段落结束", 补报一次让云端记录的进度与用户当下的位置一致
+            // (否则用户看到一半暂停去网页端, 只能续播到最多 15 秒前的旧位置)
+            SyncProgressNow();
+            return;
+        }
+
+        // ★★ 2026-12-15(issue #171 第 2 条): 长时间暂停(默认 ≥60s)后, 不再直接 _mp.Play()。
+        //   libvlc 3.0.24 的 d3d11va 输出池会被暂停帧占满, 直接恢复只会声音继续、画面冻死,
+        //   之后拖进度条也救不回来。重建一条新 input(与原视频同一条可靠路径)才能彻底复位。
+        var pausedFor = _pausedAtTick > 0 ? Environment.TickCount64 - _pausedAtTick : 0;
+        if (SafePlayerState() == VLCState.Paused &&
+            PauseResumeReloadPolicy.ShouldRebuild(pausedFor, _isLive, _isListenMode, _ended))
+        {
+            _pausedAtTick = 0;
+            // 注意: 这里还没调 Play —— CurrentPlaybackMs() 读到的仍是暂停时的那一刻。
+            _ = ResumeAfterLongPauseAsync(CurrentPlaybackMs(), pausedFor);
+            return;
+        }
+
+        try { _mp.Play(); } catch { /* 原生对象可能刚好失效 */ }
+        _pausedAtTick = 0;
         UpdatePlayButton();
 
-        // 暂停是一次"自然的段落结束", 补报一次让云端记录的进度与用户当下的位置一致
-        // (否则用户看到一半暂停去网页端, 只能续播到最多 15 秒前的旧位置)
+        // 播放若没被接受/还在缓冲中, 同样补报一次当前进度。
         if (!_mp.IsPlaying) SyncProgressNow();
     }
+
+    /// <summary>
+    /// 长暂停后的恢复(2026-12-15, issue #171 第 2 条): 重建 Media 并在目标位置起播。
+    ///
+    /// 为什么不直接 `_mp.Play()`: 见 <see cref="PauseResumeReloadPolicy"/> 的说明。
+    /// 复用 RecoverFromFrozenVoutAsync 同一套模式: 先做地址保鲜(暂停十几分钟后 playurl 可能已过期),
+    /// 再走 RebuildMediaAndSeek(它内部用 :start-time 定位, 新 input 的音视频一起从目标点起步)。
+    /// </summary>
+    private async Task ResumeAfterLongPauseAsync(long posMs, long pausedForMs)
+    {
+        if (_closing || _mp == null || _longPauseResumeInFlight) return;
+        var gen = _loadGen;
+        _longPauseResumeInFlight = true;
+        try
+        {
+            WriteLibVLCDebug(
+                $"[Resume] 长暂停 {pausedForMs / 1000}s → 重建 input 从 {posMs}ms 恢复 " +
+                $"(state={SafePlayerState()} softDecode={PlaybackCompatibility.ForceSoftwareDecode})\n");
+            ShowLoading(ResumeRecoveringText);
+            ClearSeekWatchdog(hideBuffering: false);
+            if (ShouldRefreshUrlBeforeRebuild())
+            {
+                await RefreshPlayUrlAsync();
+                if (_closing || gen != _loadGen) return;
+            }
+            if (_closing || gen != _loadGen) return;
+            var target = posMs > 0 ? posMs : (_lastKnownMs > 0 ? _lastKnownMs : 0);
+            // 新 input 的统计从 0 开始: 下一拍检测器要重新取基线, 不能拿旧 input 的计数比。
+            _lastVoutSampleAt = -1;
+            _lastAudioSampleAt = -1;
+            RebuildMediaAndSeek(target, loadingText: ResumeRecoveringText, retryOnFailure: true);
+        }
+        catch (Exception ex)
+        {
+            WriteLibVLCDebug($"[Resume] 长暂停恢复异常: {ex}\n");
+        }
+        finally
+        {
+            _longPauseResumeInFlight = false;
+        }
+    }
+
+    /// <summary>长暂停恢复时的加载文案(同时用作日志标签)。</summary>
+    private const string ResumeRecoveringText = "正在恢复播放…";
 
     /// <summary>
     /// 从头重播(播完之后点播放键 / 点遮罩上的「重播」)。
@@ -277,6 +345,10 @@ public partial class PlayerWindow : FluentWindow
 
         // ★ 播放期内存回收(2026-12-05): 粗节拍, 每分钟最多检查一次。
         MaybeRequestPlaybackTrim();
+
+        // ★★ 2026-12-15(issue #171 第 3 条): pending 期间被合并的连发目标, 在这里等静默期到点后
+        //   一次性提交。必须放在看门狗之前: 提交之后这一拍要按新目标重新看门狗。
+        if (_queuedSeekMs >= 0) FlushQueuedSeek();
 
         // ★ 直播弹幕时钟(2026-11-13, 2026-11-17 改为纯墙钟):
         //   直播的时间轴按块上报、带抖动、缓冲后会前跳, 每 500ms 拿它硬拽一次基准,
@@ -659,7 +731,9 @@ public partial class PlayerWindow : FluentWindow
         _seekElsewhereSeenMs = -1;
         _seekBounceSeenMs = -1;
         _seekBounceAt = -1;
-        if (_progressTimer != null) _progressTimer.Interval = ProgressTickIdle;
+        // 还有合并后的目标在排队时不能把心跳放慢, 否则它要等 500ms 才提交(静默期是 200ms)。
+        if (_progressTimer != null)
+            _progressTimer.Interval = _queuedSeekMs >= 0 ? ProgressTickSeeking : ProgressTickIdle;
         // 卡顿检测的基线也归零: 上一个心跳的参照是"seek 之前的位置", 留着会让落地后的
         // 第一跳被误算成"推进了一大步"(或反过来), 与随后的 2s 冷却一起避免提示闪跳。
         _stallLastMs = -1;
@@ -874,6 +948,11 @@ public partial class PlayerWindow : FluentWindow
     //
     //  ⇒ 结论: 长按快进就用 SetRate。顺滑度是它天生就有的(与倍速按钮同款),
     //    代价只有松手后零点几秒静音 —— 换 seek 式反而会把顺滑度整个丢掉(实测用户反馈"画面和音频均卡顿")。
+    //
+    //  ★ 2026-12-15 (issue #171 复测): 用 WASAPI loopback 录"实际听到的输出", 裸 libvlc + mmdevice,
+    //    1x→2x→1x: any 两次缺口 570/580ms, speex 560/590ms ⇒ 与重采样器无关, 换掉 speex 也治不了这 0.57s。
+    //    所以本次只加了"倍速没变就别再调 SetRate"(ApplyPlaybackRate), 去掉重复点同档位的白丢缓冲;
+    //    真正的变速仍保留 VLC 原生代价。
 
 
     /// <summary>当前遮罩是不是我们自己弹的"正在缓冲"/"正在重连"(据此判断能不能收掉)</summary>
@@ -1030,7 +1109,10 @@ public partial class PlayerWindow : FluentWindow
             // 位置冻结得够久就重建一次 input —— 这正是用户手动"切一下听视频"做的事。
             // 决策(阈值/退避/上限)全在 StallRecoveryPolicy, 这里只负责执行动作。
             // ★ 正在换清晰度时不算"可救": 那条路自己会重建 input, 两边一起动手会互相打断。
-            var recoverable = !_stallRecoveryInFlight && !_switchingQuality;
+            // 2026-12-15: 三条自愈(卡顿/画面冻结/音频健康)必须互斥 —— 同时重建两条 input
+            // 会互相把对方的 Stop/Play 顶掉, 原来"越修越乱"的一部分就来自这里。
+            var recoverable = !_stallRecoveryInFlight && !_voutRecoveryInFlight
+                              && !_audioRecoveryInFlight && !_switchingQuality;
             var action = _stallPolicy.Tick(Environment.TickCount64, frozen: true, recoverable: recoverable);
             HandleStallAction(action, now);
             return;
@@ -1095,6 +1177,7 @@ public partial class PlayerWindow : FluentWindow
             _mp.IsPlaying
             && !_isSeeking && _pendingSeekMs < 0 && !inSeekGrace
             && !_switchingQuality && !_stallRecoveryInFlight && !_voutRecoveryInFlight
+            && !_audioRecoveryInFlight
             // 拖窗口边缘 / 全屏切换的尺寸重协商期间 vout 本来就可能短暂不出帧, 不算故障。
             && !_modalResizeInProgress && !_placementSettling
             && (LoadingOverlay == null || LoadingOverlay.Visibility != Visibility.Visible)
@@ -1179,7 +1262,8 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private async Task RecoverFromFrozenVoutAsync(long posMs)
     {
-        if (_closing || _mp == null || _voutRecoveryInFlight) return;
+        if (_closing || _mp == null || _voutRecoveryInFlight
+            || _audioRecoveryInFlight || _stallRecoveryInFlight) return;
 
         var gen = _loadGen;
         _voutRecoveryInFlight = true;
@@ -1517,7 +1601,8 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private async Task RecoverFromAudioAsync(long posMs)
     {
-        if (_closing || _mp == null || _audioRecoveryInFlight) return;
+        if (_closing || _mp == null || _audioRecoveryInFlight
+            || _voutRecoveryInFlight || _stallRecoveryInFlight) return;
         var gen = _loadGen;
         _audioRecoveryInFlight = true;
         try
@@ -1582,6 +1667,12 @@ public partial class PlayerWindow : FluentWindow
         // 等待期把心跳调密, 好让缓冲提示与到位判定都及时(见 ProgressTickSeeking 的说明)
         if (_progressTimer != null) _progressTimer.Interval = ProgressTickSeeking;
 
+        ShowSeekTargetUi(targetMs);
+    }
+
+    /// <summary>把进度条/时间文案钉到目标位置(只改 UI, 不碰原生 player)。</summary>
+    private void ShowSeekTargetUi(long targetMs)
+    {
         if (_totalMs <= 0) return;
         _updatingSlider = true;
         ProgressSlider.Value = Math.Clamp(targetMs * 1000.0 / _totalMs, 0, 1000);
@@ -1647,7 +1738,6 @@ public partial class PlayerWindow : FluentWindow
         targetMs = Math.Clamp(targetMs, 0, Math.Max(0, length - 500));
 
         var cur = _lastKnownMs > 0 ? _lastKnownMs : 0;
-        var delta = targetMs - cur;
 
         // ★★ 2026-11-05: 同一次点击会被**两条路**各发一次 ——
         //   ValueChanged(点击轨道时 WPF 先把值挪到点击点) + Thumb.DragCompleted
@@ -1655,10 +1745,52 @@ public partial class PlayerWindow : FluentWindow
         //   再设一次 Time 会把 libvlc 的解复用器打断, 正是"点一下进度条却无限缓冲"的放大器。
         //   目标相同(±到位窗口)且上一次还没收尾 ⇒ 直接忽略。
         if (_pendingSeekMs >= 0 &&
-            Math.Abs(_pendingSeekMs - targetMs) <= SeekConfirmWindowMs) return;
+            Math.Abs(_pendingSeekMs - targetMs) <= SeekConfirmWindowMs)
+        {
+            // 用户又点回了 pending 的目标: 丢掉此前排队的更远目标, 进度条弹回 pending 位置。
+            if (_queuedSeekMs >= 0)
+            {
+                _queuedSeekMs = -1;
+                _queuedSeekQuietUntil = 0;
+                ShowSeekTargetUi(_pendingSeekMs);
+            }
+            return;
+        }
 
         // 已经在目标上(或只差 250ms): 没必要为一次"点在滑块上"启动整轮 seek。
-        if (_pendingSeekMs < 0 && Math.Abs(cur - targetMs) < 250) return;
+        if (_pendingSeekMs < 0 && Math.Abs(cur - targetMs) < 250)
+        {
+            // 若有更早排队的目标, 这次"点回原处"也应把它撤掉 —— 否则静默期一到还是会跳走。
+            _queuedSeekMs = -1;
+            _queuedSeekQuietUntil = 0;
+            return;
+        }
+
+        // ★★ 2026-12-15(issue #171 第 3 条): 上一次 seek 还在飞时, **不要立刻再写一次 Time**。
+        //   原来每个方向键(±5s)与 pending 目标都差 5s > SeekConfirmWindowMs(900ms), 于是连按
+        //   5 下就是 5 次叠加的原地 seek —— 每次都在打断 libvlc 的解复用/时钟同步, 正是
+        //   "快进回退几次后画面跳帧、声音抽搐"的触发方式。这里把新目标排进静默期队列,
+        //   200ms 没有更新的目标才提交最后一次; 中途所有目标都被吸收掉了。
+        //   注意: 方向键的基准值也必须跟着排队目标走(见 SeekRelative), 否则连按会原地踏步。
+        if (_pendingSeekMs >= 0 && !_ended)
+        {
+            QueueSeek(targetMs);
+            return;
+        }
+
+        _queuedSeekMs = -1;
+        _queuedSeekQuietUntil = 0;
+        CommitSeek(targetMs);
+    }
+
+    /// <summary>
+    /// 真正提交一次跳转: 复位本次跳转的预算, 再决定"原地 seek"还是"重建 input"。
+    /// 无 pending 时的直接跳转由 <see cref="SeekTo"/> 调; pending 期间被合并的目标等
+    /// 静默期结束后由 <see cref="FlushQueuedSeek"/> 调。
+    /// </summary>
+    private void CommitSeek(long targetMs)
+    {
+        if (_closing || _mp == null) return;
 
         // ★ 用户**主动**发起了一次新跳转 ⇒ 重建预算复位(新的一次该再给一次机会)。
         //   只在这里复位, 不在 MarkSeekIssued 里 —— 见 _seekRebuildTried 的说明。
@@ -1699,41 +1831,57 @@ public partial class PlayerWindow : FluentWindow
             return;
         }
 
-        // ★★★ 2026-10-17 播放器手术第 2 步: 两条路, 由**片源类型**决定, 不由距离决定。
-        //
-        //   【可靠路】单文件合流(durl + :demux=avformat): seek 一次到位, 实测来回 7 跳
-        //           偏差 0.9~2.2s 且画面持续推进(探针 bd-probe-muxed2)。
-        //           ⇒ 只发一次 `_mp.Time = target`, 剩下的交给那套**通用**看门狗。
-        //
-        //   【旧路】DASH 双流(input-slave): libvlc 对 frag-MP4 的远跳会 `cannot seek`,
-        //           位置掉回开头(实测偏差 -1180s/-910s/-590s, 探针 bd-probe-muxed5)。
-        //           这条路救不回来 —— 分段跳/重建补跳实测只是把"一次跳"换成
-        //           "多次跳", 中途照样丢, 用户体感就是"卡在半路、无限缓冲"。
-        //           既然主路已换成可靠源(见 ApiClient.GetPlayUrlAsync), 这里
-        //           **不再叠补偿**: 发一次 + 看门狗超时后重建一次, 重建也失败就如实
-        //           停在原地(让用户看见真实位置), 好过让进度条说谎。
-        //           ★ 2026-10-31: 曾试过"长跳一律直接重建"以修"跳 1 小时没声",
-        //             结果引入"打开黑屏 / 拖进度条卡死"两个更严重的回归(见 RebuildMediaAndSeek),
-        //             已回退。真正的无声根因是音量写回被 aout 就绪窗口吞掉, 由
-        //             RestoreVolumeWhenReady 那套补写修复 —— 与跳转距离无关。
-        if (_isReliableSeekSource)
+        // ★★ 2026-12-15(issue #171 第 3 条): 频繁原地 seek 的止血阀, 见 SeekStabilityPolicy。
+        //   只对挂了 input-slave 的源(DASH 双流 / 听视频音轨单流)启用; 单文件合流源原地 seek
+        //   实测稳定, 不必付重建的代价。窗口内累计到阈值后, 这一次跳转改用全新 input。
+        var now = Environment.TickCount64;
+        if (!_isReliableSeekSource && _seekStormPolicy.ShouldRebuildFresh(now))
         {
-            try { _mp.Time = targetMs; } catch { }
-            MarkSeekIssued(targetMs);
+            _seekStormPolicy.Reset();
+            WriteLibVLCDebug(
+                $"[Seek] {SeekStabilityPolicy.BurstWindowMs / 1000}s 内已原地跳转 " +
+                $"{SeekStabilityPolicy.InPlaceSeeksBeforeRebuild} 次 → 重建 input 到 {targetMs}ms\n");
+            ClearSeekWatchdog(hideBuffering: false);
+            RebuildMediaAndSeek(targetMs, loadingText: "正在跳转…", retryOnFailure: true);
             return;
         }
 
-        // DASH: 短跳(≤150s)实测可靠, 一步到位
-        if (Math.Abs(delta) <= SeekSingleMaxMs)
-        {
-            try { _mp.Time = targetMs; } catch { }
-            MarkSeekIssued(targetMs);
-            return;
-        }
-
-        // 长跳: 发一次, 由看门狗确认; 确认不到就重建一次(见 UpdateProgressUi 的看门狗分支)
+        // 可靠路(单文件合流)与 DASH 普通路现在是同一条: 写一次 Time, 剩下的交给通用看门狗。
+        // (2026-10-17 的手术结论仍适用: 不再做分段补跳/连续补发; DASH 远跳的补偿由看门狗超时后
+        //  的 RebuildMediaAndSeek 兜底。)
         try { _mp.Time = targetMs; } catch { }
         MarkSeekIssued(targetMs);
+        if (!_isReliableSeekSource) _seekStormPolicy.NoteInPlaceSeek(now);
+    }
+
+    /// <summary>
+    /// 把 pending 期间到来的新目标压进队列: 从最后一笔算起静默 <see cref="SeekCoalesceQuietMs"/> 毫秒,
+    /// 期间没有更新的目标, 才由进度心跳的 <see cref="FlushQueuedSeek"/> 提交最后那个。
+    /// 只更新 UI 预览, 不碰原生 player, 也不重置当前 pending 的看门狗。
+    /// </summary>
+    private void QueueSeek(long targetMs)
+    {
+        _queuedSeekMs = targetMs;
+        _queuedSeekQuietUntil = Environment.TickCount64 + SeekCoalesceQuietMs;
+        ShowSeekTargetUi(targetMs);
+        if (_progressTimer != null) _progressTimer.Interval = ProgressTickSeeking;
+    }
+
+    /// <summary>静默期到点后提交合并后的最终目标(由进度心跳调用)。</summary>
+    private void FlushQueuedSeek()
+    {
+        if (_closing || _mp == null) { _queuedSeekMs = -1; return; }
+        if (_queuedSeekMs < 0) return;
+        var now = Environment.TickCount64;
+        if (now < _queuedSeekQuietUntil) return;
+        var target = _queuedSeekMs;
+        _queuedSeekMs = -1;
+        _queuedSeekQuietUntil = 0;
+        var length = _mp.Length;
+        if (length <= 0) return;
+        target = Math.Clamp(target, 0, Math.Max(0, length - 500));
+        WriteLibVLCDebug($"[Seek] 连发合并后的最终目标 {target}ms\n");
+        CommitSeek(target);
     }
 
     /// <summary>
@@ -1744,9 +1892,6 @@ public partial class PlayerWindow : FluentWindow
     /// (远跳不可靠), 只有 durl 合流单流与本地文件是普通 MP4(可靠)。
     /// </summary>
     private bool _isReliableSeekSource = true;
-
-    /// <summary>单次 seek 能可靠完成的最大距离(毫秒)。超过它 libvlc 会把位置丢回原处。</summary>
-    private const long SeekSingleMaxMs = 150_000;
 
     /// <summary>
     /// 重建 Media 后跳到目标 —— **看门狗放弃时的兜底**(不是长跳的常规路径)。

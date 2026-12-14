@@ -173,9 +173,12 @@ public static class VlcCore
             //     `update_filter()`(重算约 520 个 sinc 值 + 重标定分数相位)。
             //     蓝牙是独立时钟、端点延迟大且抖，漂移补偿几乎一直开着；直连音响不会。
             //     ⇒ 症状就是"只有蓝牙一卡一卡"。
-            //   ⇒ 结论: 默认回到 any(兼容模式); Auto 仅给直连端点 speex, 蓝牙端点保持 any。
+            //   ⇒ 结论: 默认回到 any(兼容模式); Auto 当年仅给直连端点 speex, 蓝牙端点保持 any。
             //     判断只能按端点类型：蓝牙 48k 端点对 44.1k 源同样会走 speex + 漂移补偿，
             //     按"源采样率 == 端点采样率"判会漏掉这一类。
+            //   ★ 2026-12-15(issue #171): Auto 已停用并从设置选项移除 —— 老配置读盘时由
+            //     AudioResamplerPreference.Normalize 归一成 Compat(any)。下面这个 Auto 分支
+            //     只留作纯函数/旧调用兼容, 设置页不会再产生它（显式选 Speex 的用户仍保留）。
             //   ★ 该选项对 mmdevice/WASAPI 以及 afile/amem 所有 aout 都生效, 也覆盖
             //     直播/重连/聆听态。它只能在**进程级**设置 —— aout 的父对象是 MediaPlayer,
             //     读不到媒体级 `:audio-resampler=`(实测, 见 PrepareForNewPlayer 的说明);
@@ -260,7 +263,8 @@ public static class VlcCore
             var vout = VoutModuleFor(mode);
             var debug = Environment.GetEnvironmentVariable("BILIDESK_VLC_DEBUG") == "1";
             // 2026-11-22: 重采样模块不再写死 speex —— 蓝牙端点必须回到 any(见 BuildCoreArguments)。
-            //   新安装默认 Compat(any); 显式 Auto/Speex 与环境变量覆盖仍按原规则解析。
+            //   新安装默认 Compat(any); 旧配置里的 Auto 已在读盘时归一成 Compat(issue #171),
+            //   这里仍保留 auto 解析分支: 环境变量覆盖与纯函数单测还在用。
             //   它是**进程级**选项: 端点/设置变化由 PrepareForNewPlayer 在开新播放器前重建实例,
             //   不在本方法里重建(这里可能正被预热线程调用)。
             var resampler = CurrentAudioResampler();

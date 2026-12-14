@@ -1006,6 +1006,22 @@ public partial class PlayerWindow : FluentWindow
         // 保留两位小数: 避免自定义输入留下 1.1499999 这种值, 显示与存储都不好看
         rate = Math.Clamp(MathF.Round(rate, 2), MinPlaybackRate, MaxPlaybackRate);
 
+        // ★★ 2026-12-15(issue #171 第 1 条): 倍速没变就**不要**再调 SetRate。
+        //   libvlc 每次 SetRate 都会丢掉整个音频输出缓冲(原生 "flushing buffers"),
+        //   停顿 0.25~0.5s —— 点当前档位/重复回车本来不该有这一下。
+        try
+        {
+            var currentRate = _mp.Rate;
+            if (currentRate > 0 && MathF.Abs(currentRate - rate) < 0.005f)
+            {
+                UpdateSpeedText(rate);
+                if (ListenSpeedButton != null) ListenSpeedButton.Content = FormatRate(rate);
+                if (closePopup && SpeedPopup != null) SpeedPopup.IsOpen = false;
+                return;
+            }
+        }
+        catch { /* 读不到就按下面正常设置 */ }
+
         SyncDanmakuClockRate(rate);
         try { _mp.SetRate(rate); }
         catch

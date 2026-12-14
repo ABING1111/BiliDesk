@@ -91,7 +91,8 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private async Task RecoverFromStallAsync()
     {
-        if (_closing || _mp == null || _stallRecoveryInFlight) return;
+        if (_closing || _mp == null || _stallRecoveryInFlight
+            || _voutRecoveryInFlight || _audioRecoveryInFlight) return;
 
         var gen = _loadGen;
         _stallRecoveryInFlight = true;

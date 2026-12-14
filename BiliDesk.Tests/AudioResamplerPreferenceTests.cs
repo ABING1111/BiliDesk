@@ -39,7 +39,17 @@ public class AudioResamplerPreferenceTests
         Assert.Equal(AudioResamplerMode.Compat, AudioResamplerPreference.Normalize((AudioResamplerMode)99));
         Assert.Equal(AudioResamplerMode.Speex, AudioResamplerPreference.Normalize(AudioResamplerMode.Speex));
         Assert.Equal(AudioResamplerMode.Compat, AudioResamplerPreference.Normalize(AudioResamplerMode.Compat));
-        Assert.Equal(AudioResamplerMode.Auto, AudioResamplerPreference.Normalize(AudioResamplerMode.Auto));
+        // 2026-12-15 (issue #171): 旧版默认 Auto(按端点强制 speex)已停用 —— 读盘必须归一成兼容模式,
+        // 否则老配置会继续把用户固定在 speex 上, 音频稳定性问题永远修不掉。
+        Assert.Equal(AudioResamplerMode.Compat, AudioResamplerPreference.Normalize(AudioResamplerMode.Auto));
+    }
+
+    [Fact]
+    public void 旧版Auto不再出现在下拉选项里()
+    {
+        Assert.DoesNotContain(AudioResamplerMode.Auto, AudioResamplerPreference.All);
+        Assert.Contains(AudioResamplerMode.Compat, AudioResamplerPreference.All);
+        Assert.Contains(AudioResamplerMode.Speex, AudioResamplerPreference.All);
     }
 
     [Fact]

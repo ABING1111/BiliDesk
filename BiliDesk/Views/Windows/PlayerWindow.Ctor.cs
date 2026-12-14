@@ -265,6 +265,9 @@ public partial class PlayerWindow : FluentWindow
         _mp.Playing += (_, _) => Dispatcher.BeginInvoke(new Action<int>(epoch =>
         {
             if (_closing || epoch != _mediaEpoch) return;
+            // 2026-12-15(issue #171): 起播/恢复成功 —— 清掉长暂停计时与在途标记。
+            _pausedAtTick = 0;
+            _longPauseResumeInFlight = false;
             // 首帧耗时(从 PlayMedia 算起): 与 [Timing] 那行对齐, 用来验证起播优化有没有效果
             if (_playWatch != null)
             {
@@ -401,6 +404,9 @@ public partial class PlayerWindow : FluentWindow
         _mp.Paused += (_, _) => Dispatcher.BeginInvoke(new Action(() =>
         {
             if (_closing) return;
+            // 2026-12-15(issue #171): 记下这次暂停的起点 —— 超过 PauseResumeReloadPolicy 的阈值后,
+            // 再点播放不再信 libvlc 的 Play(), 改为重建一条新 input(见 ResumeAfterLongPauseAsync)。
+            _pausedAtTick = Environment.TickCount64;
             // ★ 弹幕时钟跟着视频冻结/解冻(用户要求"视频暂停时弹幕不动")。
             //   ★ LibVLCSharp 的 `Paused` 事件签名是 **EventHandler<EventArgs>**(参数里没有
             //     "新的暂停态"), 而 `MediaPlayer` 也**没有** `IsPaused` 属性 —— 只有 `IsPlaying`。
