@@ -45,6 +45,7 @@ public class ImageDownloaderTests
 
             var saved = await ImageDownloader.SaveToDirectoryAsync(url, dir.FullName, "封面", unique);
 
+            Assert.NotNull(saved);
             Assert.Equal(Path.Combine(dir.FullName, expected), saved);
             Assert.Equal("new", File.ReadAllText(saved));
             Assert.Equal(unique ? "original" : "new", File.ReadAllText(original));
