@@ -234,10 +234,7 @@ public static class VideoDownloader
                     {
                         ct.ThrowIfCancellationRequested();
                         job.SetPhase(DownloadPhase.Finalizing);
-                        var videoPath = BuildTrackPath(path, ".video.m4s");
-                        var audioPath = BuildTrackPath(path, ".audio.m4s");
-                        CommitFile(vPart, videoPath);
-                        CommitFile(aPart, audioPath);
+                        var (videoPath, audioPath) = CommitDownload(path, vPart, aPart);
                         merged = true;
                         FinishSuccess(record, videoPath, req, job, name, usedFallback: false,
                             audioPath: audioPath);
@@ -285,7 +282,7 @@ public static class VideoDownloader
             if (usedFallback) path = BuildTargetPath(name, "单流兜底");
 
             // 全部写完才改成正式名字(保证"看得见的文件一定是完整的")
-            CommitFile(part, path);
+            path = CommitDownload(path, part).VideoPath;
             FinishSuccess(record, path, req, job, name, usedFallback);
             await WriteSidecarsAsync(path, req);
             return path;
@@ -578,11 +575,43 @@ public static class VideoDownloader
         DownloadQueueStore.Instance.Upsert(record);
     }
 
-    /// <summary>把临时文件改成正式名(已存在就先删, 与旧实现一致)。</summary>
-    private static void CommitFile(string from, string to)
+    public static (string VideoPath, string? AudioPath) CommitDownload(
+        string target, string videoPart, string? audioPart = null)
     {
-        if (File.Exists(to)) File.Delete(to);
-        File.Move(from, to);
+        var stem = Path.ChangeExtension(target, null);
+        var extension = Path.GetExtension(target);
+        for (var i = 0; i <= 999; i++)
+        {
+            var candidate = i == 0 ? target : $"{stem} ({i}){extension}";
+            var video = audioPart == null ? candidate : BuildTrackPath(candidate, ".video.m4s");
+            var audio = audioPart == null ? null : BuildTrackPath(candidate, ".audio.m4s");
+            if (File.Exists(video) || File.Exists(audio)) continue;
+
+            try
+            {
+                File.Move(videoPart, video);
+            }
+            catch (IOException) when (File.Exists(video))
+            {
+                continue;
+            }
+
+            if (audioPart != null && audio != null)
+            {
+                try
+                {
+                    File.Move(audioPart, audio);
+                }
+                catch
+                {
+                    File.Move(video, videoPart);
+                    if (File.Exists(audio)) continue;
+                    throw;
+                }
+            }
+            return (video, audio);
+        }
+        throw new IOException("同名文件过多，无法保存下载");
     }
 
     /// <summary>分轨文件的正式名: <c>标题 (1080P HEVC).video.m4s</c>。</summary>
