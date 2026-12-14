@@ -54,42 +54,50 @@ public static class ImageDownloader
         if (url.Length == 0) return null;
 
         var ext = GuessExtension(url);
-        try { Directory.CreateDirectory(dir); } catch { /* 已存在或权限问题, 后面写入会报 */ }
-
-        var safe = FileNameUtil.Sanitize(baseName, "cover");
-        var path = unique
-            ? FileNameUtil.UniquePath(dir, baseName, ext, "image")
-            : Path.Combine(dir, safe + ext);
-
+        var temp = Path.Combine(dir, $".{Guid.NewGuid():N}.tmp");
         try
         {
-            // 1) 优先用本地缓存(封面显示时已落盘)
+            Directory.CreateDirectory(dir);
             var cacheFile = Path.Combine(AppPaths.CacheDir, Hashing.Md5Hex(url) + ".jpg");
+            var copied = false;
             if (File.Exists(cacheFile))
             {
                 try
                 {
-                    File.Copy(cacheFile, path, overwrite: !unique);
-                    return path;
+                    File.Copy(cacheFile, temp);
+                    copied = true;
                 }
-                catch
-                {
-                    // 缓存文件可能刚好被自动清理删掉(或正被解码占用) ——
-                    // 不能在这里直接返回 null, 落到下面现下载一次即可。
-                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
             }
 
-            // 2) 缓存没有就现下载
-            var bytes = await Http.GetByteArrayAsync(url);
-            if (bytes.Length == 0) return null;
-            await File.WriteAllBytesAsync(path, bytes);
-            return path;
+            if (!copied)
+            {
+                var bytes = await Http.GetByteArrayAsync(url);
+                if (bytes.Length == 0) return null;
+                await File.WriteAllBytesAsync(temp, bytes);
+            }
+
+            for (var attempt = 0; ; attempt++)
+            {
+                var path = unique
+                    ? FileNameUtil.UniquePath(dir, baseName, ext, "image")
+                    : Path.Combine(dir, FileNameUtil.Sanitize(baseName, "cover") + ext);
+                try
+                {
+                    File.Move(temp, path, overwrite: !unique);
+                    return path;
+                }
+                catch (IOException) when (unique && attempt < 3 && File.Exists(path)) { }
+            }
         }
         catch
         {
-            // 写入失败时清掉可能产生的半截文件, 避免留下 0 字节的"损坏下载"
-            try { if (File.Exists(path)) File.Delete(path); } catch { /* 忽略 */ }
             return null;
+        }
+        finally
+        {
+            try { File.Delete(temp); } catch { }
         }
     }
 
