@@ -115,7 +115,7 @@ public sealed class DownloadedVideoStore
                 try
                 {
                     foreach (var file in Directory.EnumerateFiles(directory, stem + ".*.srt"))
-                        subtitles.Add(file);
+                        if (DownloadSidecars.IsSubtitleFor(stem, file)) subtitles.Add(file);
                 }
                 catch
                 {

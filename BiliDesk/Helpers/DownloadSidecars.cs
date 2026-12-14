@@ -151,6 +151,17 @@ public static class DownloadSidecars
         return result.Length == 0 ? "sub" : result;
     }
 
+    public static bool IsSubtitleFor(string stem, string file)
+    {
+        var name = Path.GetFileName(file);
+        if (name.Length <= stem.Length + 1 + SubtitleSuffix.Length ||
+            !name.StartsWith(stem + ".", StringComparison.OrdinalIgnoreCase) ||
+            !name.EndsWith(SubtitleSuffix, StringComparison.OrdinalIgnoreCase)) return false;
+
+        var lan = name[(stem.Length + 1)..^SubtitleSuffix.Length];
+        return lan == SanitizeLan(lan);
+    }
+
     /// <summary>
     /// 删除与视频同前缀的附属文件(弹幕/字幕/封面)。
     /// 只删本应用写出的固定后缀, 不碰用户的其它文件。
@@ -171,8 +182,7 @@ public static class DownloadSidecars
                     name.Equals(stem + ".jpg", StringComparison.OrdinalIgnoreCase) ||
                     name.Equals(stem + ".png", StringComparison.OrdinalIgnoreCase) ||
                     name.Equals(stem + ".webp", StringComparison.OrdinalIgnoreCase) ||
-                    (name.StartsWith(stem + ".", StringComparison.OrdinalIgnoreCase) &&
-                     name.EndsWith(SubtitleSuffix, StringComparison.OrdinalIgnoreCase)))
+                    IsSubtitleFor(stem, name))
                 {
                     try { File.Delete(file); } catch { /* 单个删不掉不影响其它 */ }
                 }
