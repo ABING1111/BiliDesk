@@ -1622,6 +1622,9 @@ public partial class PlayerWindow : FluentWindow
     ///        矩形填充, 成本远低于阴影 —— **仍然不许挂 Effect**;
     ///   2. **动画只动 RenderTransform**: 动 Canvas.Left 每帧都要走一遍 Canvas 布局,
     ///      动 TranslateTransform 只发生在合成线程的变换矩阵上, 完全不碰布局。
+    ///   3. **几何描边/投影的弹幕必须挂 BitmapCache**(2026-12-14): 点阵字形(WPF 的 GlyphRun)
+    ///      有字形缓存, 而 BuildGeometry 出来的轮廓每帧平移都要重新光栅化 —— 不挂缓存时
+    ///      30 条同屏 34fps、60 条 17fps; 挂上后回到 111/106fps(实测见下面 border.CacheMode 的注释)。
     /// </summary>
     /// <param name="spawnClock">
     /// 显式指定的出生时刻(秒)。null = 取当前弹幕时钟(点播与绝大多数调用)。
@@ -1737,6 +1740,25 @@ public partial class PlayerWindow : FluentWindow
             RenderTransform = new TranslateTransform(0, 0),
             Child = content
         };
+
+        // ★★★ 2026-12-14 帧率优化: 给这条弹幕挂**位图缓存**(BitmapCache)。
+        //   起因: 新增的「弹幕描边」默认档是**几何**绘制(FormattedText.BuildGeometry + 描边笔),
+        //   WPF 逐帧平移它时每一帧都要把整段字形轮廓重新光栅化 —— 用与产品同构的透明浮层探针
+        //   (danmakuprobe: 960×540 透明窗口 + Canvas + 真实 DanmakuOutlinedText + 逐帧 TranslateTransform.X)
+        //   实测: 30 条同屏 34fps → 挂缓存后 111fps; 60 条 17fps → 106fps; CPU/帧 55ms → 4ms。
+        //   重墨/45°投影同理(35/60fps → 111fps); 「关」的 TextBlock 档本来就够快, 但挂上
+        //   缓存后 CPU/帧从 ~6.2ms 降到 ~4.6ms(同屏 60 条), 所以统一挂 —— 只留一条代码路径。
+        //   ★ 原理: 缓存把这条弹幕(含胶囊底衬与文字)烘焙成一张位图, 之后每帧只改
+        //     TranslateTransform 平移位图, 不再重画字形。位图在**上屏渲染时**才真正生成(一次)。
+        //   ★ RenderAtScale 必须跟着 DPI: 默认 1.0 是"1 像素 / DIP", 在 150% 缩放的屏上
+        //     等于把位图放大 1.5 倍贴上去, 字会发虚 —— 取当前屏幕的 DPI 缩放即 1:1 物理像素。
+        //   ★ 不动 Opacity: 固定弹幕的淡出仍是每帧改 Opacity(缓存内容不含它, 由合成层叠加),
+        //     OnDanmakuRendering 里"值没变就不写"(DanmakuFramePolicy)对固定弹幕的收益照旧。
+        var dpiScale = 1.0;
+        try { dpiScale = VisualTreeHelper.GetDpi(DanmakuCanvas).DpiScaleX; }
+        catch { /* 还没挂进可视树(极罕见): 按 1.0 缓存 */ }
+        if (dpiScale <= 0 || double.IsNaN(dpiScale) || double.IsInfinity(dpiScale)) dpiScale = 1.0;
+        border.CacheMode = new BitmapCache(dpiScale);
 
         if (mine)
         {
