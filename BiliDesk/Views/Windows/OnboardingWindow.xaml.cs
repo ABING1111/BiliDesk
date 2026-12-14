@@ -82,7 +82,7 @@ public partial class OnboardingWindow : FluentWindow
     private void ShowPage(int index)
     {
         // ★ 每次渲染都重建一份页面数据。
-        //   原因: 弹幕页的预览带把"显示/底衬/不透明度/字号"四个值编进了 PreviewId（见 OnboardingCatalog），
+        //   原因: 弹幕页的预览带把"显示/底衬/不透明度/字号/文字效果"五个值编进了 PreviewId（见 OnboardingCatalog），
         //   复用旧的页面对象的话，点完按钮重画出来的还是旧值 —— 那正是用户 2026-12-13 报的
         //   "上面的框一点反应都没有"。重建 14 个纯数据对象是微秒级操作，随便点。
         _pages = OnboardingCatalog.Build();

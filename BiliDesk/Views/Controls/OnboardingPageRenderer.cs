@@ -171,12 +171,12 @@ internal static class OnboardingPageRenderer
         if (!string.IsNullOrEmpty(page.PreviewId))
         {
             var extra = OnboardingIllustrations.Build(page.PreviewId);
-            extra.Margin = new Thickness(0, 0, 0, 18);
+            extra.Margin = new Thickness(0, 0, 0, page.Compact ? 12 : 18);
             options.Children.Add(extra);
         }
 
         foreach (var group in page.Groups)
-            options.Children.Add(BuildGroup(group, onSelect));
+            options.Children.Add(BuildGroup(group, onSelect, page.Compact));
 
         Grid.SetColumn(options, 2);
         grid.Children.Add(options);
@@ -184,13 +184,15 @@ internal static class OnboardingPageRenderer
         return grid;
     }
 
-    private static FrameworkElement BuildGroup(OnboardingGroup group, Action<OnboardingOption> onSelect)
+    private static FrameworkElement BuildGroup(OnboardingGroup group, Action<OnboardingOption> onSelect,
+        bool compact = false)
     {
-        var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 16) };
+        // 紧凑页（弹幕页）：组间距 16→10、标题下 8→6、说明下 8→4，胶囊高度在 BuildChips 里收紧
+        var panel = new StackPanel { Margin = new Thickness(0, 0, 0, compact ? 10 : 16) };
 
         if (!string.IsNullOrEmpty(group.Title))
         {
-            var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+            var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, compact ? 6 : 8) };
             head.Children.Add(new Border
             {
                 Width = 3.5,
@@ -205,7 +207,7 @@ internal static class OnboardingPageRenderer
 
             if (!string.IsNullOrEmpty(group.Note))
                 panel.Children.Add(Text(group.Note, 12, "TextTertiaryBrush",
-                    margin: new Thickness(0, 0, 0, 8)));
+                    margin: new Thickness(0, 0, 0, compact ? 4 : 8)));
         }
 
         switch (group.Layout)
@@ -217,7 +219,7 @@ internal static class OnboardingPageRenderer
                 panel.Children.Add(BuildRows(group, onSelect));
                 break;
             case OnboardingLayout.Chips:
-                panel.Children.Add(BuildChips(group, onSelect));
+                panel.Children.Add(BuildChips(group, onSelect, compact));
                 break;
             default:
                 panel.Children.Add(BuildCards(group, onSelect));
@@ -378,7 +380,8 @@ internal static class OnboardingPageRenderer
 
     // ------------------------------------------------------------ 胶囊
 
-    private static FrameworkElement BuildChips(OnboardingGroup group, Action<OnboardingOption> onSelect)
+    private static FrameworkElement BuildChips(OnboardingGroup group, Action<OnboardingOption> onSelect,
+        bool compact = false)
     {
         var chips = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var option in group.Options)
@@ -386,7 +389,7 @@ internal static class OnboardingPageRenderer
             var selected = option.IsSelected();
             var chip = new Border
             {
-                Height = 34,
+                Height = compact ? 30 : 34,
                 CornerRadius = new CornerRadius(9),
                 Padding = new Thickness(18, 0, 18, 0),
                 Margin = new Thickness(0, 0, 8, 0),

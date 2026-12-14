@@ -604,7 +604,7 @@ internal static class OnboardingIllustrations
     /// </summary>
     private static FrameworkElement BuildDanmaku(string spec)
     {
-        // spec = "on,pill,opacity,fontScale"
+        // spec = "on,pill,opacity,fontScale,textEffect" (第 5 段可省略, 省略时用默认档)
         var parts = (spec ?? "").Split(',');
         var enabled = parts.Length < 1 || parts[0] != "0";
         var pill = parts.Length < 2 || parts[1] != "0";
@@ -612,18 +612,23 @@ internal static class OnboardingIllustrations
         if (parts.Length >= 3 && int.TryParse(parts[2], out var op)) opacity = op;
         var fontScale = 100;
         if (parts.Length >= 4 && int.TryParse(parts[3], out var fs)) fontScale = fs;
-        return DanmakuPreview(enabled, pill, opacity, fontScale);
+        var effect = DanmakuTextEffects.Default;
+        if (parts.Length >= 5 && int.TryParse(parts[4], out var ef))
+            effect = DanmakuTextEffects.Normalize((DanmakuTextEffect)ef);
+        return DanmakuPreview(enabled, pill, opacity, fontScale, effect);
     }
 
-    public static FrameworkElement DanmakuPreview(bool enabled, bool pill, int opacityPercent, int fontScalePercent)
+    public static FrameworkElement DanmakuPreview(bool enabled, bool pill, int opacityPercent, int fontScalePercent,
+        DanmakuTextEffect textEffect = DanmakuTextEffect.Outline)
     {
         var frame = new Border
         {
             Height = 76,
             CornerRadius = new CornerRadius(12),
-            // 一块"视频画面"：深色渐变，白字压在上面才看得清（也是真实播放器里的样子）
+            // 一块"亮画面的视频"：浅色渐变 —— 弹幕描边/投影都是**深色墨圈**，
+            // 压在全黑底上根本看不出来；用亮底才看得出四档的差别（真实视频也多为亮画面）
             Background = new LinearGradientBrush(
-                Color.FromRgb(0x1C, 0x1C, 0x22), Color.FromRgb(0x33, 0x33, 0x3D),
+                Color.FromRgb(0xD8, 0xE2, 0xEE), Color.FromRgb(0x8C, 0x9E, 0xB8),
                 new Point(0, 0), new Point(1, 1)),
             BorderBrush = Res("DividerBrush"),
             BorderThickness = new Thickness(1),
@@ -636,7 +641,9 @@ internal static class OnboardingIllustrations
             {
                 Text = "弹幕已关闭",
                 FontSize = 13,
-                Foreground = Res("TextTertiaryBrush"),
+                // ★ 预览底现在固定是亮色（见上方 Background），占位字不能用主题色：
+                //   深色主题下 TextTertiaryBrush 是浅灰，压在亮底上几乎看不清。
+                Foreground = new SolidColorBrush(Color.FromRgb(0x3C, 0x46, 0x56)),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 Opacity = 0.8,
@@ -657,21 +664,33 @@ internal static class OnboardingIllustrations
 
         foreach (var (text, x, y) in items)
         {
-            var tb = new TextBlock
+            FrameworkElement glyph;
+            if (textEffect == DanmakuTextEffect.Off)
             {
-                Text = text,
-                FontSize = size,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = Brushes.White,
-            };
+                glyph = new TextBlock
+                {
+                    Text = text,
+                    FontSize = size,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = Brushes.White,
+                };
+            }
+            else
+            {
+                // ★ 用**真实控件**画预览：与播放器同一套几何描边/投影，
+                //   向导里看到的粗细和右下阴影就是实际观感（跟着字号一起缩放）。
+                glyph = new DanmakuOutlinedText(
+                    new[] { new DanmakuTextRun(text, Brushes.White, FontWeights.SemiBold, false) },
+                    UiFont.Current, size, textEffect);
+            }
 
             if (!pill)
             {
                 // 纯文字模式：无底衬，只有文字本身带不透明度
-                tb.Opacity = alpha;
-                Canvas.SetLeft(tb, x);
-                Canvas.SetTop(tb, y);
-                canvas.Children.Add(tb);
+                glyph.Opacity = alpha;
+                Canvas.SetLeft(glyph, x);
+                Canvas.SetTop(glyph, y);
+                canvas.Children.Add(glyph);
                 continue;
             }
 
@@ -679,7 +698,7 @@ internal static class OnboardingIllustrations
             {
                 Padding = new Thickness(12, 3, 12, 3),
                 Background = PillBrush,
-                Child = tb,
+                Child = glyph,
                 Opacity = alpha,
             };
             // ★ 与播放器同一套算法：圆角半径 = 高度的一半（量完才知道高度）。

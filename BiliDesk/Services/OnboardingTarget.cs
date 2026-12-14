@@ -62,6 +62,8 @@ public sealed class SvcOnboardingTarget : IOnboardingTarget
 
     public int DanmakuFontScalePercent => Settings.DanmakuFontScalePercent;
 
+    public DanmakuTextEffect DanmakuTextEffect => Settings.DanmakuTextEffect;
+
     /// <summary>
     /// 弹幕外观四项一次写入。
     /// ★ 前两个位置参数（显示区域、智能屏蔽）**必须传当前值**：它们是必填项，传常量会把用户在
@@ -75,6 +77,17 @@ public sealed class SvcOnboardingTarget : IOnboardingTarget
             opacityPercent: opacityPercent,
             fontScalePercent: fontScalePercent,
             pillBackground: pillBackground);
+
+    /// <summary>
+    /// 弹幕文字效果(2026-12-14): 只改这一项。其余弹幕外观从当前设置原样带回 ——
+    /// 与 <see cref="SetDanmakuLook"/> 同一条约定, 在向导里切描边档不会顺手重置底衬/字号。
+    /// </summary>
+    public void SetDanmakuTextEffect(DanmakuTextEffect effect)
+        => Settings.UpdateDanmakuSettings(
+            Settings.DanmakuEnabled,
+            Settings.DanmakuAreaPercent,
+            Settings.DanmakuSmartFilter,
+            textEffect: effect);
 
     public bool AutoPlayNext => Settings.AutoPlayNext;
 

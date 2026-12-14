@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using BiliDesk.Helpers;
 using BiliDesk.Models;
 using Xunit;
 
@@ -87,35 +88,63 @@ public class OnboardingCatalogTests
     }
 
     /// <summary>
-    /// 弹幕页四项互不覆盖：依次改四组，最后四个值都要对。
+    /// 弹幕页五组互不覆盖：依次改五组，最后五个值都要对。
     /// ★ 这是最容易写错的一页 —— UpdateDanmakuSettings 有"传 null = 不改"的语义，
     ///   但如果某一项 Apply 时把别的项写成常量，用户就会被"调字号顺手关掉底衬"。
     /// </summary>
     [Fact]
-    public void 弹幕页四项互不覆盖()
+    public void 弹幕页多项互不覆盖()
     {
         var target = new FakeTarget();
         var page = OnboardingCatalog.Build(target).Single(p => p.Slug == "danmaku");
-        Assert.Equal(4, page.Groups.Count);
+        Assert.Equal(5, page.Groups.Count);
 
-        // 依次点：关弹幕 / 关底衬 / 不透明度 60 / 字号 120
-        // （真实默认是「开 + 开 + 80% + 100%」，所以这四步每一组都换了值）
+        // 依次点：关弹幕 / 关底衬 / 不透明度 60 / 字号 120 / 描边→重墨
+        // （真实默认是「开 + 开 + 80% + 100% + 描边」，所以这五步每一组都换了值）
         OptionById(page, "danmaku:off").Apply();
         OptionById(page, "pill:off").Apply();
         OptionById(page, "opacity:60").Apply();
         OptionById(page, "dfont:120").Apply();
+        OptionById(page, "effect:heavy").Apply();
 
         Assert.False(target.DanmakuEnabled);
         Assert.False(target.DanmakuPillBackground);
         Assert.Equal(60, target.DanmakuOpacityPercent);
         Assert.Equal(120, target.DanmakuFontScalePercent);
+        Assert.Equal(DanmakuTextEffect.HeavyInk, target.DanmakuTextEffect);
 
-        // 再把弹幕打开：另外三项必须原样保留
+        // 再把弹幕打开、描边改成投影：另外四项必须原样保留
         OptionById(page, "danmaku:on").Apply();
+        OptionById(page, "effect:shadow").Apply();
         Assert.True(target.DanmakuEnabled);
         Assert.False(target.DanmakuPillBackground);
         Assert.Equal(60, target.DanmakuOpacityPercent);
         Assert.Equal(120, target.DanmakuFontScalePercent);
+        Assert.Equal(DanmakuTextEffect.Shadow45, target.DanmakuTextEffect);
+    }
+
+    /// <summary>
+    /// 弹幕描边组：固定四档、文案/顺序与枚举值一一对应，默认落在「描边」。
+    /// ★ 与 Helpers/DanmakuTextEffectTests 的存储契约对齐：向导里写的就是设置页存的那个值。
+    /// </summary>
+    [Fact]
+    public void 弹幕描边四档与设置枚举对应()
+    {
+        var target = new FakeTarget();
+        var page = OnboardingCatalog.Build(target).Single(p => p.Slug == "danmaku");
+        var group = page.Groups.Single(g => g.Title == "弹幕描边");
+
+        Assert.Equal(new[] { "重墨", "描边", "45°投影", "关" }, group.Options.Select(o => o.Label).ToArray());
+        Assert.Equal(DanmakuTextEffect.Outline, DanmakuTextEffects.Default);
+        Assert.True(OptionById(page, "effect:outline").IsSelected());
+
+        OptionById(page, "effect:heavy").Apply();
+        Assert.Equal(DanmakuTextEffect.HeavyInk, target.DanmakuTextEffect);
+        Assert.True(OptionById(page, "effect:heavy").IsSelected());
+
+        OptionById(page, "effect:off").Apply();
+        Assert.Equal(DanmakuTextEffect.Off, target.DanmakuTextEffect);
+        Assert.True(OptionById(page, "effect:off").IsSelected());
     }
 
     /// <summary>默认色点下去要落成空串（"从没自定义过"），而不是写死 #FB7299。</summary>
@@ -232,6 +261,9 @@ public class OnboardingCatalogTests
 
         public int DanmakuFontScalePercent { get; private set; } = 100;
 
+        /// <summary>文字效果(真实默认「描边」)。</summary>
+        public DanmakuTextEffect DanmakuTextEffect { get; private set; } = DanmakuTextEffects.Default;
+
         public void SetDanmakuLook(bool enabled, int opacityPercent, int fontScalePercent, bool pillBackground)
         {
             DanmakuEnabled = enabled;
@@ -239,6 +271,8 @@ public class OnboardingCatalogTests
             DanmakuFontScalePercent = fontScalePercent;
             DanmakuPillBackground = pillBackground;
         }
+
+        public void SetDanmakuTextEffect(DanmakuTextEffect effect) => DanmakuTextEffect = effect;
 
         public bool AutoPlayNext { get; private set; } = true;
 

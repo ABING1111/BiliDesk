@@ -1,3 +1,5 @@
+using BiliDesk.Helpers;
+
 namespace BiliDesk.Models;
 
 /// <summary>
@@ -351,8 +353,8 @@ public static class OnboardingCatalog
     // ------------------------------------------------------------ 10 弹幕
 
     /// <summary>
-    /// 弹幕页四组：显示 / 胶囊底衬 / 不透明度 / 字号。
-    /// ★ 每次 Apply 只改自己那一项，另外三项从目标现读 —— 否则"调字号"会顺手把底衬关掉。
+    /// 弹幕页五组：显示 / 胶囊底衬 / 不透明度 / 字号 / 弹幕描边(重墨 · 描边 · 45°投影 · 关)。
+    /// ★ 每次 Apply 只改自己那一项，另外几项从目标现读 —— 否则"调字号"会顺手把底衬关掉。
     /// ★ 真实实现里 UpdateDanmakuSettings 的必填位置参数（区域比例、智能屏蔽）也取当前值，
     ///   不能传常量把用户在设置页调好的值覆盖掉。
     /// </summary>
@@ -361,14 +363,18 @@ public static class OnboardingCatalog
         Slug = "danmaku",
         Eyebrow = "播放 · 弹幕",
         Title = "弹幕怎么显示",
-        Body = "这一页的四项都会立刻生效，播放中的弹幕也跟着变。更多外观细调在设置里。",
-        // ★ 预览图元要**跟着这四项实时变**（用户 2026-12-13 报"点按钮上面的框一点反应都没有"）:
-        //   把当前四个值编进 Id，渲染器按值画。选中态本来就是现读设置，点完会重建当前页，
+        Body = "这一页的五项都会立刻生效，播放中的弹幕也跟着变。更多外观细调在设置里。",
+        // 内容最多的一页（活预览 + 五组选项），用紧凑排版才塞得进 960×640（见 OnboardingPageRenderer）
+        Compact = true,
+        // ★ 预览图元要**跟着这几项实时变**（用户 2026-12-13 报"点按钮上面的框一点反应都没有"）:
+        //   2026-12-14 新增第 5 段「文字效果」: 重墨/描边/45°投影/关 四档同样实时反映在预览里。
+        //   把当前五个值编进 Id，渲染器按值画。选中态本来就是现读设置，点完会重建当前页，
         //   所以这里取到的就是刚点下去的最新值。
         PreviewId = "danmaku:" + (t.DanmakuEnabled ? "1" : "0")
             + "," + (t.DanmakuPillBackground ? "1" : "0")
             + "," + t.DanmakuOpacityPercent
-            + "," + t.DanmakuFontScalePercent,
+            + "," + t.DanmakuFontScalePercent
+            + "," + (int)t.DanmakuTextEffect,
         Groups = new List<OnboardingGroup>
         {
             new()
@@ -422,6 +428,26 @@ public static class OnboardingCatalog
                         () => t.SetDanmakuLook(t.DanmakuEnabled, t.DanmakuOpacityPercent, 100, t.DanmakuPillBackground)),
                     Option("dfont:120", "120%", () => t.DanmakuFontScalePercent == 120,
                         () => t.SetDanmakuLook(t.DanmakuEnabled, t.DanmakuOpacityPercent, 120, t.DanmakuPillBackground)),
+                },
+            },
+            new()
+            {
+                Title = "弹幕描边",
+                Layout = OnboardingLayout.Chips,
+                Options = new List<OnboardingOption>
+                {
+                    Option("effect:heavy", DanmakuTextEffects.Labels[(int)DanmakuTextEffect.HeavyInk],
+                        () => t.DanmakuTextEffect == DanmakuTextEffect.HeavyInk,
+                        () => t.SetDanmakuTextEffect(DanmakuTextEffect.HeavyInk)),
+                    Option("effect:outline", DanmakuTextEffects.Labels[(int)DanmakuTextEffect.Outline],
+                        () => t.DanmakuTextEffect == DanmakuTextEffect.Outline,
+                        () => t.SetDanmakuTextEffect(DanmakuTextEffect.Outline)),
+                    Option("effect:shadow", DanmakuTextEffects.Labels[(int)DanmakuTextEffect.Shadow45],
+                        () => t.DanmakuTextEffect == DanmakuTextEffect.Shadow45,
+                        () => t.SetDanmakuTextEffect(DanmakuTextEffect.Shadow45)),
+                    Option("effect:off", DanmakuTextEffects.Labels[(int)DanmakuTextEffect.Off],
+                        () => t.DanmakuTextEffect == DanmakuTextEffect.Off,
+                        () => t.SetDanmakuTextEffect(DanmakuTextEffect.Off)),
                 },
             },
         },
@@ -555,8 +581,14 @@ public sealed class OnboardingPage
     /// <summary>右侧 / 页面级的预览图元 Id（见 Views/Controls/OnboardingIllustrations.Build）。</summary>
     public string? PreviewId { get; init; }
 
-    /// <summary>选项组：单选页一组，弹幕页四组。</summary>
+    /// <summary>选项组：单选页一组，弹幕页五组。</summary>
     public List<OnboardingGroup> Groups { get; init; } = new();
+
+    /// <summary>
+    /// 紧凑排版：内容较多的页（目前只有弹幕页：活预览 + 五组选项）收紧组间距与胶囊高度，
+    /// 保证 960×640 的画布一屏放得下（见 OnboardingPageRenderer）。
+    /// </summary>
+    public bool Compact { get; init; }
 }
 
 /// <summary>一组选项（标题 + 可选说明 + 布局形态）。</summary>
@@ -584,7 +616,7 @@ public enum OnboardingLayout
     /// <summary>竖排行：[预览] [标签] [选中圈]（字号 / 缩放 / 列数）。</summary>
     Rows,
 
-    /// <summary>小胶囊（弹幕页四组）。</summary>
+    /// <summary>小胶囊（弹幕页五组）。</summary>
     Chips,
 }
 
@@ -657,8 +689,14 @@ public interface IOnboardingTarget
     int DanmakuOpacityPercent { get; }
     int DanmakuFontScalePercent { get; }
 
+    /// <summary>弹幕文字效果：重墨 / 描边 / 45°投影 / 关（默认描边）。</summary>
+    DanmakuTextEffect DanmakuTextEffect { get; }
+
     /// <summary>一次写入弹幕外观四项；区域比例与智能屏蔽等其余项保持不变。</summary>
     void SetDanmakuLook(bool enabled, int opacityPercent, int fontScalePercent, bool pillBackground);
+
+    /// <summary>只改弹幕文字效果这一项；其余弹幕外观与区域比例等保持当前值不变。</summary>
+    void SetDanmakuTextEffect(DanmakuTextEffect effect);
 
     bool AutoPlayNext { get; }
     void SetAutoPlayNext(bool value);
