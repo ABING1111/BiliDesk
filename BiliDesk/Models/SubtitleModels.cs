@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace BiliDesk.Models;
 
@@ -85,9 +86,8 @@ public static class SubtitleParser
         var cues = new List<SubtitleCue>();
         if (string.IsNullOrWhiteSpace(srt)) return cues;
 
-        // 统一换行后按空行切块; 有的导出器在块之间留多个空行, RemoveEmptyEntries 一并处理
-        var blocks = srt.Replace("\r\n", "\n").Replace('\r', '\n')
-            .Split("\n\n", StringSplitOptions.RemoveEmptyEntries);
+        var normalized = srt.Replace("\r\n", "\n").Replace('\r', '\n');
+        var blocks = Regex.Split(normalized, @"\n(?:[ \t]*\n)+");
         foreach (var block in blocks)
         {
             var lines = block.Split('\n');
