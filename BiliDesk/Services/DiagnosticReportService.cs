@@ -236,8 +236,13 @@ public static class DiagnosticReportService
         }
         else
         {
-            sb.AppendLine("本次运行冻结次数: " + watchdog.FreezeCount);
+            // ★ 口径修正(2026-12-15): 原文只写"本次运行冻结次数"，而导出诊断报告本身是
+            //   **另一个独立进程**，它的看门狗刚启动、计数必然为 0 —— 用户明明刚卡死过，
+            //   报告上却写着 0 次，看起来像"从没冻结过"。真正的历史证据在 errors.txt 里。
+            sb.AppendLine("本进程冻结次数: " + watchdog.FreezeCount +
+                          "（只统计导出工具这个进程，不代表 BiliDesk 主进程，重启后会归零）");
             sb.AppendLine("最近一次: " + watchdog.LastFreezeSummary);
+            sb.AppendLine("日志累计冻结次数: " + CountLoggedFreezes() + "（errors.txt + errors.txt.old，这才是真实历史）");
         }
         sb.AppendLine();
 
@@ -282,6 +287,33 @@ public static class DiagnosticReportService
         sb.AppendLine("== 运行时现场 ==");
         sb.AppendLine(DiagnosticsState.Describe());
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// 从 errors.txt(含轮转的 .old)里数"冻结"记录条数。
+    /// ★ 为什么需要它: <see cref="UiFreezeWatchdog.FreezeCount"/> 属于**当前进程**，
+    ///   而导出诊断报告的是另一个独立进程 ⇒ 那个读数恒为 0，与用户"刚卡死过"的
+    ///   事实直接矛盾。日志才是跨进程、跨重启都还在的证据。
+    /// </summary>
+    private static int CountLoggedFreezes()
+    {
+        var total = 0;
+        foreach (var path in new[] { AppPaths.LogFile, AppPaths.RotatedLogFile })
+        {
+            try
+            {
+                if (!File.Exists(path)) continue;
+                foreach (var line in File.ReadLines(path))
+                {
+                    if (line.Contains("[冻结] UI 线程无响应")) total++;
+                }
+            }
+            catch
+            {
+                // 读不到就跳过: 报告里少一个数字远好于整个导出失败
+            }
+        }
+        return total;
     }
 
     /// <summary>

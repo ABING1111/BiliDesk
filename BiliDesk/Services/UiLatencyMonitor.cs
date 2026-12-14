@@ -71,6 +71,19 @@ public sealed class UiLatencyMonitor
     /// <summary>累计观测到的最大延迟(毫秒, 跨汇报周期保留)。</summary>
     private int _worstMs;
 
+    /// <summary>
+    /// 滞后超过这个值(毫秒)才做归因: 记下"这一分钟最长一帧当时在做什么"。
+    /// ★ 为什么需要: 汇总行只有 p50/p95/max —— 知道"卡了 1.9 秒"，但不知道卡在哪。
+    ///   实测(2026-12-15, 播放器起播 + 评论列表渲染) max=1924ms，只看汇总行无法定位，
+    ///   只能去抓 dmp。归因直接复用 <see cref="DiagnosticsState.BeginUiOperation"/> 的标记，
+    ///   不额外抓栈、不加开销。
+    /// </summary>
+    private const int AttributeLagMs = 800;
+
+    /// <summary>本汇报周期内最长一帧的滞后(毫秒)与当时的 UI 操作标记。</summary>
+    private int _minuteWorstMs;
+    private string _minuteWorstLabel = "";
+
     /// <summary>是否启用。环境变量 <c>BILIDESK_NO_UI_LATENCY=1</c> 可关闭(与其它诊断开关同风格)。</summary>
     public static bool Enabled { get; } =
         Environment.GetEnvironmentVariable("BILIDESK_NO_UI_LATENCY") != "1";
@@ -137,6 +150,16 @@ public sealed class UiLatencyMonitor
                 Interlocked.Increment(ref _sampleCount);
                 if (clamped > Volatile.Read(ref _worstMs))
                     Volatile.Write(ref _worstMs, clamped);
+
+                // ★ 长帧归因: 记下这一分钟里最长那一帧当时挂着的标记(从外到内)。
+                if (clamped >= AttributeLagMs && clamped > _minuteWorstMs)
+                {
+                    _minuteWorstMs = clamped;
+                    var active = DiagnosticsState.ActiveUiOperations;
+                    _minuteWorstLabel = active.Count == 0
+                        ? "(无标记 — 需要在这条路径上补 BeginUiOperation)"
+                        : string.Join(" › ", active);
+                }
             }
 
             // ★ 重新锚定到**这一次的真实时刻**(防漂移的关键一行)。
@@ -192,6 +215,14 @@ public sealed class UiLatencyMonitor
         }
 
         // ★ 状态项(覆盖写): 每分钟都更新, 但不占"最近事件"环形缓冲。
+        // ★ 把"最长一帧当时在做什么"拼进摘要: 汇总行从"知道卡了多久"升级到"知道卡在哪"。
+        if (_minuteWorstMs >= AttributeLagMs)
+        {
+            summary += $" [最长一帧 {_minuteWorstMs}ms @ {_minuteWorstLabel}]";
+            _minuteWorstMs = 0;
+            _minuteWorstLabel = "";
+        }
+
         DiagnosticsState.Set("UI 延迟(最近1分钟)", summary);
 
         // ★ 只有明显变差才追加流水, 免得把真实现场挤出 300 条容量。
