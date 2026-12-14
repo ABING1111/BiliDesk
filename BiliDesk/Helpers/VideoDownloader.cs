@@ -547,10 +547,7 @@ public static class VideoDownloader
                 result.CoverPath != null)
             {
                 // 重新登记一次, 让记录里的 DanmakuPath/SubtitlePaths/CoverPath 与磁盘一致
-                var audio = req.Output == DownloadOutput.Separate
-                    ? Path.Combine(directory, stem + ".audio.m4s")
-                    : null;
-                Svc.DownloadedVideos.Record(videoPath, req, audio);
+                Svc.DownloadedVideos.Record(videoPath, req);
             }
         }
         catch (Exception ex)
