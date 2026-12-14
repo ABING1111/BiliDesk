@@ -1963,25 +1963,27 @@ public partial class PlayerWindow : FluentWindow
                     Id = lan,
                     Lan = lan,
                     LanDoc = lan,
-                    Url = file
+                    Url = file,
+                    LocalCues = cues
                 });
-                if (_subtitleCues.Count == 0)
-                {
-                    _subtitleCues.Clear();
-                    _subtitleCues.AddRange(cues);
-                    _subtitleLan = lan;
-                    _subtitleOn = Svc.Settings.SubtitleEnabled;
-                    if (_subtitleOn)
-                    {
-                        _subtitleLastText = "\0";
-                        StartSubtitleTimer();
-                        RefreshSubtitleNow();
-                    }
-                }
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine("[Player] 读取本地字幕失败: " + ex.Message + "\n");
+            }
+        }
+        var preferred = SubtitleParser.PickPreferred(_subtitleTracks, Svc.Settings.SubtitleLan);
+        if (preferred?.LocalCues is { } localCues)
+        {
+            _subtitleCues.Clear();
+            _subtitleCues.AddRange(localCues);
+            _subtitleLan = preferred.Lan;
+            _subtitleOn = Svc.Settings.SubtitleEnabled;
+            if (_subtitleOn)
+            {
+                _subtitleLastText = "\0";
+                StartSubtitleTimer();
+                RefreshSubtitleNow();
             }
         }
         UpdateSubtitleButton();
