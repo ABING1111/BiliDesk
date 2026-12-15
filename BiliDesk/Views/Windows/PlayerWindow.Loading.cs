@@ -1863,7 +1863,7 @@ public partial class PlayerWindow : FluentWindow
             // ★ 分轨任务: 视频与音频是两个文件, 用 :input-slave 挂起来(与在线 DASH 双流同一条路)。
             var audioPath = !string.IsNullOrEmpty(entry?.AudioPath) && File.Exists(entry!.AudioPath)
                 ? entry.AudioPath
-                : FindSiblingAudio(path);
+                : VideoTrackPaths.FindSiblingAudio(path);
             var media = new Media(_libVLC, path, FromType.FromPath);
             if (_closing) { media.Dispose(); return; }
             if (!string.IsNullOrEmpty(audioPath))
@@ -1986,25 +1986,6 @@ public partial class PlayerWindow : FluentWindow
         }
         UpdateSubtitleButton();
         UpdateSubtitleHint();
-    }
-
-    /// <summary>分轨文件旁边是否有同名音轨(<c>&lt;stem&gt;.audio.m4s</c>)。</summary>
-    private static string? FindSiblingAudio(string videoPath)
-    {
-        try
-        {
-            var stem = videoPath.Substring(0, videoPath.Length - Path.GetExtension(videoPath).Length);
-            foreach (var ext in new[] { ".audio.m4s", ".m4a" })
-            {
-                var candidate = stem + ext;
-                if (File.Exists(candidate)) return candidate;
-            }
-        }
-        catch
-        {
-            // 路径异常按"没有音轨"处理
-        }
-        return null;
     }
 
     /// <summary>

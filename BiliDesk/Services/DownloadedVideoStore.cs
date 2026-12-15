@@ -145,7 +145,7 @@ public sealed class DownloadedVideoStore
                     AudioPath = !string.IsNullOrEmpty(audioPath) && File.Exists(audioPath)
                         ? audioPath
                         : req.Output == DownloadOutput.Separate
-                            ? Path.Combine(directory, stem + ".audio.m4s")
+                            ? VideoTrackPaths.SplitAudioPath(path) ?? ""
                             : ""
                 };
             }
@@ -242,15 +242,8 @@ public sealed class DownloadedVideoStore
         if (string.IsNullOrWhiteSpace(path)) return;
         try
         {
-            var entry = TryGet(path);
             DownloadSidecars.DeleteFor(path);
-
-            // 分轨任务的音轨文件与视频同名但后缀不同, 上面按 stem 扫描不会命中
-            var audio = !string.IsNullOrEmpty(entry?.AudioPath)
-                ? entry!.AudioPath
-                : Path.Combine(
-                    Path.GetDirectoryName(path) ?? AppPaths.DownloadDir,
-                    Path.GetFileNameWithoutExtension(path) + ".audio.m4s");
+            var audio = VideoTrackPaths.SplitAudioPath(path);
             try { if (File.Exists(audio)) File.Delete(audio); } catch { /* 单个删不掉不影响其它 */ }
         }
         catch
