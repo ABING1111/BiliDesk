@@ -163,7 +163,7 @@ public partial class PlayerWindow : FluentWindow
 
         try
         {
-            var (ok, err, cues) = await Svc.Api.GetSubtitleCuesAsync(track.Url, token);
+            var (ok, err, cues) = await track.LoadCuesAsync(Svc.Api.GetSubtitleCuesAsync, token);
             if (_closing || gen != _loadGen || token.IsCancellationRequested) return;
             _subtitleLoadingCues = false;
 
@@ -345,8 +345,7 @@ public partial class PlayerWindow : FluentWindow
     private void UpdateSubtitleButton()
     {
         if (BtnSubtitle == null || SubtitleBtnText == null) return;
-        var usable = !_isLive && !_isLocalPlayback && !_subtitleLoadingTracks;
-        // 直播/本地/还没拉到轨道: 整颗置灰 —— 留一个按了没反应的按钮不如没有(与弹幕按钮同款)
+        var usable = !_isLive && !_subtitleLoadingTracks && (!_isLocalPlayback || _subtitleTracks.Count > 0);
         BtnSubtitle.IsEnabled = usable;
         BtnSubtitle.Opacity = usable ? 1.0 : 0.4;
         // ★ 2026-12-13: 与弹幕按钮同款 —— 颜色从 PlayerChrome* 取, 深浅两套配色各自可读。
