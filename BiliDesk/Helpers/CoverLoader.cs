@@ -1070,6 +1070,18 @@ public static class Cover
     /// 阈值太小会在档位内反复重解码。</summary>
     public const double RedecodeFactor = 1.12;
 
+    /// <summary>
+    /// 单张封面的解码宽度硬上限。
+    /// ★★★ 请求侧(<see cref="LoadCoreUIAsync"/>)和重解码判据(Apply 尾部 / OnCoverSizeChanged)
+    ///   **必须共用这一个值**。曾经只有请求侧用了 Math.Min(1280, ...)，判据侧拿未封顶的
+    ///   `ActualWidth × DPI` 去比 —— 一旦封面块的物理像素宽超过 1280×1.12 = 1433.6，
+    ///   判据就恒为真：缓存命中 → 派 ApplyDecoded → 判"还不够清晰" → 再 LoadAsync，
+    ///   参数一模一样，永不收敛。实测(200% 缩放、动态详情封面块 778 DIP = 1556 px)：
+    ///   UI 线程被 Normal 优先级回调焊死，守护线程的 Background 探针饿死，
+    ///   日志只有"无响应 5.0 秒(未标记)"且永远没有"冻结结束"。
+    /// </summary>
+    private const int MaxDecodeWidth = 1280;
+
     /// <summary>纯函数(探针可断言): 显示物理需求是否已经明显超过已解码宽度。</summary>
     public static bool NeedsRedecode(double needPx, int decodedPx)
         => decodedPx > 0 && needPx > decodedPx * RedecodeFactor;
@@ -1198,7 +1210,9 @@ public static class Cover
             if (decoded <= 0) return;   // 首次解码还没落地, 那次本来就会按当前宽度算
             var dpi = VisualTreeHelper.GetDpi(border).DpiScaleX;
             if (dpi <= 0) dpi = 1.0;
-            if (NeedsRedecode(border.ActualWidth * dpi, decoded))
+            // ★ 显示需求同样夹到 MaxDecodeWidth: 超过上限的宽度永远解不出来，
+            //   不夹的话每次尺寸变化都会白发起一轮注定"还不够清晰"的加载。
+            if (NeedsRedecode(Math.Min(border.ActualWidth * dpi, MaxDecodeWidth), decoded))
                 _ = LoadAsync(border, url);
         }
         catch (Exception ex)
@@ -1246,7 +1260,7 @@ public static class Cover
             if (GetSource(border) != url) return; // 等待期间源变了/元素被丢弃, 放弃
         }
         var w = border.ActualWidth > 0
-            ? (int)Math.Min(1280, Math.Max(160, border.ActualWidth * dpi * 1.25))
+            ? (int)Math.Min(MaxDecodeWidth, Math.Max(160, border.ActualWidth * dpi * 1.25))
             : 480;
 
         // ★★ 快路径(2026-10-02, 用户报"切 tab 每次都重新加载封面"): 位图已经在内存缓存里,
@@ -1420,7 +1434,12 @@ public static class Cover
             {
                 var dpiNow = VisualTreeHelper.GetDpi(border).DpiScaleX;
                 if (dpiNow <= 0) dpiNow = 1.0;
-                if (NeedsRedecode(border.ActualWidth * dpiNow, img.PixelWidth))
+                // ★★★ 用"下一次请求会不会更大"来判断，而不是拿未封顶的显示需求去比。
+                //   requestedWidth 已经被 MaxDecodeWidth 封顶，所以 nextW > requestedWidth
+                //   一旦不成立就永久不再重解码 —— 单调、必然收敛，且与 DPI 缩放无关。
+                //   (旧写法只看 NeedsRedecode；封面物理宽 > 1433.6 px 时它恒为真 ⇒ 死循环)
+                var nextW = (int)Math.Min(MaxDecodeWidth, Math.Max(160, border.ActualWidth * dpiNow * 1.25));
+                if (nextW > requestedWidth && NeedsRedecode(border.ActualWidth * dpiNow, img.PixelWidth))
                     _ = LoadAsync(border, url);
             }
         }

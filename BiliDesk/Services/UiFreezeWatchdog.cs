@@ -123,8 +123,18 @@ public sealed class UiFreezeWatchdog
         DispatcherOperation op;
         try
         {
-            // Background 优先级: 不要插到渲染前面抢时间, 也不要在退出时排在最后跑不完。
-            op = _dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background);
+            // ★★★ 2026-12-15 从 Background(4) 提到 Input(5)。
+            //   Background 低于 Normal(9)/Render(7)/Input(5)：只要派发队列里持续有 Normal 回调
+            //   (封面重解码死循环、成批 InvokeAsync)，这个探针就排不上 —— 日志只剩
+            //   "无响应约 5.0 秒 (未标记)"且永远没有"冻结结束"，看着像死锁其实是饿死
+            //   (实测 dmp: 3,701 个 Pending 的 Normal 操作)。
+            // ★ 但要说清限制: Input 只是**降低**被背景类工作饿死的概率，仍然低于 Normal。
+            //   Normal 洪水照样能饿死它。所以看到这类记录时:
+            //     · 先看同一时段的 "[UI 延迟] 最近一分钟偏慢" 行 —— 有值且 max 很大 ⇒ 队列饱和(用户确实卡),
+            //       不是死锁;
+            //     · 两者都没有、且进程仍在 ⇒ 才更像真的堵在原生/COM 调用里。
+            //   判"是否真的没有执行任何托管代码"需要一份 dump 的 UI 线程栈，别靠这条日志下结论。
+            op = _dispatcher.InvokeAsync(() => { }, DispatcherPriority.Input);
         }
         catch
         {
