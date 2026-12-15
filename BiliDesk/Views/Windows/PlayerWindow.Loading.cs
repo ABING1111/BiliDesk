@@ -1928,16 +1928,19 @@ public partial class PlayerWindow : FluentWindow
             }, TaskScheduler.FromCurrentSynchronizationContext());
         }
 
-        var subtitles = entry?.SubtitlePaths ?? new List<string>();
+        var stem = Path.GetFileNameWithoutExtension(videoPath);
+        var subtitles = entry?.SubtitlePaths
+            .Where(file => DownloadSidecars.IsSubtitleFor(stem, file) && File.Exists(file))
+            .ToList() ?? new List<string>();
         if (subtitles.Count == 0)
         {
             // 旧记录没存路径: 按同名规则扫一遍, 有就用
             try
             {
                 var directory = Path.GetDirectoryName(videoPath) ?? "";
-                var stem = Path.GetFileNameWithoutExtension(videoPath);
                 if (Directory.Exists(directory))
                     subtitles = Directory.EnumerateFiles(directory, stem + ".*" + DownloadSidecars.SubtitleSuffix)
+                        .Where(file => DownloadSidecars.IsSubtitleFor(stem, file))
                         .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
                         .ToList();
             }
