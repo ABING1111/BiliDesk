@@ -77,7 +77,7 @@ public static class VideoDownloader
         // ★ 临时名带唯一后缀: 同一个视频同时下多档时, .part 也会撞名。
         //   ★ 2026-12-13: 断点续传要求临时名**稳定**, 所以不再每次随机 —— 改用任务 id,
         //     同一条任务重试/重启后仍能找到上次的 .part。
-        var part = path + "." + taskId + ".part";
+        var part = PartialPath(path, taskId);
 
         var record = existingRecord ?? new DownloadTaskRecord
         {
@@ -464,18 +464,7 @@ public static class VideoDownloader
     {
         var record = DownloadQueueStore.Instance.TryGet(taskId);
         if (record == null) return;
-        try
-        {
-            if (!string.IsNullOrEmpty(record.TargetPath))
-            {
-                CleanupPartials(record.TargetPath);
-                DownloadSidecars.DeleteFor(record.TargetPath);
-            }
-        }
-        catch
-        {
-            // 清理失败不影响索引删除
-        }
+        CleanupPartials(record);
         DownloadQueueStore.Instance.Remove(taskId);
     }
 
@@ -593,39 +582,20 @@ public static class VideoDownloader
         return Path.Combine(dir, stem + suffix);
     }
 
-    /// <summary>
-    /// 取消/失败时清理临时产物。
-    /// 除了主 .part, 还要扫同一前缀的 .v.part / .a.part / .tmp ——
-    /// 它们只在 DASH 分支里生成, 但那条分支的 finally 也可能因为异常顺序没跑到。
-    /// </summary>
-    /// <summary>
-    /// 删除一条任务的断点文件与附属文件(「放弃」时用)。
-    ///
-    /// ★ 注意与暂停/失败的区别: 那两种**必须保留** .part 才能续传,
-    ///   只有用户显式「放弃」或下载成功后才清理。
-    /// </summary>
+    private static string PartialPath(string target, string taskId) => $"{target}.{taskId}.part";
+
+    public static void CleanupPartials(DownloadTaskRecord record)
+    {
+        if (string.IsNullOrWhiteSpace(record.TargetPath) || string.IsNullOrWhiteSpace(record.Id)) return;
+        CleanupPartials(PartialPath(record.TargetPath, record.Id));
+    }
+
     private static void CleanupPartials(string part)
     {
         ResumableTransfer.TryDelete(part);
         ResumableTransfer.TryDelete(part + ".v.part");
         ResumableTransfer.TryDelete(part + ".a.part");
         ResumableTransfer.TryDelete(part + ".tmp");
-
-        // 断点续传的 .part 名带任务 id: 一并扫掉同目录下同目标的其它 .part
-        try
-        {
-            var dir = Path.GetDirectoryName(part);
-            var stem = Path.GetFileNameWithoutExtension(part);
-            if (string.IsNullOrEmpty(dir) || string.IsNullOrEmpty(stem)) return;
-            foreach (var file in Directory.EnumerateFiles(dir, stem + "*.part"))
-            {
-                try { File.Delete(file); } catch { /* 单个删不掉不影响结果 */ }
-            }
-        }
-        catch
-        {
-            // 清理失败只是留下几个临时文件
-        }
     }
 
     /// <summary>
