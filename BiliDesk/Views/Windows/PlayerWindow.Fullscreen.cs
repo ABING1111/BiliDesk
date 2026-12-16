@@ -39,6 +39,12 @@ public partial class PlayerWindow : FluentWindow
         // 进全屏前把常规几何落盘: 进全屏后 Width/Height 会变成全屏尺寸, 读不到可信值了。
         if (!_isFullscreen)
         {
+            // ★★ 同时记下"退出全屏要回到哪一种窗口状态"(2026-12-15, 用户报"窗口最大化后,
+            //   点视频全屏观看、再退出全屏, 窗口被还原/最小化")。
+            //   必须在**改任何状态之前**采: 全屏本身就是"最大化 + 收顶栏", 等进了全屏再问
+            //   WindowState 分不清"用户本来就最大化"和"全屏造成的最大化"。
+            //   ★ 小窗在上面已经退掉, 所以这里读到的就是用户真正想要的常规窗口状态。
+            _fullscreenReturnMaximized = WindowState == WindowState.Maximized;
             CaptureNormalPlacement();
             PersistNormalPlacement();
         }
@@ -186,7 +192,25 @@ public partial class PlayerWindow : FluentWindow
             // 退全屏要把窗口从最大化还原 —— 全屏就是靠"最大化 + 收顶栏"实现的。
             // ★ 这一句与 ApplyInfoPanelState 的顺序无关, 但**不能删**: 少了它退全屏后窗口
             //   会一直贴在整块显示器上(铺满窗口那个模式本身不改窗口状态)。
+            // ★★★ 还原到**哪一档**取决于进全屏之前(2026-12-15): 进全屏前是常规最大化 ⇒
+            //   这里必须最大化回去, 只有进全屏前本来就是常规窗口时才停在 Normal。
+            //   旧代码无条件落回 Normal, 用户的最大化就被这次全屏吞掉了。
+            // ★ 顺序仍是"先 Normal 再 Maximized": 上面刚把 MaximizeCoversTaskbar 翻回 false,
+            //   而 WM_GETMINMAXINFO 只在窗口开始最大化/缩放时发一次 —— 对已经最大化的窗口
+            //   直接重设 Maximized 不会重算(与进全屏那次同一个坑), 必须先退成 Normal。
             if (WindowState == WindowState.Maximized) WindowState = WindowState.Normal;
+            if (_fullscreenReturnMaximized)
+            {
+                // ★ 先记状态再改窗口状态: 下面 Maximized 触发的 OnStateChanged 会顺手把
+                //   "是否最大化"与几何一起落盘, 顺序反了会把 maximized=false 写进设置。
+                _windowWasMaximized = true;
+                WindowState = WindowState.Maximized;
+                // ★ 最大化态下 SyncCaptionForAcrylic 不补 WS_CAPTION(它只在 Normal 补),
+                //   而全屏期间这个样式位是摘掉的(见 SuppressCaptionForFullscreen):
+                //   不在这里补回来, 这个"仍是最大化"的窗口会一直缺它 —— DWM 的还原/最小化
+                //   过渡动画消失, 还会被外壳当成全屏窗口(任务栏贴边弹出失效, 见 issue #65)。
+                DwmInterop.RestoreCaption(this);
+            }
             // ★ 窗口状态**还原之后**要再同步一次 WS_CAPTION(2026-10-05): 上面那次 ApplyChrome 跑在
             //   "还是 Maximized"的时刻, 而"没开亚克力时补回 WS_CAPTION"只在 Normal 下做 ——
             //   不在还原后补这一下, 退全屏会永久丢掉系统最小化/最大化过渡动画。
@@ -224,6 +248,21 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>当前是否处于全屏(顶栏已收起、右侧信息栏已收成 0 宽)</summary>
     private bool _isFullscreen;
+
+    /// <summary>
+    /// 进全屏之前窗口是不是"常规最大化" —— 退出全屏时据此还原窗口状态(2026-12-15)。
+    ///
+    /// ★★★ 为什么必须显式记一个字段(用户报"窗口最大化后, 点视频全屏观看、再退出全屏,
+    ///   窗口会被还原/最小化"):
+    ///   全屏的实现是"最大化 + 收起顶栏 + 盖任务栏", 所以退出那一刻 <c>WindowState</c>
+    ///   一定是 <see cref="WindowState.Maximized"/>, 只读它**分不清**"用户进全屏前就最大化"
+    ///   与"全屏把窗口设成了最大化"。旧代码正是无条件 <c>WindowState = Normal</c>,
+    ///   于是每看一次全屏都会把用户的最大化吞掉 —— 表现就是退出全屏后窗口缩回常规尺寸。
+    /// ★ 只在**进全屏时**采一次(ToggleFullscreen), 退全屏(含 Esc / 鼠标侧键 / 详情栏展开
+    ///   这几条直接调 <see cref="ApplyFullscreen(bool)"/> 的路径)统一读这份记录。
+    /// ★ 窗口级状态、跨片保持(登记在 PersistentFields): 全屏里连播下一集, 退出时仍要回到最大化。
+    /// </summary>
+    private bool _fullscreenReturnMaximized;
 
     /// <summary>
     /// "铺满窗口"是否开着(2026-10-04 新增, 顶栏右上角那个按钮)。

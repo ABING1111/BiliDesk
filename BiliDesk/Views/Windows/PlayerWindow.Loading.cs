@@ -1623,6 +1623,9 @@ public partial class PlayerWindow : FluentWindow
         // ---- 2026-12-05 补登记(86b6c46 / 之前新增的窗口级字段, errors.txt 自检点名) ----
         // 上次是否最大化、边缘缩放是否临时放宽 MinWidth: 都是窗口级显示/交互态, 换片不该清。
         nameof(_windowWasMaximized), nameof(_edgeResizeMinWidthRelaxed),
+        // 进全屏前是否常规最大化(2026-12-15): 窗口级显示态, 全屏里连播下一集也要保持 ——
+        // 退出全屏靠它决定回最大化还是回普通窗口(见 ApplyFullscreenLayout)。
+        nameof(_fullscreenReturnMaximized),
         // 直播连接代次(单调递增, 用来作废还挂在 await 里的旧重连任务 —— 与 _mediaEpoch/_loadGen 同理, 不能清)。
         nameof(_liveConnectionGen),
         // 播放缓存会话"每窗口只尝试建一次"的闸: 与窗口级的 _playCacheSession 配对, 换片不清。

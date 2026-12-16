@@ -85,6 +85,12 @@ public partial class PlayerWindow : FluentWindow
             ApplyFullscreen(false);
         }
 
+        // ★★ 退出全屏可能把窗口还原成**最大化**(进全屏前用户就是最大化, 见
+        //   ApplyFullscreenLayout 的说明), 而下面要直接写 Width/Height/Left/Top ——
+        //   那些值在最大化窗口上**不生效**, 小窗会停在整屏尺寸。所以这里必须先落回 Normal。
+        //   (用户"最大化 → 点小窗"这条直达路径同理: 旧代码在这里也没退最大化, 小窗一样缩不下来。)
+        if (WindowState == WindowState.Maximized) WindowState = WindowState.Normal;
+
         // ★ 详情栏展开与小窗互斥(2026-11-28): 小窗里信息栏整个 Collapsed,
         //   带着展开态进去只会留下"视频列 0 宽 + 面板不可见"的空窗口。
         if (_isInfoExpand)
