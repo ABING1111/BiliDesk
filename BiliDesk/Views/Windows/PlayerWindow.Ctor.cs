@@ -288,7 +288,13 @@ public partial class PlayerWindow : FluentWindow
             try { _mp.Mute = false; } catch { }
             // ★ 2026-12-05(issue #150): Playing 时 aout 已就绪, 明确告知音频掉线看门狗"本片有音频"。
             //   兜住"音频只响了不到一个 1s 采样周期就掉了"的极端时序(否则可能一次都没采样到 Volume>=0)。
-            _audioOutagePolicy.NoteAoutReady();
+            // ★★ 2026-12-16: 必须以原生音量读回 >=0 为准 —— 实测 Playing 时 aout 经常还没就绪
+            //   (日志里 [Audio] 原生音量=-1 很常见)。无条件 NoteAoutReady 会把"还没建好"记成
+            //   "曾经有过音频", 之后 aout 慢两三秒就会被 AudioOutagePolicy 误判成掉线并自动重建。
+            //   后续每秒的 Volume 采样仍会在真正读到 >=0 时置 _sawAout(见 AudioOutagePolicy.Tick)。
+            var aoutReady = false;
+            try { aoutReady = _mp.Volume >= 0; } catch { }
+            if (aoutReady) _audioOutagePolicy.NoteAoutReady();
             LogAudioStateOnce();
             // ★★★ 2026-11-19(issue #88 / #93): 续播位置先按**真实流长**校验/夹取, 再决定要不要 seek。
             //   旧代码直接 `_mp.Time = resume`: 目标落在片尾/超过流长时会立刻触发假 EOF,

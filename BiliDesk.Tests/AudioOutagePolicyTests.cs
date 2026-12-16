@@ -264,4 +264,29 @@ public class AudioOutagePolicyTests
         for (var sec = 0; sec < 10; sec++)
             Assert.Equal(AudioOutageAction.None, Tick(p, sec, 0, -1));
     }
+
+    [Fact]
+    public void 起播即掉轨_从未采样到选中音轨也能判掉线()
+    {
+        // 2026-12-16: 旧实现要求先采样到一次 _sawTrack=true 才认 trackDeselected;
+        // 若音轨在第一拍每秒采样前就被丢成 -1, 会永久漏报。AudioTrackCount>1(含 Disable)
+        // 本身即可证明存在真实音频 ES。
+        var p = new AudioOutagePolicy();
+        Assert.Equal(AudioOutageAction.None, Tick(p, 0, 2, 100, audioTrack: -1));
+        Assert.Equal(AudioOutageAction.None, Tick(p, 1, 2, 100, audioTrack: -1));
+        Assert.Equal(AudioOutageAction.None, Tick(p, 2, 2, 100, audioTrack: -1));
+        Assert.Equal(AudioOutageAction.Rebuild, Tick(p, 3, 2, 100, audioTrack: -1));
+        Assert.Equal(1, p.Rebuilds);
+    }
+
+    [Fact]
+    public void 只有Disable项且没有任何音频证据时不误判()
+    {
+        // trackCount==1 不足以证明有真实音轨(不能把纯视频/无音轨误判成 trackDeselected)。
+        var p = new AudioOutagePolicy();
+        for (var sec = 0; sec < 8; sec++)
+            Assert.Equal(AudioOutageAction.None, Tick(p, sec, 1, -1, audioTrack: -1));
+        Assert.Equal(0, p.SoftResets);
+        Assert.Equal(0, p.Rebuilds);
+    }
 }
