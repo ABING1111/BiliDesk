@@ -33,8 +33,9 @@ public enum AudioOutageAction
 /// ★ 本类改用三个**不依赖 MediaStats、且经本仓库验证可靠**的原生读数:
 ///   · <c>MediaPlayer.AudioTrackCount</c>  —— 已选的音轨数; 掉到 0 = 音频 ES 没了。
 ///   · <c>MediaPlayer.AudioTrack</c>       —— 当前选中音轨; 掉回 <c>-1</c> = 音轨被丢回"没选"。
-///     2026-12-05 现场实测: 此时 `Volume` 仍能读到值、`AudioTrackCount` 仍为 2, 但
-///     `HealAudioIfDead` 反复 `SetAudioTrack(0)` 返回 **False** —— 只有重建 input 才救得回来。
+///     2026-12-05 现场实测: 此时 `Volume` 仍能读到值、`AudioTrackCount` 仍为 2, 且当时的
+///     `HealAudioIfDead` 用硬编码 <c>SetAudioTrack(0)</c> 反复返回 **False**(0 是视频 ES 的 ID,
+///     音频 ES 实为 1, 2026-12-16 已改用真实音轨 ID); 持续 3 秒仍选不回来时只有重建 input 可靠。
 ///   · <c>MediaPlayer.Volume</c>           —— **没有 aout 时纯原生 getter 返回 -1**
 ///     (见 PlayerWindow.Controls.cs 里 _volumeCache 的长注释)。这是"音频输出还在不在"的指纹。
 ///   ★ 特意**不用** <c>MediaPlayer.Mute</c>: 本机 LibVLCSharp 3.8 上它读数不可靠
@@ -151,20 +152,24 @@ public sealed class AudioOutagePolicy
             _settleUntil = -1;
         }
 
-        // 从没见过任何音频链证据: 纯视频 / 还没起播 —— 不判(纯静音视频天然免疫)。
-        if (!_sawAout && !_sawTrack)
+        // 掉线判据(各自用"曾出现过"做闸, 避免起播阶段 aout/音轨尚未就绪被误判):
+        //   · 曾有 aout、现在 Volume<0                      → aout 没了;
+        //   · 曾有音频证据、现在 AudioTrackCount==0         → 音频 ES 没了;
+        //   · 现在 AudioTrackCount>1(含 Disable)且 AudioTrack<-1 → ★ issue #150 现场指纹。
+        //     ★ 2026-12-16: 第三种不再要求 _sawTrack —— 如果音轨在第一次每秒采样之前就掉了,
+        //       _sawTrack 永远为 false, 原来会永久漏报。AudioTrackCount 含 Disable 项, >1
+        //       本身就能证明存在真实音频 ES(纯视频 count==0 天然免疫)。
+        var trackDeselected = trackCount > 1 && audioTrack == -1;
+
+        // 从没见过任何音频链证据、也不在"有真实音轨却未选中"的指纹里: 纯视频 / 还没起播 —— 不判。
+        if (!_sawAout && !_sawTrack && !trackDeselected)
         {
             _outageSince = -1;
             return AudioOutageAction.None;
         }
 
-        // 掉线判据(各自用"曾出现过"做闸, 避免起播阶段 aout/音轨尚未就绪被误判):
-        //   · 曾有 aout、现在 Volume<0                → aout 没了;
-        //   · 曾有音轨、现在 AudioTrackCount==0        → 音频 ES 没了;
-        //   · 曾有选中音轨、现在 AudioTrack 被丢回 -1  → ★ issue #150 现场指纹(重选还失败)。
         var volumeLost = _sawAout && nativeVolume < 0;
-        var tracksLost = _sawTrack && trackCount == 0;
-        var trackDeselected = _sawTrack && trackCount > 0 && audioTrack == -1;
+        var tracksLost = (_sawTrack || _sawAout) && trackCount == 0;
         var outage = volumeLost || tracksLost || trackDeselected;
         if (!outage)
         {
@@ -190,8 +195,8 @@ public sealed class AudioOutagePolicy
         if (nowMs - _outageSince < OutageAfterMs) return AudioOutageAction.None;
 
         // 到阈值: 按预算决定动作。
-        // ★ trackDeselected: HealAudioIfDead 在本拍之前已反复 SetAudioTrack(0) 且返回 False,
-        //   再"廉价重选"没有意义 —— 直接重建 input(唯一被实测能恢复的手段)。
+        // ★ trackDeselected: 音轨被丢回 -1 已持续 3 秒 —— 心跳里的 HealAudioIfDead 已用真实
+        //   音轨 ID 尝试过重选仍没回来, 再"廉价重选"没有意义 —— 直接重建 input(唯一被实测能恢复的手段)。
         // ★ 其余(trackCount==0 / aout 没了): 先试一次廉价重选, 不灵再升级重建。
         var maySoftReset = trackCount > 0 && !trackDeselected;
         if (maySoftReset && !_softResetThisEpisode && _softResets < MaxSoftResets)

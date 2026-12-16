@@ -382,7 +382,8 @@ public partial class PlayerWindow : FluentWindow
         {
             WriteLibVLCDebug(
                 $"[Audio] bvid={_currentBvid} cid={_currentCid} qn={_currentQn} " +
-                $"音轨数={_mp.AudioTrackCount} 原生音量={_mp.Volume} 应用音量={_volumeCache} " +
+                $"音轨数={_mp.AudioTrackCount} 当前音轨={_mp.AudioTrack} " +
+                $"原生音量={_mp.Volume} 应用音量={_volumeCache} " +
                 $"独立音轨={(string.IsNullOrEmpty(_lastAudioUrl) ? "无(单文件源)" : "有")}\n");
         }
         catch { /* 诊断信息拿不到就算了, 绝不影响播放 */ }

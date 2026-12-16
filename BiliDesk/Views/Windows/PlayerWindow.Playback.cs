@@ -376,6 +376,31 @@ public partial class PlayerWindow : FluentWindow
         // 同样必须在跳转看门狗的 `return` 之前: 拖动的拍子要喂给 policy 清窗口。
         UpdateAudioHealthDetector(inSeekGrace);
 
+        // ★ 2026-12-16: 这两个"每次心跳都要跑"的恢复必须放在下面跳转看门狗的 return 之前,
+        //   否则一旦进入 pending 等待分支就整段被跳过。配合"Length<=0 时看门狗不能静默停摆"
+        //   (见下一个 if), 保证 MuteForSeek 打的 seek 静音不会因为 pending 永不清而永久无声。
+        // ★ seek 后音量写回被 aout 就绪窗口吞掉的延迟补写(没排队时零开销)
+        RestoreVolumeWhenReady();
+        // ★ seek 静音"该恢复却没恢复"的兜底(2026-12-05, issue #150): 防音量被永久钉在 0。
+        EnforceSeekMuteRecovery();
+
+        // ★★ 2026-12-16: LibVLC 的 Length 在聆听态音轨单流 / 起播过渡期会读回 0, 原来看门狗
+        //   条件含 `_mp.Length > 0`, 于是整段看门狗被静默跳过 —— `_pendingSeekMs` 永远不会被清,
+        //   `_seekMuteSavedVolume` 也就永远等不到 ClearSeekWatchdog → RestoreVolumeAfterSeek,
+        //   表现正是"声音突然没了(音量钉在 0), 拖一下进度条/重建 input 才回来"。
+        //   时长读不回时无法判定落点, 但超过确认上限必须放弃 pending 并恢复音量。
+        if (_pendingSeekMs >= 0 && !_isSeeking && !_ended && _mp.Length <= 0)
+        {
+            var nowNoLength = Environment.TickCount64;
+            if (nowNoLength - _seekIssuedAt >= SeekConfirmTimeoutMs)
+            {
+                WriteLibVLCDebug(
+                    $"[Seek] 时长未知(Length<=0)导致看门狗无法确认落地, " +
+                    $"超时({SeekConfirmTimeoutMs}ms) → 清理 pending 并恢复音量\n");
+                ClearSeekWatchdog();
+            }
+        }
+
         // ---- 跳转看门狗: 目标迟迟没到位就重发 seek, 等待久了给缓冲提示 ----
         if (_pendingSeekMs >= 0 && !_isSeeking && !_ended && _mp.Length > 0)
         {
@@ -590,10 +615,6 @@ public partial class PlayerWindow : FluentWindow
 
         // ---- 播放中途卡顿(网络缓冲)检测: 与"跳转"无关, 纯播放中卡住 ----
         UpdateStallDetector(inSeekGrace);
-        // ★ seek 后音量写回被 aout 就绪窗口吞掉的延迟补写(没排队时零开销)
-        RestoreVolumeWhenReady();
-        // ★ seek 静音"该恢复却没恢复"的兜底(2026-12-05, issue #150): 防音量被永久钉在 0。
-        EnforceSeekMuteRecovery();
 
         if (_mp.Length > 0 && !inSeekGrace)
         {
@@ -766,8 +787,10 @@ public partial class PlayerWindow : FluentWindow
     ///   ① 在播放且不在拖动/等待 seek —— 排除过渡期;
     ///   ② 距上次检查超过宽限期 —— 避免对同一次过渡反复操作;
     ///   ③ 音轨数 >0 而 AudioTrack == -1 —— "有轨道却没选"就是那个竞态的指纹。
-    /// 修复动作 = SetAudioTrack(0) 把第一条音轨选回来(单音轨片源恒正确;
-    /// 多音轨片源 libvlc 本来就默认选 0)。只打一次日志, 避免刷爆 vlc-debug.txt。
+    /// 修复动作 = 从 AudioTrackDescription 里挑一条**真实的音轨 ID** 选回来(跳过 -1 Disable;
+    /// 之前正在播的优先)。★ 不能写死 0(2026-12-16 实测): libvlc_audio_set_track 的参数是
+    /// track ID 不是下标; 视频+音频输入里视频 ES 占 0、音频 ES 是 **1**, SetAudioTrack(0)
+    /// 恒返回 false, 等于"自愈"一次都没成功过。只打一次日志, 避免刷爆 vlc-debug.txt。
     /// </summary>
     /// <param name="why">调用点标签, 进诊断日志</param>
     private void HealAudioIfDead(string why)
@@ -782,11 +805,36 @@ public partial class PlayerWindow : FluentWindow
             if (!_mp.IsPlaying || _isSeeking || _pendingSeekMs >= 0) return;
             if (_mp.AudioTrackCount <= 0) return;          // 本来就没有音轨(纯视频/直播占位), 无事可做
             if (_mp.AudioTrack != -1) return;              // 音轨选着呢, 一切正常
-            var ok = _mp.SetAudioTrack(0);
+            var targetId = ResolveRecoverableAudioTrackId();
+            if (targetId < 0) return;                      // 描述里没有任何真实音轨可选
+            var ok = _mp.SetAudioTrack(targetId);
             WriteLibVLCDebug(
-                $"[Audio] 自愈: 检出音轨掉线({why}, tracks={_mp.AudioTrackCount}) → SetAudioTrack(0)={ok}\n");
+                $"[Audio] 自愈: 检出音轨掉线({why}, tracks={_mp.AudioTrackCount}) → SetAudioTrack({targetId})={ok}\n");
         }
         catch { /* 播放器已失效就算了 */ }
+    }
+
+    /// <summary>
+    /// 取当前媒体可用的真实音轨 ID(优先 <paramref name="preferredId"/>, 否则描述里第一条 &gt;=0 的)。
+    /// 读不到返回 -1。★ 这就是 2026-12-16 修掉「SetAudioTrack(0) 恒失败」的入口:
+    /// AudioTrackDescription 实测为 <c>[-1:Disable, 1:Track 1]</c>, 真实音轨 ID 是 1。
+    /// </summary>
+    private int ResolveRecoverableAudioTrackId(int preferredId = AudioTrackSelection.DisableTrackId)
+    {
+        try
+        {
+            if (_mp == null) return AudioTrackSelection.DisableTrackId;
+            var descriptions = _mp.AudioTrackDescription;
+            if (descriptions == null || descriptions.Length == 0)
+                return AudioTrackSelection.DisableTrackId;
+            var ids = new List<int>(descriptions.Length);
+            foreach (var d in descriptions) ids.Add(d.Id);
+            return AudioTrackSelection.Pick(ids, preferredId);
+        }
+        catch
+        {
+            return AudioTrackSelection.DisableTrackId;
+        }
     }
 
     // ------------------------------------------------------------ seek 静音
@@ -891,25 +939,38 @@ public partial class PlayerWindow : FluentWindow
     ///   <c>OnVolumeChanged</c>/<c>SetVolume</c> 里"seek 静音期间不许出声"的分支再写回 0 ——
     ///   正是用户报的"调音量无效"。这里给一个和看门狗无关的兜底: 只要已经**没有待确认的 seek**
     ///   (<c>_pendingSeekMs &lt; 0</c>)却仍处于静音态并持续一小会儿, 就强行恢复。
+    ///
+    /// ★★ 2026-12-16: 再补一条与 pending / <c>_isSeeking</c> 解耦的硬上限
+    ///   <see cref="SeekMuteHardCapMs"/> —— 原先只认 `_pendingSeekMs &lt; 0`, 一旦 pending 卡住
+    ///   (Length 读回 0 / 用户按住进度条未松手), 这条兜底自己也被堵死。超过硬上限后无论
+    ///   pending 是否还在都恢复音量: 宁可声音先于画面, 也不能让用户一直对着无声画面。
     /// </summary>
+    private const long SeekMuteHardCapMs = 10_000;
+
     private void EnforceSeekMuteRecovery()
     {
         if (_closing || _mp == null) return;
+        var now = Environment.TickCount64;
+        var hardCap = _seekMuteSavedVolume >= 0 && _seekIssuedAt >= 0
+                      && now - _seekIssuedAt >= SeekMuteHardCapMs;
         var stuck = _seekMuteSavedVolume >= 0 && _pendingSeekMs < 0 && !_isSeeking && !_ended;
-        if (!stuck)
+        if (!stuck && !hardCap)
         {
             _seekMuteStuckSince = -1;
             return;
         }
-        var now = Environment.TickCount64;
-        if (_seekMuteStuckSince < 0)
+        if (!hardCap)
         {
-            _seekMuteStuckSince = now;
-            return;
+            if (_seekMuteStuckSince < 0)
+            {
+                _seekMuteStuckSince = now;
+                return;
+            }
+            if (now - _seekMuteStuckSince < 1_500) return;
         }
-        if (now - _seekMuteStuckSince < 1_500) return;
         WriteLibVLCDebug(
-            $"[Audio] seek 静音超过 1.5s 仍未恢复(pending={_pendingSeekMs}, saved={_seekMuteSavedVolume}) → 强制恢复音量\n");
+            $"[Audio] seek 静音超过上限仍未恢复(pending={_pendingSeekMs}, saved={_seekMuteSavedVolume}, " +
+            $"hardCap={hardCap}) → 强制恢复音量\n");
         _seekMuteStuckSince = -1;
         RestoreVolumeAfterSeek();
     }
@@ -1415,6 +1476,29 @@ public partial class PlayerWindow : FluentWindow
         try { hasAudio = trackCount > 0 && audioTrack != -1; }
         catch { /* 原生对象可能正在拆解 */ }
 
+        // ★★ 2026-12-16: 原生音量与权威值漂移校正。
+        //   aout 未就绪时 libvlc_audio_set_volume 会被静默丢弃(Playing 时原生音量=-1 很常见),
+        //   等 aout 真正建好后可能停在旧值/0, 表现就是"画面正常却没声/音量不对", 直到下一次
+        //   seek 触发 RestoreVolumeAfterSeek 才恢复。这里每秒核对一次: 只要 aout 存在
+        //   (Volume>=0)、没有 seek 静音在途、用户不是故意静音(权威值 >0), 就把原生音量拉回
+        //   权威值并读回确认; 写入仍失败就下一拍继续, 不再依赖 8 秒补写窗口是否恰好命中。
+        if (nativeVolume >= 0 && _volumeCache > 0 && _seekMuteSavedVolume < 0
+            && !_isSeeking && _pendingSeekMs < 0 && !inSeekGrace)
+        {
+            if (nativeVolume != _volumeCache)
+            {
+                try
+                {
+                    _mp.Volume = _volumeCache;
+                    var reconciled = _mp.Volume;
+                    if (reconciled == _volumeCache)
+                        WriteLibVLCDebug(
+                            $"[Audio] 原生音量漂移已校正(native={nativeVolume}, want={_volumeCache})\n");
+                }
+                catch { /* 原生对象可能正在拆解, 下一拍再试 */ }
+            }
+        }
+
         // 允许判定的条件: 正在播 + 不在任何"过渡/别的自愈"里 + 正常速率。
         // ★ SetRate 会让 libvlc 丢掉整个音频输出缓冲(见 Playback 里倍速那段的实测),
         //   长按倍速/非 1x 期间必然出现 LostAudioBuffers 增长 —— 不排除会天天误判。
@@ -1430,6 +1514,21 @@ public partial class PlayerWindow : FluentWindow
                            && !_ended;
         }
         catch { baseEligible = false; }
+
+        // ★ 2026-12-16: 掉线兜底(AudioOutagePolicy)看的不是缓冲区计数, 不需要被"非 1x 倍速"
+        //   排除 —— 原来复用 baseEligible 导致用户开 1.25x/1.5x/2x 时音轨掉线/音量消失也永不
+        //   自愈(HealAudioIfDead 只救 AudioTrack==-1, 救不了 aout 消失/音轨数归零)。
+        //   3 秒持续阈值足够过滤变速瞬间的 aout 抖动。
+        var outageEligible = false;
+        try
+        {
+            outageEligible = playing
+                             && !_isSeeking && _pendingSeekMs < 0 && !inSeekGrace
+                             && !_switchingQuality && !_stallRecoveryInFlight && !_voutRecoveryInFlight
+                             && !_audioRecoveryInFlight && !_isFastForwarding
+                             && !_ended;
+        }
+        catch { outageEligible = false; }
 
         // ---- 第一层: MediaStats 音频计数(卡顿 / 输出卡住) ----
         var stats = ReadAudioStats();
@@ -1466,7 +1565,7 @@ public partial class PlayerWindow : FluentWindow
         // ★ 即使上面拿不到统计(最常见于 input-slave), 这一层也能靠 AudioTrackCount/Volume 发现
         //   "曾经有过音频、后来 aout 没了", 从而自动恢复, 而不是永久无声。也正因为如此,
         //   它必须放在"stats == null 直接 return"之外 —— 那正是需要它的时刻。
-        var outage = _audioOutagePolicy.Tick(now, baseEligible, trackCount, audioTrack, nativeVolume);
+        var outage = _audioOutagePolicy.Tick(now, outageEligible, trackCount, audioTrack, nativeVolume);
         if (outage != AudioOutageAction.None)
             ExecuteAudioOutageAction(outage, trackCount, audioTrack, nativeVolume);
     }
@@ -1485,7 +1584,14 @@ public partial class PlayerWindow : FluentWindow
                     $"rate={SafeRate()} listen={_isListenMode} " +
                     $"{AudioOutputProfile.Describe(VlcCore.CurrentAudioResampler())}\n");
                 DiagnosticsState.Note($"音频自愈: 重选音轨(第 {_audioPolicy.SoftResets} 次)");
-                PerformAudioSoftReset();
+                if (!PerformAudioSoftReset())
+                {
+                    // ★ 2026-12-16: 廉价手段失败(例如输入线程/轨道列表正处于过渡态)不能收手等
+                    //   AudioOutagePolicy 3 秒后再动 —— 立刻走重建 input, 与用户拖进度条触发
+                    //   缓冲重建等价, 避免音轨停在 -1 的几秒无声。
+                    DiagnosticsState.Note("音频自愈: 重选音轨失败，立即重建 input");
+                    _ = RecoverFromAudioAsync(posMs);
+                }
                 break;
 
             case AudioHealthAction.Rebuild:
@@ -1524,7 +1630,11 @@ public partial class PlayerWindow : FluentWindow
                     $"tracks={trackCount} track={audioTrack} volume={nativeVolume} pos={CurrentPlaybackMs()}ms " +
                     $"listen={_isListenMode} {AudioOutputProfile.Describe(VlcCore.CurrentAudioResampler())}\n");
                 DiagnosticsState.Note($"音频掉线自愈: 重选音轨(第 {_audioOutagePolicy.SoftResets} 次)");
-                PerformAudioSoftReset();
+                if (!PerformAudioSoftReset())
+                {
+                    DiagnosticsState.Note("音频掉线自愈: 重选音轨失败，立即重建 input");
+                    _ = RecoverFromAudioAsync(CurrentPlaybackMs());
+                }
                 break;
 
             case AudioOutageAction.Rebuild:
@@ -1576,22 +1686,59 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 廉价音频重建: 重新选择音轨。`libvlc_audio_set_track` 对**同一个** id 是空操作,
-    /// 所以先取消选择(-1)再选回 0 —— 这会重建 aout 的协商, 相当于用户"拖一下进度条"
+    /// 所以先取消选择(-1)再选回 —— 这会重建 aout 的协商, 相当于用户"拖一下进度条"
     /// 触发的那次音频重同步, 但不动 input、不动播放位置。
     ///
-    /// ★ 失败一律忽略: 这只是"先试试便宜的办法", 不行还有 Rebuild 兜底。
+    /// ★★★ 2026-12-16 修「自动重选音轨把声音彻底关掉」:
+    ///   这里原来写死 <c>SetAudioTrack(0)</c> 当"第一条音轨"。但 LibVLC 的
+    ///   libvlc_audio_set_track 收的是 **track ID**(audio-es 的 i_id), 不是 0 基下标:
+    ///   B 站 DASH 双流与普通 MP4 都是视频 ES 占 ID 0、音频 ES 占 **ID 1**
+    ///   (AudioTrackDescription 实测 <c>[-1:Disable, 1:Track 1]</c>)。
+    ///   结果 SetAudioTrack(-1) 成功把音轨禁用, SetAudioTrack(0) 因 ID 不存在返回 false,
+    ///   音轨就永久停在 -1 = 彻底无声(画面/时间/音量都正常), 直到重建 input 才恢复 ——
+    ///   也就是用户报的"突然没声音, 拖一下进度条触发缓冲后才恢复"。
+    ///   现在改成选回当前真实 track ID; 失败时用回读值核对并立即返回 false 交给重建兜底。
     /// </summary>
-    private void PerformAudioSoftReset()
+    /// <returns>true = 音轨已恢复选中; false = 没恢复, 调用方应立即重建 input</returns>
+    private bool PerformAudioSoftReset()
     {
         try
         {
-            if (_mp == null) return;
-            if (_mp.AudioTrackCount <= 0) return;
-            try { _mp.SetAudioTrack(-1); } catch { }
-            // 选回第一条(单音轨片源恒正确; 多音轨片源 libvlc 本来就默认选 0)
-            _mp.SetAudioTrack(0);
+            if (_mp == null) return false;
+            var trackCount = _mp.AudioTrackCount;
+            if (trackCount <= 0) return false;
+
+            var current = _mp.AudioTrack;
+            // 优先选回正在播的那条; 若已经是 -1(掉线态)则按描述列表挑第一条真实音轨。
+            var targetId = current >= 0 ? current : ResolveRecoverableAudioTrackId();
+            if (targetId < 0) return false;
+
+            if (current >= 0)
+            {
+                try { _mp.SetAudioTrack(AudioTrackSelection.DisableTrackId); } catch { }
+            }
+            var ok = false;
+            try { ok = _mp.SetAudioTrack(targetId); } catch { }
+            if (!ok)
+            {
+                // 个别情况下第一次会撞上过渡期: 用同一个真实 ID 再试一次并核对回读值
+                try { ok = _mp.SetAudioTrack(targetId); } catch { }
+            }
+            var applied = -2;
+            try { applied = _mp.AudioTrack; } catch { }
+            if (!ok || applied < 0)
+            {
+                WriteLibVLCDebug(
+                    $"[Audio] 重选音轨失败(tracks={trackCount} current={current} target={targetId} " +
+                    $"ok={ok} applied={applied}) → 交给重建兜底\n");
+                return false;
+            }
+            return true;
         }
-        catch { /* 播放器已失效就算了 */ }
+        catch
+        {
+            return false;   /* 播放器已失效就算了, 交给重建兜底 */
+        }
     }
 
     /// <summary>
