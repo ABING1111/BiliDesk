@@ -56,6 +56,11 @@ public static class RichTextBuilder
     {
         if (text.Length == 0) return;
 
+        // ★ 2026-12-15 修 issue #175: 组合用记号(U+3099 等)紧跟在一个字符后面时,
+        //   WPF 的 PTS 会把它当合法断点 → RenderSimpleLines 的 Line length 断言 FailFast。
+        //   给这类 grapheme cluster 加一个 WORD JOINER 就断不开。(见 GuardCombiningMarks)
+        text = GuardCombiningMarks(text);
+
         // 快路径: 绝大多数评论没有 unicode emoji, 不切分、不建额外 Run, 保持原来的排版开销。
         if (!ContainsEmoji(text))
         {
@@ -169,6 +174,72 @@ public static class RichTextBuilder
             if (IsEmojiRune(rune.Value)) return true;
         return false;
     }
+
+    /// <summary>WORD JOINER: 零宽、不可见、禁止在其两侧断行。</summary>
+    private const char WordJoiner = '\u2060';
+
+    /// <summary>
+    /// 给含**组合用记号**的 grapheme cluster 里每个组合用记号前插一个 WORD JOINER。
+    ///
+    /// ★★★ 2026-12-15 修 issue #175「观看特定视频出现闪退」的根因在这里:
+    ///   该视频有一条楼中楼回复，正文以「回复 @゙゙哈 :…」开头 —— 昵称第一个字符是
+    ///   U+3099 COMBINING KATAKANA-HIRAGANA VOICED SOUND MARK（组合用记号，Mn）。
+    ///   WPF 的 PTS 把这串组合符前面当成**合法断点**，分行后重新 FormatLine 得到的
+    ///   line.SafeLength 与 PTS 的 lineDesc.dcpLim - lineDesc.dcpFirst 不符 →
+    ///   <c>TextParaClient.RenderSimpleLines</c> 的
+    ///   <c>Invariant.Assert(line.SafeLength == lineDesc.dcpLim - lineDesc.dcpFirst,
+    ///   "Line length is out of sync")</c> → Environment.FailFast（事件 1025，故障模块
+    ///   WindowsBase.dll，不可 catch）→ 进程直接消失。用户看到的就是"卡加载，后闪退"。
+    ///   ★ 探针实测复现条件:
+    ///     · 同一段文字、同一宽度(304)下，只有内置字体栈(DouyinSans/HarmonyOS)会崩，
+    ///       换成系统字体栈就不崩 —— 所以不能改成全局换字体（观感会变）。
+    ///     · 去掉/替换这两个 U+3099 就不崩；把 U+3099 接到别的字后面也一样崩(@ 无关)。
+    ///     · 在组合符前插 U+2060 WORD JOINER 后，同一段文字/同一字体/同一宽度 正常排版。
+    ///   ★ 为什么要放在 <see cref="AppendInlines"/> 这一个总入口:
+    ///     评论正文(普通段/@提及/链接文字)、楼中楼前缀、私信气泡、动态正文……
+    ///     全部都会走这里，一处兜住所有文本来源。
+    ///   ★ 只给**非 emoji 的 cluster** 加: emoji cluster 里的 U+FE0F/ZWJ 也是 Mn/Cf，
+    ///     一旦被 WJO 切开，会让 <see cref="IsEmojiCluster"/> 的 emoji 字体回退路径失灵。
+    /// </summary>
+    public static string GuardCombiningMarks(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return text;
+        if (!HasCombiningMark(text)) return text;
+
+        var sb = new StringBuilder(text.Length + 8);
+        var changed = false;
+        var e = StringInfo.GetTextElementEnumerator(text);
+        while (e.MoveNext())
+        {
+            var cluster = (string)e.Current;
+            if (cluster.Length <= 1 || IsEmojiCluster(cluster))
+            {
+                sb.Append(cluster);
+                continue;
+            }
+            for (var i = 0; i < cluster.Length; i++)
+            {
+                if (i > 0 && IsCombiningMark(cluster[i]) && cluster[i - 1] != WordJoiner)
+                {
+                    sb.Append(WordJoiner);
+                    changed = true;
+                }
+                sb.Append(cluster[i]);
+            }
+        }
+        return changed ? sb.ToString() : text;
+    }
+
+    private static bool HasCombiningMark(string text)
+    {
+        foreach (var ch in text)
+            if (IsCombiningMark(ch)) return true;
+        return false;
+    }
+
+    private static bool IsCombiningMark(char ch)
+        => CharUnicodeInfo.GetUnicodeCategory(ch) is
+            UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
 
     /// <summary>
     /// 这个 grapheme cluster 是不是 emoji(需要用 emoji 字体单独渲染)。
