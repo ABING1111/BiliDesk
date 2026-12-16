@@ -67,6 +67,23 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     protected override FrameworkElement? ScaleRoot => InfoPanel;
 
+    /// <summary>
+    /// 播放器**永不使用**窗口背景材质(云母/亚克力), 一律实色底(2026-12-16)。
+    ///
+    /// ★ 修的是用户报的「打开特殊材质时, 播放器背景页有概率是特殊材质」:
+    ///   材质开启时 <c>GlassFrameThickness = -1</c> 把整个客户区变成 DWM 玻璃区, 而播放器里
+    ///   装着 libvlc 的视频 <c>HwndHost</c> —— 玻璃区 + HwndHost 在 WPF 里是已知的随机
+    ///   闪烁/穿透组合(dotnet/wpf#1176)。原来只在 resize 期间临时停材质
+    ///   (<see cref="PlayerWindow"/> 的 SuspendBackdropForResize), 但"刚打开就露材质"发生在
+    ///   resize 之外, 那套闸门盖不住 ⇒ 干脆不给这个窗口申请材质(见 FluentWindow.AllowBackdropMaterial)。
+    /// ★ 连带的页面底色: 页面底原来挂 AppBackgroundBrush, 而它在材质下会被 ThemeService
+    ///   换成"壁纸色调 + 半透明"(见 ComputeSurfaceColors) —— 窗口不申请材质了, 页面底却还是
+    ///   材质色, 播放器看起来仍然是"特殊材质" ⇒ 页面底改用不吃材质覆盖的
+    ///   PlayerPageBackgroundBrush(见 Colors.*.xaml 同名键与 PlayerLightThemeContractTests)。
+    /// ★ 不要为了"好看一点"把这里改回 true: 那等于把 HwndHost + 玻璃区那个随机瑕疵放回来。
+    /// </summary>
+    protected override bool AllowBackdropMaterial => false;
+
     private readonly LibVLC _libVLC;
     private readonly MediaPlayer _mp;
     private readonly DispatcherTimer _progressTimer;

@@ -115,7 +115,7 @@ public partial class PlayerWindow : FluentWindow
 
             // ★ 第一步必须是它: 底色先黑, 后面收缩/放大暴露出来的区域才不会是主题色。
             //   ★★ 要切的是**两层**—— 窗口 Background 只是最底下那层, 上面还压着根网格
-            //   RootGrid 的 AppBackgroundBrush(浅色主题 = 白), 它不被一起切掉,
+            //   RootGrid 的 PlayerPageBackgroundBrush(浅色主题 = 白), 它不被一起切掉,
             //   全屏期间露出来的任何缝隙就是一块白(2026-10-01 用户报"浅色全屏全白")。
             //   ★ 2026-12-13: 颜色跟着播放器配色走 —— 播放器控制栏选了浅色时, 全屏四周
             //   也应该是同一个暖白, 否则"浅色控制栏 + 黑边"仍然是一块压不住的深色。
@@ -176,7 +176,10 @@ public partial class PlayerWindow : FluentWindow
             //   所以这里必须重刷一次(和起播后那次同一个入口, 见 ApplyHwndHostLetterboxBackground)。
             StartVideoBackdropFix();
             // 根网格底色还给主题(与 ApplyChrome 同理: 缩回过程露出的边角要主题色)
-            RootGrid.SetResourceReference(BackgroundProperty, "AppBackgroundBrush");
+            // ★ 键必须是 PlayerPageBackgroundBrush 而不是 AppBackgroundBrush(2026-12-16):
+            //   后者在云母/亚克力下是"壁纸色调 + 半透明", 而播放器窗口已不申请材质 ——
+            //   退一次全屏就把页面底换回材质色, 等于"退全屏后背景页又变成特殊材质"。
+            RootGrid.SetResourceReference(BackgroundProperty, "PlayerPageBackgroundBrush");
 
             TopBar.Visibility = Visibility.Visible;
             TopRow.Height = new GridLength(44);

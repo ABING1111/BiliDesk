@@ -103,8 +103,13 @@ public class PlayerLightThemeContractTests
     /// <summary>
     /// ★★★ 回归守卫(2026-12-16): 用户要求「只改播放器填充背景, 其他不要动」。
     /// 浮层那三档(控制栏面板 / 弹层 / 小胶囊)必须仍是原来的**纯白**;
-    /// 播放器窗口的页面底(顶栏 / 信息栏 / 根网格)也必须仍是主窗口那套 AppBackgroundBrush。
-    /// 谁把它们顺手改成暖色, 这条立刻红。
+    /// 播放器窗口的页面底(顶栏 / 信息栏 / 根网格)不许跟着填充底变成暖色/纸白。
+    ///
+    /// ★ 页面底的**键**在 2026-12-16 换过一次, 这是有意的: 它从 AppBackgroundBrush 改成
+    ///   PlayerPageBackgroundBrush(实色、不吃材质覆盖)。理由见
+    ///   PlayerBackdropMaterialPolicyTests —— 播放器窗口不再申请云母/亚克力, 页面底若还挂
+    ///   会被材质染色的 AppBackgroundBrush, 播放器背景页看起来仍然是"特殊材质"。
+    ///   两个键在**无材质**时逐像素同色, 所以这条守卫的初衷(不许改配色)仍然成立。
     /// </summary>
     [Fact]
     public void 控制栏弹层与信息栏保持原样()
@@ -114,11 +119,12 @@ public class PlayerLightThemeContractTests
         Assert.Equal("FAFFFFFF", ColorOf(light, "PlayerChromePopupBrush"));
         Assert.Equal("E6FFFFFF", ColorOf(light, "PlayerChromeChipBrush"));
 
-        // 播放器窗口的页面底不许另立门户(那会连带把信息栏也换色)
+        // 播放器窗口的页面底: 实色、不吃材质覆盖(那个被否掉的老名字仍然不许出现)
         Assert.DoesNotContain("PlayerSurfaceBrush", light);
         var player = Read("BiliDesk", "Views", "Windows", "PlayerWindow.xaml");
         Assert.DoesNotContain("PlayerSurfaceBrush", player);
-        Assert.Contains("<Grid x:Name=\"InfoPanel\" Grid.Column=\"1\" Background=\"{DynamicResource AppBackgroundBrush}\">", player);
+        Assert.Contains("<Grid x:Name=\"InfoPanel\" Grid.Column=\"1\" Background=\"{DynamicResource PlayerPageBackgroundBrush}\">", player);
+        Assert.DoesNotContain("Background=\"{DynamicResource AppBackgroundBrush}\"", player);
     }
 
     private static string ExtractConstant(string source, string pattern)

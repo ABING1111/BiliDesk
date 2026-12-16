@@ -1429,10 +1429,11 @@
         </Style>
 
 </views:FluentWindow.Resources>
-    <!-- 根底色: 常规状态跟主题走; 全屏时 ApplyFullscreenLayout 会把它切成纯黑
+    <!-- 根底色: 常规状态跟主题走, 但**不吃材质覆盖**(PlayerPageBackgroundBrush, 见该键的注释);
+         全屏时 ApplyFullscreenLayout 会把它切成纯黑
          (窗口自身 Background 在这层网格底下, 被它盖住 —— 只切窗口那一层是不够的,
          浅色主题下这里就是用户看到的"全屏全白") -->
-    <Grid x:Name="RootGrid" Background="{DynamicResource AppBackgroundBrush}">
+    <Grid x:Name="RootGrid" Background="{DynamicResource PlayerPageBackgroundBrush}">
         <Grid.RowDefinitions>
             <RowDefinition x:Name="TopRow" Height="44" />
             <RowDefinition Height="*" />
@@ -1441,7 +1442,7 @@
         <!-- 顶栏(2026-09-26 用户要求): 左上角的"返回主界面"按钮已删, 现在只有 标题 + 全屏。
              Esc 键关播放器的键盘路径不受影响(走 HandleBackRequest 那一套)。
              浅底 + 细分隔线, 与主窗口的观感统一。 -->
-        <Border x:Name="TopBar" Grid.Row="0" Background="{DynamicResource AppBackgroundBrush}"
+        <Border x:Name="TopBar" Grid.Row="0" Background="{DynamicResource PlayerPageBackgroundBrush}"
                 BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1">
             <Grid>
                 <Grid.Style>
@@ -3279,7 +3280,7 @@
 
             <!-- ============ 右: 信息面板 ============ -->
             <!-- x:Name 供全屏退出时做淡入用(400px 的一大块"啪"地出现很跳) -->
-            <Grid x:Name="InfoPanel" Grid.Column="1" Background="{DynamicResource AppBackgroundBrush}">
+        <Grid x:Name="InfoPanel" Grid.Column="1" Background="{DynamicResource PlayerPageBackgroundBrush}">
                 <!-- ============ 展开把手(2026-11-28 新增) ============
                      贴在信息栏**左缘正中**的一条竖窄按钮, 点了把整块详情栏(含评论区)铺满
                      整个窗口、盖住视频; 再点一次(或 Esc)还原。

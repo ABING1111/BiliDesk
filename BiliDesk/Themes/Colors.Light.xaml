@@ -11,6 +11,19 @@
     <SolidColorBrush x:Key="AppBackgroundBrush" Color="#B3F3F3F3" />
     <SolidColorBrush x:Key="SideBarBackgroundBrush" Color="#8CF3F3F3" />
 
+    <!--
+        播放器窗口的**页面底**(根网格 / 顶栏 / 右侧信息栏, 2026-12-16)。
+        ★ 为什么不直接用 AppBackgroundBrush: 那个键在 SurfaceKeys 里, 云母/亚克力下会被
+          ThemeService.ComputeSurfaceColors 换成"壁纸色调 + 半透明" —— 播放器窗口本身已经不申请
+          材质(FluentWindow.AllowBackdropMaterial ⇒ false), 若页面底还挂它, 播放器背景页看起来
+          仍然是材质色(用户报的"打开特殊材质后播放器背景页有概率是特殊材质")。
+        ★ 取值为**实色**, 且等于窗口实色底(WindowSolidLightBrush): 无材质时 AppBackgroundBrush
+          (#B3F3F3F3)叠在窗口实色上合成出来本来就是这个颜色 ⇒ 换成它观感零变化, 只是不再吃材质。
+        ★ 别把它加进 ThemeService.SurfaceKeys(会重新被材质染色), 也别加进 PlayerChromeKeys
+          (那是"强制播放器浅/深色"那套, 页面底跟的是**应用主题**, 不是播放器浮层配色)。
+    -->
+    <SolidColorBrush x:Key="PlayerPageBackgroundBrush" Color="#F3F3F3" />
+
     <!-- 卡片 -->
     <SolidColorBrush x:Key="CardBackgroundBrush" Color="#FFFFFF" />
     <!--
