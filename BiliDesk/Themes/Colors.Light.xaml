@@ -191,21 +191,22 @@
     <SolidColorBrush x:Key="PlayerChromeChipBrush" Color="#E6FFFFFF" />
     <SolidColorBrush x:Key="PlayerChromeChipBorderBrush" Color="#1F000000" />
     <SolidColorBrush x:Key="PlayerChromeInputBrush" Color="#0F000000" />
-    <!-- 视频上下/左右边带(letterbox)。浅色下用**护眼纸白 #EAE5D9, 不是纯白**:
-         2026-12-13 先用的是 #F2F0EB, 用户 2026-12-16 反馈"还是偏亮, 再护眼一些" ——
-         边带占的画面面积不小, 一块近白等于在屏幕边上放了个光源, 于是再压一档
-         (相对亮度 0.87 → 0.80), 色相往"纸"的方向挪一点(黄绿)。
+    <!-- 视频上下/左右边带(letterbox)。浅色下是**压暗的中性白 #E5E5E5, 不是纯白**:
+         2026-12-13 先用暖白 #F2F0EB, 用户 2026-12-16 反馈"还是偏亮", 压到纸白 #EAE5D9(相对亮度 0.80);
+         同日用户再要求"改回白色, 但压暗处理" —— 去掉纸白的**(黄)色相**、保留那一档亮度:
+         中性灰白 #E5E5E5 的相对亮度仍是 0.79~0.80(与纸白等效, 不比它亮), 但三通道相等, 不再泛黄。
+         ★ 别顺手"改回纯白": 纯白才是有量的那一档(#FFFFFF 亮度 1.0), 用户两次都嫌刺眼。
          ★ 这个值有**三个落点**, 必须完全一致, 否则 WPF 层与原生 GDI 层之间会露出色差:
            本键 / Helpers/VideoBackdropInterop 的浅色笔刷 / PlayerWindow.Fullscreen 的全屏底。
            C# 那两处已经改成共用 Helpers/PlayerLightTheme 的常量; XAML 引用不到常量,
            由 BiliDesk.Tests/PlayerLightThemeContractTests 把字面量跟常量比在一起。 -->
-    <SolidColorBrush x:Key="PlayerChromeVideoBackdropBrush" Color="#EAE5D9" />
+    <SolidColorBrush x:Key="PlayerChromeVideoBackdropBrush" Color="#E5E5E5" />
 
     <!-- 聆听态(「听视频」)画布底色(2026-12-13 补浅色支持)。
-         浅色下取与视频边带完全相同的纸白: 聆听面板整块替代画面, 用纯白会像"画面坏了",
-         用页面底色又会和顶栏/信息栏糊成一片; 纸白既是浅色主题的延续, 也不刺眼。
+         浅色下取与视频边带完全相同的压暗中性白: 聆听面板整块替代画面, 用纯白会像"画面坏了",
+         用页面底色又会和顶栏/信息栏糊成一片; 压暗的中性白既是浅色主题的延续, 也不刺眼。
          深色下是近黑音乐播放器底(见 Colors.Dark.xaml 同名键)。 -->
-    <SolidColorBrush x:Key="PlayerChromeListenSurfaceBrush" Color="#EAE5D9" />
+    <SolidColorBrush x:Key="PlayerChromeListenSurfaceBrush" Color="#E5E5E5" />
 
     <!-- 说明: 强调色(Accent*)一律由 ThemeService 注入品牌粉, 见 App.xaml 里的兜底定义。
          这里不放任何固定的强调色, 否则会和品牌色打架。 -->

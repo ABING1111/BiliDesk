@@ -6,7 +6,10 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 播放器浅色「视频区填充底」的**取值契约**(2026-12-16 护眼纸白)。
+/// 播放器浅色「视频区填充底」的**取值契约**(2026-12-16 压暗的中性白 #E5E5E5)。
+///
+/// 2026-12-16 走了两步: 暖白 #F2F0EB → 纸白 #EAE5D9(压亮度) → **同亮度的中性白 #E5E5E5**
+/// (用户"改回白色, 但压暗处理": 要白, 不要纸的黄色, 亮度别再涨回去)。
 ///
 /// 用户的要求只有一句:「只改播放器填充背景, 其他不要动」—— 于是这条底线也写进测试:
 /// 边带 / 聆听画布 / 全屏底是同**一块**填充底, 必须同色; 而控制栏、弹层、信息栏一个都不许跟着改。
@@ -47,7 +50,7 @@ public class PlayerLightThemeContractTests
     }
 
     /// <summary>
-    /// ★★★ 视频边带(letterbox)、聆听态画布、全屏底 = **同一个纸白**。
+    /// ★★★ 视频边带(letterbox)、聆听态画布、全屏底 = **同一个压暗中性白**。
     /// 这三处分别落在 XAML 与两个 C# 文件, 是这套配色里唯一必须逐字节一致的地方。
     /// </summary>
     [Fact]
@@ -55,7 +58,7 @@ public class PlayerLightThemeContractTests
     {
         var hex = ExtractConstant(ThemeValues(), @"BackdropHex\s*=\s*""(?<v>[0-9A-Fa-f]{6})""");
 
-        // ① XAML: 边带键与聆听键都必须是这个纸白
+        // ① XAML: 边带键与聆听键都必须是这个压暗中性白
         var light = LightXaml();
         var backdrop = ColorOf(light, "PlayerChromeVideoBackdropBrush");
         var listen = ColorOf(light, "PlayerChromeListenSurfaceBrush");

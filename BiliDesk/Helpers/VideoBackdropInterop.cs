@@ -82,29 +82,30 @@ internal static class VideoBackdropInterop
     ///   RGB(1,1,1) 肉眼与纯黑无差别, 但不会命中 DWM 的透明色。
     ///   ★ 这是 GDI 在玻璃上的固有坑 —— 换成 <c>FillRect</c> 的任意纯黑笔刷都会复发。
     ///
-    /// ★ 2026-12-13 新增**浅色**一套(护眼暖白, 见 <see cref="LightLetterboxBrush"/>):
+    /// ★ 2026-12-13 新增**浅色**一套(浅色下是压暗的中性白, 见 <see cref="LightLetterboxBrush"/>):
     ///   播放器控制栏有了浅色模式, 视频上下/左右的边带也要跟着变浅, 否则"浅色控制栏 +
     ///   黑边"仍然是一块压不住的深色。浅色不会命中 DWM 的透明色(那一条只针对纯黑)。
     /// </summary>
     private static readonly IntPtr DarkLetterboxBrush = CreateSolidBrush(0x010101);
 
     /// <summary>
-    /// 浅色模式的边带色: **护眼纸白**, 不是纯白。
+    /// 浅色模式的边带色: **压暗的中性白 #E5E5E5**, 不是纯白。
     /// ★ 用户反馈(2026-12-13): 纯白在暗环境里看片太刺眼 —— 边带占的画面面积不小,
-    ///   一块纯白等于在屏幕边上放了个光源。2026-12-16 用户要求"再护眼一些",
-    ///   于是从 #F2F0EB 再压一档到纸白 #EAE5D9(相对亮度 0.87 → 0.80)。
+    ///   一块纯白等于在屏幕边上放了个光源。2026-12-16 先把暖白 #F2F0EB 压到纸白 #EAE5D9,
+    ///   同日用户再要求"改回白色, 但压暗处理" ⇒ 去掉纸白的黄调, 亮度保持那一档 = #E5E5E5
+    ///   (相对亮度仍是 0.80 左右, 不比纸白亮)。
     /// ★ 取值**只在 <see cref="PlayerLightTheme"/> 里写一份**: 这支原生笔刷、
     ///   Colors.Light.xaml 的边带键、全屏窗口底必须是同一个值, 差一点就露色差。
     /// ★ CreateSolidBrush 的入参是 **COLORREF(0x00BBGGRR)**, 不是 RGB ——
-    ///   #EAE5D9 要写成 0x00D9E5EA(见 PlayerLightTheme.BackdropColorRef)。
+    ///   #E5E5E5 是灰阶, 写成 0x00E5E5E5(见 PlayerLightTheme.BackdropColorRef)。
     /// </summary>
     private static readonly IntPtr LightLetterboxBrush = CreateSolidBrush(PlayerLightTheme.BackdropColorRef);
 
-    /// <summary>当前生效的边带笔刷(深色近黑 / 浅色暖白)。默认深色, 与改动前一致。</summary>
+    /// <summary>当前生效的边带笔刷(深色近黑 / 浅色压暗中性白)。默认深色, 与改动前一致。</summary>
     private static IntPtr LetterboxBrush = DarkLetterboxBrush;
 
     /// <summary>
-    /// 切换边带颜色: true = 浅色(暖白) / false = 深色(近黑)。
+    /// 切换边带颜色: true = 浅色(压暗中性白) / false = 深色(近黑)。
     /// ★ 只换引用并重刷一次, 不重建笔刷 —— 类背景刷是**长期引用**, 每次新建会把旧笔刷
     ///   留在窗口类上, 迟早泄漏 GDI 对象。
     /// ★ 调用方(播放器窗口)在配色变化后要再走一遍
@@ -299,7 +300,7 @@ internal static class VideoBackdropInterop
     ///   `Vout` 原生回调那种"不能做子类化/SetWindowPos"的线程使用, 以及作为额外兜底。
     /// ★ 用 `SetClassLongPtr`(改类)而不是 `SetWindowLongPtr(GWL_HBRBACKGROUND)`:
     ///   后者只在 Win32 子类化路径里有效, 对 WPF 的 HwndWrapper 不生效(实测)。
-    /// ★ 底色必须是当前边带色(深色近黑 #010101 / 浅色纸白 #EAE5D9), 不是纯黑 ——
+    /// ★ 底色必须是当前边带色(深色近黑 #010101 / 浅色压暗中性白 #E5E5E5), 不是纯黑 ——
     ///   云母/亚克力下纯黑 GDI 会被 DWM 当透明(见类注释与 <see cref="LetterboxBrush"/>)。
     /// ★★★ 2026-12-13(修"浅色应用主题 + 深色控制栏时打开播放器有概率闪白"):
     ///   这里原来**只**把父窗口(HwndWrapper)的类背景刷设成边带色就返回了 —— 但视频区/
