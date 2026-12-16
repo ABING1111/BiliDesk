@@ -89,14 +89,16 @@ internal static class VideoBackdropInterop
     private static readonly IntPtr DarkLetterboxBrush = CreateSolidBrush(0x010101);
 
     /// <summary>
-    /// 浅色模式的边带色: **护眼暖白 #F2F0EB**, 不是纯白。
+    /// 浅色模式的边带色: **护眼纸白**, 不是纯白。
     /// ★ 用户反馈(2026-12-13): 纯白在暗环境里看片太刺眼 —— 边带占的画面面积不小,
-    ///   一块纯白等于在屏幕边上放了个光源。暖白比纯白低约 6% 亮度, 观感接近纸张,
-    ///   与浅色控制栏(#F2F2F2 系)也能衔接得上。
-    /// ★ 注意 CreateSolidBrush 的入参是 **COLORREF(0x00BBGGRR)**, 不是 RGB ——
-    ///   #F2F0EB 要写成 0xEBF0F2。
+    ///   一块纯白等于在屏幕边上放了个光源。2026-12-16 用户要求"再护眼一些",
+    ///   于是从 #F2F0EB 再压一档到纸白 #EAE5D9(相对亮度 0.87 → 0.80)。
+    /// ★ 取值**只在 <see cref="PlayerLightTheme"/> 里写一份**: 这支原生笔刷、
+    ///   Colors.Light.xaml 的边带键、全屏窗口底必须是同一个值, 差一点就露色差。
+    /// ★ CreateSolidBrush 的入参是 **COLORREF(0x00BBGGRR)**, 不是 RGB ——
+    ///   #EAE5D9 要写成 0x00D9E5EA(见 PlayerLightTheme.BackdropColorRef)。
     /// </summary>
-    private static readonly IntPtr LightLetterboxBrush = CreateSolidBrush(0xEBF0F2);
+    private static readonly IntPtr LightLetterboxBrush = CreateSolidBrush(PlayerLightTheme.BackdropColorRef);
 
     /// <summary>当前生效的边带笔刷(深色近黑 / 浅色暖白)。默认深色, 与改动前一致。</summary>
     private static IntPtr LetterboxBrush = DarkLetterboxBrush;
@@ -297,7 +299,7 @@ internal static class VideoBackdropInterop
     ///   `Vout` 原生回调那种"不能做子类化/SetWindowPos"的线程使用, 以及作为额外兜底。
     /// ★ 用 `SetClassLongPtr`(改类)而不是 `SetWindowLongPtr(GWL_HBRBACKGROUND)`:
     ///   后者只在 Win32 子类化路径里有效, 对 WPF 的 HwndWrapper 不生效(实测)。
-    /// ★ 底色必须是当前边带色(深色近黑 #010101 / 浅色暖白 #F2F0EB), 不是纯黑 ——
+    /// ★ 底色必须是当前边带色(深色近黑 #010101 / 浅色纸白 #EAE5D9), 不是纯黑 ——
     ///   云母/亚克力下纯黑 GDI 会被 DWM 当透明(见类注释与 <see cref="LetterboxBrush"/>)。
     /// ★★★ 2026-12-13(修"浅色应用主题 + 深色控制栏时打开播放器有概率闪白"):
     ///   这里原来**只**把父窗口(HwndWrapper)的类背景刷设成边带色就返回了 —— 但视频区/

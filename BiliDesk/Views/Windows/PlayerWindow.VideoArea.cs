@@ -435,7 +435,7 @@ public partial class PlayerWindow : FluentWindow
     ///   没有内容的 LibVLC 视频 HWND(白底)。聆听态本来就不显示画面, 所以这里可以
     ///   放心把它压成实色; 退出聆听时由 <see cref="RestoreListenOverlayBackdrop"/> 还原。
     /// ★ 2026-12-13 起颜色跟着播放器浮层走(PlayerChromeListenSurfaceBrush):
-    ///   深色=近黑(#141418), 浅色=暖白(#F2F0EB, 与视频边带同色)。同一档笔刷也用于
+    ///   深色=近黑(#141418), 浅色=纸白(#EAE5D9, 与视频边带同色)。同一档笔刷也用于
     ///   ListenOverlay 的背景, 所以两层永远同色, 重摆位期间不会闪出另一种颜色的边。
     /// ★ 用近黑而不是纯黑: 云母/亚克力下 DWM 把 GDI 纯黑当透明(见 VideoBackdropInterop 的说明),
     ///   深色档取的 #141418 也不是纯黑, 与本仓库一贯的做法一致。

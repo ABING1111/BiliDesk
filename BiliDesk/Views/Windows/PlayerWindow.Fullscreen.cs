@@ -77,15 +77,15 @@ public partial class PlayerWindow : FluentWindow
         ThemeService.Instance.IsPlayerChromeLight ? FullscreenLightBrush : Brushes.Black;
 
     /// <summary>
-    /// 浅色全屏的底色: 与视频边带同一个**护眼暖白**(#F2F0EB), 不是纯白。
-    /// ★ 三处(全屏窗口底 / 根网格 / 视频边带)必须是同一个值 —— 差一点点,
-    ///   全屏时画面四周就会看出"两种白"的接缝。
     /// </summary>
     private static readonly Brush FullscreenLightBrush = CreateFullscreenLightBrush();
 
     private static Brush CreateFullscreenLightBrush()
     {
-        var b = new SolidColorBrush(Color.FromRgb(0xF2, 0xF0, 0xEB));
+        // ★ 与视频边带、Colors.Light.xaml 的 PlayerChromeVideoBackdropBrush 同一个值,
+        //   只从 Helpers/PlayerLightTheme 取 —— 三处差一点点, 全屏时画面四周就会看出
+        //   "两种白"的接缝(2026-12-13 踩过一次, 现在有契约测试钉着)。
+        var b = new SolidColorBrush(PlayerLightTheme.Backdrop);
         b.Freeze();
         return b;
     }
