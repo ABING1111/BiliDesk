@@ -833,7 +833,7 @@ public partial class PlayerWindow : FluentWindow
         // 必须重建 Media(与主进度条"播完后拖动"同一条路, 见 SeekTo 的 _ended 分支)。
         if (_ended)
         {
-            RebuildMediaAndSeek(targetMs);
+            _ = RebuildMediaAndSeek(targetMs);
             return;
         }
 

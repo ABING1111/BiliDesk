@@ -1268,6 +1268,9 @@ public partial class PlayerWindow : FluentWindow
         //   _loadGen 作废旧结果; 但闸门留着会让新片的第一次卡顿永远等不到重建。
         _stallPolicy.Reset();
         _stallRecoveryInFlight = false;
+        // 重建闸门(2026-12-16, issue #185)同理: 上一片可能正卡在 async 重建里,
+        // 闸门留着会让新片的第一次重建被静默丢弃(表现为"换片后拖进度条没反应")。
+        _rebuildInFlight = false;
         // 画面输出冻结自愈同样属于"这一片": 换片后重新观察新片的 DisplayedPictures,
         // 上一片的恢复预算/在途闸/放弃提示都不能带过来。
         _voutPolicy.Reset();
@@ -1472,6 +1475,9 @@ public partial class PlayerWindow : FluentWindow
         // 卡顿自愈与播放地址保鲜(2026-11-14, issue #81): 都属于"这一片" ——
         // 换片后重建预算、地址到期时间、在途闸全部要重来。
         nameof(_stallRecoveryInFlight),
+        // 重建闸门(2026-12-16, issue #185): 重建改成 async 后的"只放一条进来"标记,
+        // 与 _stallRecoveryInFlight 同属"这一片"的在途闸 —— 换片必须复位。
+        nameof(_rebuildInFlight),
         // 画面输出冻结自愈(2026-11-22, issue #119): 采样时刻/在途闸/放弃提示都属于"这一片"。
         nameof(_lastVoutSampleAt), nameof(_voutRecoveryInFlight),
         nameof(_voutGiveUpToasted), nameof(_voutStatsUnavailableLogged),
@@ -2440,9 +2446,17 @@ public partial class PlayerWindow : FluentWindow
             //   ★ aout 选项不能走媒体级(见 VlcCore.PrepareForNewPlayer), 但解码器是 input
             //     的子对象, 会继承 Media 上的选项 —— 这条路径与 `:demux` / `:network-caching`
             //     同类; 交付前需用探针复核原生日志确实从 D3D11VA 切到软件解码。
+            // ★★★ 2026-12-16(issue #185): 软解还必须给 FFmpeg 的**帧级解码线程**封顶。
+            //   只关硬解不封线程时, FFmpeg 会按核数开满 worker(16 逻辑核实测 10 个),
+            //   每个 worker 都握着待输出帧, 叠加 HEVC 的 DPB 占用会瞬间吃光 LibVLC 固定
+            //   大小的 picture_pool → 全部卡在 vout_GetPicture → 画面冻结且 input 线程永不退出
+            //   (详见 SoftwareDecodePolicy)。上限取 2~4 条, 与真实占满画面池的 10 条相比仍有余量。
             if (PlaybackCompatibility.ShouldDisableHardwareDecoding)
             {
-                try { media.AddOption(":avcodec-hw=none"); } catch { /* 选项加不上就按原样播 */ }
+                foreach (var opt in SoftwareDecodePolicy.MediaOptions(true, Environment.ProcessorCount))
+                {
+                    try { media.AddOption(opt); } catch { /* 选项加不上就按原样播 */ }
+                }
             }
             // ★ 2026-11-19(issue #88): 每次起一条新 input 都换代次。
             //   旧 input 排队中的 Playing/EndReached/TimeChanged 会因为这个比对失败被丢弃,

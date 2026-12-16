@@ -116,7 +116,7 @@ public partial class PlayerWindow : FluentWindow
 
             // ③ 起新 input, 位置接回来。聆听态由 RebuildMediaAndSeek 自己挑音轨地址。
             var resume = _lastKnownMs > 0 ? _lastKnownMs : 0;
-            RebuildMediaAndSeek(resume, stallRecovery: true);
+            await RebuildMediaAndSeek(resume, stallRecovery: true);
 
             // 旧的位置基线作废: 新 input 从 Opening 开始, 下一跳重新取参照。
             _stallLastMs = -1;

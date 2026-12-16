@@ -25,7 +25,7 @@ public static class PauseResumeReloadPolicy
     /// <param name="pausedMs">本次暂停已持续的毫秒数</param>
     /// <param name="isLive">是否直播(直播没有可定位的时间轴)</param>
     /// <param name="isListenMode">是否听视频(没有视频输出, 不重建免得重新缓冲)</param>
-    /// <param name="ended">是否已经播完(播完走重播路径, 见 RestartFromBeginning)</param>
+    /// <param name="ended">是否已经播完(播完走重播路径, 见 RestartFromBeginningAsync)</param>
     public static bool ShouldRebuild(long pausedMs, bool isLive, bool isListenMode, bool ended)
         => !ended && !isLive && !isListenMode && pausedMs >= ReloadAfterPauseMs;
 }

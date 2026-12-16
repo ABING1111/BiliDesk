@@ -221,6 +221,9 @@ public sealed class VideoPreviewService
             // 软渲染(vmem)本来就要把画面从显存拷回内存, 硬解只会多一次 GPU→CPU 回读, 还可能因
             // 像素格式转换失败而拿不到帧。预览是 360P, 直接软解, 稳且省心。
             ":avcodec-hw=none",
+            // ★ 2026-12-16(issue #185): 预览同样是软解, 线程数也要封顶 —— 卡住的画面池一样会
+            //   让这条 player 的 Stop 永不返回(见 SoftwareDecodePolicy)。
+            ":avcodec-threads=" + SoftwareDecodePolicy.ThreadCount(Environment.ProcessorCount),
             // 预览静音: 不建音频输出, 省一路解码, 也不会因为多一个 aout 和主播放器打架。
             ":no-audio",
             // 预览是"随手看一眼", 延迟优先: 缓冲比正片小得多(360P 分片)。

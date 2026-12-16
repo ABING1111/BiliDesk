@@ -46,17 +46,31 @@ public partial class PlayerWindow : FluentWindow
     }
     // "关闭"按钮已随顶栏改版删除(2026-09-26): 关播放器统一走 Esc/鼠标侧键的 HandleBackRequest。
 
-    private void OnRetryClick(object sender, RoutedEventArgs e)
+    private async void OnRetryClick(object sender, RoutedEventArgs e)
     {
         FailOverlay.Visibility = Visibility.Collapsed;
         // ★ 2026-11-14(issue #81): 卡顿放弃时, 旧 input 可能还停在"假播放"状态
         //   (VLC 认为还在播, 实际读线程已经死了)。LibVLC 3 里**已有 input 时 play()
         //   会被直接忽略** —— 不先 Stop 的话用户点了「重试」什么也不会发生。
-        //   Stop() 会阻塞约 1 秒, 但这是用户主动操作(与切清晰度/重建同款), 可接受。
+        //   ★★★ 2026-12-16(issue #185): 这里**不能**再用同步 Stop —— 用户点"重试"时,
+        //   对面往往正是那条卡死的 input, 同步 Stop 会把 UI 线程钉在 `vlc_join` 上
+        //   (点一下重试反而彻底冻住)。改走后台 + 超时(见 StopPlayerGuardedAsync)。
         if (!_isLocalPlayback)
         {
-            try { _mp?.Stop(); } catch { /* 已经停了/正在拆解 */ }
+            try
+            {
+                if (!await StopPlayerGuardedAsync("用户点重试"))
+                {
+                    ShowFail(PlayerKernelHungText);
+                    return;
+                }
+            }
+            catch (Exception ex)
+            {
+                WriteLibVLCDebug($"[Stop] 重试前停流异常: {ex.Message}\n");
+            }
         }
+        if (_closing) return;
         // 直播失败要重连直播, 不能落回点播那条路(那时 _currentBvid 是空的)
         if (_isLive) _ = LoadLiveAsync(_liveRoomId);
         else _ = LoadVideoAsync();

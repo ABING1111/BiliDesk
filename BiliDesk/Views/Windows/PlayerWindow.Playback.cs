@@ -35,7 +35,7 @@ public partial class PlayerWindow : FluentWindow
         // 显式把时间归零最稳。
         if (_ended)
         {
-            RestartFromBeginning();
+            _ = RestartFromBeginningAsync();
             return;
         }
 
@@ -101,7 +101,7 @@ public partial class PlayerWindow : FluentWindow
             // 新 input 的统计从 0 开始: 下一拍检测器要重新取基线, 不能拿旧 input 的计数比。
             _lastVoutSampleAt = -1;
             _lastAudioSampleAt = -1;
-            RebuildMediaAndSeek(target, loadingText: ResumeRecoveringText, retryOnFailure: true);
+            await RebuildMediaAndSeek(target, loadingText: ResumeRecoveringText, retryOnFailure: true);
         }
         catch (Exception ex)
         {
@@ -127,7 +127,7 @@ public partial class PlayerWindow : FluentWindow
     /// 三个来源分别重建: 直播重新拉流、本地文件用 FromPath、在线视频重建音视频组合
     /// (DASH 的音轨是 input-slave 挂上去的, 不带上它重播就只有画面没有声音)。
     /// </summary>
-    private void RestartFromBeginning()
+    private async Task RestartFromBeginningAsync()
     {
         if (_closing || _mp == null) return;
         // ★ 用户明确要重播: 把自动连播的倒计时收掉 —— 否则几秒后它又把画面换走,
@@ -160,7 +160,13 @@ public partial class PlayerWindow : FluentWindow
                 ShowLoading("正在重新播放…");
                 // ★★★ 2026-11-19(issue #88「点重播偶尔失效」): EOF 后那条 input 停在 ENDED,
                 //   LibVLC 3 会**直接忽略** play()。必须先 Stop, 与切清晰度/重建/换片同一条规则。
-                try { _mp.Stop(); } catch { }
+                // ★ 2026-12-16(issue #185): 但仍不能同步 Stop —— 内核卡死时用户点"重播"不该把窗口冻住。
+                if (!await StopPlayerGuardedAsync("重播(本地文件)"))
+                {
+                    ShowFail(PlayerKernelHungText);
+                    return;
+                }
+                if (_closing) return;
                 var local = new Media(_libVLC, path, FromType.FromPath);
                 PlayMedia(local);
             }
@@ -175,7 +181,13 @@ public partial class PlayerWindow : FluentWindow
                 ShowLoading("正在重新播放…");
                 // ★★★ 2026-11-19(issue #88「点重播偶尔失效」): 必须先 Stop —— EOF 后的
                 //   input 已结束, 直接 play() 会被 LibVLC 忽略(与重建/切清晰度同一条规则)。
-                try { _mp.Stop(); } catch { }
+                // ★ 2026-12-16(issue #185): 同上, 走后台 + 超时, 别让"重播"变成"冻住"。
+                if (!await StopPlayerGuardedAsync("重播(远端流)"))
+                {
+                    ShowFail(PlayerKernelHungText);
+                    return;
+                }
+                if (_closing) return;
                 // ★ 聆听态下重播仍然只拉音轨: 重播是"再听一遍", 不该突然开始下视频。
                 if (_isListenMode && !string.IsNullOrEmpty(_listenAudioUrl))
                     PlayMedia(BuildMedia(_listenAudioUrl!, null));
@@ -240,7 +252,7 @@ public partial class PlayerWindow : FluentWindow
             WriteLibVLCDebug("[Replay] 起播前揭掉 EOF 黑层\n");
         }
     }
-    private void OnReplayClick(object sender, RoutedEventArgs e) => RestartFromBeginning();
+    private void OnReplayClick(object sender, RoutedEventArgs e) => _ = RestartFromBeginningAsync();
 
     /// <summary>强制上报一次当前进度(暂停 / 关闭窗口 / seek 确认落地时用), 绕过节流间隔判断</summary>
     /// <param name="seekConfirmed">
@@ -473,7 +485,7 @@ public partial class PlayerWindow : FluentWindow
                     ClearSeekWatchdog(hideBuffering: false);
                     WriteLibVLCDebug(
                         $"[Seek] 落点弹回别处(time={time}ms target={bounceTarget}ms from={bounceFrom}ms) → 重建 Media\n");
-                    RebuildMediaAndSeek(bounceTarget);
+                    _ = RebuildMediaAndSeek(bounceTarget);
                     return;
                 }
             }
@@ -547,7 +559,7 @@ public partial class PlayerWindow : FluentWindow
                         $"[Seek] 目标处等待 {landingWait}ms 仍无画面(time={time}ms target={patienceTarget}ms) → 正常起播重建\n");
                     ShowLoading("正在跳转…");
                     ClearSeekWatchdog(hideBuffering: false);
-                    RebuildMediaAndSeek(patienceTarget, startTimeLocate: false);
+                    _ = RebuildMediaAndSeek(patienceTarget, startTimeLocate: false);
                 }
                 else
                 {
@@ -592,7 +604,7 @@ public partial class PlayerWindow : FluentWindow
                     var target = _pendingSeekMs;
                     ShowLoading("正在跳转…");
                     ClearSeekWatchdog(hideBuffering: false);
-                    RebuildMediaAndSeek(target);
+                    _ = RebuildMediaAndSeek(target);
                 }
                 else
                 {
@@ -1343,7 +1355,7 @@ public partial class PlayerWindow : FluentWindow
                 if (_isSeeking || _pendingSeekMs >= 0) return;
             }
 
-            RebuildMediaAndSeek(posMs, loadingText: VoutRecoveringText,
+            await RebuildMediaAndSeek(posMs, loadingText: VoutRecoveringText,
                 retryOnFailure: true);
             // 新 input 的统计从 0 开始, 下一拍立即重新取基线。
             _lastVoutSampleAt = -1;
@@ -1766,7 +1778,7 @@ public partial class PlayerWindow : FluentWindow
             }
 
             var resume = posMs > 0 ? posMs : (_lastKnownMs > 0 ? _lastKnownMs : 0);
-            RebuildMediaAndSeek(resume, loadingText: AudioRecoveringText, retryOnFailure: true);
+            await RebuildMediaAndSeek(resume, loadingText: AudioRecoveringText, retryOnFailure: true);
             // 新 input 的统计从 0 开始, 下一拍立即重新取基线。
             _lastAudioSampleAt = -1;
         }
@@ -1974,7 +1986,7 @@ public partial class PlayerWindow : FluentWindow
             //   立刻收掉自动连播倒计时(它那条仍留在队列里, 下次播完还会再提示)。
             CancelAutoPlayCountdown();
             WriteLibVLCDebug($"[Seek] 已播完, 进度条跳转 → 重建 Media(目标 {targetMs}ms)\n");
-            RebuildMediaAndSeek(targetMs);
+            _ = RebuildMediaAndSeek(targetMs);
             return;
         }
 
@@ -1989,7 +2001,7 @@ public partial class PlayerWindow : FluentWindow
                 $"[Seek] {SeekStabilityPolicy.BurstWindowMs / 1000}s 内已原地跳转 " +
                 $"{SeekStabilityPolicy.InPlaceSeeksBeforeRebuild} 次 → 重建 input 到 {targetMs}ms\n");
             ClearSeekWatchdog(hideBuffering: false);
-            RebuildMediaAndSeek(targetMs, loadingText: "正在跳转…", retryOnFailure: true);
+            _ = RebuildMediaAndSeek(targetMs, loadingText: "正在跳转…", retryOnFailure: true);
             return;
         }
 
@@ -2068,7 +2080,7 @@ public partial class PlayerWindow : FluentWindow
     /// ★ 2026-11-20: 传 false 表示"正常起播, 起播后再设 Time" —— 这是
     ///   <c>:start-time</c> 在某些线路上定位失效时的兜底(见 HandleEndReached 里那段)。
     /// </param>
-    private void RebuildMediaAndSeek(long targetMs, bool stallRecovery = false,
+    private async Task RebuildMediaAndSeekCore(long targetMs, bool stallRecovery = false,
         string loadingText = "正在跳转…", bool retryOnFailure = false,
         bool startTimeLocate = true)
     {
@@ -2109,7 +2121,17 @@ public partial class PlayerWindow : FluentWindow
             _rebuiltViaStartTime = false;
             // 这是用户明确的跳转目标: Playing 里不要按"续播"规则把它归零(见 _resumeIsSeekTarget)
             _resumeIsSeekTarget = true;
-            try { _mp.Stop(); } catch { }   // 同上: 不 Stop 则 play() 被忽略
+            // ★★★ 2026-12-16(issue #185): Stop 绝不能留在 UI 线程上 —— 旧 input 卡死时
+            //   `vlc_join` 永不返回, 整个窗口就冻住了(见 RebuildMediaAndSeek 的说明)。
+            if (!await StopPlayerGuardedAsync("重建 input(本地文件)"))
+            {
+                _resumeAfterSwitchMs = 0;
+                _resumeIsSeekTarget = false;
+                ShowFail(PlayerKernelHungText);
+                return;
+            }
+            if (_closing) return;
+
             if (!PlayMedia(new Media(_libVLC, path, FromType.FromPath)))
             {
                 _resumeAfterSwitchMs = 0;
@@ -2162,7 +2184,18 @@ public partial class PlayerWindow : FluentWindow
         //   `play()` 同样会被忽略 —— 探针 bd-probe-eofseek 实测: 不 Stop 时新 Media
         //   根本起不来(state 恒为 Ended、vout=0), 于是"画面全黑、没有画面"。
         //   ⇒ 播完后的跳转必须 Stop 掉那条死 input, 与上面那条路完全一致。
-        try { _mp.Stop(); } catch { }
+        // ★★★ 2026-12-16(issue #185): 同上 —— Stop 走后台 + 超时。这正是卡死现场
+        //   ("卡顿自愈: 重建 input(第 1 次)"): 软解 HEVC 占满 picture_pool 后 input 线程出不来,
+        //   原来那行同步 Stop 直接把 UI 线程钉在 `vlc_join` 上, 只能强杀进程。
+        if (!await StopPlayerGuardedAsync(stallRecovery ? "卡顿自愈重建" : "重建 input(远端流)"))
+        {
+            _resumeAfterSwitchMs = 0;
+            _resumeByStartTime = false;
+            _resumeIsSeekTarget = false;
+            ShowFail(PlayerKernelHungText);
+            return;
+        }
+        if (_closing) return;
         // ★ 2026-11-05: 重建时把目标交给 **Media 的 :start-time** —— 让解复用器在 open
         //   阶段直接定位, 而不是"从 0 起播后再设一次 Time"。实测(探针 bd-probe-seekmode):
         //   起播即落在目标附近(偏差 ~1.8s)且位置持续推进, 比"Playing 里的二次 seek"稳,
@@ -2184,6 +2217,50 @@ public partial class PlayerWindow : FluentWindow
             if (stallRecovery) ShowFail("网络卡顿，自动重连失败，请检查网络后重试");
             else if (retryOnFailure) ShowFail("播放中断，请点击重试");
             else RestoreEndedOverlay();
+        }
+    }
+
+    /// <summary>
+    /// 重建一条全新 input 并跳到 <paramref name="targetMs" />(唯一入口, 闸门在这里)。
+    ///
+    /// ★★★ 2026-12-16(issue #185"高核数 CPU 软解 HEVC 触发 picture_pool_Wait 死锁, 卡顿自愈
+    ///   在 UI 线程同步 Stop() 导致程序永久卡死"): 本方法原来就地调用 `_mp.Stop()`,
+    ///   于是只要那条 input 自己卡死(软解把画面池占满), `vlc_join` 就永不返回,
+    ///   而它又跑在 WPF UI 线程上 —— 整个窗口冻死, 只能强杀进程。
+    ///   现在: ① 主体改成 async, Stop 走 <see cref="StopPlayerGuardedAsync"/> 在后台等并有超时;
+    ///        ② 只允许一条重建在跑(Stop 那一秒里窗口是活的, 心跳/遮罩回退可能再叫一次);
+    ///        ③ 内核已判定无响应时直接给失败态, 不再无畏地再挂一条后台线程。
+    /// </summary>
+    private async Task RebuildMediaAndSeek(long targetMs, bool stallRecovery = false,
+        string loadingText = "正在跳转…", bool retryOnFailure = false,
+        bool startTimeLocate = true)
+    {
+        if (_closing) return;
+
+        // 内核已经跑死(上一次 Stop 超时): 重建救不回来 —— 只有关掉窗口重开才会 new 一个 MediaPlayer。
+        if (!_stopGuard.CanRebuild)
+        {
+            WriteLibVLCDebug("[Seek] 播放器内核无响应, 跳过重建\n");
+            ShowFail(PlayerKernelHungText);
+            return;
+        }
+
+        if (_rebuildInFlight)
+        {
+            // 丢一次重建是安全的: 遮罩还盖着, 卡顿自愈/seek 看门狗下一拍会重新判断。
+            WriteLibVLCDebug($"[Seek] 上一次重建尚未结束, 忽略这次(target={targetMs}ms stall={stallRecovery})\n");
+            return;
+        }
+
+        _rebuildInFlight = true;
+        try
+        {
+            await RebuildMediaAndSeekCore(targetMs, stallRecovery, loadingText,
+                retryOnFailure, startTimeLocate);
+        }
+        finally
+        {
+            _rebuildInFlight = false;
         }
     }
 
@@ -2382,7 +2459,7 @@ public partial class PlayerWindow : FluentWindow
     /// 播完了。**刻意不调用 `_mp.Stop()`**:
     /// Stop 会把视频输出整个拆掉, 那个 HWND 就成一块没有内容的空白面 —— 浅色界面下看着
     /// 就是"整块全白"(用户报的就是这个)。停在那里不动、上面盖一层遮罩, 既挡住空白,
-    /// 又能顺手给出"重播"入口; 下次播放走 RestartFromBeginning 把时间归零。
+    /// 又能顺手给出"重播"入口; 下次播放走 RestartFromBeginningAsync 把时间归零。
     ///
     /// LibVLC 官方警告: 绝不能在其事件回调线程里直接操作播放器(必死锁), 所以这里依旧
     /// 异步派发到 UI 线程。
@@ -2444,7 +2521,7 @@ public partial class PlayerWindow : FluentWindow
             _ended = false;
             ShowLoading("正在跳转…");
             ClearSeekWatchdog(hideBuffering: false);
-            RebuildMediaAndSeek(_lastSeekTargetMs, startTimeLocate: false);
+            _ = RebuildMediaAndSeek(_lastSeekTargetMs, startTimeLocate: false);
             return;
         }
 
@@ -2515,7 +2592,7 @@ public partial class PlayerWindow : FluentWindow
                 // ★ 先换文案再清看门狗并保持遮罩可见: 避免淡出/淡入造成闪屏。
                 ShowLoading("正在跳转…");
                 ClearSeekWatchdog(hideBuffering: false);
-                RebuildMediaAndSeek(target);
+                _ = RebuildMediaAndSeek(target);
                 return;
             }
 
@@ -2555,7 +2632,7 @@ public partial class PlayerWindow : FluentWindow
                 WriteLibVLCDebug("[EndReached] 续播/重建都接不上 → 兜底从头起播\n");
                 Svc.Toast.Show("无法从上次位置继续播放，已从头开始");
                 ClearSeekWatchdog(hideBuffering: false);
-                RebuildMediaAndSeek(0, loadingText: "正在重新播放…", retryOnFailure: true);
+                _ = RebuildMediaAndSeek(0, loadingText: "正在重新播放…", retryOnFailure: true);
                 return;
             }
 
