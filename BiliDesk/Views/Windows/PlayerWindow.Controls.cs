@@ -1498,6 +1498,8 @@ public partial class PlayerWindow : FluentWindow
         UpdatePlayButton();
         UpdateDanmakuButton();
         UpdateSubtitleButton();
+        // 顶栏那颗太阳/月亮跟着换(2026-12-16): 图标表达的是"当前播放器主题", 配色一变就得同步。
+        UpdatePlayerThemeButton();
         RenderChapterMarks();
         // 视频区边带(letterbox)是原生 GDI 笔刷, 不会跟 DynamicResource 走, 必须显式对齐。
         ApplyVideoBackdropTint();

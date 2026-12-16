@@ -1547,6 +1547,27 @@
                                    FontSize="17" />
                     </Button>
 
+                    <!-- 播放器主题切换(2026-12-16, 用户要求): 一颗太阳/月亮, 点一下就在浅色 / 深色
+                         播放器主题之间切换 —— 不用再回设置页去翻下拉框。
+                         ★ 位置由用户指定: **紧跟在「铺满窗口」右边**(在上一集/下一集两颗箭头之前)。
+                         ★ 它切的是**播放器主题**(控制栏/弹层/视频边带/聆听画布那一整套), 与应用主题
+                           是两件事; 与「通用 → 外观 → 播放器主题」下拉框读写同一个配置(见
+                           PlayerWindow.PlayerTheme.cs 的说明)。
+                         ★ 图标画**当前状态**: 太阳 E706 = 浅色, 月亮 E708 = 深色
+                           (实测渲染确认过字形; E70B 是一页纸, 别拿来当月亮)。
+                         ★ 点击写显式 Light/Dark, 不写「跟随应用主题」—— 点了就该记住。
+                         ★ 字形必须写在显式 TextBlock 上: 全局隐式 TextBlock 样式带 Foreground setter,
+                           写 Button.Foreground 对字形无效(项目里反复踩的那个坑)。
+                         ★ 初值只是占位, 真实状态由 UpdatePlayerThemeButton 在 Loading 阶段同步。 -->
+                    <Button x:Name="BtnPlayerTheme" Style="{StaticResource BareIconButtonStyle}"
+                            Width="34" Height="34"
+                            ToolTip="播放器主题" Click="OnPlayerThemeToggleClick"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                        <TextBlock x:Name="PlayerThemeGlyph" Text="&#xE706;"
+                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                   FontSize="17" />
+                    </Button>
+
                     <!-- 上一个 / 下一个视频(2026-11-25, 用户要求: 箭头表示 —— 左 = 上一个, 右 = 下一个;
                          位置由用户指定: 顶栏「铺满窗口」右边)。
                          ★ 语义是浏览器式后退/前进(记录见 PlayerHistoryStack): 左箭头回到上一条看过的,
