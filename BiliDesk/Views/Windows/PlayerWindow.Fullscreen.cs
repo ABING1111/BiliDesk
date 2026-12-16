@@ -880,6 +880,22 @@ public partial class PlayerWindow : FluentWindow
 
         var maxW = Math.Max(MinWidth, SystemParameters.WorkArea.Width - 32);
         var maxH = Math.Max(MinHeight, SystemParameters.WorkArea.Height - 32);
+
+        // ★★★ 治好"被污染"的记忆(2026-12-15, 与下面 ApplyRememberedMaximizedState 同一个根因):
+        //   以前"上次最大化"是在**构造期**就设 WindowState=Maximized 的, 那时 HWND 还没建,
+        //   WPF 的 RestoreBounds 会被算成"整块工作区尺寸"; 关闭时这份尺寸又被当成常规几何落盘。
+        //   后果不是"打不开", 而是**还原没效果**: 双击标题栏/点还原只是从"最大化"变成
+        //   "同样铺满屏幕的常规窗口", 用户报了"最大化后重开, 双击空白处没办法把它还原"。
+        //   判据取"两维都铺满工作区": 真正手动拖到整屏大小的窗口极少, 而它们本来也分不清
+        //   "最大化"与"常规"的区别; 换回默认尺寸比继续沿用整屏尺寸对用户更有利。
+        if (w >= SystemParameters.WorkArea.Width - 8 && h >= SystemParameters.WorkArea.Height - 8)
+        {
+            WritePlacementLog("restore(heal)",
+                $"saved=({w},{h}) 铺满工作区({SystemParameters.WorkArea.Width:0.#}x{SystemParameters.WorkArea.Height:0.#}) ⇒ 回到默认 {DefaultWindowWidth}x{DefaultWindowHeight}");
+            w = (int)Math.Round(DefaultWindowWidth);
+            h = (int)Math.Round(DefaultWindowHeight);
+        }
+
         Width = Math.Clamp((double)w, MinWidth, maxW);
         Height = Math.Clamp((double)h, MinHeight, maxH);
 
@@ -919,12 +935,19 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 按"上次是常规最大化"恢复窗口: 记好常规几何快照(供关闭/退最大化时落盘),
-    /// 再把 WindowState 设成 Maximized。
+    /// 并**登记**"等窗口实体化后再最大化"这件事。
     ///
     /// ★ 必须同时写好 <see cref="_normalPlacement"/> / <see cref="_hasNormalPlacement"/>:
-    ///   构造期设最大化时 OnStateChanged 可能发生在 IsLoaded 之前(会被跳过), OnLoaded 里
+    ///   最大化之后 OnStateChanged 可能发生在 IsLoaded 之前(会被跳过), OnLoaded 里
     ///   CaptureNormalPlacement 又因"非 Normal"不采 —— 两条路都不采的话, 用户"打开就关"
     ///   会把常规几何丢掉, 下次只能退化成默认尺寸。
+    ///
+    /// ★★★ 这里**不能**直接 <c>WindowState = Maximized</c>(2026-12-15, 用户报"最大化后重开,
+    ///   双击标题栏空白处没办法还原"): 构造期 HWND 还没建出来, 这时设最大化会让 WPF 用
+    ///   **整块工作区尺寸**当 RestoreBounds(探针实测: 记下的 1000×640 被换成 1536×816),
+    ///   于是"还原"只是从最大化变成同样铺满屏幕的常规窗口 —— 看起来就是双击没反应。
+    ///   真正的最大化由 <see cref="OnPlayerSourceInitialized"/> 在 HWND 建好、几何落上去之后兑现。
+    ///   ★ 同一套修法在 ImagePreviewWindow 里已经用过(那边是 2026-12-13 的探针实测)。
     /// </summary>
     private void ApplyRememberedMaximizedState(PlayerWindowPlacement.PlacementRect normal)
     {
@@ -932,10 +955,32 @@ public partial class PlayerWindow : FluentWindow
         _normalPlacement = normal;
         _hasNormalPlacement = PlayerWindowPlacement.IsUsable(
             normal, SettingsStore.PlayerWindowMinWidth, SettingsStore.PlayerWindowMinHeight);
-        WindowState = WindowState.Maximized;
-        WritePlacementLog("restore(maximized)",
+        _restoreMaximizedPending = true;
+        WritePlacementLog("restore(maximized-pending)",
             $"normal=({normal.Left},{normal.Top},{normal.Width},{normal.Height})");
     }
+
+    /// <summary>
+    /// "上次是常规最大化"这件事实体化后再兑现(见 <see cref="ApplyRememberedMaximizedState"/>)。
+    ///
+    /// ★ 时机必须是 <c>SourceInitialized</c>: HWND 已建、构造期写好的 Left/Top/Width/Height
+    ///   已经落到窗口上, 此时设 Maximized 得到的 RestoreBounds 才是那份常规几何。
+    ///   提前到构造期(WPF 还没建窗口)就会变成整块工作区尺寸 —— 那正是"双击标题栏还原没反应"。
+    /// ★ 必须排在基类 <see cref="Views.FluentWindow"/> 的 SourceInitialized 之后(基类在它的
+    ///   构造函数里订阅, 我们在 PlayerWindow 构造函数里订阅 ⇒ 天然更晚): 基类那一步会做
+    ///   ClampInitialSizeToWorkArea 与补 WS_CAPTION, 都该在"真正的窗口状态"定下来之前跑。
+    /// </summary>
+    private void OnPlayerSourceInitialized(object? sender, EventArgs e)
+    {
+        if (!_restoreMaximizedPending) return;
+        _restoreMaximizedPending = false;
+        WindowState = WindowState.Maximized;
+        WritePlacementLog("restore(maximized-realized)",
+            $"state={WindowState} restore=({RestoreBounds.Left:0.#},{RestoreBounds.Top:0.#},{RestoreBounds.Width:0.#},{RestoreBounds.Height:0.#})");
+    }
+
+    /// <summary>"上次是最大化"待兑现标记(见 <see cref="ApplyRememberedMaximizedState"/>)。</summary>
+    private bool _restoreMaximizedPending;
 
     /// <summary>
     /// 窗口实体化(HWND 已建、DPI 已确定)之后，把记住的位置**再套一次**并核对。

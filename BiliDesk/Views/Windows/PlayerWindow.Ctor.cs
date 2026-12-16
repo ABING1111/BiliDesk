@@ -51,6 +51,11 @@ public partial class PlayerWindow : FluentWindow
         // 持续记录"最后一次常规状态"的几何(全屏/最大化/铺满期间不记), 关闭时统一落盘
         // (见 SavePlayerWindowPlacement)。
         ApplyRememberedPlayerWindowPlacement();
+        // ★ 窗口实体化(HWND 建好、几何已落到窗口上)之后再兑现"上次是最大化"(2026-12-15)。
+        //   构造期就设 Maximized 会让 WPF 把 RestoreBounds 记成整块工作区 —— 用户双击标题栏
+        //   还原时窗口只是从"最大化"变成"同样大的窗口", 看起来毫无反应。详见
+        //   OnPlayerSourceInitialized 与 ApplyRememberedMaximizedState 的说明。
+        SourceInitialized += OnPlayerSourceInitialized;
         SizeChanged += OnPlayerSizeChanged;
         LocationChanged += OnPlayerLocationChanged;
         Closed += OnClosed;

@@ -1626,6 +1626,9 @@ public partial class PlayerWindow : FluentWindow
         // 进全屏前是否常规最大化(2026-12-15): 窗口级显示态, 全屏里连播下一集也要保持 ——
         // 退出全屏靠它决定回最大化还是回普通窗口(见 ApplyFullscreenLayout)。
         nameof(_fullscreenReturnMaximized),
+        // "上次是最大化"的待兑现标记(2026-12-15): 构造期置位、SourceInitialized 里兑现,
+        //   窗口生命周期内只会有一次, 与片源无关。
+        nameof(_restoreMaximizedPending),
         // 直播连接代次(单调递增, 用来作废还挂在 await 里的旧重连任务 —— 与 _mediaEpoch/_loadGen 同理, 不能清)。
         nameof(_liveConnectionGen),
         // 播放缓存会话"每窗口只尝试建一次"的闸: 与窗口级的 _playCacheSession 配对, 换片不清。
