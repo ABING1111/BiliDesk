@@ -5,6 +5,95 @@
              xmlns:helpers="clr-namespace:BiliDesk.Helpers"
              xmlns:controls="clr-namespace:BiliDesk.Views.Controls"
              Background="{DynamicResource AppBackgroundBrush}">
+    <UserControl.Resources>
+        <!-- 收藏夹胶囊专用: 尺寸/配色与 SettingsTabStyle 一致, 但选中底(Pill)是**瞬时**切换,
+             不播 SettingsTabStyle 那 0.18s 淡入 / 0.14s 淡出。
+             原因: 切夹(含从「我的」页点卡片回来)时"新夹高亮"必须第一帧就是新夹 ——
+             淡出中的旧胶囊在首帧仍接近满不透明, 看起来像选中的还是上一个收藏夹。 -->
+        <Style x:Key="FavFolderChipStyle" TargetType="RadioButton" BasedOn="{StaticResource PillTabStyle}">
+            <Setter Property="Padding" Value="20,8" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid x:Name="Root" Background="Transparent" RenderTransformOrigin="0.5,0.5">
+                            <Grid.RenderTransform>
+                                <ScaleTransform ScaleX="1" ScaleY="1" />
+                            </Grid.RenderTransform>
+                            <Border x:Name="Hover" CornerRadius="16" Opacity="0"
+                                    Background="{DynamicResource ControlFillHoverBrush}" />
+                            <Border x:Name="Pill" CornerRadius="16" Opacity="0"
+                                    Background="{DynamicResource AccentSoftFillStrongBrush}" />
+                            <Border CornerRadius="16" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter x:Name="Cp"
+                                    HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                    VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                    TextElement.Foreground="{TemplateBinding Foreground}">
+                                    <ContentPresenter.Resources>
+                                        <Style TargetType="TextBlock" BasedOn="{x:Null}">
+                                            <Setter Property="Foreground"
+                                                    Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                                            <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
+                                        </Style>
+                                    </ContentPresenter.Resources>
+                                </ContentPresenter>
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Hover"
+                                                             Storyboard.TargetProperty="Opacity"
+                                                             To="1" Duration="0:0:0.14" />
+                                            <DoubleAnimation Storyboard.TargetName="Root"
+                                                             Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                             To="1.04" Duration="0:0:0.14">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="Root"
+                                                             Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                             To="1.04" Duration="0:0:0.14">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Hover"
+                                                             Storyboard.TargetProperty="Opacity"
+                                                             To="0" Duration="0:0:0.14" />
+                                            <DoubleAnimation Storyboard.TargetName="Root"
+                                                             Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                             To="1" Duration="0:0:0.14" />
+                                            <DoubleAnimation Storyboard.TargetName="Root"
+                                                             Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                             To="1" Duration="0:0:0.14" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource AccentTextStrongBrush}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                                <!-- 直接设 Opacity, 不用 Storyboard: 首帧就必须是新夹高亮 -->
+                                <Setter TargetName="Pill" Property="Opacity" Value="1" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
     <!--
         收藏页: 吸顶胶囊 + 右下角浮动工具列。
 
@@ -175,7 +264,7 @@
                                              选中态由 RadioButton + GroupName 自己维护, 不需要代码后置插手。
                                              IsCurrent 是"程序切夹"的同步通道: OneWay 绑定 + ToggleButton 的
                                              SetCurrentValue 特性让用户点击也不会扯断这条绑定 -->
-                                        <RadioButton GroupName="FavFolderChip" Style="{StaticResource SettingsTabStyle}"
+                                        <RadioButton GroupName="FavFolderChip" Style="{StaticResource FavFolderChipStyle}"
                                                      Content="{Binding DisplayText}"
                                                      IsChecked="{Binding IsCurrent, Mode=OneWay}"
                                                      Command="{Binding DataContext.SelectFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
@@ -229,7 +318,7 @@
                                         <!-- 浮层里是独立的一份 RadioButton: GroupName 不同(不与主条互斥),
                                              选中态靠 VM 的 IsCurrent 驱动(OneWay); 点选后由代码收起浮层。 -->
                                         <RadioButton GroupName="FavFolderChipPopup"
-                                                     Style="{StaticResource SettingsTabStyle}"
+                                                     Style="{StaticResource FavFolderChipStyle}"
                                                      Content="{Binding DisplayText}"
                                                      IsChecked="{Binding IsCurrent, Mode=OneWay}"
                                                      Command="{Binding DataContext.SelectFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
@@ -266,7 +355,11 @@
              判据见 FavoritesViewModel.ShowSkeleton 的说明。
              仍保留下面那个文字浮层: 「播放全部」有进度文案要显示, 那时列表非空、
              骨架不会出现, 两者天然互斥、不会同时压在屏幕上。 -->
-        <controls:SkeletonHost Kind="Video" IsActive="{Binding ShowSkeleton}" />
+        <!-- 骨架只盖卡片墙区域(下方由代码按 CardList 的实际位置设 Margin):
+             标题与吸顶胶囊选择器不能被骨架盖住 —— 那里本来就没有视频卡, 盖上去像整页糊了一块灰。 -->
+        <Grid x:Name="SkeletonLayer" Panel.ZIndex="5" IsHitTestVisible="False">
+            <controls:SkeletonHost x:Name="PageSkeleton" Kind="Video" IsActive="{Binding ShowSkeleton}" />
+        </Grid>
 
         <!-- 加载中(页面级浮层, 不跟着滚)。绑 ShowPreparingOverlay 而不仅是 Loading:
              切夹时列表会先清空, 只绑 Loading 的话那一小会儿是"页码栏 + 白板"。

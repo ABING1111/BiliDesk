@@ -71,6 +71,13 @@ public partial class SkeletonHost : UserControl
     /// <summary>尺寸变化的合并标记: 拖动窗口时每帧都重建骨架是纯浪费。</summary>
     private bool _rebuildQueued;
 
+    /// <summary>
+    /// 下一次显形跳过 <see cref="SkeletonPolicy.RevealDelayMs"/> 延迟(一次性)。
+    /// 给"明确整批换内容"的页面用(收藏页换夹/重载): 这类切换本就会展示加载态,
+    /// 不需要防闪, 而且接口可能快于延迟、随后卡片容器生成又会阻塞 UI —— 延迟会让骨架压根来不及画出来。
+    /// </summary>
+    private bool _skipRevealDelayOnce;
+
     /// <summary>订阅了 Activated/Deactivated 的宿主窗口(Unloaded 时要解绑)。</summary>
     private Window? _window;
 
@@ -206,9 +213,33 @@ public partial class SkeletonHost : UserControl
 
     // ------------------------------------------------------------ 显形 / 收起
 
+    /// <summary>
+    /// 立即显形(跳过 120ms 显形延迟); 当前 IsActive 还是 false 时,
+    /// 下一次变 true 的那一刻直接显形(一次性)。
+    /// </summary>
+    public void RevealImmediately()
+    {
+        if (_revealed) return;
+        if (!IsActive)
+        {
+            _skipRevealDelayOnce = true;
+            return;
+        }
+        _skipRevealDelayOnce = false;
+        _revealTimer.Stop();
+        Reveal();
+    }
+
     private void ScheduleReveal()
     {
         if (_revealed) return;
+        if (_skipRevealDelayOnce)
+        {
+            _skipRevealDelayOnce = false;
+            _revealTimer.Stop();
+            Reveal();
+            return;
+        }
         _revealTimer.Stop();
         _revealTimer.Start();
     }

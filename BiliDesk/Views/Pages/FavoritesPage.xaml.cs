@@ -48,7 +48,13 @@ public partial class FavoritesPage : UserControl
         InitializeComponent();
         _sticky = new StickyPin(PageScroll, FolderBarSlot, StickyRow, StickyRowShift);
         Loaded += OnLoaded;
-        SizeChanged += (_, _) => ScheduleOverflowUpdate();
+        SizeChanged += (_, _) =>
+        {
+            ScheduleOverflowUpdate();
+            UpdateSkeletonBounds();
+        };
+        // 胶囊条(从无到有 / 折叠重排)会改变卡片墙的起始位置, 骨架遮罩要同步下移/上移
+        FolderBarHost.SizeChanged += (_, _) => UpdateSkeletonBounds();
         // 页面常驻 PageLayer、只切 Visibility: 切回来时 Loaded 不会再发,
         // 而折叠期间量到的是过期版式 —— 变可见时补量一次。
         IsVisibleChanged += (_, e) =>
@@ -58,6 +64,7 @@ public partial class FavoritesPage : UserControl
                 _sticky.SyncDeferred();
                 // 页面常驻 PageLayer, 切回来时不一定再发 ScrollChanged —— 按当前偏移补一次状态
                 BtnTopRefresh.UpdateForOffset(PageScroll);
+                UpdateSkeletonBounds();
             }
             else
             {
@@ -74,11 +81,16 @@ public partial class FavoritesPage : UserControl
             // 换 DataContext = 换数据源: 旧填充器绑在旧 Items 上, 作废重建。
             _fill?.Dispose();
             _fill = null;
-            if (_vm != null) _vm.ScrollToTopRequested -= OnScrollToTopRequested;
+            if (_vm != null)
+            {
+                _vm.ScrollToTopRequested -= OnScrollToTopRequested;
+                _vm.ContentCleared -= OnContentCleared;
+            }
             _vm = e.NewValue as FavoritesViewModel;
             if (_vm != null)
             {
                 _vm.ScrollToTopRequested += OnScrollToTopRequested;
+                _vm.ContentCleared += OnContentCleared;
                 FilterService.Instance.Attach(_vm.Items, isActive: () => IsVisible);
             }
             if (e.OldValue is FavoritesViewModel old && _observedFolders != null)
@@ -98,12 +110,51 @@ public partial class FavoritesPage : UserControl
         => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,
             new Action(() => PageScroll?.ScrollToTop()));
 
+    /// <summary>
+    /// 换夹 / 整页重载: VM 清空数据集合之前先把分帧填充器里已显示的旧卡片同步摘掉。
+    /// 不能等 DeferredFill 下一拍 Background 才重建视图 —— 切页过渡会先布局并画出
+    /// 上一次收藏夹的卡片, 用户看到的就是"第一帧还是旧夹, 紧接着才换掉"。
+    /// </summary>
+    private void OnContentCleared()
+    {
+        _fill?.ClearViewNow();
+        Vm?.ReportDisplayedCount(_fill?.View.Count ?? 0);
+        UpdateSkeletonBounds();
+        // 换夹 / 整页重载 / 清空是明确的整批切换, 不需要 120ms 防闪延迟:
+        // 首帧就要把骨架立起来, 否则接口快于 120ms 时骨架来不及显形,
+        // 紧接着的卡片容器生成(首次进入可达数百毫秒)会阻塞 UI, 用户只看到一段白板。
+        PageSkeleton.RevealImmediately();
+    }
+
+    /// <summary>
+    /// 把骨架遮罩限制在卡片墙区域: 上边贴 CardList 顶部(标题 + 收藏夹胶囊之下),
+    /// 左右与卡片墙同宽。标题和胶囊选择器是真实可交互控件, 骨架不该盖住它们。
+    /// </summary>
+    private void UpdateSkeletonBounds()
+    {
+        if (!IsLoaded) return;
+        try
+        {
+            var origin = CardList.TransformToAncestor(this).Transform(new Point(0, 0));
+            var left = Math.Max(0, origin.X);
+            var top = Math.Max(0, origin.Y);
+            var right = Math.Max(0, ActualWidth - origin.X - CardList.ActualWidth);
+            var margin = new Thickness(left, top, right, 0);
+            if (SkeletonLayer.Margin != margin) SkeletonLayer.Margin = margin;
+        }
+        catch
+        {
+            // 布局尚未完成或元素已断开时保持原状, 下次尺寸/可见性变化会再算
+        }
+    }
+
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
         if (Vm == null) return;
         HookFolderCollection();
         ScheduleOverflowUpdate();
         _sticky.SyncDeferred();
+        UpdateSkeletonBounds();
         EnsureFill(Vm);
         // 已经拿到内容就不再重复请求(页面会被主窗口反复挂载/卸载);
         // 但"上次没登录 / 请求失败"这两种情况要再给一次机会, 否则用户登录后回到这一页
@@ -127,8 +178,14 @@ public partial class FavoritesPage : UserControl
     {
         if (_fill != null) return;
         _fill = new DeferredFill(CardList, vm.Items, FillChunkSize);
+        _fill.Progress += OnFillProgress;
         _fill.Start();
+        vm.ReportDisplayedCount(_fill.View.Count);
     }
+
+    /// <summary>分帧填充每补进一批, 把"已显示卡片数"回填给 VM(页码栏与骨架据此显隐)。</summary>
+    private void OnFillProgress(object? sender, EventArgs e)
+        => Vm?.ReportDisplayedCount(_fill?.View.Count ?? 0);
 
     /// <summary>
     /// 订阅收藏夹集合变化(加载完成 / 追加分页都会改它): 每次都要重算折叠。
@@ -153,9 +210,9 @@ public partial class FavoritesPage : UserControl
     /// </summary>
     private const double SearchReserveWidth = 44 + 10;
 
-    /// <summary>夹子条的文字宽度全部按这个字号/字体估 —— 与 chip 样式(SettingsTabStyle)一致</summary>
+    /// <summary>夹子条的文字宽度全部按这个字号/字体估 —— 与 chip 样式(FavFolderChipStyle, 同 SettingsTabStyle 尺寸)一致</summary>
     private const double ChipFontSize = 13;
-    /// <summary>chip 的左右内边距(SettingsTabStyle Padding 20,8)+ 描边 + 右间距 4 的合计</summary>
+    /// <summary>chip 的左右内边距(20,8)+ 描边 + 右间距 4 的合计</summary>
     private const double ChipChromeWidth = 20 * 2 + 4 + 4;
 
     /// <summary>单条 DisplayText 的测量结果缓存(文本 → 像素宽), 夹子多时省重复排版</summary>
@@ -335,5 +392,6 @@ public partial class FavoritesPage : UserControl
         // 吸顶要在任何滚动事件上都算(包括布局变化那几拍), 否则缩放窗口时胶囊会脱钉。
         // 它只改 RenderTransform, 不参与翻页。
         _sticky.Update();
+        UpdateSkeletonBounds();
     }
 }

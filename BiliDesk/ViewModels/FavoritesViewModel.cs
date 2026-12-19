@@ -127,6 +127,24 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
     /// </summary>
     private bool _foldersDirty;
 
+    /// <summary>
+    /// 卡片墙**实际已经生成到界面上**的卡片数, 由 FavoritesPage 的分帧填充器回填(见
+    /// <see cref="ReportDisplayedCount"/>)。不能直接拿 <see cref="Items"/>.Count:
+    /// Items 是数据源, DeferredFill 会把卡片容器的创建推到下一拍 Background ——
+    /// 数据先到、卡片后画, 中间隔着一次首帧排版/模板生成(首次进入可达几百毫秒)。
+    /// </summary>
+    private int _displayedCount;
+
+    /// <summary>页面回填当前已显示的卡片数; 页码栏与骨架据此切换(见 <see cref="_displayedCount"/>)。</summary>
+    public void ReportDisplayedCount(int count)
+    {
+        if (count < 0) count = 0;
+        if (_displayedCount == count) return;
+        _displayedCount = count;
+        OnPropertyChanged(nameof(ShowPager));
+        OnPropertyChanged(nameof(ShowSkeleton));
+    }
+
     public ObservableCollection<FavFolder> Folders { get; } = new();
     public ObservableCollection<VideoItem> Items { get; } = new();
 
@@ -135,6 +153,13 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
 
     /// <summary>请求页面把列表滚回顶部(翻页后调; 由 FavoritesPage 订阅)</summary>
     public event Action? ScrollToTopRequested;
+
+    /// <summary>
+    /// 整批内容即将清空(换夹 / 整页重载 / 清空收藏夹)。
+    /// 页面据此在切页布局**之前**同步清掉分帧填充器里残留的上一批卡片 ——
+    /// 否则切页第一帧仍是上一次收藏夹的旧卡片, 下一拍才被换掉。
+    /// </summary>
+    public event Action? ContentCleared;
 
     public bool Loading
     {
@@ -175,9 +200,12 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
     /// 判据刻意不含 _preparingPlayAll: 那个阶段列表里已经有内容了(「播放全部」是在已有收藏夹上拉全集),
     /// 那时该看到的是进度浮层压在真卡片上, 而不是把卡片换成灰块。
     /// IsPaging 也要算进来: 翻页时列表可能恰好是空的(刚切夹), 骨架必须同步出现, 否则又是"页码栏 + 白板"。
+    /// 卡片数是**已显示**卡片数(不是 Items.Count): 数据到了但分帧填充器还没把容器生成出来时,
+    /// 骨架必须继续压着 —— 否则接口很快返回时骨架刚取消/还没显形, 页面上只剩孤零零的页码栏,
+    /// 等下一拍才"刷新"出视频。这一拍正是首次进入最明显的那段空白。
     /// </summary>
     public bool ShowSkeleton => SkeletonPolicy.ShouldShow(
-        Loading || IsPaging || _preparingPlayAll, Items.Count);
+        Loading || IsPaging || _preparingPlayAll || Items.Count > 0, _displayedCount);
 
     /// <summary>
     /// 「准备播放全部」的进度浮层。
@@ -348,8 +376,13 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
     /// <summary>页码数字是否可点(翻页在途 / 批量操作期间禁用)</summary>
     public bool CanChangePage => !IsPaging && !Busy;
 
-    /// <summary>只有一页时页码栏没有意义, 直接收起</summary>
-    public bool ShowPager => TotalPages > 1;
+    /// <summary>
+    /// 页码栏只在"当前有卡片在屏上"时显示: 换夹 / 加载途中列表是空的,
+    /// 只按 TotalPages 显示的话页码栏会孤零零挂到标题下面("页码栏在最顶上 + 白板")。
+    /// 总页数在拉取前就按 folder.MediaCount 算好了, 但数据进 Items 后还要等 DeferredFill
+    /// 把卡片容器生成出来 —— 所以这里看已显示卡片数, 让页码栏与卡片同帧露出来。
+    /// </summary>
+    public bool ShowPager => TotalPages > 1 && _displayedCount > 0;
 
     public ICommand ReloadCommand { get; }
     public ICommand SelectFolderCommand { get; }
@@ -472,6 +505,13 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
         OnPropertyChanged(nameof(ShowNoMatch));
     }
 
+    /// <summary>清空数据集合后立刻通知页面同步清掉旧卡片(见 <see cref="ContentCleared"/>)</summary>
+    private void ClearItemsImmediately()
+    {
+        Items.Clear();
+        ContentCleared?.Invoke();
+    }
+
     // ------------------------------------------------------------ 加载
 
     /// <summary>
@@ -491,7 +531,7 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
         Loading = true;
         Error = "";
         Folders.Clear();
-        Items.Clear();
+        ClearItemsImmediately();
         _currentFolderId = 0;
         _currentFolder = null;
         IsEditMode = false;
@@ -686,7 +726,7 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
         // 换夹时退出编辑模式: 上一夹的勾选对新夹没有意义
         IsEditMode = false;
 
-        Items.Clear();
+        ClearItemsImmediately();
         ResetPaging();
         UpdateCount();
 
@@ -1231,7 +1271,7 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
             BusyText = "";
         }
 
-        Items.Clear();
+        ClearItemsImmediately();
         UpdateCount();
         ShrinkFolderCount(removed);
         IsEditMode = false;

@@ -1436,6 +1436,19 @@ internal sealed class DeferredFill
     public ObservableCollection<object> View => _view;
 
     /// <summary>
+    /// 立刻清空界面集合(不等下一拍 Background 的延迟重建)。
+    /// 收藏页换夹 / 整页重载时在切页布局前调用: 旧卡片必须在第一帧之前就消失,
+    /// 否则切页过渡会把上一次的内容先画出来。数据游标与重建标记仍由随后数据源的
+    /// Reset/Add 驱动, 这里只负责把旧视图先摘掉。
+    /// </summary>
+    public void ClearViewNow()
+    {
+        if (_disposed) return;
+        _appends.Clear();
+        _view.Clear();
+    }
+
+    /// <summary>
     /// 还没填完 / 还有待补的追加 / 没被丢弃(此间自动加载要暂停, 否则会拿"内容不够一屏"的假象去拉下一页)。
     /// 待补队列也算"进行中": 追加分帧期间内容高度一格格在长, 判据同样不可信。
     /// </summary>
