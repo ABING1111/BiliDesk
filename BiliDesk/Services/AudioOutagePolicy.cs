@@ -22,13 +22,10 @@ public enum AudioOutageAction
 /// 「本片确实有过音频, 之后整条音频输出(aout)突然消失」的**与 MediaStats 无关**的兜底判定
 /// (2026-12-05, issue #150)。
 ///
-/// ★ 为什么还要再加一层(现有 <see cref="AudioHealthPolicy"/> 已经用 MediaStats 判"卡顿/掉线"):
-///   issue #150 报"视频正常、声音却卡一下然后彻底没有, 调音量也没用, 多发生在快速快进几次后"。
-///   而 <see cref="AudioHealthPolicy"/> 依赖 <c>Media.Statistics</c> 的
-///   DecodedAudio / PlayedAudioBuffers / LostAudioBuffers —— 但 B 站点播是 DASH 双流 +
-///   <c>:input-slave</c> 音轨, **slave 音轨不保证把计数汇进主 Media 的统计**
-///   (代码里早有这条注释, 见 PlayerWindow.UpdateAudioHealthDetector)。一旦统计拿不到,
-///   那套看门狗只会记一次"统计不可用"然后**永不动作** —— 恰好在本故障最需要它的时候失明。
+/// ★ 为什么保留这一层: 2026-12-19 libmpv 迁移后旧的 MediaStats 音频健康层（AudioHealthPolicy）
+///   已删除 —— B 站点播的 DASH 双流 / input-slave 音频计数本就不可靠，且 libmpv 不暴露等价的
+///   累计计数。本策略只靠 音轨数 / 当前 aid / 音量 / 播放态 判"曾有过音频、后来掉线"，
+///   不依赖任何统计，因此是当前唯一的音频掉线自愈层。
 ///
 /// ★ 本类改用三个**不依赖 MediaStats、且经本仓库验证可靠**的原生读数:
 ///   · <c>MediaPlayer.AudioTrackCount</c>  —— 已选的音轨数; 掉到 0 = 音频 ES 没了。

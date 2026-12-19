@@ -83,14 +83,28 @@
 - 验证：`playerprobe preview BV1pB15zkET9` **ALL_PASS**：3.5s 出首帧 `480x270`、帧缓冲非全黑
   （518400 字节中 384200 非零、像素摘要变化确认持续刷新）、`Leave` 后 `OnPreviewEnded` 触发并安全拆解。
 
+### 6. AudioHealthPolicy 清理 + 真机交互回归 + 许可/文档（2026-12-19）
+
+- **删除 MediaStats 音频健康层**：`Services/AudioHealthPolicy.cs`、`BiliDesk.Tests/AudioHealthPolicyTests.cs` 删除；
+  `PlayerWindow.Playback.cs` 的 `UpdateAudioHealthDetector` 精简重命名为 `UpdateAudioOutageDetector`（去掉 `ReadAudioStats`/
+  `SafeRate`/`ExecuteAudioHealthAction`/`_audioPolicy` 相关调用；保留原生音量漂移校正与 `AudioOutagePolicy` 掉线兜底）；
+  `PlayerWindow.Fields.cs` / `Loading.cs`（`ResetForNewMedia` + `PerMediaStateFields`）删除 `_audioPolicy`/`_audioGiveUpToasted`/
+  `_audioStatsUnavailableLogged`；`AudioOutagePolicy` 注释改为当前唯一音频掉线自愈层。全量测试 **2101 通过**。
+- **真机交互回归**（`playerprobe ui BV1pB15zkET9`，真实 `PlayerWindow`，**ALL_PASS**）：置顶开/关、铺满开/关、
+  全屏开/退出（`state=Maximized`、黑底、播放继续）、小窗开/退出（`430x242` 置顶、播放继续）、
+  听视频进入/退出（进入后 `vcodec=null / acodec=aac / aid=1`、`ListenOverlay=Visible`、位置推进；
+  退出后恢复 `vcodec=H.265 / acodec=aac` 并继续推进）、清晰度切换 80→64（`kind=Progressive`、进度接续、播放推进；
+  720P durl 首次打开+seek 约 7s，随后稳定推进）。
+- **README / 打包与许可**：`README.md` 的 `LibVLC` 文案改为 `libmpv`、构建说明改为放置 `BiliDesk/libmpv/win-x64/libmpv-2.dll`；
+  新增 `docs/third-party-notices.md`（mpv GPLv2+/FFmpeg GPL 构建来源、许可以及源码获取方式）；
+  `发布.ps1` / `Publish/installer.iss` 中 VLC 残留注释更新为 libmpv（发布输出根目录 `libmpv-2.dll`）。
+
 ## 阶段 D 剩余（下一轮）
 
-1. **AudioHealthPolicy 清理**：mpv 无 LibVLC MediaStats，第 1 层实际已退场（`ReadAudioStats()` 恒 null → 只会
-   `OnCannotSample`）；可删除该策略及其 `ExecuteAudioHealthAction`/字段/单测，或改接 mpv `audio-params`/`current-ao` 信号；
-   其余策略（AudioOutage/Stall/Vout/PlaybackEnd/SoftwareDecodeFallback/SeekStability/BufferPolicy）已按 mpv 快照工作。
-2. **HDR / 杜比视界档位**：仍被账号权限卡住（当前账号取流被降级 actualQn=80）；需有 4K/HDR/Dolby 权限账号后按
-   `QualityPreference` 125/126/127 逐档验证再解锁。
-3. **真实桌面完整交互回归**：全屏/小窗/置顶/多屏 DPI/键盘鼠标/弹幕/字幕/聆听/连播/离线缓存页/设置页滚动等；以及发布脚本与
-   libmpv 许可声明复核（`libmpv-2.dll` 随安装器/便携包分发，保留 mpv/FFmpeg GPL 许可与源码获取方式）。
-4. **注释/旧文档清理**：源码仍有少量历史注释提到 VlcCore/LibVLC/libvlc（仅注释，无代码依赖）；`docs/mpv-migration-stage-a/b/c.md`
-   保留为迁移记录。
+1. **HDR / 杜比视界档位**：当前账号无大会员，取流被降级 `actualQn=80`，无法实测解锁；保持未解锁（不凭猜测放开
+   `QualityPreference` 125/126/127），待有 4K/HDR/Dolby 权限账号后再逐档验证。
+2. **发布打包实测**：在真实发布环境运行 `发布.ps1`（完整便携版 / 精简便携版 / Inno 安装器），确认包内包含
+   `libmpv-2.dll`、无 `libvlc/` 残留，并附上 `docs/third-party-notices.md` 的许可声明。
+3. **更多真实桌面长时回归**：多屏不同 DPI、弹幕/字幕全链路长时播放、离线缓存页、连播与自动跳过等（基础
+   播放/切换/预览/全屏/小窗/置顶/铺满/听视频/清晰度切换已由探针覆盖）。
+4. **注释/旧文档清理**：源码仍有少量历史注释提到 VlcCore/LibVLC/libvlc（仅注释，无代码依赖）。

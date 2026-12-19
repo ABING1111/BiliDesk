@@ -423,7 +423,7 @@ public partial class PlayerWindow : FluentWindow
             //
             //   旧写法每次调用都 `new FileInfo(path)` + `f.Exists` + `f.Length` ——
             //   那是 **3 次文件系统 syscall**, 而它挂在 500ms 心跳与 1s 采样这些高频路径上
-            //   (见 UpdateAudioHealthDetector / UpdateVoutFreezeDetector / HealAudioIfDead)。
+            //   (见 UpdateAudioOutageDetector / UpdateVoutFreezeDetector / HealAudioIfDead)。
             //   在机械盘或杀软实时扫描下, 这几次 syscall 每次几毫秒, 累积起来就是
             //   "播放中偶发的轻微卡顿"。
             //

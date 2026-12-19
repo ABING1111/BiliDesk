@@ -1268,12 +1268,9 @@ public partial class PlayerWindow : FluentWindow
         _lastVoutSampleAt = -1;
         _voutGiveUpToasted = false;
         _voutStatsUnavailableLogged = false;
-        // 音频卡顿/掉线自愈(2026-11-29): 采样时刻、在途闸、放弃提示、统计不可用标记都属于"这一片"。
-        _audioPolicy.Reset();
+        // 音频掉线自愈: 采样时刻与在途闸都属于"这一片"。
         _audioRecoveryInFlight = false;
         _lastAudioSampleAt = -1;
-        _audioGiveUpToasted = false;
-        _audioStatsUnavailableLogged = false;
         // 音频掉线兜底(2026-12-05, issue #150): 状态机/放弃提示/seek 静音计时同属"这一片"。
         _audioOutagePolicy.Reset();
         _audioOutageGiveUpToasted = false;
@@ -1475,9 +1472,8 @@ public partial class PlayerWindow : FluentWindow
         // 画面输出冻结自愈(2026-11-22, issue #119): 采样时刻/在途闸/放弃提示都属于"这一片"。
         nameof(_lastVoutSampleAt), nameof(_voutRecoveryInFlight),
         nameof(_voutGiveUpToasted), nameof(_voutStatsUnavailableLogged),
-        // 音频卡顿/掉线自愈(2026-11-29): 采样时刻/在途闸/放弃提示/统计不可用标记都属于"这一片"。
+        // 音频掉线自愈: 采样时刻/在途闸属于"这一片"。
         nameof(_lastAudioSampleAt), nameof(_audioRecoveryInFlight),
-        nameof(_audioGiveUpToasted), nameof(_audioStatsUnavailableLogged),
         // 音频掉线兜底(2026-12-05, issue #150): 放弃提示与 seek 静音计时同属"这一片"。
         // (状态机 _audioOutagePolicy 是引用类型, 自检不审; ResetForNewMedia 里已 Reset 它。)
         nameof(_audioOutageGiveUpToasted), nameof(_seekMuteStuckSince),

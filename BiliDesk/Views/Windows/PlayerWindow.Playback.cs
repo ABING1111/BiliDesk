@@ -383,7 +383,7 @@ public partial class PlayerWindow : FluentWindow
 
         // ---- 音频卡顿 / 掉线检测(2026-11-29): 视频在走、音频却卡/没了 ----
         // 同样必须在跳转看门狗的 `return` 之前: 拖动的拍子要喂给 policy 清窗口。
-        UpdateAudioHealthDetector(inSeekGrace);
+        UpdateAudioOutageDetector(inSeekGrace);
 
         // ★ 2026-12-16: 这两个"每次心跳都要跑"的恢复必须放在下面跳转看门狗的 return 之前,
         //   否则一旦进入 pending 等待分支就整段被跳过。配合"Length<=0 时看门狗不能静默停摆"
@@ -1426,15 +1426,15 @@ public partial class PlayerWindow : FluentWindow
         }
     }
 
-    // ------------------------------------------------------------ 音频卡顿 / 掉线的自愈
+    // ------------------------------------------------------------ 音频掉线自愈
 
     /// <summary>
-    /// 每个心跳(降频到 1 秒)采样一次音频 MediaStats, 交给 <see cref="AudioHealthPolicy"/> 判定。
-    ///
-    /// ★ 为什么放在心跳里而不是用 LibVLC 的音频事件: `MediaStats` 是**累计计数**,
-    ///   只有按固定节奏比对差值才能看出"还在不在推进 / 有没有在丢", 事件里拿不到这种趋势。
+    /// 每个心跳(降频到 1 秒)采样一次音频状态, 交给 <see cref="AudioOutagePolicy"/> 判定。
+    /// ★ 旧版还有一层基于 LibVLC MediaStats 的 AudioHealthPolicy（卡顿/丢缓冲计数）;
+    ///   libmpv 不暴露等价的累计计数, 2026-12-19 阶段 D 已删除该层。现在保留的是不依赖
+    ///   统计的 音轨数 / aid / 音量 掉线兜底，另加 HealAudioIfDead 的廉价重选。
     /// </summary>
-    private void UpdateAudioHealthDetector(bool inSeekGrace)
+    private void UpdateAudioOutageDetector(bool inSeekGrace)
     {
         if (_closing || _mpv == null) return;
 
@@ -1442,46 +1442,34 @@ public partial class PlayerWindow : FluentWindow
         if (_lastAudioSampleAt >= 0 && now - _lastAudioSampleAt < AudioSampleIntervalMs) return;
         _lastAudioSampleAt = now;
 
-        // 顺带补一次"音轨被丢回 -1"的心跳检查: 以前只在 seek 落地 / 长按快进结束时查,
-        // 若播放中途偶发掉轨(库内部竞态), 用户会一直没声音直到下一次拖动。
-        // HealAudioIfDead 自身带 1.5s 宽限与"只在播放态查"的闸, 每秒调一次零开销。
+        // 顺带补一次"音轨被丢回 -1"的心跳检查: 若播放中途偶发掉轨, 用户会一直没声音
+        // 直到下一次拖动。HealAudioIfDead 自身带 1.5s 宽限与"只在播放态查"的闸。
         HealAudioIfDead("heartbeat");
 
         // 直播是单流、缓冲语义不同, 不纳入(直播卡顿由直播重连负责)。
         if (_isLive)
         {
-            _audioPolicy.OnCannotSample();
             _audioOutagePolicy.Suspend();
             return;
         }
 
-        // 统一采一次原生读数(AudioTrackCount / Volume 都是纯原生, 包在 try 里防拆解)。
-        // ★ Volume 在**没有 aout 时返回 -1** —— 这是"音频输出还在不在"的指纹(见 Controls.cs)。
+        // 统一采一次原生读数(AudioTrackCount / aid / Volume / IsPlaying 都是快照读, 包在 try 里防拆解)。
         var trackCount = 0;
         var audioTrack = -1;
         var nativeVolume = -1;
         var playing = false;
-        var rate = 1.0f;
         try
         {
             trackCount = EngineAudioTrackCount;
             audioTrack = EngineAudioTrack;   // -1 = 音轨被丢回"没选"(issue #150 现场: 重选还失败)
             nativeVolume = EngineVolume;
             playing = EngineIsPlaying;
-            rate = EngineRate;
         }
-        catch { /* 原生对象可能正在拆解 */ }
+        catch { /* 播放器可能正在拆解 */ }
 
-        var hasAudio = false;
-        try { hasAudio = trackCount > 0 && audioTrack != -1; }
-        catch { /* 原生对象可能正在拆解 */ }
-
-        // ★★ 2026-12-16: 原生音量与权威值漂移校正。
-        //   aout 未就绪时 libvlc_audio_set_volume 会被静默丢弃(Playing 时原生音量=-1 很常见),
-        //   等 aout 真正建好后可能停在旧值/0, 表现就是"画面正常却没声/音量不对", 直到下一次
-        //   seek 触发 RestoreVolumeAfterSeek 才恢复。这里每秒核对一次: 只要 aout 存在
-        //   (Volume>=0)、没有 seek 静音在途、用户不是故意静音(权威值 >0), 就把原生音量拉回
-        //   权威值并读回确认; 写入仍失败就下一拍继续, 不再依赖 8 秒补写窗口是否恰好命中。
+        // ★★ 原生音量与权威值漂移校正(每拍核对一次):
+        //   只要音频输出存在(EngineVolume >= 0)、没有 seek 静音在途、用户不是故意静音(权威值 >0),
+        //   就把 mpv 音量拉回权威值并读回确认; 写入仍失败就下一拍继续。
         if (nativeVolume >= 0 && _volumeCache > 0 && _seekMuteSavedVolume < 0
             && !_isSeeking && _pendingSeekMs < 0 && !inSeekGrace)
         {
@@ -1499,26 +1487,7 @@ public partial class PlayerWindow : FluentWindow
             }
         }
 
-        // 允许判定的条件: 正在播 + 不在任何"过渡/别的自愈"里 + 正常速率。
-        // ★ SetRate 会让 libvlc 丢掉整个音频输出缓冲(见 Playback 里倍速那段的实测),
-        //   长按倍速/非 1x 期间必然出现 LostAudioBuffers 增长 —— 不排除会天天误判。
-        // ★ 抽成 baseEligible: 音频掉线兜底(不看 hasAudio)也复用它。
-        var baseEligible = false;
-        try
-        {
-            baseEligible = playing
-                           && !_isSeeking && _pendingSeekMs < 0 && !inSeekGrace
-                           && !_switchingQuality && !_stallRecoveryInFlight && !_voutRecoveryInFlight
-                           && !_audioRecoveryInFlight && !_isFastForwarding
-                           && Math.Abs(rate - 1.0f) < 0.01f
-                           && !_ended;
-        }
-        catch { baseEligible = false; }
-
-        // ★ 2026-12-16: 掉线兜底(AudioOutagePolicy)看的不是缓冲区计数, 不需要被"非 1x 倍速"
-        //   排除 —— 原来复用 baseEligible 导致用户开 1.25x/1.5x/2x 时音轨掉线/音量消失也永不
-        //   自愈(HealAudioIfDead 只救 AudioTrack==-1, 救不了 aout 消失/音轨数归零)。
-        //   3 秒持续阈值足够过滤变速瞬间的 aout 抖动。
+        // 掉线兜底(AudioOutagePolicy)不看缓冲区计数，不需要被"非 1x 倍速"排除。
         var outageEligible = false;
         try
         {
@@ -1530,92 +1499,9 @@ public partial class PlayerWindow : FluentWindow
         }
         catch { outageEligible = false; }
 
-        // ---- 第一层: MediaStats 音频计数(卡顿 / 输出卡住) ----
-        var stats = ReadAudioStats();
-        if (stats != null)
-        {
-            var s = stats.Value;
-            var eligible = hasAudio && baseEligible;
-            var action = _audioPolicy.Tick(now, eligible, hasAudio,
-                s.DecodedAudio, s.PlayedBuffers, s.LostBuffers, s.MediaMs);
-
-            // 统计拿不到时只记一次日志(多半是 input-slave 的音频不进 Media 统计): 事后能确认
-            // "看门狗不是没发现问题, 而是根本没有数据", 不会误以为它失灵。
-            if (_audioPolicy.StatsUnavailable && !_audioStatsUnavailableLogged)
-            {
-                _audioStatsUnavailableLogged = true;
-                WritePlayerDebug(
-                    $"[AudioHealth] 未收到音频计数增长, 统计可能不可用, 暂不自动恢复 " +
-                    $"pos={s.MediaMs}ms decoded={s.DecodedAudio} played={s.PlayedBuffers} lost={s.LostBuffers}\n");
-            }
-
-            if (action != AudioHealthAction.None)
-            {
-                ExecuteAudioHealthAction(action, s.MediaMs,
-                    s.DecodedAudio, s.PlayedBuffers, s.LostBuffers);
-                return;   // 本拍只做一个动作, 别和掉线兜底叠出两条重建
-            }
-        }
-        else
-        {
-            _audioPolicy.OnCannotSample();
-        }
-
-        // ---- 第二层(2026-12-05, issue #150): 与 MediaStats 无关的 aout/音轨掉线兜底 ----
-        // ★ 即使上面拿不到统计(最常见于 input-slave), 这一层也能靠 AudioTrackCount/Volume 发现
-        //   "曾经有过音频、后来 aout 没了", 从而自动恢复, 而不是永久无声。也正因为如此,
-        //   它必须放在"stats == null 直接 return"之外 —— 那正是需要它的时刻。
         var outage = _audioOutagePolicy.Tick(now, outageEligible, trackCount, audioTrack, nativeVolume);
         if (outage != AudioOutageAction.None)
             ExecuteAudioOutageAction(outage, trackCount, audioTrack, nativeVolume);
-    }
-
-    /// <summary>执行 MediaStats 音频看门狗给出的动作(日志/诊断与历史行为一致)。</summary>
-    private void ExecuteAudioHealthAction(AudioHealthAction action, long posMs,
-        int decoded, int played, int lost)
-    {
-        switch (action)
-        {
-            case AudioHealthAction.SoftReset:
-                WritePlayerDebug(
-                    $"[AudioHealth] 检出音频异常({_audioPolicy.LastProblem}): " +
-                    $"第{_audioPolicy.SoftResets}次重选音轨 pos={posMs}ms " +
-                    $"decoded={decoded} played={played} lost={lost} " +
-                    $"rate={SafeRate()} listen={_isListenMode} " +
-                    $"{"ao=" + (EngineSnapshot?.CurrentAo ?? "?")}\n");
-                DiagnosticsState.Note($"音频自愈: 重选音轨(第 {_audioPolicy.SoftResets} 次)");
-                if (!PerformAudioSoftReset())
-                {
-                    // ★ 2026-12-16: 廉价手段失败(例如输入线程/轨道列表正处于过渡态)不能收手等
-                    //   AudioOutagePolicy 3 秒后再动 —— 立刻走重建 input, 与用户拖进度条触发
-                    //   缓冲重建等价, 避免音轨停在 -1 的几秒无声。
-                    DiagnosticsState.Note("音频自愈: 重选音轨失败，立即重建 input");
-                    _ = RecoverFromAudioAsync(posMs);
-                }
-                break;
-
-            case AudioHealthAction.Rebuild:
-                WritePlayerDebug(
-                    $"[AudioHealth] 音频异常未恢复: 第{_audioPolicy.Rebuilds}次重建 input " +
-                    $"pos={posMs}ms decoded={decoded} played={played} " +
-                    $"lost={lost} listen={_isListenMode} url={HostOf(CurrentMediaUrl)} " +
-                    $"{"ao=" + (EngineSnapshot?.CurrentAo ?? "?")}\n");
-                DiagnosticsState.Note($"音频自愈: 重建 input(第 {_audioPolicy.Rebuilds} 次)");
-                _ = RecoverFromAudioAsync(posMs);
-                break;
-
-            case AudioHealthAction.GiveUp:
-                if (_audioGiveUpToasted) break;
-                _audioGiveUpToasted = true;
-                WritePlayerDebug(
-                    $"[AudioHealth] 自动恢复放弃(已重建 {_audioPolicy.Rebuilds} 次) pos={posMs}ms " +
-                    $"decoded={decoded} played={played} lost={lost}\n");
-                DiagnosticsState.Note("音频自愈放弃");
-                // 兼容模式 = 不强制 speex。speex 同时兼作 VLC 的时钟漂移补偿器, 在蓝牙/HDMI/USB
-                // 这类独立时钟端点上一卡一卡(见 VlcCore.BuildCoreArguments 的长注释)。给用户一条可操作的出路。
-                Svc.Toast.Show("音频持续卡顿，请拖动进度条或重新打开视频");
-                break;
-        }
     }
 
     /// <summary>执行"aout/音轨掉线"兜底给出的动作(2026-12-05, issue #150)。</summary>
@@ -1657,19 +1543,6 @@ public partial class PlayerWindow : FluentWindow
                 Svc.Toast.Show("音频仍未恢复，请拖动进度条或重新打开视频");
                 break;
         }
-    }
-
-    /// <summary>
-    /// 旧实现读 LibVLC MediaStats 的音频累计计数；libmpv 不暴露等价计数，返回 null ⇒
-    /// AudioHealthPolicy.OnCannotSample()（第 1 层自然退场）。第 2 层 AudioOutagePolicy
-    /// 仍靠 音轨数 / aid / 音量 正常工作。
-    /// </summary>
-    private (int DecodedAudio, int PlayedBuffers, int LostBuffers, long MediaMs)? ReadAudioStats() => null;
-
-    /// <summary>当前播放速率(读不到按 1.0; 只用于日志)。</summary>
-    private float SafeRate()
-    {
-        try { return EngineRate; } catch { return 1.0f; }
     }
 
     /// <summary>
