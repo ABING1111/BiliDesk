@@ -13,7 +13,7 @@
     <AssemblyName>BiliDesk</AssemblyName>
     <AssemblyTitle>BiliDesk</AssemblyTitle>
     <Product>BiliDesk</Product>
-    <Version>2.0.3</Version>
+    <Version>2.0.4</Version>
     <!--
       EmbedFonts=false: 精简便携版专用 —— 不把 Assets\Fonts 里的内置字体嵌进程序集,
       运行时回落系统字体(见 Helpers/UiFont.cs 的 HasBuiltinFonts / DefaultFamilyList)。

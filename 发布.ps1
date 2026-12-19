@@ -13,6 +13,8 @@
 #   Publish\BiliDesk-安装器-files\
 #   Publish\BiliDesk-<ver>-portable.zip        (完整便携版)
 #   Publish\BiliDesk-<ver>-portable-lite.zip   (精简便携版)
+#   三套产物都会带 LICENSE 与 THIRD-PARTY-NOTICES.md (libmpv/FFmpeg 许可与源码获取方式)；
+#   安装器载荷里的文件会被 Publish\installer.iss 一并收进 setup.exe。
 # (2026-10-03 由 "Pulish" 更正为 "Publish" —— 这是拼写错误, 目录、脚本、.gitignore、.iss 一起改。)
 #
 # 用法(在仓库根目录):
@@ -20,7 +22,7 @@
 #
 # 注意: 这里的默认版本号要跟 App.AppVersion / csproj 的 <Version> / installer.iss 的
 # MyAppVersion 一起改 —— 它只决定 zip 的文件名, 不参与程序内部显示。
-param([string]$Version = "2.0.3", [switch]$FixIntegrity)
+param([string]$Version = "2.0.4", [switch]$FixIntegrity)
 
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -69,6 +71,15 @@ dotnet publish (Join-Path $Root "BiliDesk\BiliDesk.csproj") -c Release -r win-x6
     --self-contained false -p:PublishSingleFile=false `
     -o $InstallerDir
 if ($LASTEXITCODE -ne 0) { throw "安装器载荷发布失败" }
+
+Write-Host "== 3.5/6 拷贝 LICENSE 与第三方组件声明到三套产物 =="
+# 分发 libmpv(及内置字体)必须随附许可与源码获取方式, 详见 docs\third-party-notices.md
+$Notice = Join-Path $Root "docs\third-party-notices.md"
+if (-not (Test-Path $Notice)) { throw "缺少 docs\third-party-notices.md" }
+foreach ($dir in @($PortableDir, $PortableLiteDir, $InstallerDir)) {
+    Copy-Item (Join-Path $Root "LICENSE") (Join-Path $dir "LICENSE") -Force
+    Copy-Item $Notice (Join-Path $dir "THIRD-PARTY-NOTICES.md") -Force
+}
 
 Write-Host "== 4/6 校验 WPF 原生库版本(防旧 .NET 残留混进包) =="
 # 只查 WPF 那三个 dll: 它们的文件版本大版本号必须等于 app 目标框架的大版本(net10.0 → 10)。

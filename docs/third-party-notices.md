@@ -14,7 +14,8 @@ BiliDesk 本身以 **GPL-3.0** 发布（见仓库根目录 `LICENSE`）。运行
   - FFmpeg 上游：`https://ffmpeg.org/download.html`（源码仓库 `https://git.ffmpeg.org/ffmpeg.git`）
   - Windows 构建脚本与补丁：`https://github.com/shinchiro/mpv-winbuild-cmake`
 - **分发要求**：随 BiliDesk 安装包/便携版分发 `libmpv-2.dll` 时，必须保留 mpv/FFmpeg 的版权与
-  许可文本，并提供对应源码的获取方式（可附本文件或上游链接）。本仓库不分发 `libmpv-2.dll`
+  许可文本，并提供对应源码的获取方式（可附本文件或上游链接）。`发布.ps1` 会把本文件
+  （改名 `THIRD-PARTY-NOTICES.md`）与仓库 `LICENSE` 一并放进三套产物。本仓库不分发 `libmpv-2.dll`
   本体（见 `.gitignore`：`BiliDesk/libmpv/win-x64/libmpv-2.dll` 需在构建前放置）。
 
 ## 字体（内置界面字体，`EmbedFonts=true` 时随包）

@@ -108,6 +108,11 @@ public class UpdateAssetTests
 
         // 挑出来的应当是安装器 —— 与真实发版(发布.ps1 + installer.iss)一致
         Assert.Equal("BiliDesk-9.9.9-setup.exe", UpdateDownloader.PickAsset(assets)!.Name);
+        // 便携版/精简版各自只拿自己的包, 不能互相串台
+        Assert.Equal("BiliDesk-9.9.9-portable.zip",
+            UpdateDownloader.PickAsset(assets, UpdateDistribution.Portable)!.Name);
+        Assert.Equal("BiliDesk-9.9.9-portable-lite.zip",
+            UpdateDownloader.PickAsset(assets, UpdateDistribution.PortableLite)!.Name);
     }
 
     [Fact]

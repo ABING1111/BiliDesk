@@ -28,7 +28,7 @@ public partial class UpdatePromptWindow : FluentWindow
 {
     private readonly UpdateInfo _info;
 
-    /// <summary>这次要下载的那个资产(安装器优先, 见 <see cref="UpdateDownloader.PickAsset"/>); null = 拿不到清单</summary>
+    /// <summary>这次要下载的那个资产(按当前发行形态挑选, 见 <see cref="UpdateDownloader.PickAsset"/>); null = 拿不到清单</summary>
     private readonly UpdateAsset? _asset;
 
     /// <summary>下载中的取消源; null 表示当前没在下载(进度回调据此丢弃迟到的报告)</summary>
@@ -53,7 +53,7 @@ public partial class UpdatePromptWindow : FluentWindow
         NotesView.Markdown = notes;
         EmptyNotes.Visibility = notes.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        _asset = UpdateDownloader.PickAsset(info.Assets);
+        _asset = UpdateDownloader.PickAsset(info.Assets, UpdateDownloader.CurrentDistribution);
         ConfigureDownloadEntry();
     }
 

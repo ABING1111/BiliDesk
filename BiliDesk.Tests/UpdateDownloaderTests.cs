@@ -52,6 +52,72 @@ public class UpdateDownloaderTests
         Assert.Equal("BiliDesk-2.0.2-portable.zip", picked!.Name);
     }
 
+    private static UpdateAsset[] ReleaseAssets() => new[]
+    {
+        Asset("BiliDesk-2.0.4-setup.exe", 28_000_000),
+        Asset("BiliDesk-2.0.4-portable.zip", 95_000_000),
+        Asset("BiliDesk-2.0.4-portable-lite.zip", 83_000_000)
+    };
+
+    [Fact]
+    public void PickAsset_完整便携版只挑portable_不拿安装器或精简版()
+    {
+        var picked = UpdateDownloader.PickAsset(ReleaseAssets(), UpdateDistribution.Portable);
+
+        Assert.NotNull(picked);
+        Assert.Equal("BiliDesk-2.0.4-portable.zip", picked!.Name);
+    }
+
+    [Fact]
+    public void PickAsset_精简便携版只挑portable_lite_不拿完整版或安装器()
+    {
+        var picked = UpdateDownloader.PickAsset(ReleaseAssets(), UpdateDistribution.PortableLite);
+
+        Assert.NotNull(picked);
+        Assert.Equal("BiliDesk-2.0.4-portable-lite.zip", picked!.Name);
+        Assert.NotEqual("BiliDesk-2.0.4-portable.zip", picked.Name);
+        Assert.NotEqual("BiliDesk-2.0.4-setup.exe", picked.Name);
+    }
+
+    [Fact]
+    public void PickAsset_资产顺序颠倒时三种形态也不会错拿()
+    {
+        var reversed = ReleaseAssets().Reverse().ToArray();
+
+        Assert.Equal("BiliDesk-2.0.4-setup.exe",
+            UpdateDownloader.PickAsset(reversed, UpdateDistribution.Installed)!.Name);
+        Assert.Equal("BiliDesk-2.0.4-portable.zip",
+            UpdateDownloader.PickAsset(reversed, UpdateDistribution.Portable)!.Name);
+        Assert.Equal("BiliDesk-2.0.4-portable-lite.zip",
+            UpdateDownloader.PickAsset(reversed, UpdateDistribution.PortableLite)!.Name);
+    }
+
+    [Fact]
+    public void PickAsset_便携版缺对应包时返回null_不混下别的形态()
+    {
+        var fullOnly = new[] { Asset("BiliDesk-2.0.4-setup.exe"), Asset("BiliDesk-2.0.4-portable.zip") };
+        var liteOnly = new[] { Asset("BiliDesk-2.0.4-setup.exe"), Asset("BiliDesk-2.0.4-portable-lite.zip") };
+
+        Assert.Null(UpdateDownloader.PickAsset(fullOnly, UpdateDistribution.PortableLite));
+        Assert.Null(UpdateDownloader.PickAsset(liteOnly, UpdateDistribution.Portable));
+        // 安装器版优先拿 setup; 没有 setup 时也不拿精简包顶替完整便携包
+        Assert.Equal("BiliDesk-2.0.4-setup.exe",
+            UpdateDownloader.PickAsset(liteOnly, UpdateDistribution.Installed)!.Name);
+        var liteOnlyNoSetup = new[] { Asset("BiliDesk-2.0.4-portable-lite.zip") };
+        Assert.Null(UpdateDownloader.PickAsset(liteOnlyNoSetup, UpdateDistribution.Installed));
+        Assert.Null(UpdateDownloader.PickAsset(liteOnlyNoSetup, UpdateDistribution.Portable));
+    }
+
+    [Theory]
+    [InlineData(true, false, UpdateDistribution.Installed)]
+    [InlineData(true, true, UpdateDistribution.Portable)]
+    [InlineData(false, true, UpdateDistribution.PortableLite)]
+    public void ResolveDistribution_按内置字体与发布布局区分发行形态(
+        bool hasBuiltinFonts, bool portableLayout, UpdateDistribution expected)
+    {
+        Assert.Equal(expected, UpdateDownloader.ResolveDistribution(hasBuiltinFonts, portableLayout));
+    }
+
     [Fact]
     public void PickAsset_清单为空或没有可用地址时返回null()
     {

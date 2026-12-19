@@ -99,12 +99,52 @@
   新增 `docs/third-party-notices.md`（mpv GPLv2+/FFmpeg GPL 构建来源、许可以及源码获取方式）；
   `发布.ps1` / `Publish/installer.iss` 中 VLC 残留注释更新为 libmpv（发布输出根目录 `libmpv-2.dll`）。
 
+### 7. 2.0.4 发布打包实测 + 便携版更新分流 + 长时真机回归（2026-12-19）
+
+- **版本同步 2.0.4**：`App.AppVersion`、`BiliDesk.csproj <Version>`、`Publish/installer.iss MyAppVersion`、
+  `发布.ps1` 默认 `-Version` 四处同步，四套版本契约测试通过。
+- **应用内更新按发行形态挑包（修复 lite/完整便携/安装器串台）**：
+  - 新增 `UpdateDistribution { Installed, Portable, PortableLite }` 与 `UpdateDownloader.ResolveDistribution`；
+    `CurrentDistribution`：编译期 `NO_BUILTIN_FONTS`（`UiFont.HasBuiltinFonts=false`）→ `PortableLite`；
+    单文件便携布局（`AppContext.BaseDirectory` 旁没有托管 `BiliDesk.dll`）→ `Portable`；其余 → `Installed`。
+  - `PickAsset(assets, distribution)`：安装版优先 `setup.exe`（回落到 `portable.zip`，跳过 lite）；
+    完整便携版只拿 `*-portable.zip`；精简版只拿 `*-portable-lite.zip`；找不到对应包返回 `null`（按钮置灰，只留
+    「打开下载页」），不混下错包。`UpdatePromptWindow` 传入 `CurrentDistribution`。
+  - 新增 7 条单测（三种形态选包、资产顺序颠倒、缺失对应包不串台、`ResolveDistribution`）；全量测试 **2160 通过 / 0 失败**
+    （默认与 `-p:EmbedFonts=false` 两种构建均通过）。
+  - 端到端探针 `playerprobe update`（本机 mock Release + 更新镜像走本机 HTTP，真实 `UpdateChecker.CheckAsync` →
+    `UpdatePromptWindow` → 点击下载 → 校验落盘字节）**ALL_PASS**：
+    - 默认构建（`dist=Installed`）：选 `BiliDesk-9.9.9-setup.exe`，按钮「下载并安装 / 立即安装」；
+    - 单文件发布探针（`PublishSingleFile`，无 `BiliDesk.dll`，`dist=Portable`）：选 `BiliDesk-9.9.9-portable.zip`，
+      按钮「下载更新包 / 打开文件」；
+    - 精简构建（`-p:EmbedFonts=false`，`dist=PortableLite`）：选 `BiliDesk-9.9.9-portable-lite.zip`，按钮「下载更新包 / 打开文件」；
+    - 三者均只请求当前形态的那一个资产，下载内容与 mock 对应包逐字节一致；恢复直连后真实 GitHub 检查成功且
+      当前 2.0.4 > 线上最新 v2.0.3 → 安静返回无更新（未在 GitHub 发布任何 2.0.4 Release）。
+- **2.0.4 本地发布打包实测**（`发布.ps1` + `ISCC.exe Publish/installer.iss`，未上传 GitHub）：
+  - 三套产物均含 `libmpv-2.dll`、`LICENSE`、`THIRD-PARTY-NOTICES.md`，无 `libvlc/`、无 `LibVLCSharp*`；
+    `发布.ps1` 新增步骤 3.5 将 `LICENSE` 与 `docs/third-party-notices.md`（包内名 `THIRD-PARTY-NOTICES.md`）
+    拷进三套产物；Inno 安装器一并收入。
+  - 体积：`BiliDesk-2.0.4-portable.zip` 120,244,202 B、`BiliDesk-2.0.4-portable-lite.zip` 108,059,040 B、
+    `BiliDesk-2.0.4-setup.exe` 49,896,689 B；两 zip `testzip` 通过，12 个条目与对应目录逐文件 SHA-256 一致；
+    精简版 `BiliDesk.exe` 61.1MB vs 完整版 73.4MB（内置字体差）。
+  - 三套 exe 实启 12 秒：主窗口 `BiliDesk` 正常创建，`%LOCALAPPDATA%\BiliDesk\errors.txt` 零新增。
+  - 安装器静默安装 `/VERYSILENT /DIR=.tmp-test\installed-2.0.4` 退出码 0，安装目录含 exe/dll/libmpv/许可文件；
+    安装版启动正常、零错误，`unins000.exe /VERYSILENT` 卸载退出码 0 且目录清空。
+- **长时真机回归**（`playerprobe soak / livesoak`，真实 `PlayerWindow` + libmpv）：
+  - 点播 `BV11RUezVEKJ`（1354s，`pay=0`，HEVC 硬解 `d3d11va`）连续 300 秒 **ALL_PASS**：
+    `played=300.0s/300s`、每 15 秒 `ratio=1.00`、无 `coreIdle/PausedForCache/Paused`、`stalls=0`、
+    `OptionFailures=[]`、UI 最大间隔 594ms、弹幕 `2035/2121` 条已加载；工作集 451→546MB、私有内存 543→628MB。
+  - 直播房间 6 连续 180 秒 **ALL_PASS**：`played=180.1s/180s`、`ratio=1.00`、帧数 ~30fps 稳定增长、
+    `stalls=0`、`isLive=true`、`OptionFailures=[]`、UI 最大间隔 312ms；工作集 293→343MB、私有内存 416→439MB。
+  - 注：首次误选热门榜付费/独家视频 `BV1GFUizfE5s` 时，播放器正确停在失败遮罩并提示「DASH 与 durl 都没能取到
+    可播放的地址(可能是大会员/付费专属, 或该清晰度无源)」并给「重试」按钮，未卡死；该条不是回归缺陷。
+
 ## 阶段 D 剩余（下一轮）
 
 1. **HDR / 杜比视界档位**：当前账号无大会员，取流被降级 `actualQn=80`，无法实测解锁；保持未解锁（不凭猜测放开
    `QualityPreference` 125/126/127），待有 4K/HDR/Dolby 权限账号后再逐档验证。
-2. **发布打包实测**：在真实发布环境运行 `发布.ps1`（完整便携版 / 精简便携版 / Inno 安装器），确认包内包含
-   `libmpv-2.dll`、无 `libvlc/` 残留，并附上 `docs/third-party-notices.md` 的许可声明。
-3. **更多真实桌面长时回归**：多屏不同 DPI、弹幕/字幕全链路长时播放、离线缓存页、连播与自动跳过等（基础
-   播放/切换/预览/全屏/小窗/置顶/铺满/听视频/清晰度切换已由探针覆盖）。
-4. **注释/旧文档清理**：源码仍有少量历史注释提到 VlcCore/LibVLC/libvlc（仅注释，无代码依赖）。
+2. **更广的手工/多屏回归**：多屏不同 DPI 下的窗口/全屏/小窗切换、字幕全链路、弹幕发送与设置变更、离线缓存页、
+   自动连播/自动跳过赞助等（本轮已覆盖 300s 点播 + 180s 直播长时稳定性和三形态更新下载分流）。
+3. **注释/旧文档清理**：源码仍有少量历史注释提到 VlcCore/LibVLC/libvlc（仅注释，无代码依赖）。
+4. **2.0.4 正式发布**：本轮只在本地完成打包/安装/更新实测，未推 tag、未在 GitHub 建 Release；待确认后再发布
+   三套 2.0.4 产物（注意本次 zips/setup 均由 libmpv 构建，体积显著大于 2.0.3 的 LibVLC 包）。

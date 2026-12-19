@@ -48,8 +48,19 @@ public sealed class UpdateDownloadResult
     public string? Error { get; init; }
 }
 
+/// <summary>当前运行的发行形态 —— 决定应用内更新下载哪个发行包, 避免把精简版/完整版/安装器下混。</summary>
+public enum UpdateDistribution
+{
+    /// <summary>安装器版(框架依赖): 下载 setup.exe。</summary>
+    Installed,
+    /// <summary>完整便携版(单文件自包含, 内置字体): 下载 portable.zip。</summary>
+    Portable,
+    /// <summary>精简便携版(单文件自包含, 不嵌字体): 下载 portable-lite.zip。</summary>
+    PortableLite
+}
+
 /// <summary>
-/// 应用内下载更新包的实现: 检查更新里直接下安装包, 实时显示速度/进度, 随时能停。
+/// 应用内下载更新包的实现: 检查更新里直接下当前发行形态对应的更新包, 实时显示速度/进度, 随时能停。
 ///
 /// 设计取舍:
 ///   · **只下载, 不静默安装** —— 下完给"立即安装", 由官方 Inno 安装器接管进程替换/UAC;
@@ -110,25 +121,66 @@ public static class UpdateDownloader
                || n.Contains("install", StringComparison.Ordinal);
     }
 
+    /// <summary>当前进程对应的发行形态。</summary>
+    public static UpdateDistribution CurrentDistribution =>
+        ResolveDistribution(UiFont.HasBuiltinFonts, IsPortableLayout());
+
+    /// <summary>按"是否内嵌字体 + 是否单文件便携布局"判定发行形态(纯逻辑, 方便单测)。</summary>
+    public static UpdateDistribution ResolveDistribution(bool hasBuiltinFonts, bool portableLayout)
+    {
+        // 精简便携版由编译期 NO_BUILTIN_FONTS 唯一确定(发布.ps1 只以 -p:EmbedFonts=false 产出这一种)
+        if (!hasBuiltinFonts) return UpdateDistribution.PortableLite;
+        return portableLayout ? UpdateDistribution.Portable : UpdateDistribution.Installed;
+    }
+
+    private static bool IsPortableLayout()
+    {
+        try
+        {
+            // 便携版以 PublishSingleFile 发布: 目录里只有 BiliDesk.exe + 原生 dll, 没有托管的 BiliDesk.dll;
+            // 安装器载荷是框架依赖的多文件发布, BiliDesk.dll 一定在旁边。
+            return !File.Exists(Path.Combine(AppContext.BaseDirectory, "BiliDesk.dll"));
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     /// <summary>
-    /// 从 Release 的资产清单里挑"该下载的那一个":
-    /// 安装器 → 便携 zip → 任意 zip → 任意 exe; 都没有返回 null(按钮置灰, 只留「打开下载页」)。
-    ///
-    /// 为什么优先安装器: 便携版是解压覆盖, 用户得自己判断旧目录在哪; 安装器能正确处理
-    /// 卸载旧版/写注册表/创建快捷方式, 是大多数人想要的升级路径。
+    /// 从 Release 的资产清单里按发行形态挑"该下载的那一个":
+    ///   · 安装器版: 安装器 → 完整便携 zip → 任意非精简 zip → 任意 exe;
+    ///   · 完整便携版: 只挑 *-portable.zip(不拿安装器, 也不拿 lite);
+    ///   · 精简便携版: 只挑 *-portable-lite.zip(不拿安装器, 也不拿完整版)。
+    /// 找不到对应形态的包时返回 null(按钮置灰, 只留「打开下载页」), 宁可让用户手动下也不混下错包。
     /// </summary>
-    public static UpdateAsset? PickAsset(IReadOnlyList<UpdateAsset>? assets)
+    public static UpdateAsset? PickAsset(IReadOnlyList<UpdateAsset>? assets,
+        UpdateDistribution distribution = UpdateDistribution.Installed)
     {
         if (assets == null || assets.Count == 0) return null;
         var usable = assets.Where(a => a != null && !string.IsNullOrWhiteSpace(a.Url)).ToList();
         if (usable.Count == 0) return null;
 
-        return usable.FirstOrDefault(a => IsInstallerName(a.Name))
-               ?? usable.FirstOrDefault(a => a.Name.EndsWith("-portable.zip",
-                   StringComparison.OrdinalIgnoreCase))
-               ?? usable.FirstOrDefault(a => a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-               ?? usable.FirstOrDefault(a => a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
+        var lite = usable.FirstOrDefault(a => IsPortableLiteName(a.Name));
+        var portable = usable.FirstOrDefault(a => IsPortableFullName(a.Name));
+
+        return distribution switch
+        {
+            UpdateDistribution.PortableLite => lite,
+            UpdateDistribution.Portable => portable,
+            _ => usable.FirstOrDefault(a => IsInstallerName(a.Name))
+                 ?? portable
+                 ?? usable.FirstOrDefault(a => a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+                                               && !IsPortableLiteName(a.Name))
+                 ?? usable.FirstOrDefault(a => a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        };
     }
+
+    private static bool IsPortableLiteName(string? name) =>
+        (name ?? "").Trim().EndsWith("-portable-lite.zip", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsPortableFullName(string? name) =>
+        (name ?? "").Trim().EndsWith("-portable.zip", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// 资产名 → 本地安全文件名。
