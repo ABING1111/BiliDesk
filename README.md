@@ -130,8 +130,9 @@ dotnet build BiliDesk/BiliDesk.csproj -c Release
 ```
 
 播放内核为 libmpv：把 `libmpv-2.dll` 放到 `BiliDesk/libmpv/win-x64/libmpv-2.dll`（该二进制不入库，见 `.gitignore`），
-构建/发布会自动复制到输出目录根目录。当前使用的构建来自
-[zhongfly/mpv-winbuild](https://github.com/zhongfly/mpv-winbuild)（`2026-12-19-af46702b05`，mpv v0.42.0-289-gaf46702b0，LGPL 构建）。
+构建/发布会自动复制到输出目录根目录。当前使用的是自定义精简 LGPL 构建，来自
+[ABING1111/mpv-winbuild-slim](https://github.com/ABING1111/mpv-winbuild-slim)（基于 zhongfly/mpv-winbuild + shinchiro/mpv-winbuild-cmake；
+mpv v0.42.0 git `ec87451370` + FFmpeg git `ba1c5ca57`，仅保留 D3D11/FFmpeg 解码/字幕/网络，`libmpv-2.dll` 约 52.9 MiB）。
 完整发布（完整便携版 7z + 精简便携版 7z + Inno 安装器）运行仓库根目录的 `发布.ps1`（需要 7-Zip 的 `7z.exe`）；精简便携版以 `-p:EmbedFonts=false` 发布（见 `BiliDesk/BiliDesk.csproj`）。
 
 ## ⭐ Star History
@@ -148,5 +149,5 @@ dotnet build BiliDesk/BiliDesk.csproj -c Release
 
 本项目基于 [GPL-3.0](LICENSE) 协议开源。
 
-第三方组件：libmpv（GPLv2+）与 FFmpeg（本构建为 GPL 配置）。分发安装包/便携版时必须随附
+第三方组件：libmpv（LGPLv2.1+）与 FFmpeg（LGPLv3 配置）。分发安装包/便携版时必须随附
 `libmpv-2.dll` 对应的许可文本与源码获取方式，详见 [docs/third-party-notices.md](docs/third-party-notices.md)。
