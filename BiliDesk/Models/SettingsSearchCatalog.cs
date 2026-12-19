@@ -211,6 +211,8 @@ public static class SettingsSearchCatalog
                 "封面 图片 缓存 清理 占用 磁盘"),
             new(TabData, TabTitles[TabData], "缓存", "短视频下载缓存",
                 "短视频 下载 缓存 清理 合流 占用"),
+            new(TabData, TabTitles[TabData], "评论", "记录评论",
+                "评论 回复 评论记录 历史 本机 saveReply comment"),
 
             // ==================== 关于 ====================
             new(TabAbout, TabTitles[TabAbout], "更新", "自动检查更新",

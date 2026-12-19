@@ -115,8 +115,14 @@ public partial class ApiClient
             // fingerprint=false 时**故意不带**设备指纹 Cookie(见 GetCommentsAsync 的说明)
             // cookieOverride 非空 = 用**指定账号**的 Cookie(多账号补昵称/头像, 见 GetNavProfileAsync);
             //   此时不再叠加当前会话的设备指纹 —— 那是另一个账号的指纹, 混进来反而弄脏风控特征。
-            var cookie = cookieOverride
-                         ?? (fingerprint ? AppendFingerprint(SessionManager.Instance.BuildCookieHeader()) : "");
+            // 无痕模式: 搜索类请求只带设备指纹, 不携带任何账号身份 Cookie (PiliPlus 同思路)。
+            // 其它读接口与所有写操作仍走当前登录态, 主动操作不受影响。
+            string cookie;
+            if (cookieOverride != null) cookie = cookieOverride;
+            else if (!fingerprint) cookie = "";
+            else if (IncognitoService.Instance.IsActive && IsSearchUrl(url))
+                cookie = AppendFingerprint(AnonymousDeviceCookie());
+            else cookie = AppendFingerprint(SessionManager.Instance.BuildCookieHeader());
             if (cookie.Length > 0) req.Headers.TryAddWithoutValidation("Cookie", cookie);
             // Referer 逐请求设置: 部分接口(如空间)校验 Referer 域名
             req.Headers.TryAddWithoutValidation("Referer", referer ?? "https://www.bilibili.com/");
@@ -364,6 +370,22 @@ public partial class ApiClient
     }
 
     /// <summary>在 Cookie 基础上附加设备指纹(buvid3/buvid4)</summary>
+    /// <summary>无痕模式下要匿名处理的请求: 搜索与搜索联想。</summary>
+    private static bool IsSearchUrl(string url)
+        => url.Contains("/search/", StringComparison.OrdinalIgnoreCase)
+           || url.Contains("search.bilibili.com", StringComparison.OrdinalIgnoreCase)
+           || url.Contains("/suggest", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>只含设备指纹(buvid3/buvid4)的匿名 Cookie 串, 不含 SESSDATA / DedeUserID / csrf。</summary>
+    private static string AnonymousDeviceCookie()
+    {
+        var s = SessionManager.Instance.Current;
+        var parts = new List<string>();
+        if (!string.IsNullOrEmpty(s.Buvid3)) parts.Add("buvid3=" + s.Buvid3);
+        if (!string.IsNullOrEmpty(s.Buvid4)) parts.Add("buvid4=" + s.Buvid4);
+        return string.Join("; ", parts);
+    }
+
     private string AppendFingerprint(string cookie)
     {
         if (!string.IsNullOrEmpty(_buvid3) && !cookie.Contains("buvid3", StringComparison.Ordinal))

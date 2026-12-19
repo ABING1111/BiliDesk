@@ -746,13 +746,16 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
         UpdatePostCommentButton();
         try
         {
-            var (ok, err) = await Svc.Api.PostCommentAsync(_aid, text, rootRpid, parentRpid);
+            var postResult = await Svc.Api.PostCommentAsync(_aid, text, rootRpid, parentRpid);
             if (_closing) return;
-            if (!ok)
+            if (!postResult.Ok)
             {
-                Svc.Toast.Show(err ?? (isReply ? "回复发送失败" : "评论发表失败"));
+                Svc.Toast.Show(postResult.Err ?? (isReply ? "回复发送失败" : "评论发表失败"));
                 return;
             }
+            // 发表成功 → 记入本机评论记录 (受设置「记录评论」开关控制)
+            CommentRecordRecorder.Record(postResult, _aid, 1, rootRpid, parentRpid, text,
+                _videoTitle, _currentBvid, _coverUrl, _ownerName);
 
             CommentDraft.Clear();
             ClearReplyTarget();     // 发完退回"发表"模式, 免得下一条手滑又回给同一个人

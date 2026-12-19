@@ -228,10 +228,18 @@ internal sealed class MsgFeedCommentCardHost : ICommentCardHost
 
         var rootRpid = _item.RootId > 0 ? _item.RootId : target.Rpid;
         var referer = _item.CommentType is 11 or 17 ? "https://t.bilibili.com/" : null;
-        return await Svc.Api.PostCommentAsync(
-            _item.SubjectId, text.Trim(),
+        var trimmed = text.Trim();
+        var res = await Svc.Api.PostCommentAsync(
+            _item.SubjectId, trimmed,
             rootRpid: rootRpid, parentRpid: target.Rpid,
             type: _item.CommentType, referer: referer);
+        if (res.Ok)
+        {
+            var recordType = _item.CommentType > 0 ? _item.CommentType : 17;
+            CommentRecordRecorder.Record(res, _item.SubjectId, recordType, rootRpid, target.Rpid, trimmed,
+                _item.ContextTitle, _item.Bvid, null, null);
+        }
+        return (res.Ok, res.Err);
     }
 
     /// <summary>

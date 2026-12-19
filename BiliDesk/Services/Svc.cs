@@ -37,6 +37,10 @@ public static class Svc
     public static DynamicNotifyService DynamicNotify => DynamicNotifyService.Instance;
     /// <summary>评论输入框的表情面板数据(视频评论区与图文动态评论区共用一份缓存)</summary>
     public static CommentEmoteService CommentEmotes => CommentEmoteService.Instance;
+    /// <summary>无痕浏览模式状态(搜索/播放/阅读记录不落盘, 主动操作照常)</summary>
+    public static IncognitoService Incognito => IncognitoService.Instance;
+    /// <summary>本机评论记录(自己发表成功的评论)</summary>
+    public static CommentRecordService CommentRecords => CommentRecordService.Instance;
     /// <summary>
     /// UI 线程冻结看门狗: 窗口冻住时由它从后台线程发现冻结并把现场写进日志
     /// (见 UiFreezeWatchdog 的说明)。

@@ -169,12 +169,12 @@ public partial class ApiClient
     /// </summary>
     /// <param name="rootRpid">要回复的**顶层评论** id; 0 = 发普通评论(挂在新楼层上)</param>
     /// <param name="parentRpid">被回复的那条 id; 传 0 表示"回复楼主"(自动用 rootRpid)</param>
-    public async Task<(bool ok, string? err)> PostCommentAsync(
+    public async Task<CommentPostResult> PostCommentAsync(
         long aid, string message, long rootRpid = 0, long parentRpid = 0,
         int type = 1, string? referer = null)
     {
-        if (aid <= 0) return (false, type == 17 ? "没拿到动态 id, 暂时不能评论" : "没拿到视频 aid, 暂时不能评论");
-        if (string.IsNullOrWhiteSpace(message)) return (false, "评论内容不能为空");
+        if (aid <= 0) return new CommentPostResult { Err = type == 17 ? "没拿到动态 id, 暂时不能评论" : "没拿到视频 aid, 暂时不能评论" };
+        if (string.IsNullOrWhiteSpace(message)) return new CommentPostResult { Err = "评论内容不能为空" };
         // B 站单条评论上限 1000 字。界面里也卡了 MaxLength, 这里再兜一次 ——
         // 超长会被服务端整条拒掉, 用户辛辛苦苦写的字就白费了。
         if (message.Length > 1000) message = message[..1000];
@@ -193,10 +193,45 @@ public partial class ApiClient
             form["parent"] = (parentRpid > 0 ? parentRpid : rootRpid).ToString();
         }
 
-        var (code, msg) = await PostFormCodeAsync(
+        var (code, msg, data) = await PostFormDataAsync(
             "https://api.bilibili.com/x/v2/reply/add", form,
             referer: referer ?? (type == 17 ? "https://t.bilibili.com/" : "https://www.bilibili.com/"));
-        if (code == 0) return (true, null);
+        if (code == 0)
+        {
+            // 响应里的 data.reply 带回新评论的 rpid / root / parent / ctime, 评论记录靠它落库。
+            // 客户端只保证"发表成功"; 字段缺失(接口形状变化)时退化为 rpid=0, 记录会被跳过,
+            // 不影响评论本身已经发出的事实。
+            static long ReadLong(JsonElement obj, string name)
+            {
+                if (obj.ValueKind != JsonValueKind.Object || !obj.TryGetProperty(name, out var p)) return 0;
+                if (p.ValueKind == JsonValueKind.Number && p.TryGetInt64(out var n)) return n;
+                if (p.ValueKind == JsonValueKind.String && long.TryParse(p.GetString(), out var parsed)) return parsed;
+                return 0;
+            }
+
+            long rpid = 0, serverRoot = 0, serverParent = 0, ctime = 0;
+            if (data is { } d)
+            {
+                var reply = d;
+                if (d.ValueKind == JsonValueKind.Object &&
+                    d.TryGetProperty("reply", out var rep) && rep.ValueKind == JsonValueKind.Object)
+                    reply = rep;
+                rpid = ReadLong(reply, "rpid");
+                if (rpid <= 0) rpid = ReadLong(d, "rpid");
+                serverRoot = ReadLong(reply, "root");
+                serverParent = ReadLong(reply, "parent");
+                ctime = ReadLong(reply, "ctime");
+            }
+            return new CommentPostResult
+            {
+                Ok = true,
+                Rpid = rpid,
+                // 顶层评论的 root/parent 服务端可能回 0, 统一归一成本次请求的语义
+                RootRpid = serverRoot > 0 ? serverRoot : rootRpid,
+                ParentRpid = serverParent > 0 ? serverParent : (rootRpid > 0 ? parentRpid : 0),
+                Ctime = ctime
+            };
+        }
 
         // 这几个码给用户看得懂的话, 其余原样透出服务端的 message
         var friendly = code switch
@@ -212,7 +247,7 @@ public partial class ApiClient
             12066 => "评论内容不能为空",
             _ => msg
         };
-        return (false, friendly);
+        return new CommentPostResult { Err = friendly };
     }
 
     /// <summary>
@@ -239,10 +274,12 @@ public partial class ApiClient
                 ["rpid"] = rpid.ToString()
             },
             referer: referer ?? (type is 11 or 17 ? "https://t.bilibili.com/" : "https://www.bilibili.com/"));
-        if (code == 0) return (true, null);
-        // 已经被别人(或另一台设备)删掉了 —— 用户的目标状态已经达成, 按成功处理,
-        // 界面据此把这条从列表里摘掉, 而不是弹一个"删除失败"让人反复点。
-        if (code == 12022) return (true, null);
+        if (code == 0 || code == 12022)
+        {
+            // 删除成功(或已经被删掉)时同步移除本机评论记录; 没记录时静默无操作。
+            try { Svc.CommentRecords.Remove(rpid); } catch { /* 记录文件异常不影响删评论 */ }
+            return (true, null);
+        }
 
         var friendly = code switch
         {

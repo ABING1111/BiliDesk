@@ -43,6 +43,7 @@ public class HistorySyncService
     /// </summary>
     public bool ShouldReport(long aid, long cid, long progressSeconds)
     {
+        if (IncognitoService.Instance.IsActive) return false;
         if (aid <= 0 || cid <= 0) return false;
         if (progressSeconds < MinProgressSeconds) return false;
 
@@ -84,6 +85,7 @@ public class HistorySyncService
     /// </summary>
     public async Task<bool> ReportNowAsync(long aid, long cid, long progressSeconds)
     {
+        if (IncognitoService.Instance.IsActive) return false;
         if (aid <= 0 || cid <= 0) return false;
         if (progressSeconds < MinProgressSeconds) return false;
 

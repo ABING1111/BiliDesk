@@ -1,0 +1,117 @@
+<UserControl x:Class="BiliDesk.Views.Pages.CommentRecordsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:BiliDesk.Views.Controls"
+             Background="{DynamicResource AppBackgroundBrush}">
+    <!--
+        「评论记录」页: 列出本机保存的、自己发表过的评论 (含楼中楼回复)。
+        入口在「我的」页「我的收藏」标题行 (新建收藏夹按钮左侧), 不在左侧导航栏上。
+        「删除记录」只移除本机记录, 不会删除 B 站上的评论; 评论在别处被删除时也会自动从这里移除。
+    -->
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="36,20,36,0" MinHeight="40">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Top">
+                <TextBlock Text="&#xE8F2;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                           FontSize="20" VerticalAlignment="Center"
+                           Foreground="{DynamicResource AccentTextBrush}" />
+                <TextBlock Text="评论记录" Style="{StaticResource PageTitleStyle}" Margin="10,0,0,0" />
+                <TextBlock Text="{Binding CountText}" VerticalAlignment="Bottom" Margin="6,0,0,6"
+                           Foreground="{DynamicResource TextTertiaryBrush}" FontSize="{DynamicResource Fs140}" />
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1">
+            <!-- 空态 -->
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="480"
+                        Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}">
+                <TextBlock Text="&#xE8F2;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                           FontSize="40" Foreground="{DynamicResource TextTertiaryBrush}"
+                           HorizontalAlignment="Center" />
+                <TextBlock Text="还没有评论记录" Foreground="{DynamicResource TextSecondaryBrush}"
+                           FontSize="{DynamicResource Fs140}" HorizontalAlignment="Center" Margin="0,14,0,0" />
+                <TextBlock Text="发表评论或回复后会保存在这里；可在 设置 → 数据管理 关闭「记录评论」"
+                           Foreground="{DynamicResource TextTertiaryBrush}"
+                           FontSize="{DynamicResource Fs120}" HorizontalAlignment="Center"
+                           TextAlignment="Center" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}"
+                           Margin="0,8,0,0" />
+            </StackPanel>
+
+            <!-- 记录列表 -->
+            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                          Visibility="{Binding IsEmpty, Converter={StaticResource InvBoolToVis}}">
+                <ItemsControl ItemsSource="{Binding Items}" Margin="36,12,36,120">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="{DynamicResource CardBackgroundBrush}"
+                                    BorderBrush="{DynamicResource CardBorderBrush}"
+                                    BorderThickness="1" CornerRadius="12" Padding="16,12"
+                                    Margin="0,0,0,10">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="{Binding KindLine}"
+                                                   FontSize="{DynamicResource Fs110}"
+                                                   Foreground="{DynamicResource AccentTextBrush}" />
+                                        <TextBlock Text="{Binding TargetText}"
+                                                   FontSize="{DynamicResource Fs130}" FontWeight="SemiBold"
+                                                   Margin="0,3,0,0" TextTrimming="CharacterEllipsis"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   ToolTip="{Binding TargetText}" />
+                                        <controls:CommentText Comment="{Binding AsCommentItem}"
+                                                              FontSize="{DynamicResource Fs130}"
+                                                              Margin="0,6,0,0"
+                                                              Foreground="{DynamicResource TextPrimaryBrush}"
+                                                              MentionForeground="{DynamicResource AccentTextBrush}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal"
+                                                VerticalAlignment="Top" Margin="12,0,0,0">
+                                        <Button Content="打开来源" Style="{StaticResource SubtleButtonStyle}"
+                                                Padding="10,4" VerticalAlignment="Center"
+                                                Command="{Binding DataContext.OpenSourceCommand,
+                                                          RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="删除记录" Style="{StaticResource SubtleButtonStyle}"
+                                                Padding="10,4" Margin="6,0,0,0" VerticalAlignment="Center"
+                                                Foreground="{DynamicResource DangerTextBrush}"
+                                                ToolTip="只删除本机记录，不会删除 B 站上的评论"
+                                                Command="{Binding DataContext.RemoveCommand,
+                                                          RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- 右下角浮动工具列: 清空记录 / 返回上一级 -->
+        <StackPanel Grid.Row="1" Panel.ZIndex="20"
+                    HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                    Margin="0,0,16,20">
+            <Button Style="{StaticResource FloatingIconButtonStyle}" Margin="0,0,0,6"
+                    Visibility="{Binding IsEmpty, Converter={StaticResource InvBoolToVis}}"
+                    Command="{Binding ClearCommand}" ToolTip="清空全部评论记录">
+                <TextBlock Text="&#xE74D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                           FontSize="16" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+            </Button>
+            <Button Style="{StaticResource FloatingIconButtonStyle}"
+                    Click="OnBackToMineClick" ToolTip="返回上一级">
+                <Path Data="{StaticResource BackIconGeometry}"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                      StrokeThickness="1.6" StrokeLineJoin="Round"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                      Width="18" Height="18" Stretch="Uniform" />
+            </Button>
+        </StackPanel>
+    </Grid>
+</UserControl>

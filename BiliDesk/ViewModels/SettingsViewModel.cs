@@ -1770,6 +1770,19 @@ public class SettingsViewModel : ObservableObject
         }
     }
 
+    /// <summary>「记录评论」: 发表成功的评论是否写入本机评论记录 (默认开)。</summary>
+    public bool SaveReply
+    {
+        get => Svc.Settings.SaveReply;
+        set
+        {
+            if (value == Svc.Settings.SaveReply) return;
+            Svc.Settings.SaveReply = value;
+            Svc.Settings.Save();
+            OnPropertyChanged();
+        }
+    }
+
     // ----------------- 相关视频 -----------------
 
     /// <summary>

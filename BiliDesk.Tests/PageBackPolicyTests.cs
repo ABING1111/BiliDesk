@@ -26,7 +26,8 @@ public class PageBackPolicyTests
     [InlineData(PageKey.Favorites)]
     [InlineData(PageKey.Cache)]
     [InlineData(PageKey.Messages)]
-    public void 六个子页面都有上一级(PageKey key) => Assert.True(PageBackPolicy.IsChildPage(key));
+    [InlineData(PageKey.CommentRecords)]
+    public void 七个子页面都有上一级(PageKey key) => Assert.True(PageBackPolicy.IsChildPage(key));
 
     [Theory]
     [InlineData(PageKey.Home)]
@@ -45,7 +46,8 @@ public class PageBackPolicyTests
     [InlineData(PageKey.WatchLater)]
     [InlineData(PageKey.Favorites)]
     [InlineData(PageKey.Cache)]
-    public void 我的页入口的五个页面兜底回我的(PageKey key)
+    [InlineData(PageKey.CommentRecords)]
+    public void 我的页入口的六个页面兜底回我的(PageKey key)
         => Assert.Equal(PageKey.Mine, PageBackPolicy.DefaultParent(key));
 
     [Fact]

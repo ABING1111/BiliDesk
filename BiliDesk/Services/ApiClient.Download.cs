@@ -382,6 +382,7 @@ public partial class ApiClient
     /// </summary>
     public async Task<(bool ok, string? err)> ReportHistoryAsync(long aid, long cid, long progressSeconds)
     {
+        if (IncognitoService.Instance.IsActive) return (false, "无痕模式不上报观看记录");
         if (!SessionManager.Instance.HasLogin) return (false, "未登录");
         if (aid <= 0 || cid <= 0) return (false, "参数不完整");
 

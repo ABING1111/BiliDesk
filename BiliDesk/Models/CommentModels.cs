@@ -457,3 +457,21 @@ public class CommentItem : System.ComponentModel.INotifyPropertyChanged
     }
 }
 
+
+/// <summary>发表评论 / 回复的结果 (成功时带回新评论的 rpid 等字段, 供评论记录使用)。</summary>
+public sealed class CommentPostResult
+{
+    public bool Ok { get; init; }
+    public string? Err { get; init; }
+    public long Rpid { get; init; }
+    public long RootRpid { get; init; }
+    public long ParentRpid { get; init; }
+    public long Ctime { get; init; }
+
+    /// <summary>兼容旧的 <c>var (ok, err) = await ...</c> 解构写法。</summary>
+    public void Deconstruct(out bool ok, out string? err)
+    {
+        ok = Ok;
+        err = Err;
+    }
+}

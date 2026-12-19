@@ -445,7 +445,8 @@ public class SearchViewModel : ObservableObject
         // 记进搜索历史(去重后挪到最前)。放在发起请求之前 ——
         // 被风控拦下的搜索也算"我搜过", 用户往往正是要照着重试一次。
         // 排序切换走 recordHistory: false(见 SetVideoSort): 关键词本来就已在历史里。
-        if (recordHistory) Svc.SearchHistory.Add(kw);
+        // 无痕模式不产生搜索历史
+        if (recordHistory && !Svc.Incognito.IsActive) Svc.SearchHistory.Add(kw);
 
         try
         {

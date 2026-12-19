@@ -128,6 +128,7 @@ public partial class ApiClient
     /// <summary>上报专栏阅读历史(type=5, aid=cv id)。失败不影响阅读。</summary>
     public async Task<(bool ok, string? err)> ReportArticleHistoryAsync(string cvId)
     {
+        if (IncognitoService.Instance.IsActive) return (false, "无痕模式不上报阅读记录");
         if (!SessionManager.Instance.HasLogin) return (false, "未登录");
         if (string.IsNullOrEmpty(cvId)) return (false, "缺少专栏 id");
         try

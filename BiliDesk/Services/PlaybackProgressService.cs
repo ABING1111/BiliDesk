@@ -128,7 +128,8 @@ public sealed class PlaybackProgressService
         if (!autoResume) return null;
         if (string.IsNullOrEmpty(bvid) || cid <= 0) return null;
 
-        var local = GetLocal(bvid, cid);
+        // 无痕模式不读本机进度: 续播位置只跟随取流返回的云端进度 (主账号), 与 PiliPlus 一致。
+        var local = IncognitoService.Instance.IsActive ? null : GetLocal(bvid, cid);
         var localValid = local != null && IsValidPosition(local.PosMs, durationMs);
         var cloudValid = cloudCid == cid && cloudMs > 0 && IsValidPosition(cloudMs, durationMs);
 
@@ -161,6 +162,7 @@ public sealed class PlaybackProgressService
     public void MaybeSave(string bvid, long cid, long posMs, long durMs,
         bool isLive, bool isLocalPlayback)
     {
+        if (IncognitoService.Instance.IsActive) return;
         if (isLive || isLocalPlayback) return;
         if (string.IsNullOrEmpty(bvid) || cid <= 0) return;
 
@@ -201,6 +203,7 @@ public sealed class PlaybackProgressService
     public void SaveNow(string bvid, long cid, long posMs, long durMs,
         bool isLive, bool isLocalPlayback)
     {
+        if (IncognitoService.Instance.IsActive) return;
         if (isLive || isLocalPlayback) return;
         if (string.IsNullOrEmpty(bvid) || cid <= 0) return;
 
@@ -230,6 +233,7 @@ public sealed class PlaybackProgressService
     /// <summary>播完 / 用户选择从头重播: 删除这条记录。</summary>
     public void MarkCompleted(string bvid, long cid)
     {
+        if (IncognitoService.Instance.IsActive) return;
         if (string.IsNullOrEmpty(bvid) || cid <= 0) return;
         lock (_gate)
         {

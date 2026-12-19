@@ -102,6 +102,19 @@ public class AppSettings
     public bool OpenVideoOnComments { get; set; }
 
     /// <summary>
+    /// 发表评论/回复成功后是否保存到本机「评论记录」(默认开)。
+    /// 与 Services/SettingsStore.cs 的同名属性是读写契约, 两处必须一致。
+    /// 老配置缺这个字段 ⇒ 保持初始化值 true, 行为与 PiliPlus 的 saveReply 默认一致。
+    /// </summary>
+    public bool SaveReply { get; set; } = true;
+
+    /// <summary>
+    /// 是否把无痕模式保存为永久 (默认关)。开启后下次启动自动进入无痕, 直到手动退出。
+    /// 与 Services/SettingsStore.cs 的同名属性是读写契约, 两处必须一致。
+    /// </summary>
+    public bool IncognitoPermanent { get; set; }
+
+    /// <summary>
     /// 是否在播放器信息栏显示「相关视频」(默认开)。
     ///
     /// 关闭后播放器不再请求相关视频接口, 信息栏也不显示那一块, 同时省掉一次接口请求。

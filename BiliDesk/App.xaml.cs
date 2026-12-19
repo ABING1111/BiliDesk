@@ -134,6 +134,8 @@ public const string AppVersion = "2.0.3";
         // 本机观看历史(history.json)已整体移除: 历史统一看 B 站账号的云端记录。
         // 旧文件不读取也不删除 —— 万一用户日后需要, 数据还在原处。
         Svc.SearchHistory.Load();
+        Svc.CommentRecords.Load();
+        Svc.Incognito.RestoreFromSettings();
 
         // 本机收藏夹(favorites.json)已整体移除: 收藏统一走 B 站账号的云端收藏夹。
         // 旧文件不再读取, 也不主动删除 —— 万一用户日后需要, 数据还在原处。

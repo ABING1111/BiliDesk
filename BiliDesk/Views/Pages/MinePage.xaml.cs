@@ -117,6 +117,39 @@ public partial class MinePage : UserControl, IRefreshable
     private void OnOpenWatchLaterClick(object sender, RoutedEventArgs e)
         => App.MainVm.Navigate(PageKey.WatchLater);
 
+    private void OnOpenCommentRecordsClick(object sender, RoutedEventArgs e)
+        => App.MainVm.Navigate(PageKey.CommentRecords);
+
+    private void OnToggleIncognitoClick(object sender, RoutedEventArgs e)
+    {
+        if (Svc.Incognito.IsActive)
+        {
+            Svc.Incognito.SetEnabled(false);
+            Svc.Toast.Show("已退出无痕模式");
+            return;
+        }
+        if (!Svc.Session.HasLogin)
+        {
+            Svc.Toast.Show("登录后才能使用无痕模式");
+            return;
+        }
+        IncognitoPopup.IsOpen = true;
+    }
+
+    private void OnIncognitoTempClick(object sender, RoutedEventArgs e)
+    {
+        IncognitoPopup.IsOpen = false;
+        Svc.Incognito.SetEnabled(true, permanent: false);
+        Svc.Toast.Show("已进入无痕模式（仅本次）");
+    }
+
+    private void OnIncognitoPermanentClick(object sender, RoutedEventArgs e)
+    {
+        IncognitoPopup.IsOpen = false;
+        Svc.Incognito.SetEnabled(true, permanent: true);
+        Svc.Toast.Show("已进入无痕模式（已保存为永久）");
+    }
+
     /// <summary>「切换账号」按钮: 打开主窗口级的账号面板(遮罩要盖住左侧导航, 所以挂在 MainWindow 上)。</summary>
     private void OnSwitchAccountClick(object sender, RoutedEventArgs e)
         => App.MainVm.OpenAccountSwitcher();

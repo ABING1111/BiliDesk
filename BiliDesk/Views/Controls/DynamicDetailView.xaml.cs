@@ -65,6 +65,7 @@ public partial class DynamicDetailView : UserControl
 
         // 用详情接口补全后的 basic.comment_id_str / comment_type 作为评论目标
         Comments.SetTarget(vm.Item.CommentOid, vm.Item.CommentType, vm.Item.AuthorMid);
+        Comments.SetRecordContext(vm.Item.Title, vm.Item.VideoBvid, vm.Item.Cover, vm.Item.AuthorName);
         if (focus) Comments.ScrollToComments();
     }
 

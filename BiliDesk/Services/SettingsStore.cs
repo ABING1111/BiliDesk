@@ -425,6 +425,12 @@ public class SettingsStore
     /// <summary>打开新视频时先显示评论。播放器在换稿件时读取, 不切换当前正在看的标签。</summary>
     public bool OpenVideoOnComments { get; set; }
 
+    /// <summary>发表评论/回复成功后是否保存到本机「评论记录」(默认开)。</summary>
+    public bool SaveReply { get; set; } = true;
+
+    /// <summary>无痕模式是否保存为永久 (默认关)。退出无痕时一起清掉。</summary>
+    public bool IncognitoPermanent { get; set; }
+
     /// <summary>
     /// 是否在播放器信息栏显示「相关视频」(默认开)。
     /// 关闭后: 播放器不请求 /x/web-interface/archive/related, 信息栏也不显示那一块。
@@ -1210,6 +1216,8 @@ public class SettingsStore
 
         // 显示相关视频: 老配置缺字段 ⇒ AppSettings 的初始化值 true。
         OpenVideoOnComments = s.OpenVideoOnComments;
+        SaveReply = s.SaveReply;
+        IncognitoPermanent = s.IncognitoPermanent;
         ShowRelatedVideos = s.ShowRelatedVideos;
 
         // 骨架屏动效档位: 老配置缺字段 ⇒ AppSettings 的初始化值 FollowSystem。
@@ -1498,6 +1506,8 @@ public class SettingsStore
         PreferredAudioTier = PreferredAudioTier,
         AutoResume = AutoResume,
         OpenVideoOnComments = OpenVideoOnComments,
+        SaveReply = SaveReply,
+        IncognitoPermanent = IncognitoPermanent,
         ShowRelatedVideos = ShowRelatedVideos,
         SkeletonMotionMode = SkeletonMotionMode,
         ShowInfoExpandGrip = ShowInfoExpandGrip,

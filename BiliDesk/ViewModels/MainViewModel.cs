@@ -27,7 +27,9 @@ public enum PageKey
     /// <summary>稍后再看(入口是「我的」页的快捷入口, 不在导航栏上)</summary>
     WatchLater = 10,
     /// <summary>我的订阅(追番/追剧/订阅的合集; 入口是「我的」页)</summary>
-    Subscription = 11
+    Subscription = 11,
+    /// <summary>评论记录(自己发表过的评论; 入口是「我的」页「我的收藏」标题行)</summary>
+    CommentRecords = 12
 }
 
 /// <summary>主窗口 ViewModel: 导航(登录态/用户信息的展示由各页面自己的 VM 负责)</summary>

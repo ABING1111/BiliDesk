@@ -64,6 +64,7 @@ public partial class ArticlePage : UserControl, IRefreshable
         {
             _commentTarget = oid;
             Comments.SetTarget(oid, 12, 0);
+            Comments.SetRecordContext(_vm.TitleText, "", "", _vm.AuthorText);
         }
 
         _ = _vm.LoadAsync();
@@ -85,6 +86,8 @@ public partial class ArticlePage : UserControl, IRefreshable
 
     private void OnDocumentLoaded()
     {
+        // 正文回来后补上标题/作者, 发表评论写入的评论记录才有可读的来源
+        Comments.SetRecordContext(_vm.TitleText, "", "", _vm.AuthorText);
         if (_vm.CommentOid <= 0) return;
         if (_vm.CommentOid != _commentTarget)
         {

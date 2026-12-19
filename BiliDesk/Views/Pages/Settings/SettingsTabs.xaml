@@ -1505,6 +1505,31 @@
                     </Grid>
                 </StackPanel>
             </Border>
+
+            <ContentControl ContentTemplate="{StaticResource SectionHeaderTemplate}"
+                            Content="评论" />
+
+            <Border Style="{StaticResource SettingsCardStyle}">
+                <StackPanel>
+                    <!-- 记录评论: 对应 PiliPlus 的 saveReply, 默认开。
+                         关闭后发表评论/回复不再写入本机评论记录; 已有记录保留。 -->
+                    <Grid Style="{StaticResource SettingsRowStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="记录评论" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="发表评论或回复后保存在本机「评论记录」里，可在「我的」页查看；评论被删除时同步移除"
+                                       Style="{StaticResource SettingsRowDescStyle}" TextWrapping="Wrap"
+                                       LineHeight="{DynamicResource Lh190}" />
+                        </StackPanel>
+                        <CheckBox Grid.Column="1" Style="{StaticResource SettingsToggleStyle}"
+                                  VerticalAlignment="Center"
+                                  IsChecked="{Binding SaveReply, Mode=TwoWay}" />
+                    </Grid>
+                </StackPanel>
+            </Border>
         </StackPanel>
     </DataTemplate>
 

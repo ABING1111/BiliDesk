@@ -258,6 +258,7 @@ public partial class MainWindow : FluentWindow
             PageKey.Region => new RegionPage { DataContext = new RegionViewModel() },
             // 稍后再看(也不在导航栏上): 入口是「我的」页的快捷入口
             PageKey.WatchLater => new WatchLaterPage { DataContext = new WatchLaterViewModel() },
+            PageKey.CommentRecords => new CommentRecordsPage { DataContext = new CommentRecordsViewModel() },
             // 我的订阅(也不在导航栏上): 入口是「我的」页的「我的订阅」/「查看更多」
             PageKey.Subscription => new SubscriptionPage { DataContext = new SubscriptionViewModel() },
             // 新增 PageKey 必须在这里显式接上; 别用兜底静默落到某一页

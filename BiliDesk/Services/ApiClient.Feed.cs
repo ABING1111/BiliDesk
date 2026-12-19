@@ -835,7 +835,18 @@ public partial class ApiClient
     /// 后者只有"拿到"和"没拿到"两种结果, 调用方分不清"接口报错"与"这个 BV 不存在",
     /// 失败时只能给一个通用提示。现在把原因带出来。
     /// </summary>
-    public async Task<(bool ok, string? err, VideoDetail? data)> GetVideoAsync(string bvid)
+    public Task<(bool ok, string? err, VideoDetail? data)> GetVideoAsync(string bvid)
+        => GetVideoCoreAsync(new Dictionary<string, string> { ["bvid"] = bvid });
+
+    /// <summary>
+    /// 按 aid 取视频详情。给只有 aid 没有 BV 号的场景用(例如从 PiliPlus 导入的评论记录打开来源),
+    /// 响应结构与 <see cref="GetVideoAsync"/> 完全一致, 共用同一份解析。
+    /// </summary>
+    public Task<(bool ok, string? err, VideoDetail? data)> GetVideoByAidAsync(long aid)
+        => GetVideoCoreAsync(new Dictionary<string, string> { ["aid"] = aid.ToString() });
+
+    private async Task<(bool ok, string? err, VideoDetail? data)> GetVideoCoreAsync(
+        Dictionary<string, string> query)
     {
         try
         {
@@ -844,15 +855,16 @@ public partial class ApiClient
             // 已登录时 cookie 里本来就有 buvid3, 这一步也是无副作用的空操作。
             await EnsureBuvidAsync();
             var (code, msg, data) = await GetJsonAsync(
-                "https://api.bilibili.com/x/web-interface/view",
-                new Dictionary<string, string> { ["bvid"] = bvid });
+                "https://api.bilibili.com/x/web-interface/view", query);
             if (code != 0 || data == null)
                 return (false, msg ?? $"获取视频信息失败 (code {code})", null);
 
             var d = data.Value;
             var detail = new VideoDetail
             {
-                Bvid = bvid,
+                Bvid = GetStr(d, "bvid") is { Length: > 0 } bv
+                    ? bv
+                    : (query.TryGetValue("bvid", out var qb) ? qb : ""),
                 Title = GetStr(d, "title"),
                 Pic = UrlUtil.Normalize(GetStr(d, "pic")),
                 Desc = GetStr(d, "desc"),

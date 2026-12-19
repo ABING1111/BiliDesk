@@ -54,6 +54,12 @@ public class CommentSectionViewModel : ObservableObject
     private int _commentType = 17;
     private long _upperMid;
 
+    // 评论记录上下文 (来源标题 / BV / 封面 / 作者), 由所在页面通过 SetRecordContext 提供
+    private string _recordTitle = "";
+    private string _recordBvid = "";
+    private string _recordCover = "";
+    private string _recordAuthor = "";
+
     public ObservableCollection<CommentItem> Comments { get; } = new();
 
     // ------------------------------------------------------------ 列表状态
@@ -221,6 +227,16 @@ public class CommentSectionViewModel : ObservableObject
 
     public void SetTarget(long oid, int commentType, long upperMid)
         => Run(() => SetTargetCore(oid, commentType, upperMid));
+
+    /// <summary>设置评论记录的来源信息 (标题 / BV 号 / 封面 / 作者), 不影响评论加载。</summary>
+    public void SetRecordContext(string? title, string? bvid, string? cover, string? author)
+        => Run(() =>
+        {
+            _recordTitle = title ?? "";
+            _recordBvid = bvid ?? "";
+            _recordCover = cover ?? "";
+            _recordAuthor = author ?? "";
+        });
 
     private void SetTargetCore(long oid, int commentType, long upperMid)
     {
@@ -611,20 +627,28 @@ public class CommentSectionViewModel : ObservableObject
         PostError = "";
         try
         {
-            var (ok, err) = await Svc.Api.PostCommentAsync(
+            var postResult = await Svc.Api.PostCommentAsync(
                 oid, text, root, parent, type: type,
                 referer: type == 1 ? "https://www.bilibili.com/" : "https://t.bilibili.com/").ConfigureAwait(false);
 
             var (succeeded, threadRoot) = await _dispatcher.InvokeAsync(() =>
             {
-                if (oid != _oid || type != _commentType) return (false, (CommentItem?)null);
-                if (!ok)
+                if (!postResult.Ok)
                 {
-                    PostError = err ?? "评论发布失败";
-                    Svc.Toast.Show(PostError);
+                    if (oid == _oid && type == _commentType)
+                    {
+                        PostError = postResult.Err ?? "评论发布失败";
+                        Svc.Toast.Show(PostError);
+                    }
                     return (false, (CommentItem?)null);
                 }
 
+                // 发表成功 → 记入本机评论记录 (受设置「记录评论」开关控制)。
+                // 放在 UI 线程上做: 记录集合绑定着界面, 必须与 UI 同线程。
+                CommentRecordRecorder.Record(postResult, oid, type, root, parent, text,
+                    _recordTitle, _recordBvid, _recordCover, _recordAuthor);
+
+                if (oid != _oid || type != _commentType) return (false, (CommentItem?)null);
                 ComposerText = "";
                 PostError = "";
                 Svc.Toast.Show("评论已发布");

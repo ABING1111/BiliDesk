@@ -61,6 +61,10 @@ public partial class CommentSection : UserControl
         _ = _vm.ReloadAsync();
     }
 
+    /// <summary>评论记录的来源信息 (标题 / BV / 封面 / 作者), 只影响发表成功后写入的记录。</summary>
+    public void SetRecordContext(string? title, string? bvid, string? cover, string? author)
+        => _vm.SetRecordContext(title, bvid, cover, author);
+
     /// <summary>
     /// 只更新作者 mid(评论区要它才认得出 UP 本人), 不清空列表、不重新加载。
     /// 正文加载完成后调: 那时评论往往已经按 articleId 加载好了, 再走一遍 SetTarget
