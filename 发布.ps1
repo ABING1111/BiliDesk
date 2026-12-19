@@ -61,7 +61,7 @@ Write-Host "== 3/5 校验 WPF 原生库版本(防旧 .NET 残留混进包) =="
 # 只查 WPF 那三个 dll: 它们的文件版本大版本号必须等于 app 目标框架的大版本(net10.0 → 10)。
 # D3DCompiler_47_cor3.dll 是 Windows SDK 的、vcruntime140_cor3.dll 是 VC 运行时的,
 # 版本号与 .NET 无关, 排除在外。
-$tfm = ([xml](Get-Content (Join-Path $Root "BiliDesk\BiliDesk.csproj") -Raw)).Project.PropertyGroup |
+$tfm = ([xml](Get-Content (Join-Path $Root "BiliDesk\BiliDesk.csproj") -Raw -Encoding UTF8)).Project.PropertyGroup |
        ForEach-Object { $_.TargetFramework } | Where-Object { $_ } | Select-Object -First 1
 if (-not ($tfm -match '^net(\d+)\..*$')) { throw "无法从 csproj 读出 TargetFramework: $tfm" }
 $expectedMajor = [int]$Matches[1]

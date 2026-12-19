@@ -278,4 +278,80 @@
     <Message Text="LibVLC 插件已裁剪: 只保留播放必需模块" Importance="high" />
   </Target>
 
+  <!--
+    ============================================================
+    C 档瘦身: 从**自包含**发布里摘掉运行期用不到的运行时程序集 (2026-12-19)
+    ============================================================
+    为什么它们会进包: self-contained 会把整个 Microsoft.WindowsDesktop.App / NETCore.App
+    runtimepack 原样拷进输出, 跟有没有被引用无关。这里按名字从 ResolvedFileToPublish 里删掉,
+    _ComputeFilesToBundle 就看不到它们, 单文件包自然变小。安装器(框架依赖版)不受影响:
+    那边本来就不带 .NET 运行时, 用系统共享运行时, 这些文件不在输出里。
+
+    怎么挑的(2026-12-19 实测):
+      · 用反编译式静态分析(AssemblyRef + 嵌套 TypeRef 解析 + 类型转发)对 250 个托管 dll 建依赖图,
+        再在 loose(非单文件)自包含输出里逐个实删 + 启动验证;
+      · 踩到的坑: **WPF 的 BAML 解析会在加载 MainWindow 时按 XAML 命名空间去加载
+        System.Windows.Controls.Ribbon / WindowsFormsIntegration** (即使项目零引用, 删掉就
+        XamlParseException "无法从文本 RadioButton 创建 AncestorType"), 所以这两个**必须保留**;
+        PresentationFramework.Aero2 在 Win10/11 上启动即被加载, 也保留;
+      · 最终摘掉 37 个, 实删 + 启动冒烟全部通过(窗口正常, errors.txt 零新增)。
+      · 保守起见没动: 只有几十 KB 的桥接/资源程序集(PresentationFramework-SystemCore/SystemData/
+        SystemDrawing/SystemXmlLinq、*.resources 等)、System.Runtime.Serialization.Formatters
+        (被 PresentationFramework 等真实 TypeRef 引用)、System.Threading.Tasks.Parallel。
+      · 安装器(框架依赖版)在系统共享运行时上跑, 这些 dll 本来就不在它的输出里, 不受影响。
+    ★ 改这张清单后必须复跑: 发布 -> 从 Publish\BiliDesk-便携版 启动 -> 看 errors.txt 无新增;
+      并确认 Ribbon/WindowsFormsIntegration/Aero2 仍在。
+    ★ 只对 SelfContained=true 生效: 框架依赖的安装器载荷不要动。
+  -->
+  <Target Name="TrimUnusedRuntimeAssemblies" AfterTargets="ComputeResolvedFilesToPublishList" BeforeTargets="ComputeFilesCopiedToPublishDir;_ComputeFilesToBundle">
+    <ItemGroup>
+      <_RuntimeTrimName Include="System.Windows.Forms.Design.dll" />
+      <_RuntimeTrimName Include="System.Windows.Forms.Design.resources.dll" />
+      <_RuntimeTrimName Include="System.Windows.Forms.Design.Editors.dll" />
+      <_RuntimeTrimName Include="System.Design.dll" />
+      <_RuntimeTrimName Include="System.Drawing.Design.dll" />
+      <_RuntimeTrimName Include="System.CodeDom.dll" />
+      <_RuntimeTrimName Include="Microsoft.Web.WebView2.WinForms.dll" />
+      <_RuntimeTrimName Include="System.Resources.Extensions.dll" />
+      <_RuntimeTrimName Include="System.Diagnostics.EventLog.Messages.dll" />
+      <_RuntimeTrimName Include="Microsoft.Win32.Registry.AccessControl.dll" />
+      <_RuntimeTrimName Include="System.Windows.Presentation.dll" />
+      <_RuntimeTrimName Include="Microsoft.VisualBasic.dll" />
+      <_RuntimeTrimName Include="Microsoft.VisualBasic.Core.dll" />
+      <_RuntimeTrimName Include="Microsoft.VisualBasic.Forms.dll" />
+      <_RuntimeTrimName Include="Microsoft.VisualBasic.Forms.resources.dll" />
+      <_RuntimeTrimName Include="System.Private.DataContractSerialization.dll" />
+      <_RuntimeTrimName Include="System.Runtime.Serialization.dll" />
+      <_RuntimeTrimName Include="System.Runtime.Serialization.Json.dll" />
+      <_RuntimeTrimName Include="System.Runtime.Serialization.Xml.dll" />
+      <_RuntimeTrimName Include="System.Runtime.Serialization.Primitives.dll" />
+      <_RuntimeTrimName Include="System.Net.Mail.dll" />
+      <_RuntimeTrimName Include="System.Net.HttpListener.dll" />
+      <_RuntimeTrimName Include="System.Threading.Tasks.Dataflow.dll" />
+      <_RuntimeTrimName Include="System.Linq.Parallel.dll" />
+      <_RuntimeTrimName Include="System.Diagnostics.PerformanceCounter.dll" />
+      <_RuntimeTrimName Include="System.Formats.Tar.dll" />
+      <_RuntimeTrimName Include="System.Net.Http.Json.dll" />
+      <_RuntimeTrimName Include="UIAutomationClient.dll" />
+      <_RuntimeTrimName Include="UIAutomationClientSideProviders.dll" />
+      <_RuntimeTrimName Include="UIAutomationClient.resources.dll" />
+      <_RuntimeTrimName Include="UIAutomationClientSideProviders.resources.dll" />
+      <_RuntimeTrimName Include="PresentationFramework.Aero.dll" />
+      <_RuntimeTrimName Include="PresentationFramework.AeroLite.dll" />
+      <_RuntimeTrimName Include="PresentationFramework.Classic.dll" />
+      <_RuntimeTrimName Include="PresentationFramework.Fluent.dll" />
+      <_RuntimeTrimName Include="PresentationFramework.Luna.dll" />
+      <_RuntimeTrimName Include="PresentationFramework.Royale.dll" />
+    </ItemGroup>
+    <ItemGroup Condition="'$(SelfContained)' == 'true'">
+      <!-- 先求"保留集合"(ResolvedFileToPublish 去掉名字命中的), 再取差集 = 被摘掉的项。 -->
+      <_RuntimeTrimKeep Include="@(ResolvedFileToPublish)" />
+      <_RuntimeTrimKeep Remove="@(_RuntimeTrimName)" MatchOnMetadata="Filename" />
+      <_RuntimeTrimmed Include="@(ResolvedFileToPublish)" />
+      <_RuntimeTrimmed Remove="@(_RuntimeTrimKeep)" />
+      <ResolvedFileToPublish Remove="@(_RuntimeTrimmed)" />
+    </ItemGroup>
+    <Message Text="自包含运行时已裁剪: 摘掉 @(_RuntimeTrimmed->Count()) 个未使用程序集" Importance="high" Condition="'@(_RuntimeTrimmed)' != ''" />
+  </Target>
+
 </Project>
