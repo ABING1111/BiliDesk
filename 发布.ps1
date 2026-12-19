@@ -1,8 +1,8 @@
 ﻿# BiliDesk 发布脚本
 #
 # 一次产出三套(2026-12-19 起; 之前是两套):
-#   1) 完整便携版(zip): 自包含 + 单文件压缩 + **内置字体**(抖音美好体/HarmonyOS Sans SC) —— 解压即用;
-#   2) 精简便携版(zip): 同 1 但 -p:EmbedFonts=false, **不嵌 26MB 内置字体**, 默认回落系统字体(微软雅黑) ——
+#   1) 完整便携版(7z): 自包含 + 单文件压缩 + **内置字体**(抖音美好体/HarmonyOS Sans SC) —— 解压即用;
+#   2) 精简便携版(7z): 同 1 但 -p:EmbedFonts=false, **不嵌 26MB 内置字体**, 默认回落系统字体(微软雅黑) ——
 #      体积小 ~12MB; 两份便携包只差这一点, 安装器与完整便携版观感一致;
 #   3) 安装器载荷: 框架依赖(只含 app + libmpv) + 内置字体 —— 配 Publish\installer.iss 打 Inno 安装包,
 #      .NET 桌面运行时(10+)由安装器检测、全无时引导下载(见 installer.iss 的 [Code];
@@ -11,8 +11,9 @@
 # 产物统一落在仓库根的 Publish\ (installer.iss 就在那里, 它的相对路径按同级目录写):
 #   Publish\BiliDesk-便携版\            Publish\BiliDesk-便携版-精简\
 #   Publish\BiliDesk-安装器-files\
-#   Publish\BiliDesk-<ver>-portable.zip        (完整便携版)
-#   Publish\BiliDesk-<ver>-portable-lite.zip   (精简便携版)
+#   Publish\BiliDesk-<ver>-portable.7z         (完整便携版, LZMA2 固实压缩)
+#   Publish\BiliDesk-<ver>-portable-lite.7z    (精简便携版, LZMA2 固实压缩)
+#   便携包需要 7-Zip (7z.exe; PATH 或默认安装目录); 7z 比 zip/Deflate 每包小 ~19MB
 #   三套产物都会带 LICENSE 与 THIRD-PARTY-NOTICES.md (libmpv/FFmpeg 许可与源码获取方式)；
 #   安装器载荷里的文件会被 Publish\installer.iss 一并收进 setup.exe。
 # (2026-10-03 由 "Pulish" 更正为 "Publish" —— 这是拼写错误, 目录、脚本、.gitignore、.iss 一起改。)
@@ -21,7 +22,7 @@
 #   powershell -ExecutionPolicy Bypass -File 发布.ps1 [-Version 1.6.3]
 #
 # 注意: 这里的默认版本号要跟 App.AppVersion / csproj 的 <Version> / installer.iss 的
-# MyAppVersion 一起改 —— 它只决定 zip 的文件名, 不参与程序内部显示。
+# MyAppVersion 一起改 —— 它只决定 7z 的文件名, 不参与程序内部显示。
 param([string]$Version = "2.0.4", [switch]$FixIntegrity)
 
 $ErrorActionPreference = "Stop"
@@ -139,23 +140,40 @@ icacls $Out /setintegritylevel Medium /T /C | Out-Null
 #   2026-11-07 连续两次发布都发现 setup.exe 缺标签, 所以这里在脚本末尾**再补一次**
 #   (见文件最后的 "6/6")。宁可多跑一条无害的命令, 也不要发一个可能打不开的安装包。
 
-Write-Host "== 6/6 打包两个便携版 =="
+Write-Host "== 6/6 打包两个便携版 (7z / LZMA2 固实压缩) =="
 # 文件名用纯 ASCII: GitHub 会把非 ASCII 的资产名截掉(1.2.0 的 zip 在下载页显示成 "BiliDesk-1.2.0-.zip")
-# 完整版沿用 -portable.zip (老用户/更新检查的约定名); 精简版是 -portable-lite.zip。
-$zip = Join-Path $Out "BiliDesk-$Version-portable.zip"
-if (Test-Path $zip) { Remove-Item $zip }
-Compress-Archive -Path (Join-Path $PortableDir "*") -DestinationPath $zip
+# 2026-12-19 起便携包由 zip(Deflate) 改为 7z(LZMA2): libmpv-2.dll(123MB) 用 Deflate 只压到 ~48MB,
+# 7z 能压到 ~35MB, 每包小 ~19MB。Windows 11 资源管理器可直接解压, Windows 10 需 7-Zip/WinRAR 等。
+$SevenZip = $null
+$cmd7z = Get-Command 7z.exe -ErrorAction SilentlyContinue
+if ($cmd7z) { $SevenZip = $cmd7z.Source }
+if (-not $SevenZip) {
+    foreach ($cand in @("C:\Program Files\7-Zip\7z.exe", "C:\Program Files (x86)\7-Zip\7z.exe")) {
+        if (Test-Path $cand) { $SevenZip = $cand; break }
+    }
+}
+if (-not $SevenZip) { throw "缺少 7-Zip (7z.exe): 便携包改用 .7z/LZMA2 打包, 请安装 7-Zip 或把 7z.exe 加入 PATH" }
 
-$zipLite = Join-Path $Out "BiliDesk-$Version-portable-lite.zip"
-if (Test-Path $zipLite) { Remove-Item $zipLite }
-Compress-Archive -Path (Join-Path $PortableLiteDir "*") -DestinationPath $zipLite
+$arc = Join-Path $Out "BiliDesk-$Version-portable.7z"
+foreach ($stale in @($arc, (Join-Path $Out "BiliDesk-$Version-portable.zip"))) {
+    if (Test-Path $stale) { Remove-Item $stale -Force }
+}
+& $SevenZip a -t7z -mx=9 -mmt=on $arc (Join-Path $PortableDir "*") | Out-Null
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path $arc)) { throw "完整便携版 7z 打包失败" }
+
+$arcLite = Join-Path $Out "BiliDesk-$Version-portable-lite.7z"
+foreach ($stale in @($arcLite, (Join-Path $Out "BiliDesk-$Version-portable-lite.zip"))) {
+    if (Test-Path $stale) { Remove-Item $stale -Force }
+}
+& $SevenZip a -t7z -mx=9 -mmt=on $arcLite (Join-Path $PortableLiteDir "*") | Out-Null
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path $arcLite)) { throw "精简便携版 7z 打包失败" }
 
 Write-Host ""
 Write-Host "完成:"
 Write-Host "  完整便携版目录 : $PortableDir"
-Write-Host "  完整便携版 zip  : $zip"
+Write-Host "  完整便携版 7z   : $arc"
 Write-Host "  精简便携版目录 : $PortableLiteDir"
-Write-Host "  精简便携版 zip  : $zipLite"
+Write-Host "  精简便携版 7z   : $arcLite"
 Write-Host "  安装器载荷      : $InstallerDir"
 Write-Host "  下一步     : 用 Inno Setup 编译 Publish\installer.iss (载荷目录与它同级)"
 Write-Host ""

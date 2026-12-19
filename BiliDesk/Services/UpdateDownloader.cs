@@ -53,9 +53,9 @@ public enum UpdateDistribution
 {
     /// <summary>安装器版(框架依赖): 下载 setup.exe。</summary>
     Installed,
-    /// <summary>完整便携版(单文件自包含, 内置字体): 下载 portable.zip。</summary>
+    /// <summary>完整便携版(单文件自包含, 内置字体): 下载 portable.7z(旧版资产为 portable.zip)。</summary>
     Portable,
-    /// <summary>精简便携版(单文件自包含, 不嵌字体): 下载 portable-lite.zip。</summary>
+    /// <summary>精简便携版(单文件自包含, 不嵌字体): 下载 portable-lite.7z(旧版资产为 -lite.zip)。</summary>
     PortableLite
 }
 
@@ -149,9 +149,9 @@ public static class UpdateDownloader
 
     /// <summary>
     /// 从 Release 的资产清单里按发行形态挑"该下载的那一个":
-    ///   · 安装器版: 安装器 → 完整便携 zip → 任意非精简 zip → 任意 exe;
-    ///   · 完整便携版: 只挑 *-portable.zip(不拿安装器, 也不拿 lite);
-    ///   · 精简便携版: 只挑 *-portable-lite.zip(不拿安装器, 也不拿完整版)。
+    ///   · 安装器版: 安装器 → 完整便携包 → 任意非精简压缩包 → 任意 exe;
+    ///   · 完整便携版: 只挑 *-portable.7z(兼容旧版 *-portable.zip; 不拿安装器, 也不拿 lite);
+    ///   · 精简便携版: 只挑 *-portable-lite.7z(兼容旧版 *-portable-lite.zip; 不拿安装器, 也不拿完整版)。
     /// 找不到对应形态的包时返回 null(按钮置灰, 只留「打开下载页」), 宁可让用户手动下也不混下错包。
     /// </summary>
     public static UpdateAsset? PickAsset(IReadOnlyList<UpdateAsset>? assets,
@@ -161,8 +161,8 @@ public static class UpdateDownloader
         var usable = assets.Where(a => a != null && !string.IsNullOrWhiteSpace(a.Url)).ToList();
         if (usable.Count == 0) return null;
 
-        var lite = usable.FirstOrDefault(a => IsPortableLiteName(a.Name));
-        var portable = usable.FirstOrDefault(a => IsPortableFullName(a.Name));
+        var lite = Prefer7z(usable, IsPortableLiteName);
+        var portable = Prefer7z(usable, IsPortableFullName);
 
         return distribution switch
         {
@@ -170,27 +170,46 @@ public static class UpdateDownloader
             UpdateDistribution.Portable => portable,
             _ => usable.FirstOrDefault(a => IsInstallerName(a.Name))
                  ?? portable
-                 ?? usable.FirstOrDefault(a => a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
-                                               && !IsPortableLiteName(a.Name))
+                 ?? usable.FirstOrDefault(a => IsArchiveName(a.Name) && !IsPortableLiteName(a.Name))
                  ?? usable.FirstOrDefault(a => a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
         };
     }
 
-    private static bool IsPortableLiteName(string? name) =>
-        (name ?? "").Trim().EndsWith("-portable-lite.zip", StringComparison.OrdinalIgnoreCase);
+    /// <summary>同一形态同时有 .7z 与旧版 .zip 时优先 .7z(体积小约 19MB), 只有旧包时仍兼容认 zip。</summary>
+    private static UpdateAsset? Prefer7z(IReadOnlyList<UpdateAsset> assets, Func<string?, bool> match) =>
+        assets.FirstOrDefault(a => match(a.Name) && Is7zName(a.Name))
+        ?? assets.FirstOrDefault(a => match(a.Name));
 
-    private static bool IsPortableFullName(string? name) =>
-        (name ?? "").Trim().EndsWith("-portable.zip", StringComparison.OrdinalIgnoreCase);
+    private static bool Is7zName(string? name) =>
+        (name ?? "").Trim().EndsWith(".7z", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsArchiveName(string? name)
+    {
+        var n = (name ?? "").Trim();
+        return n.EndsWith(".7z", StringComparison.OrdinalIgnoreCase)
+               || n.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsPortableLiteName(string? name) => HasPortableStem(name, "-portable-lite");
+
+    private static bool IsPortableFullName(string? name) => HasPortableStem(name, "-portable");
+
+    private static bool HasPortableStem(string? name, string stem)
+    {
+        var n = (name ?? "").Trim();
+        return n.EndsWith(stem + ".7z", StringComparison.OrdinalIgnoreCase)
+               || n.EndsWith(stem + ".zip", StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>
     /// 资产名 → 本地安全文件名。
     /// 只取文件名部分(防 <c>../</c> 逃出下载目录), 非法字符换成'_', 去掉开头的点和结尾的空格/点
-    /// (Windows 不认); 名字为空或扩展名不是 exe/zip/msi 时回落到 <c>BiliDesk-&lt;ver&gt;-setup.exe</c>,
-    /// 免得下完之后双击"没有反应"。
+    /// (Windows 不认); 名字为空或扩展名不是 exe/zip/7z/msi 时回落到 <c>BiliDesk-&lt;ver&gt;-setup.exe</c>
+    /// 或 <c>BiliDesk-&lt;ver&gt;-portable.7z</c>, 免得下完之后双击"没有反应"。
     /// </summary>
     public static string SafeFileName(string? name, Version version, bool installer)
     {
-        var fallback = $"BiliDesk-{version}-{(installer ? "setup.exe" : "portable.zip")}";
+        var fallback = $"BiliDesk-{version}-{(installer ? "setup.exe" : "portable.7z")}";
         var raw = (name ?? "").Trim();
         try { raw = Path.GetFileName(raw); }
         catch { raw = ""; }
@@ -203,7 +222,7 @@ public static class UpdateDownloader
         if (cleaned.Length == 0) return fallback;
 
         var ext = Path.GetExtension(cleaned).ToLowerInvariant();
-        if (ext is not (".exe" or ".zip" or ".msi")) cleaned += installer ? ".exe" : ".zip";
+        if (ext is not (".exe" or ".zip" or ".7z" or ".msi")) cleaned += installer ? ".exe" : ".7z";
         return cleaned;
     }
 

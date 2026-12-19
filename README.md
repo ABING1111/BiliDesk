@@ -113,9 +113,11 @@
 
 | 发行包 | 说明 |
 | :--- | :--- |
-| **便携版 zip**（`portable.zip`） | 自包含 + 内置界面字体（抖音美好体 / HarmonyOS Sans SC），解压即用，无需安装 .NET 运行时 |
-| **精简便携版 zip**（`portable-lite.zip`） | 同便携版但不嵌内置字体，默认使用系统字体（微软雅黑），体积小约 12MB |
+| **便携版 7z**（`portable.7z`） | 自包含 + 内置界面字体（抖音美好体 / HarmonyOS Sans SC），解压即用，无需安装 .NET 运行时 |
+| **精简便携版 7z**（`portable-lite.7z`） | 同便携版但不嵌内置字体，默认使用系统字体（微软雅黑），体积小约 12MB |
 | **安装器**（`setup.exe`） | 需 .NET 10+ 桌面运行时（自动检测并引导下载），带内置字体 |
+
+> 便携包采用 7z（LZMA2）格式，比 zip 每包小约 19MB：Windows 11 资源管理器可直接解压；Windows 10 请用 7-Zip / WinRAR 等解压。
 
 ## 🧰 从源码构建
 
@@ -129,8 +131,8 @@ dotnet build BiliDesk/BiliDesk.csproj -c Release
 
 播放内核为 libmpv：把 `libmpv-2.dll` 放到 `BiliDesk/libmpv/win-x64/libmpv-2.dll`（该二进制不入库，见 `.gitignore`），
 构建/发布会自动复制到输出目录根目录。当前使用的构建来自
-[shinchiro/mpv-winbuild-cmake](https://github.com/shinchiro/mpv-winbuild-cmake)（`20261210`，mpv v0.42.0-269-gafd386480）。
-完整发布（完整便携版 zip + 精简便携版 zip + Inno 安装器）运行仓库根目录的 `发布.ps1`；精简便携版以 `-p:EmbedFonts=false` 发布（见 `BiliDesk/BiliDesk.csproj`）。
+[zhongfly/mpv-winbuild](https://github.com/zhongfly/mpv-winbuild)（`2026-12-19-af46702b05`，mpv v0.42.0-289-gaf46702b0，LGPL 构建）。
+完整发布（完整便携版 7z + 精简便携版 7z + Inno 安装器）运行仓库根目录的 `发布.ps1`（需要 7-Zip 的 `7z.exe`）；精简便携版以 `-p:EmbedFonts=false` 发布（见 `BiliDesk/BiliDesk.csproj`）。
 
 ## ⭐ Star History
 

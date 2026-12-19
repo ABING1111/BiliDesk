@@ -24,9 +24,9 @@ public class UpdateAssetTests
       "browser_download_url": "https://github.com/ABING1111/BiliDesk/releases/download/v9.9.9/BiliDesk-9.9.9-setup.exe"
     },
     {
-      "name": "BiliDesk-9.9.9-portable.zip",
+      "name": "BiliDesk-9.9.9-portable.7z",
       "size": 120000000,
-      "browser_download_url": "https://github.com/ABING1111/BiliDesk/releases/download/v9.9.9/BiliDesk-9.9.9-portable.zip"
+      "browser_download_url": "https://github.com/ABING1111/BiliDesk/releases/download/v9.9.9/BiliDesk-9.9.9-portable.7z"
     }
   ]
 }
@@ -102,16 +102,16 @@ public class UpdateAssetTests
         Assert.Equal(3, assets.Count);
         Assert.Equal("BiliDesk-9.9.9-setup.exe", assets[0].Name);
         Assert.EndsWith("/releases/download/v9.9.9/BiliDesk-9.9.9-setup.exe", assets[0].Url);
-        Assert.Equal("BiliDesk-9.9.9-portable.zip", assets[1].Name);
-        Assert.Equal("BiliDesk-9.9.9-portable-lite.zip", assets[2].Name);
-        Assert.EndsWith("/releases/download/v9.9.9/BiliDesk-9.9.9-portable-lite.zip", assets[2].Url);
+        Assert.Equal("BiliDesk-9.9.9-portable.7z", assets[1].Name);
+        Assert.Equal("BiliDesk-9.9.9-portable-lite.7z", assets[2].Name);
+        Assert.EndsWith("/releases/download/v9.9.9/BiliDesk-9.9.9-portable-lite.7z", assets[2].Url);
 
         // 挑出来的应当是安装器 —— 与真实发版(发布.ps1 + installer.iss)一致
         Assert.Equal("BiliDesk-9.9.9-setup.exe", UpdateDownloader.PickAsset(assets)!.Name);
         // 便携版/精简版各自只拿自己的包, 不能互相串台
-        Assert.Equal("BiliDesk-9.9.9-portable.zip",
+        Assert.Equal("BiliDesk-9.9.9-portable.7z",
             UpdateDownloader.PickAsset(assets, UpdateDistribution.Portable)!.Name);
-        Assert.Equal("BiliDesk-9.9.9-portable-lite.zip",
+        Assert.Equal("BiliDesk-9.9.9-portable-lite.7z",
             UpdateDownloader.PickAsset(assets, UpdateDistribution.PortableLite)!.Name);
     }
 
