@@ -29,7 +29,8 @@ DisableProgramGroupPage=yes
 OutputDir=.
 ; 文件名用纯 ASCII: GitHub 会把非 ASCII 的资产名截掉(1.2.0 的 zip 在下载页显示成 "BiliDesk-1.2.0-.zip")
 OutputBaseFilename=BiliDesk-{#MyAppVersion}-setup
-Compression=lzma2
+; lzma2/ultra64: 64MB 字典 + 最高档, 比默认 lzma2 小 ~1.1MB (49.90→48.78MB), 编译多 ~13 秒
+Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
 ; 写 x64os 而不是已弃用的 x64 —— Inno 6.3+ 对 x64 会打弃用警告并自动替换成 x64os,
@@ -51,7 +52,8 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 
 [Files]
 ; 框架依赖发布目录(不含 .NET 运行时、含根目录 libmpv-2.dll)
-Source: "{#MySourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; 发布脚本已把 *.pdb 从载荷里清掉; Excludes 再兜底, 防止手动编译时把 1.25MB 调试符号打进去
+Source: "{#MySourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb"
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

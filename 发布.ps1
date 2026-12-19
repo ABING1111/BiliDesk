@@ -81,6 +81,12 @@ foreach ($dir in @($PortableDir, $PortableLiteDir, $InstallerDir)) {
     Copy-Item $Notice (Join-Path $dir "THIRD-PARTY-NOTICES.md") -Force
 }
 
+# 发布产物不带调试符号: BiliDesk.pdb(~1.25MB) 对用户无用, 却会进 zip 和安装器 —— 三套一起清掉
+# (Publish\installer.iss 的 [Files] 另有 Excludes: "*.pdb" 兜底, 防止手动编译时混进去)。
+foreach ($dir in @($PortableDir, $PortableLiteDir, $InstallerDir)) {
+    Get-ChildItem $dir -Recurse -Filter *.pdb -File | Remove-Item -Force
+}
+
 Write-Host "== 4/6 校验 WPF 原生库版本(防旧 .NET 残留混进包) =="
 # 只查 WPF 那三个 dll: 它们的文件版本大版本号必须等于 app 目标框架的大版本(net10.0 → 10)。
 # D3DCompiler_47_cor3.dll 是 Windows SDK 的、vcruntime140_cor3.dll 是 VC 运行时的,
