@@ -1539,7 +1539,7 @@
                          漏掉这层 Border 时标签宽度只剩文字的 28px(点击区过小)。 -->
                     <Grid Background="Transparent">
                         <Border Padding="{TemplateBinding Padding}">
-                            <ContentPresenter
+                            <ContentPresenter x:Name="Cp"
                                 HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                 VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                 TextElement.Foreground="{TemplateBinding Foreground}">

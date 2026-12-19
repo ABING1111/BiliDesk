@@ -67,6 +67,12 @@ public partial class HomePage : UserControl, IRefreshable
         MovieTab.Checked += OnMovieChecked;
         LiveTab.Checked += OnLiveChecked;
         BangumiTab.Checked += OnBangumiChecked;
+        // 点击按压回弹(1 → 0.9 → 1): 与播放器「简介 / 评论」tab 同一套手感
+        RecommendTab.Click += OnHomeTabClick;
+        PopularTab.Click += OnHomeTabClick;
+        LiveTab.Click += OnHomeTabClick;
+        MovieTab.Click += OnHomeTabClick;
+        BangumiTab.Click += OnHomeTabClick;
         // 页面被重新挂载到可视树时刷新问候语(应用长时间挂在后台再切回来, 文案要跟着时段变)
         // 页面常驻 PageLayer 后, 切页只改 Visibility —— 用 IsVisibleChanged 收"进入页面"信号;
         // Loaded 仍然保留: 它负责首次挂载(那一次布局相关的初始化必须做)。
@@ -543,6 +549,17 @@ public partial class HomePage : UserControl, IRefreshable
     {
         ShowTab(HomeTabKind.Bangumi);
         if (DataContext is HomeViewModel vm) _ = vm.SwitchToBangumiAsync();
+    }
+
+    /// <summary>
+    /// 点首页分段标签时的按压回弹(1 → 0.9 → 1)。
+    /// 只缩模板里的 ContentPresenter(Cp), 不缩 RadioButton 本体:
+    /// 下划线的位置按标签的布局坐标与宽度算(见 MoveTabIndicator), 缩标签本体可能让动画中途测量偏移。
+    /// </summary>
+    private void OnHomeTabClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not RadioButton tab || !tab.IsLoaded) return;
+        TabPressFeedback.Play(tab.Template?.FindName("Cp", tab) as FrameworkElement);
     }
 
     // ------------------------------------------------------------ 五个 tab 的列表(常驻, 不再摘挂)

@@ -1470,6 +1470,8 @@ public partial class PlayerWindow : FluentWindow
         // 否则新片的第一次快进键松手会被误判成短按(或反过来吞掉应有的跳转)。
         nameof(_forwardKeyArmed),
         nameof(_commentTotal),
+        // tab 上是否已经有评论总数: 属于"这一片", 换片时由 UpdateCommentCountBadge(0) 清掉。
+        nameof(_hasCommentCount),
         // 评论翻页(issue #55): 游标/是否还有下一页/在途闸/失败标记都属于"这一片"
         nameof(_commentNext), nameof(_commentHasMore),
         nameof(_commentLoadingMore), nameof(_commentLoadMoreFailed),

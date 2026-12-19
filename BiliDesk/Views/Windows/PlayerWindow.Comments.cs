@@ -169,32 +169,7 @@ public partial class PlayerWindow : FluentWindow
     private void OnContentTabClick(object sender, RoutedEventArgs e)
     {
         if (sender is not RadioButton tab || !tab.IsLoaded) return;
-        if (tab.Template?.FindName("Cp", tab) is not FrameworkElement content) return;
-        // 模板里不放 ScaleTransform: 模板共享的 Freezable 会被冻结, BeginAnimation 会抛异常。
-        // 第一次点击时给这颗 ContentPresenter 挂一个自己的。
-        if (content.RenderTransform is not ScaleTransform scale || scale.IsFrozen)
-        {
-            scale = new ScaleTransform(1, 1);
-            content.RenderTransformOrigin = new Point(0.5, 0.5);
-            content.RenderTransform = scale;
-        }
-
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        var press = TimeSpan.FromMilliseconds(55);
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty,
-            new DoubleAnimation(1, 0.9, press)
-            {
-                AutoReverse = true,
-                EasingFunction = ease,
-                FillBehavior = FillBehavior.Stop
-            });
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty,
-            new DoubleAnimation(1, 0.9, press)
-            {
-                AutoReverse = true,
-                EasingFunction = ease,
-                FillBehavior = FillBehavior.Stop
-            });
+        TabPressFeedback.Play(tab.Template?.FindName("Cp", tab) as FrameworkElement);
     }
 
     /// <summary>
@@ -301,6 +276,9 @@ public partial class PlayerWindow : FluentWindow
             new Action(() => UpdateContentTabIndicator(animate)));
     }
 
+    /// <summary>tab 上是否已经有评论总数(供评论接口"缺失才兜底"的判断用; 与详情态显隐无关)。</summary>
+    private bool _hasCommentCount;
+
     /// <summary>
     /// 刷新「评论」tab 右上角那个评论总数小标签。
     ///
@@ -314,20 +292,22 @@ public partial class PlayerWindow : FluentWindow
     private void UpdateCommentCountBadge(long count)
     {
         if (CommentCountBadge == null || CommentCountBadgeText == null) return;
-        if (count <= 0)
+        _hasCommentCount = count > 0;
+        if (!_hasCommentCount)
         {
             CommentCountBadge.Visibility = Visibility.Collapsed;
             QueueContentTabIndicatorUpdate(animate: false);
             return;
         }
         CommentCountBadgeText.Text = VideoItem.FormatCount(count);
-        CommentCountBadge.Visibility = Visibility.Visible;
+        // 详情态只显示「评论详情」: 数量必须真正 Collapsed, 不能只把 Opacity 压到 0 ——
+        // 否则它仍占着布局宽度, 底部横条按 ActualWidth 量出来会往右多出一截。
+        CommentCountBadge.Visibility = IsCommentDetailOpen ? Visibility.Collapsed : Visibility.Visible;
         QueueContentTabIndicatorUpdate(animate: false);
     }
 
     /// <summary>标签当前是否已经有数字(供评论接口"缺失才兜底"的判断用)。</summary>
-    private bool HasCommentCountBadge =>
-        CommentCountBadge != null && CommentCountBadge.Visibility == Visibility.Visible;
+    private bool HasCommentCountBadge => _hasCommentCount;
 
     /// <summary>tab 行首次布局完成: 无动画地把横条摆到初始选中项下面(窗口复用时不会重入)。</summary>
     private void OnContentTabRowLoaded(object sender, RoutedEventArgs e)
@@ -1688,8 +1668,9 @@ public partial class PlayerWindow : FluentWindow
         // 「返回评论列表」在右下角悬浮工具列(放在 tab 行会压在「热门 / 时间」排序按钮上),
         // 这里把它亮出来。
         TabCommentsText.Text = "评论详情";
-        // 详情态只显示「评论详情」四个字; 数量留给返回列表后再出现(只切透明度, 不动记录数量的 Visibility)。
-        if (CommentCountBadge != null) CommentCountBadge.Opacity = 0;
+        // 详情态只显示「评论详情」四个字: 数量整块收起(不只是透明), 让 tab 实际宽度缩回文字宽,
+        // 底部横条才能严丝合缝地贴在文字下面; 返回列表时再按 _hasCommentCount 恢复。
+        if (CommentCountBadge != null) CommentCountBadge.Visibility = Visibility.Collapsed;
         // tab 变长了: 底部横条跟着变宽(见 UpdateContentTabIndicator)
         QueueContentTabIndicatorUpdate(animate: true);
         BtnBackToComments.Visibility = Visibility.Visible;
@@ -1802,7 +1783,7 @@ public partial class PlayerWindow : FluentWindow
         ClearReplyTarget();
         // tab 文案与右下角悬浮工具列里的返回按钮一起还原
         TabCommentsText.Text = "评论";
-        if (CommentCountBadge != null) CommentCountBadge.Opacity = 1;
+        if (CommentCountBadge != null && _hasCommentCount) CommentCountBadge.Visibility = Visibility.Visible;
         // 文案缩回「评论」: 横条同步收窄
         QueueContentTabIndicatorUpdate(animate: true);
         BtnBackToComments.Visibility = Visibility.Collapsed;
