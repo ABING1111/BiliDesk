@@ -26,3 +26,6 @@ settings.json
 
 # 本地探针(离线复现/验证用, 不进仓库)
 .probes/
+
+# libmpv 原生库(123MB 单文件, 不入库; 来源与哈希见 .libmpv/README.txt)
+BiliDesk/libmpv/

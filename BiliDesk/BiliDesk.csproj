@@ -92,6 +92,17 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- libmpv 原生库（迁移期新增；123MB 不入库，见 .gitignore / .libmpv\README.txt）：
+         放在 libmpv\win-x64\libmpv-2.dll，构建时复制到输出根目录（libmpv-2.dll），
+         P/Invoke 的 "libmpv-2.dll" 由 .NET 默认从程序目录解析。缺失时 MpvPlayerEngine 在运行期报错，不拦构建。 -->
+    <None Include="libmpv\win-x64\libmpv-2.dll" Condition="Exists('libmpv\win-x64\libmpv-2.dll')">
+      <Link>libmpv-2.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </None>
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="LibVLCSharp" Version="3.10.2" />
     <PackageReference Include="LibVLCSharp.WPF" Version="3.10.2" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4191.47" />
