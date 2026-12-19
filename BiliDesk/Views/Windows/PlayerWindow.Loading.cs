@@ -2784,11 +2784,18 @@ public partial class PlayerWindow : FluentWindow
 
     // ------------------------------------------------------------ 加载遮罩(含颜文字彩蛋)
 
-    // 颜文字轮换的间隔。700ms 一换: 比一次典型的网络请求慢半拍, 像是"陪伴"而不是"闪烁"。
-    private const int KaomojiIntervalMs = 700;
+    // 颜文字轮换的间隔。1200ms 一换 + 淡出/滑入过渡: 比原来 700ms 硬切更从容顺滑。
+    private const int KaomojiIntervalMs = 1200;
+    private const int KaomojiFadeOutMs = 150;
+    private const int KaomojiFadeInMs = 260;
     private static readonly string[] KaomojiList =
     {
-        "(´･ω･`)", "(･ω･)つ", "ヾ(≧▽≦*)o", "(๑•̀ㅂ•́)و✧", "(っ•̀ω•́)っ", "┌(・。・)┘♪"
+        "(´･ω･`)", "(｡･ω･｡)", "(っ˘ω˘ς )", "( ˘ω˘ )", "(￣▽￣)ノ",
+        "(=・ω・=)", "(=^･ω･^=)", "(●'◡'●)", "(*/ω＼*)", "(*^▽^*)",
+        "(～￣▽￣)～", "(*°∀°)=3", "(๑´ㅂ`๑)", "(p≧w≦q)", "(o´ω`o)",
+        "ヾ(≧▽≦*)o", "ヾ(•ω•`)o", "(๑•̀ㅂ•́)و✧", "(・∀・)ノ", "( ´ ▽ ` )ﾉ",
+        "(≧ω≦)/", "(´∀｀)♡", "(｡･ω･｡)ﾉ♡", "( •̀ ω •́ )✧", "(っ•̀ω•́)っ",
+        "┌(・。・)┘♪", "٩(๑•̀ω•́๑)۶", "(｡•́︿•̀｡)", "Σ(っ °Д °;)っ", "(つ≧▽≦)つ"
     };
     private DispatcherTimer? _kaomojiTimer;
     private int _kaomojiIndex;
@@ -2833,6 +2840,9 @@ public partial class PlayerWindow : FluentWindow
         }
 
         StartKaomoji();
+        // 缓冲/加载期间若控制栏正显示着, 也要按正常节奏自动收起 ——
+        // 否则它会一直压在遮罩上直到缓冲结束(见 ShouldHideControls 的说明)。
+        if (!_controlsHidden && ShouldHideControls()) StartControlsHideCountdown();
     }
 
     /// <summary>遮罩已经可见、只是换个文案(比如"获取视频信息"→"获取播放地址")</summary>
@@ -2848,6 +2858,8 @@ public partial class PlayerWindow : FluentWindow
     {
         _kaomojiTimer?.Stop();
         _kaomojiTimer = null;
+        // 作废正在进行中的颜文字切换动画(它完成时若还挂在旧代次上, 不能把新遮罩的颜文字改掉)
+        _loadingGen++;
 
         if (_closing || LoadingOverlay == null) return;
         if (LoadingOverlay.Visibility != Visibility.Visible) return;
@@ -2881,10 +2893,12 @@ public partial class PlayerWindow : FluentWindow
         LoadingOverlay.Visibility = Visibility.Collapsed;
     }
 
-    /// <summary>颜文字轮播。定时器常驻到遮罩收起为止, 避免每次 ShowLoading 都新建</summary>
+    /// <summary>颜文字轮播。定时器常驻到遮罩收起为止, 每次切换带淡出 + 下方滑入过渡。</summary>
     private void StartKaomoji()
     {
         if (_kaomojiTimer != null) return;
+        var gen = _loadingGen;
+        ResetKaomojiVisual();
         LoadingKaomoji.Text = KaomojiList[_kaomojiIndex % KaomojiList.Length];
         _kaomojiTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(KaomojiIntervalMs) };
         _kaomojiTimer.Tick += (_, _) =>
@@ -2894,10 +2908,68 @@ public partial class PlayerWindow : FluentWindow
                 HideLoading();
                 return;
             }
-            _kaomojiIndex++;
-            LoadingKaomoji.Text = KaomojiList[_kaomojiIndex % KaomojiList.Length];
+            AdvanceKaomoji(gen);
         };
         _kaomojiTimer.Start();
+    }
+
+    /// <summary>重置颜文字的透明度/位移并停掉旧动画(新遮罩显示时调用)。</summary>
+    private void ResetKaomojiVisual()
+    {
+        if (LoadingKaomoji == null) return;
+        LoadingKaomoji.BeginAnimation(OpacityProperty, null);
+        LoadingKaomoji.Opacity = 1;
+        if (LoadingKaomojiShift == null) return;
+        LoadingKaomojiShift.BeginAnimation(TranslateTransform.YProperty, null);
+        LoadingKaomojiShift.Y = 0;
+    }
+
+    /// <summary>
+    /// 切换到下一枚颜文字: 先淡出并微微上浮, 完成后更新文案再从下方 8px 处淡入落下。
+    /// 用 _loadingGen 当代次: 遮罩在动画中途被收起/重开时, 旧动画回调自动作废。
+    /// </summary>
+    private void AdvanceKaomoji(int gen)
+    {
+        if (LoadingKaomoji == null) return;
+        var fadeOut = new DoubleAnimation(LoadingKaomoji.Opacity, 0,
+            TimeSpan.FromMilliseconds(KaomojiFadeOutMs))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn },
+            FillBehavior = FillBehavior.HoldEnd
+        };
+        fadeOut.Completed += (_, _) =>
+        {
+            if (_closing || gen != _loadingGen || LoadingOverlay?.Visibility != Visibility.Visible) return;
+            if (LoadingKaomoji == null) return;
+
+            _kaomojiIndex = (_kaomojiIndex + 1) % KaomojiList.Length;
+            LoadingKaomoji.Text = KaomojiList[_kaomojiIndex];
+
+            LoadingKaomoji.BeginAnimation(OpacityProperty, null);
+            LoadingKaomoji.Opacity = 1;
+            if (LoadingKaomojiShift != null)
+            {
+                LoadingKaomojiShift.BeginAnimation(TranslateTransform.YProperty, null);
+                LoadingKaomojiShift.Y = 8;
+            }
+
+            var fadeIn = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(KaomojiFadeInMs))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            LoadingKaomoji.BeginAnimation(OpacityProperty, fadeIn);
+
+            if (LoadingKaomojiShift != null)
+            {
+                var slideIn = new DoubleAnimation(8, 0,
+                    TimeSpan.FromMilliseconds(KaomojiFadeInMs + 40))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+                LoadingKaomojiShift.BeginAnimation(TranslateTransform.YProperty, slideIn);
+            }
+        };
+        LoadingKaomoji.BeginAnimation(OpacityProperty, fadeOut);
     }
 
     // ------------------------------------------------------------ 播放控制

@@ -48,6 +48,9 @@ internal sealed class MpvRenderContext : IDisposable
     private static extern int mpv_render_context_render(IntPtr ctx, IntPtr @params);
 
     [DllImport(Lib, CallingConvention = Cc)]
+    private static extern void mpv_render_context_report_swap(IntPtr ctx);
+
+    [DllImport(Lib, CallingConvention = Cc)]
     private static extern void mpv_render_context_free(IntPtr ctx);
 
     private readonly UpdateFn _updateDelegate;
@@ -140,7 +143,9 @@ internal sealed class MpvRenderContext : IDisposable
             // SW_POINTER 的 param.data 就是像素首地址（render.h: Type: void*）；
             // 不能传"存放指针的变量地址" —— 那会让 mpv 往 8 字节变量里写整帧 → 堆破坏崩溃。
             WriteParam(3, ParamSwPointer, buffer);
-            return mpv_render_context_render(ctx, _renderParams);
+            var rc = mpv_render_context_render(ctx, _renderParams);
+            if (rc >= 0) mpv_render_context_report_swap(ctx);
+            return rc;
         }
         catch { return -1; }
     }

@@ -752,14 +752,26 @@ public partial class PlayerWindow : FluentWindow
         return false;
     }
 
-    /// <summary>现在是否处于"应该隐藏控制栏"的状态: 播放中 / 播完页静止后自动隐藏。</summary>
+    /// <summary>
+    /// 现在是否处于"应该隐藏控制栏"的状态: 播放中 / 缓冲中 / 播完页静止后自动隐藏。
+    /// 缓冲中也允许自动隐藏: 否则鼠标一动把控制栏唤出来后, 缓冲期间会一直压在遮罩上,
+    /// 直到缓冲结束才收起(用户看到的就是"控制栏卡在缓冲状态里不消失")。
+    /// </summary>
     private bool ShouldHideControls()
     {
         if (_closing || _mpv == null) return false;
         // 播完页不在播放, 但控制栏是用户自己唤出来的, 必须能在鼠标静止后自动收起 ——
         // 否则它会一直压在页面底部。
-        // 其它非播放态(暂停 / 未起播)保持常显: 用户多半正要操作。
-        if (!EngineIsPlaying && !_endPageVisible) return false;
+        var overlayVisible = LoadingOverlay != null && LoadingOverlay.Visibility == Visibility.Visible;
+        if (!_endPageVisible)
+        {
+            var state = SafePlayerState();
+            // 其它非播放态(暂停 / 未起播)保持常显: 用户多半正要操作。
+            // 例外: 加载/缓冲遮罩可见时也允许自动收起 —— 遮罩是模态等待态, 控制栏若一直挂在上面
+            // 会直到缓冲结束才消失。
+            if (state != PlayerEngineState.Playing && state != PlayerEngineState.Buffering && !overlayVisible)
+                return false;
+        }
         if (QualityPopup != null && QualityPopup.IsOpen) return false;
         if (DanmakuAreaPopup != null && DanmakuAreaPopup.IsOpen) return false;
         if (SpeedPopup != null && SpeedPopup.IsOpen) return false;
@@ -768,7 +780,6 @@ public partial class PlayerWindow : FluentWindow
         if (ChapterPopup != null && ChapterPopup.IsOpen) return false;     // 章节弹层同理
         if (_isSeeking) return false;                       // 拖进度条时别藏
         if (ControlBar.IsMouseOver) return false;           // 鼠标停在控制栏上(即使不动)也别藏
-        if (LoadingOverlay != null && LoadingOverlay.Visibility == Visibility.Visible) return false;
         return true;
     }
 

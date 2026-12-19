@@ -1977,22 +1977,27 @@
                                 </StackPanel>
                             </Border>
 
-                            <!-- 加载遮罩: 转圈 + 轮换颜文字 + 文案(颜文字由后台定时器驱动, 见 ShowLoading)。
-                                 底色固定深色, 文字/转圈用浅色。 -->
+                            <!-- 加载遮罩: 轮换颜文字 + 文案(颜文字由后台定时器驱动, 见 ShowLoading)。
+                                 不保留转圈动画, 只让颜文字带淡入淡出/位移过渡地轮播。
+                                 底色固定深色, 文字用浅色。 -->
                             <Border x:Name="LoadingOverlay"
                                     Background="{DynamicResource PlayerChromeVideoBackdropBrush}"
                                     Visibility="Collapsed">
                                 <Border.Resources>
-                                    <!-- 加载遮罩固定深底：文字/转圈轨道固定为浅色，别跟浅色组件配色变深字 -->
+                                    <!-- 加载遮罩固定深底：文字固定为浅色，别跟浅色组件配色变深字 -->
                                     <SolidColorBrush x:Key="PlayerChromeTextTertiaryBrush" Color="#99FFFFFF" />
                                     <SolidColorBrush x:Key="ControlFillPressedBrush" Color="#33FFFFFF" />
                                 </Border.Resources>
                                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <controls:LoadingRing Width="40" Height="40" HorizontalAlignment="Center" />
-                                    <TextBlock x:Name="LoadingKaomoji" Text="(´･ω･`)" FontSize="{DynamicResource Fs200}"
-                                               Margin="0,18,0,0" HorizontalAlignment="Center"
-                                               Foreground="{DynamicResource AccentTextBrush}" />
-                                    <TextBlock x:Name="LoadingText" Text="正在加载视频…" Margin="0,8,0,0"
+                                    <TextBlock x:Name="LoadingKaomoji" Text="(´･ω･`)"
+                                               FontSize="{DynamicResource Fs200}"
+                                               HorizontalAlignment="Center"
+                                               Foreground="{DynamicResource AccentTextBrush}">
+                                        <TextBlock.RenderTransform>
+                                            <TranslateTransform x:Name="LoadingKaomojiShift" Y="0" />
+                                        </TextBlock.RenderTransform>
+                                    </TextBlock>
+                                    <TextBlock x:Name="LoadingText" Text="正在加载视频…" Margin="0,12,0,0"
                                                Foreground="{DynamicResource PlayerChromeTextTertiaryBrush}"
                                                FontSize="{DynamicResource Fs130}" HorizontalAlignment="Center" />
                                 </StackPanel>

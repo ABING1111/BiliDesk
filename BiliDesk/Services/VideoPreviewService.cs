@@ -159,10 +159,20 @@ public sealed class VideoPreviewService
         PreviewSession? session = null;
         try
         {
-            session = new PreviewSession(target, _dispatcher);
+            // libmpv 引擎 + 渲染上下文初始化首次会加载 DLL 并初始化 mpv 核心，可能耗时数百毫秒：
+            // 放到后台线程创建，避免悬停触发的第一下把 UI 线程卡住。
+            var dispatcher = _dispatcher;
+            session = await Task.Run(() => new PreviewSession(target, dispatcher));
+            if (token != _token || !ReferenceEquals(_target, target))
+            {
+                session.TeardownInBackground();
+                return;
+            }
+            _session = session;
             var rc = session.Load(MpvMediaSource.Progressive(url!));
             if (rc < 0)
             {
+                _session = null;
                 session.TeardownInBackground();
                 if (token == _token) target.OnPreviewFailed();
                 return;
@@ -171,6 +181,7 @@ public sealed class VideoPreviewService
         catch (Exception ex)
         {
             App.ReportError(ex);
+            if (ReferenceEquals(_session, session)) _session = null;
             session?.TeardownInBackground();
             if (token == _token) target.OnPreviewFailed();
             return;
@@ -179,11 +190,11 @@ public sealed class VideoPreviewService
         // 起播请求发出后用户又移开/换卡: 这条作废。
         if (token != _token || !ReferenceEquals(_target, target))
         {
+            if (ReferenceEquals(_session, session)) _session = null;
             session.TeardownInBackground();
             return;
         }
 
-        _session = session;
         StartLoopTimer();
     }
 
@@ -293,7 +304,8 @@ public sealed class VideoPreviewService
 
     /// <summary>
     /// 一次预览: 一个无窗 mpv 引擎（vo=libmpv + 软渲染 SW）+ 一块 64 字节对齐的 BGR0 缓冲 + 一张 WriteableBitmap。
-    /// 更新回调来自 mpv 线程，只负责把渲染排到 UI 线程；渲染/贴位图都在 UI 线程串行执行。
+    /// 更新回调来自 mpv 线程，只唤醒后台渲染线程；渲染/读原生属性都在后台线程，
+    /// UI 线程只把渲染好的前景缓冲贴进 WriteableBitmap（避免加载期等 mpv 核心锁卡死界面）。
     /// </summary>
     private sealed class PreviewSession
     {
@@ -310,16 +322,29 @@ public sealed class VideoPreviewService
         private readonly Dispatcher _dispatcher;
         private MpvRenderContext? _render;
 
-        // 帧缓冲(非托管): 64 字节对齐, stride 也按 64 字节对齐（mpv SW 渲染对齐要求）。
-        private IntPtr _bufferRaw;
-        private IntPtr _bufferPtr;
+        // 帧缓冲走"后台渲染线程 + 双缓冲": 渲染/读 mpv 原生属性都在后台，
+        // UI 线程只在有 ready 帧时把前景缓冲贴进 WriteableBitmap。
+        // 之前直接在 UI 线程渲染/读属性，加载期等 mpv 核心锁会把整个界面卡死。
+        private readonly AutoResetEvent _frameSignal = new(false);
+        private readonly Thread _renderThread;
+        private readonly object _frameGate = new();
+
+        private IntPtr _rawA;
+        private IntPtr _ptrA;
+        private IntPtr _rawB;
+        private IntPtr _ptrB;
+        private IntPtr _frontPtr;
+        private IntPtr _writePtr;
         private int _width;
         private int _height;
         private int _stride;
         private int _bufferSize;
+        private int _frontSerial;
+        private int _copiedSerial;
 
         private WriteableBitmap? _frame;
-        private int _renderQueued;
+        private int _uiPumpQueued;
+        private int _teardownStarted;
         private volatile bool _disposed;
         private bool _runtimeRegistered;
 
@@ -346,9 +371,17 @@ public sealed class VideoPreviewService
                 _render = new MpvRenderContext(Engine.NativeHandle, OnRenderUpdate);
                 PlayerRuntime.RegisterPlayer();
                 _runtimeRegistered = true;
+                _renderThread = new Thread(RenderLoop)
+                {
+                    IsBackground = true,
+                    Name = "BiliDesk.PreviewRender"
+                };
+                _renderThread.Start();
             }
             catch
             {
+                try { _render?.Dispose(); } catch { }
+                _render = null;
                 try { Engine.Dispose(); } catch { }
                 throw;
             }
@@ -360,57 +393,139 @@ public sealed class VideoPreviewService
             return Engine.Load(source);
         }
 
-        /// <summary>mpv 更新回调线程：绝不能在回调里调 render API，只排队到 UI 线程。</summary>
+        /// <summary>mpv 更新回调线程：只唤醒渲染线程，绝不在回调里调 render API 或碰 UI。</summary>
         private void OnRenderUpdate()
         {
             if (_disposed) return;
-            if (Interlocked.Exchange(ref _renderQueued, 1) != 0) return;
+            try { _frameSignal.Set(); } catch { /* 拆解后事件已释放 */ }
+        }
+
+        /// <summary>
+        /// 后台渲染线程：mpv 有新帧时才软件渲染进后台缓冲，再交换前后景指针并通知 UI 贴图。
+        /// HasFrame / Render / GetPropertyInt64 都可能等 mpv 核心锁，必须与 UI 线程隔离。
+        /// </summary>
+        private void RenderLoop()
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             try
             {
-                _dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(PumpFrame));
+                while (!_disposed)
+                {
+                    try { _frameSignal.WaitOne(50); } catch { break; }
+                    if (_disposed) break;
+
+                    var render = _render;
+                    if (render == null) break;
+                    if (!render.HasFrame()) continue;
+
+                    EnsureSurface();
+                    IntPtr write;
+                    int w, h, stride;
+                    lock (_frameGate)
+                    {
+                        write = _writePtr;
+                        w = _width;
+                        h = _height;
+                        stride = _stride;
+                    }
+                    if (write == IntPtr.Zero || w <= 0 || h <= 0) continue;
+                    if (render.Render(write, w, h, stride) < 0) continue;
+
+                    Interlocked.Exchange(ref _framesSeen, 1);
+                    lock (_frameGate)
+                    {
+                        (_frontPtr, _writePtr) = (_writePtr, _frontPtr);
+                        _frontSerial++;
+                    }
+                    QueueUiPump();
+
+                    // 最多约 30fps：预览是"看个意思"，不需要把 UI/解码线程跑满。
+                    var wait = 16 - (int)sw.ElapsedMilliseconds;
+                    if (wait > 0)
+                    {
+                        try { Thread.Sleep(wait); } catch { break; }
+                    }
+                    sw.Restart();
+                }
             }
-            catch
+            catch { /* 拆解/换流瞬间的异常不影响卡片 */ }
+            finally
             {
-                Interlocked.Exchange(ref _renderQueued, 0);
+                try { _render?.Dispose(); } catch { }
+                _render = null;
+                try { Engine.Stop(); } catch { }
+                try { Engine.Dispose(); } catch { }
+                IntPtr rawA, rawB;
+                lock (_frameGate)
+                {
+                    rawA = _rawA;
+                    rawB = _rawB;
+                    _rawA = _rawB = _ptrA = _ptrB = _frontPtr = _writePtr = IntPtr.Zero;
+                    _width = _height = _stride = _bufferSize = 0;
+                    _frontSerial++;
+                }
+                if (rawA != IntPtr.Zero) { try { Marshal.FreeHGlobal(rawA); } catch { } }
+                if (rawB != IntPtr.Zero) { try { Marshal.FreeHGlobal(rawB); } catch { } }
+                if (_runtimeRegistered)
+                {
+                    _runtimeRegistered = false;
+                    PlayerRuntime.UnregisterPlayer();
+                }
             }
         }
 
-        /// <summary>UI 线程：有可渲染的新帧就软件渲染进缓冲并贴到 WriteableBitmap。</summary>
-        private void PumpFrame()
+        private void QueueUiPump()
         {
             if (_disposed) return;
-            Interlocked.Exchange(ref _renderQueued, 0);
-
-            var render = _render;
-            if (render == null || !render.HasFrame()) return;
-
-            if (_bufferPtr == IntPtr.Zero)
-                InitializeSurface();
-            if (_bufferPtr == IntPtr.Zero || _width <= 0 || _height <= 0) return;
-
-            if (render.Render(_bufferPtr, _width, _height, _stride) < 0) return;
-            Interlocked.Exchange(ref _framesSeen, 1);
-
-            var recreate = _frame == null || _frame.PixelWidth != _width || _frame.PixelHeight != _height;
-            if (recreate)
-                _frame = new WriteableBitmap(_width, _height, 96, 96, PixelFormats.Bgr32, null);
-
+            if (Interlocked.Exchange(ref _uiPumpQueued, 1) != 0) return;
             try
             {
-                _frame!.WritePixels(new Int32Rect(0, 0, _width, _height), _bufferPtr, _stride * _height, _stride);
+                _dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(PumpFrame));
             }
-            catch { /* 拆解/换尺寸瞬间忽略 */ }
-
-            // 第一帧或尺寸变化: 把位图交给卡片; 之后原地更新即可, 不必每帧通知。
-            if (recreate)
+            catch
             {
-                try { Target.OnPreviewStarted(_frame!); }
+                Interlocked.Exchange(ref _uiPumpQueued, 0);
+            }
+        }
+
+        /// <summary>UI 线程：把后台渲染好的最新一帧贴到 WriteableBitmap（只做一次内存拷贝）。</summary>
+        private void PumpFrame()
+        {
+            Interlocked.Exchange(ref _uiPumpQueued, 0);
+            if (_disposed) return;
+            WriteableBitmap? created = null;
+            lock (_frameGate)
+            {
+                if (_frontPtr == IntPtr.Zero || _frontSerial == _copiedSerial ||
+                    _width <= 0 || _height <= 0) return;
+                var w = _width;
+                var h = _height;
+                var stride = _stride;
+                var recreate = _frame == null || _frame.PixelWidth != w || _frame.PixelHeight != h;
+                if (recreate)
+                {
+                    _frame = new WriteableBitmap(w, h, 96, 96, PixelFormats.Bgr32, null);
+                    created = _frame;
+                }
+                try
+                {
+                    _frame!.WritePixels(new Int32Rect(0, 0, w, h), _frontPtr, stride * h, stride);
+                }
+                catch { return; /* 拆解/换尺寸瞬间忽略 */ }
+                _copiedSerial = _frontSerial;
+            }
+            if (created != null)
+            {
+                try { Target.OnPreviewStarted(created); }
                 catch (Exception ex) { App.ReportError(ex); }
             }
         }
 
-        /// <summary>按源显示宽高比（考虑旋转）决定 SW 渲染目标尺寸，并分配 64 字节对齐的 BGR0 缓冲。</summary>
-        private void InitializeSurface()
+        /// <summary>
+        /// 按源显示宽高比（考虑旋转）决定 SW 渲染目标尺寸，并分配 64 字节对齐的双份 BGR0 缓冲。
+        /// 只在后台渲染线程调用（GetPropertyInt64 可能等 mpv 核心锁）。
+        /// </summary>
+        private void EnsureSurface()
         {
             long dw = 0, dh = 0, rot = 0;
             try
@@ -433,52 +548,39 @@ public sealed class VideoPreviewService
 
             var stride = (w * 4 + 63) & ~63;
             var size = stride * h;
-            if (_bufferPtr != IntPtr.Zero && size == _bufferSize && w == _width && h == _height) return;
+            if (_ptrA != IntPtr.Zero && size == _bufferSize && w == _width && h == _height) return;
 
-            FreeSurface();
-            _bufferRaw = Marshal.AllocHGlobal(size + 63);
-            var aligned = ((long)_bufferRaw.ToInt64() + 63) & ~63L;
-            _bufferPtr = new IntPtr(aligned);
-            _width = w;
-            _height = h;
-            _stride = stride;
-            _bufferSize = size;
+            var rawA = Marshal.AllocHGlobal(size + 63);
+            var rawB = Marshal.AllocHGlobal(size + 63);
+            var ptrA = new IntPtr(((long)rawA.ToInt64() + 63) & ~63L);
+            var ptrB = new IntPtr(((long)rawB.ToInt64() + 63) & ~63L);
+            IntPtr oldA, oldB;
+            lock (_frameGate)
+            {
+                oldA = _rawA;
+                oldB = _rawB;
+                _rawA = rawA;
+                _ptrA = ptrA;
+                _rawB = rawB;
+                _ptrB = ptrB;
+                _writePtr = ptrB;
+                _frontPtr = ptrA;
+                _width = w;
+                _height = h;
+                _stride = stride;
+                _bufferSize = size;
+                _frontSerial++;
+            }
+            if (oldA != IntPtr.Zero) { try { Marshal.FreeHGlobal(oldA); } catch { } }
+            if (oldB != IntPtr.Zero) { try { Marshal.FreeHGlobal(oldB); } catch { } }
         }
 
-        private void FreeSurface()
-        {
-            var raw = _bufferRaw;
-            _bufferRaw = IntPtr.Zero;
-            _bufferPtr = IntPtr.Zero;
-            _width = 0;
-            _height = 0;
-            _stride = 0;
-            _bufferSize = 0;
-            if (raw != IntPtr.Zero) { try { Marshal.FreeHGlobal(raw); } catch { } }
-        }
-
-        /// <summary>后台拆解: 先释放渲染上下文, 再 Stop/Dispose mpv（见 MpvRenderContext 生命周期约定）。</summary>
+        /// <summary>后台拆解：唤醒渲染线程，由渲染线程按生命周期约定自己释放 render/engine/缓冲。</summary>
         public void TeardownInBackground()
         {
+            if (Interlocked.Exchange(ref _teardownStarted, 1) != 0) return;
             _disposed = true;
-            var render = _render;
-            _render = null;
-            var engine = Engine;
-            var raw = _bufferRaw;
-            _bufferRaw = IntPtr.Zero;
-            _bufferPtr = IntPtr.Zero;
-            _ = Task.Run(() =>
-            {
-                try { render?.Dispose(); } catch { }
-                try { engine.Stop(); } catch { }
-                try { engine.Dispose(); } catch { }
-                if (raw != IntPtr.Zero) { try { Marshal.FreeHGlobal(raw); } catch { } }
-                if (_runtimeRegistered)
-                {
-                    _runtimeRegistered = false;
-                    PlayerRuntime.UnregisterPlayer();
-                }
-            });
+            try { _frameSignal.Set(); } catch { }
         }
     }
 }
