@@ -77,10 +77,20 @@ public class UiFontTests
     {
         // 默认字体栈是 FluentWindow 与设置页「默认」项共用的单一来源, 改动它等于改全应用默认观感 —— 用测试钉住。
         // 首选内置的西文/常用字族与内置中文回退, 之后才是系统中文回退。
-        Assert.Equal(
-            "./DouyinSans/#DouyinSans, ./HarmonyOS/#HarmonyOS Sans SC, Microsoft YaHei UI, Microsoft YaHei, Tahoma",
-            UiFont.DefaultFamilyList);
-        Assert.StartsWith("./DouyinSans/#DouyinSans, ./HarmonyOS/#HarmonyOS Sans SC, ", UiFont.DefaultFamilyList);
+        // 精简便携版(-p:EmbedFonts=false)是另一套: 不嵌字体, 栈从系统中文开始。
+        if (UiFont.HasBuiltinFonts)
+        {
+            Assert.Equal(
+                "./DouyinSans/#DouyinSans, ./HarmonyOS/#HarmonyOS Sans SC, Microsoft YaHei UI, Microsoft YaHei, Tahoma",
+                UiFont.DefaultFamilyList);
+            Assert.StartsWith("./DouyinSans/#DouyinSans, ./HarmonyOS/#HarmonyOS Sans SC, ", UiFont.DefaultFamilyList);
+        }
+        else
+        {
+            Assert.Equal("Microsoft YaHei UI, Microsoft YaHei, Tahoma", UiFont.DefaultFamilyList);
+            Assert.DoesNotContain("DouyinSans", UiFont.DefaultFamilyList);
+            Assert.DoesNotContain("HarmonyOS", UiFont.DefaultFamilyList);
+        }
     }
 
     [Fact]

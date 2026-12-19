@@ -1,14 +1,18 @@
 ﻿# BiliDesk 发布脚本
 #
-# 一次产出两套(2026-09-26 定):
-#   1) 便携版(zip): 自包含 + 单文件压缩 —— 用户机器**不用装 .NET**, 解压即用;
-#   2) 安装器载荷: 框架依赖(只含 app + LibVLC, ~67MB) —— 配 Publish\installer.iss 打 Inno 安装包,
-#      .NET 桌面运行时(8+)由安装器检测、全无时引导下载 .NET 10(见 installer.iss 的 [Code];
+# 一次产出三套(2026-12-19 起; 之前是两套):
+#   1) 完整便携版(zip): 自包含 + 单文件压缩 + **内置字体**(抖音美好体/HarmonyOS Sans SC) —— 解压即用;
+#   2) 精简便携版(zip): 同 1 但 -p:EmbedFonts=false, **不嵌 26MB 内置字体**, 默认回落系统字体(微软雅黑) ——
+#      体积小 ~12MB; 两份便携包只差这一点, 安装器与完整便携版观感一致;
+#   3) 安装器载荷: 框架依赖(只含 app + LibVLC) + 内置字体 —— 配 Publish\installer.iss 打 Inno 安装包,
+#      .NET 桌面运行时(10+)由安装器检测、全无时引导下载(见 installer.iss 的 [Code];
 #      程序在 csproj 配了 RollForward=Major, 只有 .NET 10+ 也能跑)。
 #
 # 产物统一落在仓库根的 Publish\ (installer.iss 就在那里, 它的相对路径按同级目录写):
-#   Publish\BiliDesk-便携版\            Publish\BiliDesk-安装器-files\
-#   Publish\BiliDesk-<ver>-portable.zip
+#   Publish\BiliDesk-便携版\            Publish\BiliDesk-便携版-精简\
+#   Publish\BiliDesk-安装器-files\
+#   Publish\BiliDesk-<ver>-portable.zip        (完整便携版)
+#   Publish\BiliDesk-<ver>-portable-lite.zip   (精简便携版)
 # (2026-10-03 由 "Pulish" 更正为 "Publish" —— 这是拼写错误, 目录、脚本、.gitignore、.iss 一起改。)
 #
 # 用法(在仓库根目录):
@@ -22,6 +26,7 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Out = Join-Path $Root "Publish"
 $PortableDir = Join-Path $Out "BiliDesk-便携版"
+$PortableLiteDir = Join-Path $Out "BiliDesk-便携版-精简"
 $InstallerDir = Join-Path $Out "BiliDesk-安装器-files"
 
 # Publish 根目录只建不清理: 里面还放着 installer.iss, 任何 Remove-Item Publish\* 都会连带删掉它。
@@ -41,23 +46,31 @@ if (-not (Test-Path $Out)) { New-Item -ItemType Directory -Path $Out -Force | Ou
 #     at System.Windows.Interop.HwndTarget..ctor(...)   ← 首个窗口一显示就炸
 # 1.5.1 便携版就是这么发出去的(1.5.0 同样中招)。清目录, 再配合下面第 3 步的版本校验。
 # ============================================================
-foreach ($dir in @($PortableDir, $InstallerDir)) {
+foreach ($dir in @($PortableDir, $PortableLiteDir, $InstallerDir)) {
     if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
 }
 
-Write-Host "== 1/5 便携版(自包含 + 压缩) =="
+Write-Host "== 1/6 完整便携版(自包含 + 压缩 + 内置字体) =="
 dotnet publish (Join-Path $Root "BiliDesk\BiliDesk.csproj") -c Release -r win-x64 `
     --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true `
     -o $PortableDir
-if ($LASTEXITCODE -ne 0) { throw "便携版发布失败" }
+if ($LASTEXITCODE -ne 0) { throw "完整便携版发布失败" }
 
-Write-Host "== 2/5 安装器载荷(依赖 .NET 10+ 桌面运行时) =="
+Write-Host "== 2/6 精简便携版(自包含 + 压缩, 不嵌内置字体) =="
+# -p:EmbedFonts=false: csproj 里 Assets\Fonts 的 Resource 不嵌进程序集, 编译期常量 NO_BUILTIN_FONTS 让
+# UiFont 的默认栈/文案回落系统字体。其余与完整便携版完全一致。
+dotnet publish (Join-Path $Root "BiliDesk\BiliDesk.csproj") -c Release -r win-x64 `
+    --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true `
+    -p:EmbedFonts=false -o $PortableLiteDir
+if ($LASTEXITCODE -ne 0) { throw "精简便携版发布失败" }
+
+Write-Host "== 3/6 安装器载荷(依赖 .NET 10+ 桌面运行时, 带内置字体) =="
 dotnet publish (Join-Path $Root "BiliDesk\BiliDesk.csproj") -c Release -r win-x64 `
     --self-contained false -p:PublishSingleFile=false `
     -o $InstallerDir
 if ($LASTEXITCODE -ne 0) { throw "安装器载荷发布失败" }
 
-Write-Host "== 3/5 校验 WPF 原生库版本(防旧 .NET 残留混进包) =="
+Write-Host "== 4/6 校验 WPF 原生库版本(防旧 .NET 残留混进包) =="
 # 只查 WPF 那三个 dll: 它们的文件版本大版本号必须等于 app 目标框架的大版本(net10.0 → 10)。
 # D3DCompiler_47_cor3.dll 是 Windows SDK 的、vcruntime140_cor3.dll 是 VC 运行时的,
 # 版本号与 .NET 无关, 排除在外。
@@ -66,15 +79,17 @@ $tfm = ([xml](Get-Content (Join-Path $Root "BiliDesk\BiliDesk.csproj") -Raw -Enc
 if (-not ($tfm -match '^net(\d+)\..*$')) { throw "无法从 csproj 读出 TargetFramework: $tfm" }
 $expectedMajor = [int]$Matches[1]
 $wpfNative = @("wpfgfx_cor3.dll", "PresentationNative_cor3.dll", "PenImc_cor3.dll")
-foreach ($dll in Get-ChildItem (Join-Path $PortableDir "*_cor3.dll") | Where-Object { $_.Name -in $wpfNative }) {
-    $major = 0
-    if ($dll.VersionInfo.FileVersion -match '^\s*(\d+)') { $major = [int]$Matches[1] }
-    if ($major -ne $expectedMajor) {
-        $msg = "便携版里 $($dll.Name) 是 $($dll.VersionInfo.FileVersion), 与 $tfm 不符 —— " +
-               "输出目录混进了旧 .NET 的残留, 这种包发出去会启动即报 EntryPointNotFoundException。"
-        throw $msg
+foreach ($pdir in @($PortableDir, $PortableLiteDir)) {
+    foreach ($dll in Get-ChildItem (Join-Path $pdir "*_cor3.dll") | Where-Object { $_.Name -in $wpfNative }) {
+        $major = 0
+        if ($dll.VersionInfo.FileVersion -match '^\s*(\d+)') { $major = [int]$Matches[1] }
+        if ($major -ne $expectedMajor) {
+            $msg = "便携版里 $($dll.Name) 是 $($dll.VersionInfo.FileVersion), 与 $tfm 不符 —— " +
+                   "输出目录混进了旧 .NET 的残留, 这种包发出去会启动即报 EntryPointNotFoundException。"
+            throw $msg
+        }
+        Write-Host ("  {0,-28} {1}  ({2})" -f $dll.Name, $dll.VersionInfo.FileVersion, (Split-Path $pdir -Leaf))
     }
-    Write-Host ("  {0,-28} {1}" -f $dll.Name, $dll.VersionInfo.FileVersion)
 }
 
 # ============================================================
@@ -98,7 +113,7 @@ foreach ($dll in Get-ChildItem (Join-Path $PortableDir "*_cor3.dll") | Where-Obj
 # ★ 顺序必须在"打包 zip / 编译安装器"**之前**, 否则后一步产出的文件又变成 Low。
 # ★ 这条在 CI 或别的机器上跑是无害的空操作(那些文件本来就不是 Low)。
 # ============================================================
-Write-Host "== 4/5 提回 Medium 完整性(修 Low 标签导致的放不出视频 / 安装包打不开) =="
+Write-Host "== 5/6 提回 Medium 完整性(修 Low 标签导致的放不出视频 / 安装包打不开) =="
 icacls $Out /setintegritylevel Medium /T /C | Out-Null
 
 # ★★★ 注意: 这一步**管不到**稍后由 ISCC 生成的 setup.exe。
@@ -107,17 +122,24 @@ icacls $Out /setintegritylevel Medium /T /C | Out-Null
 #   2026-11-07 连续两次发布都发现 setup.exe 缺标签, 所以这里在脚本末尾**再补一次**
 #   (见文件最后的 "6/6")。宁可多跑一条无害的命令, 也不要发一个可能打不开的安装包。
 
-Write-Host "== 5/5 打包便携版 =="
+Write-Host "== 6/6 打包两个便携版 =="
 # 文件名用纯 ASCII: GitHub 会把非 ASCII 的资产名截掉(1.2.0 的 zip 在下载页显示成 "BiliDesk-1.2.0-.zip")
+# 完整版沿用 -portable.zip (老用户/更新检查的约定名); 精简版是 -portable-lite.zip。
 $zip = Join-Path $Out "BiliDesk-$Version-portable.zip"
 if (Test-Path $zip) { Remove-Item $zip }
 Compress-Archive -Path (Join-Path $PortableDir "*") -DestinationPath $zip
 
+$zipLite = Join-Path $Out "BiliDesk-$Version-portable-lite.zip"
+if (Test-Path $zipLite) { Remove-Item $zipLite }
+Compress-Archive -Path (Join-Path $PortableLiteDir "*") -DestinationPath $zipLite
+
 Write-Host ""
 Write-Host "完成:"
-Write-Host "  便携版目录 : $PortableDir"
-Write-Host "  便携版 zip : $zip"
-Write-Host "  安装器载荷 : $InstallerDir"
+Write-Host "  完整便携版目录 : $PortableDir"
+Write-Host "  完整便携版 zip  : $zip"
+Write-Host "  精简便携版目录 : $PortableLiteDir"
+Write-Host "  精简便携版 zip  : $zipLite"
+Write-Host "  安装器载荷      : $InstallerDir"
 Write-Host "  下一步     : 用 Inno Setup 编译 Publish\installer.iss (载荷目录与它同级)"
 Write-Host ""
 Write-Host "★ 编译完安装器后, 记得再跑一次(ISCC 新建的 setup.exe 不带完整性标签):"

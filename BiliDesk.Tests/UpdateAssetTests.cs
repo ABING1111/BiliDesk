@@ -98,10 +98,13 @@ public class UpdateAssetTests
         var version = new Version(9, 9, 9);
         var assets = UpdateChecker.BuildConventionalAssets("v9.9.9", version);
 
-        Assert.Equal(2, assets.Count);
+        // 2026-12-19 起三件: 安装器 + 完整便携包(带内置字体) + 精简便携包(不嵌字体)
+        Assert.Equal(3, assets.Count);
         Assert.Equal("BiliDesk-9.9.9-setup.exe", assets[0].Name);
         Assert.EndsWith("/releases/download/v9.9.9/BiliDesk-9.9.9-setup.exe", assets[0].Url);
         Assert.Equal("BiliDesk-9.9.9-portable.zip", assets[1].Name);
+        Assert.Equal("BiliDesk-9.9.9-portable-lite.zip", assets[2].Name);
+        Assert.EndsWith("/releases/download/v9.9.9/BiliDesk-9.9.9-portable-lite.zip", assets[2].Url);
 
         // 挑出来的应当是安装器 —— 与真实发版(发布.ps1 + installer.iss)一致
         Assert.Equal("BiliDesk-9.9.9-setup.exe", UpdateDownloader.PickAsset(assets)!.Name);

@@ -77,14 +77,27 @@ public static class UiFont
         "pack://application:,,,/BiliDesk;component/Assets/Fonts/";
 
     /// <summary>
+    /// 本构建是否内嵌了内置字体(抖音美好体 + HarmonyOS Sans SC)。
+    /// 完整便携版 / 安装器: true (默认)。
+    /// 精简便携版(-p:EmbedFonts=false, 编译期常量 NO_BUILTIN_FONTS): false —— 不嵌 26MB 字体,
+    /// 默认字体栈直接回落到系统字体, 设置页/向导的文案也不再提内置字体名。
+    /// </summary>
+#if NO_BUILTIN_FONTS
+    public const bool HasBuiltinFonts = false;
+#else
+    public const bool HasBuiltinFonts = true;
+#endif
+
+    /// <summary>
     /// 默认字体栈(相对 <see cref="DefaultFontBase"/> 的族名列表):
     ///   首选内置西文/常用字族 → 内置全量中文回退 → 系统中文回退 → 文字回退。
     /// ★ 用「子目录 + #族名」写法, WPF 会把同一子目录下的多个字重文件聚合成一个族;
     ///   单个文件的族名必须与字体内部的族名一致(不能只写文件里没有的别名)。
+    /// ★ 精简便携版(HasBuiltinFonts=false)没有那两套字体资源, 栈从系统中文开始。
     /// </summary>
-    public const string DefaultFamilyList =
-        "./DouyinSans/#DouyinSans, ./HarmonyOS/#HarmonyOS Sans SC, Microsoft YaHei UI, Microsoft YaHei, "
-        + ScriptFallback;
+    public const string DefaultFamilyList = HasBuiltinFonts
+        ? "./DouyinSans/#DouyinSans, ./HarmonyOS/#HarmonyOS Sans SC, Microsoft YaHei UI, Microsoft YaHei, " + ScriptFallback
+        : "Microsoft YaHei UI, Microsoft YaHei, " + ScriptFallback;
 
     /// <summary>
     /// 纯系统字体回退栈: 内置字体不可用(例如没有 WPF Application 的测试宿主解析不了 pack URI)时的兜底。
@@ -102,6 +115,10 @@ public static class UiFont
         get
         {
             if (_defaultFamily is not null) return _defaultFamily;
+#if NO_BUILTIN_FONTS
+            // 精简便携版: 没有 pack 资源可解析, 直接按系统字体栈构造(不需要 Uri 基址)
+            return _defaultFamily = new FontFamily(DefaultFamilyList);
+#else
             try
             {
                 return _defaultFamily = new FontFamily(new Uri(DefaultFontBase), DefaultFamilyList);
@@ -110,6 +127,7 @@ public static class UiFont
             {
                 return new FontFamily(SystemFallbackStack);
             }
+#endif
         }
     }
 

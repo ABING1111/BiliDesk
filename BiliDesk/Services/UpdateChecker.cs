@@ -420,7 +420,8 @@ public static class UpdateChecker
 
     /// <summary>
     /// Atom 备用源不提供 assets, 按发版约定(见仓库根的 发布.ps1 与 Publishinstaller.iss)拼出候选地址:
-    /// <c>BiliDesk-&lt;ver&gt;-setup.exe</c>(Inno 安装器)与 <c>BiliDesk-&lt;ver&gt;-portable.zip</c>(便携包)。
+    /// <c>BiliDesk-&lt;ver&gt;-setup.exe</c>(Inno 安装器)、<c>BiliDesk-&lt;ver&gt;-portable.zip</c>(完整便携包, 带内置字体)
+    /// 与 <c>BiliDesk-&lt;ver&gt;-portable-lite.zip</c>(精简便携包, 不嵌字体)。
     ///
     /// 为什么值得这么拼: 走 Atom 的正是"api.github.com 被墙/被限流"的用户, 他们恰恰最需要
     /// 应用内(可镜像)的下载。文件名猜错时下载会明确报 HTTP 404 并保留「打开下载页」兜底,
@@ -446,6 +447,12 @@ public static class UpdateChecker
                 Name = $"BiliDesk-{v}-portable.zip",
                 Url = MirrorUrl(mirror,
                     $"https://github.com/{RepoOwner}/{RepoName}/releases/download/{tagName}/BiliDesk-{v}-portable.zip")
+            },
+            new UpdateAsset
+            {
+                Name = $"BiliDesk-{v}-portable-lite.zip",
+                Url = MirrorUrl(mirror,
+                    $"https://github.com/{RepoOwner}/{RepoName}/releases/download/{tagName}/BiliDesk-{v}-portable-lite.zip")
             }
         };
     }

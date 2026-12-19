@@ -113,8 +113,9 @@
 
 | 发行包 | 说明 |
 | :--- | :--- |
-| **便携版 zip** | 自包含，解压即用，无需安装 .NET 运行时 |
-| **安装器** | 需 .NET 10+ 桌面运行时（自动检测并引导下载） |
+| **便携版 zip**（`portable.zip`） | 自包含 + 内置界面字体（抖音美好体 / HarmonyOS Sans SC），解压即用，无需安装 .NET 运行时 |
+| **精简便携版 zip**（`portable-lite.zip`） | 同便携版但不嵌内置字体，默认使用系统字体（微软雅黑），体积小约 12MB |
+| **安装器**（`setup.exe`） | 需 .NET 10+ 桌面运行时（自动检测并引导下载），带内置字体 |
 
 ## 🧰 从源码构建
 
@@ -127,7 +128,7 @@ dotnet build BiliDesk/BiliDesk.csproj -c Release
 ```
 
 LibVLC 原生库由 NuGet 包（`VideoLAN.LibVLC.Windows`）自动部署。
-完整发布（便携版 zip + Inno 安装器）运行仓库根目录的 `发布.ps1`。
+完整发布（完整便携版 zip + 精简便携版 zip + Inno 安装器）运行仓库根目录的 `发布.ps1`；精简便携版以 `-p:EmbedFonts=false` 发布（见 `BiliDesk/BiliDesk.csproj`）。
 
 ## ⭐ Star History
 
