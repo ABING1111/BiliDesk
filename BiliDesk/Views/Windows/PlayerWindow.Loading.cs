@@ -859,18 +859,17 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private bool PlayLiveStream(string url, long roomId)
     {
-        var liveCaching = BufferPolicy.Resolve(BufferMediaKind.Live, url, shortVideo: false,
+        var cacheOptions = BufferPolicy.BuildMpvCacheOptions(BufferMediaKind.Live, url, shortVideo: false,
             Svc.Settings.NetworkCachingMs, Svc.Settings.AutoBufferPolicy);
-        var liveStreamCaching = BufferPolicy.ResolveLiveCaching(url,
-            Svc.Settings.NetworkCachingMs, Svc.Settings.AutoBufferPolicy);
-        // mpv 没有 VLC 的 network-caching/live-caching 选项（缓存由 demuxer-max-bytes 等控制，
-        // 阶段 D 统一接 BufferPolicy）；这里保留策略计算与诊断日志。
-        WriteLibVLCDebug($"[BufferPolicy] kind=Live nc={liveCaching}ms live={liveStreamCaching}ms\n");
+        WritePlayerDebug(
+            $"[BufferPolicy] kind=Live mpv cache=yes readahead={cacheOptions["demuxer-readahead-secs"]}s " +
+            $"max-bytes={cacheOptions["demuxer-max-bytes"]}\n");
         // 直播是持续流, 没有可 seek 的时间轴; 标成"可靠源"让看门狗别去重建它
         _isReliableSeekSource = true;
         return PlayMedia(new MpvPlaybackRequest(
             MpvMediaSource.Live(url, roomId),
-            Referrer: "https://live.bilibili.com/" + roomId.ToString(CultureInfo.InvariantCulture)));
+            Referrer: "https://live.bilibili.com/" + roomId.ToString(CultureInfo.InvariantCulture),
+            ExtraOptions: cacheOptions));
     }
 
     /// <summary>
@@ -1886,7 +1885,7 @@ public partial class PlayerWindow : FluentWindow
             //   读完再回 UI 线程落地, 用 _localChapterGen 作废"用户已经换片"的结果。
             var chapterGen = ++_localChapterGen;
             _ = LoadLocalChaptersAsync(path, chapterGen);
-            PlayMedia(new MpvPlaybackRequest(MpvMediaSource.LocalFile(path, audioPath)));
+            PlayMedia(BuildLocalMpvRequest(path, audioPath));
 
             // 随包弹幕/字幕(2026-12-13): 下载时保存的 sidecar, 直接读文件, 不请求接口。
             LoadLocalSidecars(entry, path);
@@ -2203,7 +2202,7 @@ public partial class PlayerWindow : FluentWindow
             //   它已经处于选中态时 Checked 事件不会再触发, 新视频的评论就永远不加载 ——
             //   用户看到的就是"停在评论区、一片空白, 必须先点简介再点回来"(2026-10-30)。
             //   这里补一次(与取流并行, 不占起播时间)。
-            WriteLibVLCDebug($"\n[Load] 详情就绪 aid={_aid} cid={_currentCid} tabComments={TabComments?.IsChecked}\n");
+            WritePlayerDebug($"\n[Load] 详情就绪 aid={_aid} cid={_currentCid} tabComments={TabComments?.IsChecked}\n");
             if (_pendingFocusRpid > 0)
             {
                 // 消息页「打开出处」带的定位目标: 确保切到评论页并做定位(评论列表/楼中楼)。
@@ -2333,11 +2332,11 @@ public partial class PlayerWindow : FluentWindow
             _playUrlRefreshedAt = 0;
             _errorRecoveryTried = false;
             _stallPolicy.Reset();
-            WriteLibVLCDebug(
+            WritePlayerDebug(
                 $"\n[LoadVideo] bvid={_currentBvid} cid={_currentCid} qn={actualQn} url={url} audio={playAudio}\n");
 
             // 起播耗时诊断: 每段都是**本段耗时**(不是累计), 与 [Playing] 的 first-frame 对齐看
-            WriteLibVLCDebug(
+            WritePlayerDebug(
                 $"\n[Timing] bvid={_currentBvid} detail={tDetail}ms " +
                 $"playurl={tPlayUrl - tDetail}ms remux={tRemux - tPlayUrl}ms " +
                 $"sponsor={tSponsor - tRemux}ms toPlay={sw.ElapsedMilliseconds}ms " +
@@ -2368,7 +2367,7 @@ public partial class PlayerWindow : FluentWindow
             if (_closing || gen != _loadGen) return;
 
             if (resumePlan != null)
-                WriteLibVLCDebug(
+                WritePlayerDebug(
                     $"[Resume] plan pos={resumeMs}ms source={resumePlan.Source} dur={durMs}ms " +
                     $"valid={resumeValid}\n");
             var started = false;
@@ -2433,7 +2432,7 @@ public partial class PlayerWindow : FluentWindow
         {
             if (_closing) return false;
             var engine = EnsureMpvEngine();
-            WriteLibVLCDebug($"[mpv] PlayMedia kind={request.Source.Kind} engine={engine != null} host=0x{(VideoView is MpvVideoView mvh ? mvh.HostHandle.ToInt64() : 0):X}\n");
+            WritePlayerDebug($"[mpv] PlayMedia kind={request.Source.Kind} engine={engine != null} host=0x{(VideoView is MpvVideoView mvh ? mvh.HostHandle.ToInt64() : 0):X}\n");
             if (engine == null)
             {
                 if (_mpvCreationFailed) return false;
@@ -2447,12 +2446,17 @@ public partial class PlayerWindow : FluentWindow
             _queuedSeekQuietUntil = 0;
             ResetMpvTimeTrackingForLoad();
             _playWatch = Stopwatch.StartNew();
+            var extraOptions = BuildPerFileMpvOptions();
+            if (request.ExtraOptions != null)
+            {
+                foreach (var kv in request.ExtraOptions) extraOptions[kv.Key] = kv.Value;
+            }
             var rc = engine.Load(request.Source, request.StartSeconds,
-                request.Referrer ?? MpvOptionsBuilder.DefaultReferrer, BuildPerFileMpvOptions());
+                request.Referrer ?? MpvOptionsBuilder.DefaultReferrer, extraOptions);
             if (rc < 0)
             {
                 _playWatch = null;
-                WriteLibVLCDebug($"[Play] mpv loadfile 失败 rc={rc} kind={request.Source.Kind}\n");
+                WritePlayerDebug($"[Play] mpv loadfile 失败 rc={rc} kind={request.Source.Kind}\n");
                 return false;
             }
             return true;
@@ -2460,7 +2464,7 @@ public partial class PlayerWindow : FluentWindow
         catch (Exception ex)
         {
             _playWatch = null;
-            WriteLibVLCDebug($"[Play] PlayMedia 异常: {ex}\n");
+            WritePlayerDebug($"[Play] PlayMedia 异常: {ex}\n");
             return false;
         }
     }
@@ -2479,6 +2483,15 @@ public partial class PlayerWindow : FluentWindow
                 ? SoftwareDecodePolicy.ThreadCount(Environment.ProcessorCount).ToString(CultureInfo.InvariantCulture)
                 : "0",
         };
+    }
+
+    /// <summary>本地文件请求：同样写全 mpv 缓存选项（覆盖上一次远端/直播留下的粘性值）。</summary>
+    private MpvPlaybackRequest BuildLocalMpvRequest(string path, string? audioPath = null)
+    {
+        var isShort = _totalMs > 0 && _totalMs <= 60_000;
+        var cacheOptions = BufferPolicy.BuildMpvCacheOptions(BufferMediaKind.VodSingle, path, isShort,
+            Svc.Settings.NetworkCachingMs, Svc.Settings.AutoBufferPolicy);
+        return new MpvPlaybackRequest(MpvMediaSource.LocalFile(path, audioPath), ExtraOptions: cacheOptions);
     }
 
     /// <summary>
@@ -2523,24 +2536,26 @@ public partial class PlayerWindow : FluentWindow
         }
 
         if (!url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
-            return new MpvPlaybackRequest(MpvMediaSource.LocalFile(url, mediaAudio));
+            return BuildLocalMpvRequest(url, mediaAudio);
 
-        // 起播缓冲策略仍按原口径计算并记日志（诊断用；mpv 缓存选项映射阶段 D 接入）。
+        // 缓冲策略 → mpv 逐文件缓存选项（BufferPolicy.BuildMpvCacheOptions）。
         var isShortVideo = _totalMs > 0 && _totalMs <= 60_000;
         var kind = isListenAudio ? BufferMediaKind.ListenAudio
                  : string.IsNullOrEmpty(audioUrl) ? BufferMediaKind.VodSingle
                  : BufferMediaKind.VodDash;
-        var cachingMs = BufferPolicy.Resolve(kind, url, isShortVideo,
+        var cacheOptions = BufferPolicy.BuildMpvCacheOptions(kind, url, isShortVideo,
             Svc.Settings.NetworkCachingMs, Svc.Settings.AutoBufferPolicy);
-        WriteLibVLCDebug($"[BufferPolicy] kind={kind} short={isShortVideo} nc={cachingMs}ms " +
-                         $"auto={Svc.Settings.AutoBufferPolicy}\n");
+        WritePlayerDebug(
+            $"[BufferPolicy] kind={kind} short={isShortVideo} mpv cache=yes " +
+            $"readahead={cacheOptions["demuxer-readahead-secs"]}s max-bytes={cacheOptions["demuxer-max-bytes"]} " +
+            $"auto={Svc.Settings.AutoBufferPolicy}\n");
 
         MpvMediaSource source = !string.IsNullOrEmpty(audioUrl)
             ? MpvMediaSource.VodDash(mediaUrl, mediaAudio!)
             : MpvMediaSource.Progressive(mediaUrl);
         // ★ 起播即定位(旧 :start-time)：只对远端流生效；本地文件由起播后的 EngineTimeMs 定位。
         var startSeconds = startMs > 0 ? startMs / 1000.0 : 0;
-        return new MpvPlaybackRequest(source, startSeconds);
+        return new MpvPlaybackRequest(source, startSeconds, ExtraOptions: cacheOptions);
     }
 
     /// <summary>
@@ -2558,7 +2573,7 @@ public partial class PlayerWindow : FluentWindow
             {
                 _playCacheSessionTried = true;
                 _playCacheSession = PlaybackCacheService.Instance.CreateSession();
-                WriteLibVLCDebug(_playCacheSession != null
+                WritePlayerDebug(_playCacheSession != null
                     ? "[PlayCache] 会话已建立(远端流走本地回放缓存)\n"
                     : "[PlayCache] 未启用(回退直连)\n");
             }
@@ -2567,7 +2582,7 @@ public partial class PlayerWindow : FluentWindow
         catch (Exception ex)
         {
             _playCacheSessionTried = true;
-            WriteLibVLCDebug("[PlayCache] 注册失败(回退直连): " + ex.Message + "\n");
+            WritePlayerDebug("[PlayCache] 注册失败(回退直连): " + ex.Message + "\n");
             return null;
         }
     }

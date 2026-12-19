@@ -136,7 +136,7 @@ public partial class PlayerWindow : FluentWindow
         _switchingHistory = true;
         try
         {
-            WriteLibVLCDebug(
+            WritePlayerDebug(
                 $"[History] 切换 → {entry.Kind} bvid={entry.Bvid} cid={entry.Cid} " +
                 $"room={entry.RoomId} {entry.Title}\n");
 

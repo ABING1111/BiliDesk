@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace BiliDesk.Services;
@@ -256,6 +257,45 @@ public static class BufferPolicy
             : Math.Max(userMs, LiveCachingManualFloorMs) + boost;
 
         return Math.Clamp(baseMs, LiveCachingMinMs, LiveCachingMaxMs);
+    }
+
+    // ------------------------------------------------------------ mpv 逐文件缓存选项（阶段 D）
+
+    /// <summary>映射到 mpv 时的每秒字节预算：16 MiB/s（4K HEVC 高峰约 1.1 MB/s，留足余量）。</summary>
+    public const long MpvBytesPerSecond = 16L * 1024 * 1024;
+
+    /// <summary>mpv 缓存字节预算的下限（预读下限 300ms 也保留 5 MiB）。</summary>
+    public const long MpvMinBytes = 5L * 1024 * 1024;
+
+    /// <summary>mpv 缓存字节预算的上限（直播预读上限 10s 对应 160 MiB）。</summary>
+    public const long MpvMaxBytes = 160L * 1024 * 1024;
+
+    /// <summary>
+    /// 把 <see cref="Resolve"/> / <see cref="ResolveLiveCaching"/> 算出的"预读缓存(毫秒)"翻译成
+    /// mpv 的逐文件缓存选项（键为 mpv 选项名，由 <c>MpvPlayerEngine.Load</c> 经
+    /// <c>options/&lt;name&gt;</c> 写入；每次 Load 都写全，覆盖粘性值）。
+    ///
+    /// 映射口径（2026-12-19, 阶段 D）：
+    ///   · 点播/聆听：<see cref="Resolve"/> 的毫秒值；直播：<see cref="ResolveLiveCaching"/>（含断流加深）；
+    ///   · <c>demuxer-readahead-secs</c> = 预读毫秒 / 1000（秒，最多 3 位小数）；
+    ///   · <c>demuxer-max-bytes</c> = 预读毫秒 × 16 MiB/s（夹在 [5 MiB, 160 MiB]），
+    ///     避免只调时长不设字节上限导致大码率 4K 被默认 150 MiB 上限以外的因素干扰；
+    ///   · <c>cache=yes</c>：这三类都是网络流，显式开启 mpv 缓存（与引擎 EnableCache 默认一致）。
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> BuildMpvCacheOptions(BufferMediaKind kind,
+        string? mediaUrl, bool shortVideo, int userMs, bool auto)
+    {
+        var ms = kind == BufferMediaKind.Live
+            ? ResolveLiveCaching(mediaUrl, userMs, auto)
+            : Resolve(kind, mediaUrl, shortVideo, userMs, auto);
+        var seconds = (ms / 1000.0).ToString("0.###", CultureInfo.InvariantCulture);
+        var bytes = Math.Clamp((long)ms * MpvBytesPerSecond / 1000, MpvMinBytes, MpvMaxBytes);
+        return new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["cache"] = "yes",
+            ["demuxer-readahead-secs"] = seconds,
+            ["demuxer-max-bytes"] = bytes.ToString(CultureInfo.InvariantCulture),
+        };
     }
 
     /// <summary>

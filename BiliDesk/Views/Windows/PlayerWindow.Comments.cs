@@ -436,7 +436,7 @@ public partial class PlayerWindow : FluentWindow
         var aidAtStart = _aid;
         // 消息页定位评论: 首屏让接口直接回"包含这条评论的那一页"(没有定位目标时为 0)
         var seekRpid = ResolvePendingSeekRpid();
-        WriteLibVLCDebug($"\n[Comments] start aid={aidAtStart} loaded={_commentsLoaded} force={force} seek={seekRpid}\n");
+        WritePlayerDebug($"\n[Comments] start aid={aidAtStart} loaded={_commentsLoaded} force={force} seek={seekRpid}\n");
         // force: 刚发表完评论要重新拉一次(rpid/楼层/审核状态本地编不出来)。
         // 但"看过就不再拉"这个短路必须保留 —— 切 Tab 会反复调到这里, 不短路就是白刷接口。
         // ★ 切换排序必须走 force=true: 它要的就是"同一份数据换个顺序重拉"。
@@ -508,7 +508,7 @@ public partial class PlayerWindow : FluentWindow
                         seekRpid: seekRpid);
                 if (fbOk && fbList.Count > list.Count && _commentSort == 3)
                 {
-                    WriteLibVLCDebug(
+                    WritePlayerDebug(
                         $"[Comments] hot fallback aid={aidAtStart} hotRoots={hotRootCount} " +
                         $"total={total} -> timeRoots={fbList.Count}\n");
                     list = fbList;

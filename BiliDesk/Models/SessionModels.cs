@@ -92,14 +92,6 @@ public class AppSettings
     public AudioTier PreferredAudioTier { get; set; } = AudioTier.Auto;
 
     /// <summary>
-    /// 音频重采样档位(2026-11-22 新增)。默认 Compat: 完全交给 libvlc 默认策略，
-    /// 优先保证包括蓝牙耳机在内的设备稳定播放; 用户仍可主动选择 Auto 或 Speex。
-    /// 老配置没有这个字段 ⇒ 反序列化保留 Compat ⇒ 新安装默认使用兼容模式。
-    /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
-    /// </summary>
-    public AudioResamplerMode AudioResamplerMode { get; set; } = AudioResamplerMode.Compat;
-
-    /// <summary>
     /// 下次打开视频时自动跳到此前的观看进度(默认开)。
     /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
     /// </summary>
@@ -315,14 +307,6 @@ public class AppSettings
     /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
     /// </summary>
     public bool? AutoBufferPolicy { get; set; }
-
-    /// <summary>
-    /// LibVLC 视频输出模块(见 <see cref="VideoOutputMode"/>; 0=自动)。
-    /// ★ 老配置没有这个字段 ⇒ 反序列化得到 0 = 自动, 正是期望的默认。
-    /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致;
-    ///   越界值由 SettingsStore 读取时回落 Auto。
-    /// </summary>
-    public VideoOutputMode VideoOutputMode { get; set; } = VideoOutputMode.Auto;
 
     /// <summary>
     /// 是否允许 libvlc 使用硬件解码(默认 true)。

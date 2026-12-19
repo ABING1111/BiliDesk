@@ -46,7 +46,7 @@ public partial class PlayerWindow
         // 已经判定跑死: 别再挂一条后台线程, 也别让调用方以为"停成功了"。
         if (!_stopGuard.CanRebuild)
         {
-            WriteLibVLCDebug($"[Stop] 内核已判定无响应, 跳过 Stop({reason})\n");
+            WritePlayerDebug($"[Stop] 内核已判定无响应, 跳过 Stop({reason})\n");
             return false;
         }
 
@@ -60,7 +60,7 @@ public partial class PlayerWindow
         if (!ReferenceEquals(finished, stopTask))
         {
             _stopGuard.NoteStopHung();
-            WriteLibVLCDebug(
+            WritePlayerDebug(
                 $"[Stop] ★ Stop() 超过 {_stopGuard.TimeoutMs}ms 未返回({reason}) — " +
                 "input 线程疑似卡在 picture_pool_Wait, 判定播放器内核无响应, 本次重建放弃\n");
             DiagnosticsState.Note("播放器内核无响应(Stop 超时)");

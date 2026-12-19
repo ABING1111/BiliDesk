@@ -371,7 +371,7 @@ public partial class PlayerWindow : FluentWindow
         _audioStateLogged = true;
         try
         {
-            WriteLibVLCDebug(
+            WritePlayerDebug(
                 $"[Audio] bvid={_currentBvid} cid={_currentCid} qn={_currentQn} " +
                 $"音轨数={EngineAudioTrackCount} 当前音轨={EngineAudioTrack} " +
                 $"原生音量={EngineVolume} 应用音量={_volumeCache} " +
@@ -412,12 +412,12 @@ public partial class PlayerWindow : FluentWindow
         catch { return -1; }
     }
 
-    /// <summary>原生日志(排查最近一次播放问题用, 见 WriteLibVLCDebug)</summary>
-    private static void WriteLibVLCDebug(string content)
+    /// <summary>原生日志(排查最近一次播放问题用, 见 WritePlayerDebug)</summary>
+    private static void WritePlayerDebug(string content)
     {
         try
         {
-            var path = Path.Combine(AppPaths.DataDir, "vlc-debug.txt");
+            var path = Path.Combine(AppPaths.DataDir, "player-debug.txt");
 
             // ★★★ 2026-12-05 性能修复: 不再每次写都做一次"元数据探测 + 判断"。
             //
@@ -435,42 +435,42 @@ public partial class PlayerWindow : FluentWindow
             //     改成后台缓冲就会在崩溃时丢掉最后那几行 —— 那正是最需要的。
             //   ★ 多播放器窗口会共享这个文件, 所以全程加锁。
             var bytes = System.Text.Encoding.UTF8.GetByteCount(content);
-            lock (VlcDebugGate)
+            lock (PlayerDebugGate)
             {
-                if (_vlcDebugBytes < 0)
+                if (_playerDebugBytes < 0)
                 {
                     // 第一次: 探一次真实长度(进程内只付这一次)
                     try
                     {
                         var f = new FileInfo(path);
-                        _vlcDebugBytes = f.Exists ? f.Length : 0;
+                        _playerDebugBytes = f.Exists ? f.Length : 0;
                     }
-                    catch { _vlcDebugBytes = 0; }
+                    catch { _playerDebugBytes = 0; }
                 }
 
-                if (_vlcDebugBytes + bytes > VlcDebugMaxBytes)
+                if (_playerDebugBytes + bytes > PlayerDebugMaxBytes)
                 {
                     // 超限: 整份重来(与旧行为一致), 计数归零
                     try { File.Delete(path); } catch { /* 删不掉就继续追加, 下次再试 */ }
-                    _vlcDebugBytes = 0;
+                    _playerDebugBytes = 0;
                 }
 
                 File.AppendAllText(path, content);
-                _vlcDebugBytes += bytes;
+                _playerDebugBytes += bytes;
             }
         }
         catch { /* 静默 */ }
     }
 
-    /// <summary>写 vlc-debug.txt 的闸门: 多个播放器窗口可能同时写同一个文件。</summary>
-    private static readonly object VlcDebugGate = new();
+    /// <summary>写 player-debug.txt 的闸门: 多个播放器窗口可能同时写同一个文件。</summary>
+    private static readonly object PlayerDebugGate = new();
 
     /// <summary>
-    /// 当前 vlc-debug.txt 的字节数(**内存计数**, -1 = 还没探过真实长度)。
-    /// 见 <see cref="WriteLibVLCDebug"/> 里为什么不能每次去问文件系统。
+    /// 当前 player-debug.txt 的字节数(**内存计数**, -1 = 还没探过真实长度)。
+    /// 见 <see cref="WritePlayerDebug"/> 里为什么不能每次去问文件系统。
     /// </summary>
-    private static long _vlcDebugBytes = -1;
+    private static long _playerDebugBytes = -1;
 
-    /// <summary>vlc-debug.txt 的上限: 超过就整份重来(只保留最近一次播放的排查线索)。</summary>
-    private const long VlcDebugMaxBytes = 256 * 1024;
+    /// <summary>player-debug.txt 的上限: 超过就整份重来(只保留最近一次播放的排查线索)。</summary>
+    private const long PlayerDebugMaxBytes = 256 * 1024;
 }

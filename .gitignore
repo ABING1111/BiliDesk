@@ -18,7 +18,7 @@ Publish/*
 *.log
 *.tmp
 errors.txt
-vlc-debug.txt
+player-debug.txt
 settings.json
 
 # 临时工作目录(发布/测试时放 dotnet 临时文件与日志; 内容可随时丢, 不进仓库)

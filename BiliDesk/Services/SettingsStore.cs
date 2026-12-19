@@ -462,13 +462,6 @@ public class SettingsStore
     public AudioTier PreferredAudioTier { get; set; } = AudioTier.Auto;
 
     /// <summary>
-    /// 音频重采样档位(2026-11-22 新增)。默认 Compat: 完全交给 libvlc 默认策略，
-    /// 优先保证播放兼容性与稳定性; 已有配置中的合法选择保持不变。
-    /// 与 <see cref="Models.AppSettings.AudioResamplerMode"/> 是读写契约。
-    /// </summary>
-    public AudioResamplerMode AudioResamplerMode { get; set; } = AudioResamplerMode.Compat;
-
-    /// <summary>
     /// 下次打开视频时自动跳到此前的观看进度(默认开)。
     /// 关闭后仍然记录进度, 只是不自动跳转 —— 给"想从头再看一遍"的用户留一个入口。
     /// </summary>
@@ -726,27 +719,6 @@ public class SettingsStore
     {
         if (AutoBufferPolicy == auto) return;
         AutoBufferPolicy = auto;
-        Save();
-    }
-
-    /// <summary>
-    /// LibVLC 的视频输出模块(2026-11-20, issue #98)。
-    ///
-    /// ★ 默认 <see cref="Models.VideoOutputMode.Auto"/>: 让 libvlc 自己挑(Windows 上通常 direct3d11)。
-    /// ★ 为什么把它做成设置: 用户报"启动后首次打开视频, NVIDIA App 的叠加层弹出来,
-    ///   像是被识别成游戏"。叠加层挂在"创建了 D3D 交换链"的进程上, 而这条链路由 vout 插件决定;
-    ///   OpenGL 输出通常不创建 DXGI 交换链, 可作为规避手段。本机没有 NVIDIA App 无法复现,
-    ///   所以只提供**可切换 + 可回退**, 不声称已根除(它是 NVIDIA 侧的行为)。
-    /// ★ LibVLC 是进程级单例: 运行中改这项不生效, 必须重启应用(设置页的 Hint 会写明)。
-    /// </summary>
-    public VideoOutputMode VideoOutputMode { get; set; } = VideoOutputMode.Auto;
-
-    /// <summary>设置视频输出模块并落盘(未定义的值回落 Auto)</summary>
-    public void SetVideoOutputMode(VideoOutputMode mode)
-    {
-        if (!Enum.IsDefined(typeof(VideoOutputMode), mode)) mode = VideoOutputMode.Auto;
-        if (VideoOutputMode == mode) return;
-        VideoOutputMode = mode;
         Save();
     }
 
@@ -1337,9 +1309,6 @@ public class SettingsStore
         // 音质档位: 手改配置可能塞进 30251 之外的数字 ⇒ 一律落回「自动」。
         PreferredAudioTier = AudioPreference.Normalize(s.PreferredAudioTier);
 
-        // 音频重采样(2026-11-22): 合法选择保持不变, 非法值落回「兼容模式」(新安装默认)。
-        AudioResamplerMode = AudioResamplerPreference.Normalize(s.AudioResamplerMode);
-
         // 播放器窗口大小记忆(2026-11-03 新增): 老配置没有这三个字段 ⇒
         // AppSettings 的初始化值就是"开启 + 尚未记过尺寸(0)", 不需要版本兼容。
         // ★ 宽高必须夹取/丢弃: 手改配置可能塞进负数或离谱值, 直接拿去设 Width 会让窗口
@@ -1404,12 +1373,6 @@ public class SettingsStore
         // ★ JSON 反序列化无法区分"没写"与"写了 false" —— 折衷: 用可空类型接,
         //   null = 老配置没这个字段 = 自动(true)。
         AutoBufferPolicy = s.AutoBufferPolicy ?? true;
-
-        // 视频输出模块(2026-11-20, issue #98): 未定义的值(手改配置)一律回落"自动",
-        // 不让它流到 VlcCore 里拼成一个 libvlc 不认识的 --vout。
-        VideoOutputMode = Enum.IsDefined(typeof(VideoOutputMode), s.VideoOutputMode)
-            ? s.VideoOutputMode
-            : VideoOutputMode.Auto;
 
         // 硬件解码(2026-11-22, issue #119): 老配置没有这个字段 ⇒ null ⇒ 默认开启。
         // 用可空接是为了区分“没写过”与“明确关掉”, 与 AutoBufferPolicy 同一套约定。
@@ -1611,7 +1574,6 @@ public class SettingsStore
         FastForwardRate = FastForwardRate,
         PreferHighQualityAudio = PreferHighQualityAudio,
         PreferredAudioTier = PreferredAudioTier,
-        AudioResamplerMode = AudioResamplerMode,
         AutoResume = AutoResume,
         OpenVideoOnComments = OpenVideoOnComments,
         ShowRelatedVideos = ShowRelatedVideos,
@@ -1643,7 +1605,6 @@ public class SettingsStore
         SideKeyForwardButton = SideKeyForwardButton,
         NetworkCachingMs = NetworkCachingMs,
         AutoBufferPolicy = AutoBufferPolicy,
-        VideoOutputMode = VideoOutputMode,
         HardwareDecodingEnabled = HardwareDecodingEnabled,
         LastSearchKind = (int)SearchKind
     };

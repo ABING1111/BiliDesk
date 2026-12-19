@@ -84,7 +84,7 @@ public partial class PlayerWindow : FluentWindow
         _longPauseResumeInFlight = true;
         try
         {
-            WriteLibVLCDebug(
+            WritePlayerDebug(
                 $"[Resume] 长暂停 {pausedForMs / 1000}s → 重建 input 从 {posMs}ms 恢复 " +
                 $"(state={SafePlayerState()} softDecode={PlaybackCompatibility.ForceSoftwareDecode})\n");
             ShowLoading(ResumeRecoveringText);
@@ -103,7 +103,7 @@ public partial class PlayerWindow : FluentWindow
         }
         catch (Exception ex)
         {
-            WriteLibVLCDebug($"[Resume] 长暂停恢复异常: {ex}\n");
+            WritePlayerDebug($"[Resume] 长暂停恢复异常: {ex}\n");
         }
         finally
         {
@@ -165,7 +165,7 @@ public partial class PlayerWindow : FluentWindow
                     return;
                 }
                 if (_closing) return;
-                PlayMedia(new MpvPlaybackRequest(MpvMediaSource.LocalFile(path)));
+                PlayMedia(BuildLocalMpvRequest(path));
             }
             else
             {
@@ -246,7 +246,7 @@ public partial class PlayerWindow : FluentWindow
         if (_eofBlackActive)
         {
             RestoreVideoAreaBackground();
-            WriteLibVLCDebug("[Replay] 起播前揭掉 EOF 黑层\n");
+            WritePlayerDebug("[Replay] 起播前揭掉 EOF 黑层\n");
         }
     }
     private void OnReplayClick(object sender, RoutedEventArgs e) => _ = RestartFromBeginningAsync();
@@ -403,7 +403,7 @@ public partial class PlayerWindow : FluentWindow
             var nowNoLength = Environment.TickCount64;
             if (nowNoLength - _seekIssuedAt >= SeekConfirmTimeoutMs)
             {
-                WriteLibVLCDebug(
+                WritePlayerDebug(
                     $"[Seek] 时长未知(Length<=0)导致看门狗无法确认落地, " +
                     $"超时({SeekConfirmTimeoutMs}ms) → 清理 pending 并恢复音量\n");
                 ClearSeekWatchdog();
@@ -480,7 +480,7 @@ public partial class PlayerWindow : FluentWindow
                     //   保持遮罩可见、只换文案, 整个重建过程一张遮罩盖到底。
                     ShowLoading("正在跳转…");
                     ClearSeekWatchdog(hideBuffering: false);
-                    WriteLibVLCDebug(
+                    WritePlayerDebug(
                         $"[Seek] 落点弹回别处(time={time}ms target={bounceTarget}ms from={bounceFrom}ms) → 重建 Media\n");
                     _ = RebuildMediaAndSeek(bounceTarget);
                     return;
@@ -513,7 +513,7 @@ public partial class PlayerWindow : FluentWindow
                     hasSource: !string.IsNullOrEmpty(_lastPlayUrl)))
             {
                 _startTimeRebuildRetried = true;
-                WriteLibVLCDebug(
+                WritePlayerDebug(
                     $"[Seek] :start-time 定位未生效(位置停在 {time}ms, 目标 {_pendingSeekMs}ms) → 就地补发 Time=目标\n");
                 try { EngineTimeMs = _pendingSeekMs; } catch { }
                 MarkSeekIssued(_pendingSeekMs);
@@ -552,7 +552,7 @@ public partial class PlayerWindow : FluentWindow
                 if (!_seekRebuildTried && !_isReliableSeekSource && !string.IsNullOrEmpty(_lastPlayUrl))
                 {
                     _seekRebuildTried = true;
-                    WriteLibVLCDebug(
+                    WritePlayerDebug(
                         $"[Seek] 目标处等待 {landingWait}ms 仍无画面(time={time}ms target={patienceTarget}ms) → 正常起播重建\n");
                     ShowLoading("正在跳转…");
                     ClearSeekWatchdog(hideBuffering: false);
@@ -799,7 +799,7 @@ public partial class PlayerWindow : FluentWindow
     /// 修复动作 = 从 AudioTrackDescription 里挑一条**真实的音轨 ID** 选回来(跳过 -1 Disable;
     /// 之前正在播的优先)。★ 不能写死 0(2026-12-16 实测): libvlc_audio_set_track 的参数是
     /// track ID 不是下标; 视频+音频输入里视频 ES 占 0、音频 ES 是 **1**, SetAudioTrack(0)
-    /// 恒返回 false, 等于"自愈"一次都没成功过。只打一次日志, 避免刷爆 vlc-debug.txt。
+    /// 恒返回 false, 等于"自愈"一次都没成功过。只打一次日志, 避免刷爆 player-debug.txt。
     /// </summary>
     /// <param name="why">调用点标签, 进诊断日志</param>
     private void HealAudioIfDead(string why)
@@ -817,7 +817,7 @@ public partial class PlayerWindow : FluentWindow
             var targetId = ResolveRecoverableAudioTrackId();
             if (targetId < 0) return;                      // 描述里没有任何真实音轨可选
             var ok = EngineSetAudioTrack(targetId);
-            WriteLibVLCDebug(
+            WritePlayerDebug(
                 $"[Audio] 自愈: 检出音轨掉线({why}, tracks={EngineAudioTrackCount}) → SetAudioTrack({targetId})={ok}\n");
         }
         catch { /* 播放器已失效就算了 */ }
@@ -880,7 +880,7 @@ public partial class PlayerWindow : FluentWindow
             if (applied != v)
             {
                 _volumeRestoreDeadline = Environment.TickCount64 + VolumeRestoreTimeoutMs;
-                WriteLibVLCDebug($"[Audio] 音量写回未生效(applied={applied}, want={v}) → 稍后补写\n");
+                WritePlayerDebug($"[Audio] 音量写回未生效(applied={applied}, want={v}) → 稍后补写\n");
             }
         }
         catch { }
@@ -913,7 +913,7 @@ public partial class PlayerWindow : FluentWindow
             var applied = EngineVolume;
             if (applied == v)
             {
-                WriteLibVLCDebug($"[Audio] 音量补写成功(第{_volumeRestoreTries + 1}次尝试, v={v})\n");
+                WritePlayerDebug($"[Audio] 音量补写成功(第{_volumeRestoreTries + 1}次尝试, v={v})\n");
                 _volumeRestoreDeadline = 0;
                 _volumeRestoreTries = 0;
                 return;
@@ -925,7 +925,7 @@ public partial class PlayerWindow : FluentWindow
         {
             // 超时: 别再耗着, 直接按权威值硬写一次然后收队(playing 事件还会再补一轮)
             try { EngineVolume = _volumeCache; } catch { }
-            WriteLibVLCDebug($"[Audio] 音量补写超时放弃(tried={_volumeRestoreTries + 1})\n");
+            WritePlayerDebug($"[Audio] 音量补写超时放弃(tried={_volumeRestoreTries + 1})\n");
             _volumeRestoreDeadline = 0;
             _volumeRestoreTries = 0;
             return;
@@ -972,7 +972,7 @@ public partial class PlayerWindow : FluentWindow
             }
             if (now - _seekMuteStuckSince < 1_500) return;
         }
-        WriteLibVLCDebug(
+        WritePlayerDebug(
             $"[Audio] seek 静音超过上限仍未恢复(pending={_pendingSeekMs}, saved={_seekMuteSavedVolume}, " +
             $"hardCap={hardCap}) → 强制恢复音量\n");
         _seekMuteStuckSince = -1;
@@ -1165,7 +1165,7 @@ public partial class PlayerWindow : FluentWindow
                 // ★ 用"真正在拉的那条流": 聆听态是音轨 host, 拿视频地址归因会记错 CDN。
                 BufferPolicy.ReportStall(CurrentMediaUrl);
                 // 诊断: 用户报"卡住"时, 这行能说明是"位置冻住了"(而不是没起播)
-                WriteLibVLCDebug(
+                WritePlayerDebug(
                     $"[Stall] 播放位置冻结 pos={now}ms listen={_isListenMode} " +
                     $"host={HostOf(CurrentMediaUrl)}\n");
             }
@@ -1271,7 +1271,7 @@ public partial class PlayerWindow : FluentWindow
         if (_voutPolicy.StatsUnavailable && !_voutStatsUnavailableLogged)
         {
             _voutStatsUnavailableLogged = true;
-            WriteLibVLCDebug(
+            WritePlayerDebug(
                 $"[Vout] 未收到 DisplayedPictures 增长, 统计可能不可用, 暂不自动恢复 " +
                 $"pos={posMs}ms display={displayed}\n");
         }
@@ -1279,7 +1279,7 @@ public partial class PlayerWindow : FluentWindow
         switch (action)
         {
             case VoutFreezeAction.Recover:
-                WriteLibVLCDebug(
+                WritePlayerDebug(
                     $"[Vout] 画面停止出帧: 第{_voutPolicy.Recoveries}次自动恢复 " +
                     $"pos={posMs}ms display={displayed} listen={_isListenMode} " +
                     $"softDecode={PlaybackCompatibility.ForceSoftwareDecode}\n");
@@ -1289,7 +1289,7 @@ public partial class PlayerWindow : FluentWindow
             case VoutFreezeAction.GiveUp:
                 if (_voutGiveUpToasted) break;
                 _voutGiveUpToasted = true;
-                WriteLibVLCDebug(
+                WritePlayerDebug(
                     $"[Vout] 自动恢复放弃(已恢复 {_voutPolicy.Recoveries} 次) pos={posMs}ms " +
                     $"display={displayed}\n");
                 Svc.Toast.Show(PlaybackCompatibility.ForceSoftwareDecode
@@ -1350,7 +1350,7 @@ public partial class PlayerWindow : FluentWindow
         }
         catch (Exception ex)
         {
-            WriteLibVLCDebug($"[Vout] 自愈异常: {ex}\n");
+            WritePlayerDebug($"[Vout] 自愈异常: {ex}\n");
         }
         finally
         {
@@ -1420,7 +1420,7 @@ public partial class PlayerWindow : FluentWindow
 
         if (PlaybackCompatibility.TryRestoreHardwareDecoding(_vodStableMs))
         {
-            WriteLibVLCDebug(
+            WritePlayerDebug(
                 $"[Vout] 稳定播放 {_vodStableMs / 60_000} 分钟 → 撤销强制软解, 之后新建 Media 回到硬解" +
                 $"(已用重试 {PlaybackCompatibility.RetriesUsed}/{SoftwareDecodeFallbackPolicy.MaxRetries})\n");
         }
@@ -1492,7 +1492,7 @@ public partial class PlayerWindow : FluentWindow
                     EngineVolume = _volumeCache;
                     var reconciled = EngineVolume;
                     if (reconciled == _volumeCache)
-                        WriteLibVLCDebug(
+                        WritePlayerDebug(
                             $"[Audio] 原生音量漂移已校正(native={nativeVolume}, want={_volumeCache})\n");
                 }
                 catch { /* 原生对象可能正在拆解, 下一拍再试 */ }
@@ -1544,7 +1544,7 @@ public partial class PlayerWindow : FluentWindow
             if (_audioPolicy.StatsUnavailable && !_audioStatsUnavailableLogged)
             {
                 _audioStatsUnavailableLogged = true;
-                WriteLibVLCDebug(
+                WritePlayerDebug(
                     $"[AudioHealth] 未收到音频计数增长, 统计可能不可用, 暂不自动恢复 " +
                     $"pos={s.MediaMs}ms decoded={s.DecodedAudio} played={s.PlayedBuffers} lost={s.LostBuffers}\n");
             }
@@ -1577,7 +1577,7 @@ public partial class PlayerWindow : FluentWindow
         switch (action)
         {
             case AudioHealthAction.SoftReset:
-                WriteLibVLCDebug(
+                WritePlayerDebug(
                     $"[AudioHealth] 检出音频异常({_audioPolicy.LastProblem}): " +
                     $"第{_audioPolicy.SoftResets}次重选音轨 pos={posMs}ms " +
                     $"decoded={decoded} played={played} lost={lost} " +
@@ -1595,7 +1595,7 @@ public partial class PlayerWindow : FluentWindow
                 break;
 
             case AudioHealthAction.Rebuild:
-                WriteLibVLCDebug(
+                WritePlayerDebug(
                     $"[AudioHealth] 音频异常未恢复: 第{_audioPolicy.Rebuilds}次重建 input " +
                     $"pos={posMs}ms decoded={decoded} played={played} " +
                     $"lost={lost} listen={_isListenMode} url={HostOf(CurrentMediaUrl)} " +
@@ -1607,13 +1607,13 @@ public partial class PlayerWindow : FluentWindow
             case AudioHealthAction.GiveUp:
                 if (_audioGiveUpToasted) break;
                 _audioGiveUpToasted = true;
-                WriteLibVLCDebug(
+                WritePlayerDebug(
                     $"[AudioHealth] 自动恢复放弃(已重建 {_audioPolicy.Rebuilds} 次) pos={posMs}ms " +
                     $"decoded={decoded} played={played} lost={lost}\n");
                 DiagnosticsState.Note("音频自愈放弃");
                 // 兼容模式 = 不强制 speex。speex 同时兼作 VLC 的时钟漂移补偿器, 在蓝牙/HDMI/USB
                 // 这类独立时钟端点上一卡一卡(见 VlcCore.BuildCoreArguments 的长注释)。给用户一条可操作的出路。
-                Svc.Toast.Show("音频持续卡顿，可在 设置 → 音频重采样 改为「兼容模式」后重新打开视频");
+                Svc.Toast.Show("音频持续卡顿，请拖动进度条或重新打开视频");
                 break;
         }
     }
@@ -1625,7 +1625,7 @@ public partial class PlayerWindow : FluentWindow
         switch (action)
         {
             case AudioOutageAction.SoftReset:
-                WriteLibVLCDebug(
+                WritePlayerDebug(
                     $"[AudioOutage] 音频掉线(第{_audioOutagePolicy.SoftResets}次): 重选音轨 " +
                     $"tracks={trackCount} track={audioTrack} volume={nativeVolume} pos={CurrentPlaybackMs()}ms " +
                     $"listen={_isListenMode} {"ao=" + (EngineSnapshot?.CurrentAo ?? "?")}\n");
@@ -1639,7 +1639,7 @@ public partial class PlayerWindow : FluentWindow
 
             case AudioOutageAction.Rebuild:
                 var pos = CurrentPlaybackMs();
-                WriteLibVLCDebug(
+                WritePlayerDebug(
                     $"[AudioOutage] 音频掉线未恢复(第{_audioOutagePolicy.Rebuilds}次): 重建 input " +
                     $"tracks={trackCount} track={audioTrack} volume={nativeVolume} pos={pos} " +
                     $"url={HostOf(CurrentMediaUrl)} {"ao=" + (EngineSnapshot?.CurrentAo ?? "?")}\n");
@@ -1650,7 +1650,7 @@ public partial class PlayerWindow : FluentWindow
             case AudioOutageAction.GiveUp:
                 if (_audioOutageGiveUpToasted) break;
                 _audioOutageGiveUpToasted = true;
-                WriteLibVLCDebug(
+                WritePlayerDebug(
                     $"[AudioOutage] 自动恢复放弃(已重建 {_audioOutagePolicy.Rebuilds} 次) " +
                     $"tracks={trackCount} track={audioTrack} volume={nativeVolume}\n");
                 DiagnosticsState.Note("音频掉线自愈放弃");
@@ -1716,7 +1716,7 @@ public partial class PlayerWindow : FluentWindow
             try { applied = EngineAudioTrack; } catch { }
             if (!ok || applied < 0)
             {
-                WriteLibVLCDebug(
+                WritePlayerDebug(
                     $"[Audio] 重选音轨失败(tracks={trackCount} current={current} target={targetId} " +
                     $"ok={ok} applied={applied}) → 交给重建兜底\n");
                 return false;
@@ -1760,7 +1760,7 @@ public partial class PlayerWindow : FluentWindow
         }
         catch (Exception ex)
         {
-            WriteLibVLCDebug($"[AudioHealth] 自愈异常: {ex}\n");
+            WritePlayerDebug($"[AudioHealth] 自愈异常: {ex}\n");
         }
         finally
         {
@@ -1952,7 +1952,7 @@ public partial class PlayerWindow : FluentWindow
         //   发一次 seek, 就会把它的解复用器打断(表现: 又要缓冲一次)。
         if (_seekAfterEndedGuard)
         {
-            WriteLibVLCDebug("[Seek] 播完后的跳转已处理过, 忽略重复触发的那条\n");
+            WritePlayerDebug("[Seek] 播完后的跳转已处理过, 忽略重复触发的那条\n");
             return;
         }
         if (_ended)
@@ -1961,7 +1961,7 @@ public partial class PlayerWindow : FluentWindow
             // ★ 用户在「已播完」页面拖了进度条 = 他要继续看这一条, 不是想换下一条。
             //   立刻收掉自动连播倒计时(它那条仍留在队列里, 下次播完还会再提示)。
             CancelAutoPlayCountdown();
-            WriteLibVLCDebug($"[Seek] 已播完, 进度条跳转 → 重建 Media(目标 {targetMs}ms)\n");
+            WritePlayerDebug($"[Seek] 已播完, 进度条跳转 → 重建 Media(目标 {targetMs}ms)\n");
             _ = RebuildMediaAndSeek(targetMs);
             return;
         }
@@ -1973,7 +1973,7 @@ public partial class PlayerWindow : FluentWindow
         if (!_isReliableSeekSource && _seekStormPolicy.ShouldRebuildFresh(now))
         {
             _seekStormPolicy.Reset();
-            WriteLibVLCDebug(
+            WritePlayerDebug(
                 $"[Seek] {SeekStabilityPolicy.BurstWindowMs / 1000}s 内已原地跳转 " +
                 $"{SeekStabilityPolicy.InPlaceSeeksBeforeRebuild} 次 → 重建 input 到 {targetMs}ms\n");
             ClearSeekWatchdog(hideBuffering: false);
@@ -2015,7 +2015,7 @@ public partial class PlayerWindow : FluentWindow
         var length = EngineLengthMs;
         if (length <= 0) return;
         target = Math.Clamp(target, 0, Math.Max(0, length - 500));
-        WriteLibVLCDebug($"[Seek] 连发合并后的最终目标 {target}ms\n");
+        WritePlayerDebug($"[Seek] 连发合并后的最终目标 {target}ms\n");
         CommitSeek(target);
     }
 
@@ -2108,11 +2108,11 @@ public partial class PlayerWindow : FluentWindow
             }
             if (_closing) return;
 
-            if (!PlayMedia(new MpvPlaybackRequest(MpvMediaSource.LocalFile(path))))
+            if (!PlayMedia(BuildLocalMpvRequest(path)))
             {
                 _resumeAfterSwitchMs = 0;
                 _resumeIsSeekTarget = false;
-                WriteLibVLCDebug("[Seek] 重建后 play() 未被接受(本地文件)\n");
+                WritePlayerDebug("[Seek] 重建后 play() 未被接受(本地文件)\n");
                 if (retryOnFailure) ShowFail("播放中断，请点击重试");
                 else RestoreEndedOverlay();
             }
@@ -2137,7 +2137,7 @@ public partial class PlayerWindow : FluentWindow
         var urlForRebuild = _isListenMode && !string.IsNullOrEmpty(_listenAudioUrl)
             ? _listenAudioUrl!
             : url;
-        WriteLibVLCDebug(
+        WritePlayerDebug(
             $"[Seek] 重建 Media url={(urlForRebuild == url ? "video" : "listen-audio")} " +
             $"audio={(!string.IsNullOrEmpty(audioForRebuild) ? "slave" : "none")} " +
             $"stall={stallRecovery} start-time={targetMs}ms\n");
@@ -2185,7 +2185,7 @@ public partial class PlayerWindow : FluentWindow
             _resumeAfterSwitchMs = 0;
             _resumeByStartTime = false;
             _resumeIsSeekTarget = false;
-            WriteLibVLCDebug("[Seek] 重建后 play() 未被接受(远端流)\n");
+            WritePlayerDebug("[Seek] 重建后 play() 未被接受(远端流)\n");
             // 起播没被接受 ⇒ 屏幕上不会有画面。此时必须把"重播"入口还回去,
             // 否则用户面对的是"遮罩收掉了但什么都没有"(这正是本次要修的那个症状)。
             // ★ 卡顿自愈发起的重建: 退回"已播完"是误导(用户会以为片子看完了),
@@ -2216,7 +2216,7 @@ public partial class PlayerWindow : FluentWindow
         // 内核已经跑死(上一次 Stop 超时): 重建救不回来 —— 只有关掉窗口重开才会 new 一个 MediaPlayer。
         if (!_stopGuard.CanRebuild)
         {
-            WriteLibVLCDebug("[Seek] 播放器内核无响应, 跳过重建\n");
+            WritePlayerDebug("[Seek] 播放器内核无响应, 跳过重建\n");
             ShowFail(PlayerKernelHungText);
             return;
         }
@@ -2224,7 +2224,7 @@ public partial class PlayerWindow : FluentWindow
         if (_rebuildInFlight)
         {
             // 丢一次重建是安全的: 遮罩还盖着, 卡顿自愈/seek 看门狗下一拍会重新判断。
-            WriteLibVLCDebug($"[Seek] 上一次重建尚未结束, 忽略这次(target={targetMs}ms stall={stallRecovery})\n");
+            WritePlayerDebug($"[Seek] 上一次重建尚未结束, 忽略这次(target={targetMs}ms stall={stallRecovery})\n");
             return;
         }
 
@@ -2263,7 +2263,7 @@ public partial class PlayerWindow : FluentWindow
         _seekAfterEndedGuard = false;
         // 任何残留遮罩都收掉: 若停在"正在跳转…", 它会在半透明的已播完遮罩后面继续转圈。
         HideLoading();
-        WriteLibVLCDebug("[Seek] 重建失败 → 退回「已播完」态(保留重播入口)\n");
+        WritePlayerDebug("[Seek] 重建失败 → 退回「已播完」态(保留重播入口)\n");
     }
 
     /// <summary>
@@ -2448,7 +2448,7 @@ public partial class PlayerWindow : FluentWindow
                 hasSource: !string.IsNullOrEmpty(_lastPlayUrl)))
         {
             _startTimeRebuildRetried = true;
-            WriteLibVLCDebug(
+            WritePlayerDebug(
                 $"[EndReached] :start-time 定位没生效(pos={_lastKnownMs}ms " +
                 $"target={_lastSeekTargetMs}ms) → 改用「正常起播 + 设 Time」重试\n");
             _ended = false;
@@ -2500,7 +2500,7 @@ public partial class PlayerWindow : FluentWindow
             liveReconnectCount: _liveReconnectAttempts,
             liveReconnectMax: LiveReconnectMaxAttempts);
 
-        WriteLibVLCDebug(
+        WritePlayerDebug(
             $"[EndReached] action={action} pos={_lastKnownMs}ms length={effectiveTotalMs}ms " +
             $"pending={_pendingSeekMs} target={_lastSeekTargetMs} unlanded={seekLooksUnlanded} " +
             $"resume={_eofResumeCount}/{EofResumeMax} fallback={_eofFallbackToStartTried}\n");
@@ -2519,7 +2519,7 @@ public partial class PlayerWindow : FluentWindow
                 var target = _pendingSeekMs >= 0 ? _pendingSeekMs : _lastSeekTargetMs;
                 _ended = false;
                 _eofSeekRebuildTried = true;
-                WriteLibVLCDebug(
+                WritePlayerDebug(
                     $"[EndReached] 疑似远跳假EOF(target={target}ms time={_lastKnownMs}ms " +
                     $"pending={_pendingSeekMs}) → 重建 Media 续跳\n");
                 // ★ 先换文案再清看门狗并保持遮罩可见: 避免淡出/淡入造成闪屏。
@@ -2534,7 +2534,7 @@ public partial class PlayerWindow : FluentWindow
                 _eofResumeCount++;
                 _lastEofResumeMs = _lastKnownMs;
                 var resume = _lastKnownMs;
-                WriteLibVLCDebug(
+                WritePlayerDebug(
                     $"[EndReached] 提前 EOF → 从 {resume}ms 续播(第{_eofResumeCount}次)\n");
                 ShowLoading("正在继续播放…");
                 // 起播后由 Playing 事件恢复到断点(见 _resumeAfterSwitchMs 那套机制)
@@ -2562,7 +2562,7 @@ public partial class PlayerWindow : FluentWindow
             {
                 _eofFallbackToStartTried = true;
                 _ended = false;
-                WriteLibVLCDebug("[EndReached] 续播/重建都接不上 → 兜底从头起播\n");
+                WritePlayerDebug("[EndReached] 续播/重建都接不上 → 兜底从头起播\n");
                 Svc.Toast.Show("无法从上次位置继续播放，已从头开始");
                 ClearSeekWatchdog(hideBuffering: false);
                 _ = RebuildMediaAndSeek(0, loadingText: "正在重新播放…", retryOnFailure: true);
@@ -2576,7 +2576,7 @@ public partial class PlayerWindow : FluentWindow
                 ClearSeekWatchdog(hideBuffering: false);
                 RestoreVolumeAfterSeek();
                 HideLoading();
-                WriteLibVLCDebug("[EndReached] 提前结束且无法自救 → 失败重试态(不显示已播完)\n");
+                WritePlayerDebug("[EndReached] 提前结束且无法自救 → 失败重试态(不显示已播完)\n");
                 // 先把真实位置落库: 点「重试」/下次打开能从断点接上, 而不是从头。
                 if (_lastKnownMs > 0 && !_isLive && !_isLocalPlayback)
                     Svc.PlaybackProgress.SaveNow(_currentBvid, _currentCid,
@@ -2601,7 +2601,7 @@ public partial class PlayerWindow : FluentWindow
         //   ★ 2026-11-03: 这是**唯一**还压黑手势层的路径。resize/最大化/全屏的白闪已改为
         //     在原生宿主窗口上根治(见 VideoBackdropInterop.EnsureLetterboxVideoHost), 不再压黑布。
         //     所以这里只需记一个 `_eofBlackActive`, 起播时由 RestoreVideoAreaBackground() 撤掉。
-        WriteLibVLCDebug(
+        WritePlayerDebug(
             $"[EndReached] 压黑手势层 time={_lastKnownMs} bgBefore={DescribeVideoAreaBg()}\n");
         VideoAreaRoot.Background = Brushes.Black;
         _eofBlackActive = true;

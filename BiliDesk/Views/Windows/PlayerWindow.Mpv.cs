@@ -43,7 +43,8 @@ public partial class PlayerWindow
     /// 一次起播请求：媒体源 + 起始秒（仅远端流）+ 可选 Referer（直播用）。
     /// 取代 LibVLC 的 <c>Media</c>（构造即绑定引擎与一堆 VLC 专属选项）。
     /// </summary>
-    private sealed record MpvPlaybackRequest(MpvMediaSource Source, double StartSeconds = 0, string? Referrer = null);
+    private sealed record MpvPlaybackRequest(MpvMediaSource Source, double StartSeconds = 0, string? Referrer = null,
+        IReadOnlyDictionary<string, string>? ExtraOptions = null);
 
     // ---------- 快照读取器（供 26 个 partial 的播放逻辑使用；全部基于 MpvPlayerEngine.Snapshot）
 
@@ -275,7 +276,7 @@ public partial class PlayerWindow
             _mpv = engine;
             HookMpvEvents(engine);
             var failures = engine.OptionFailures;
-            WriteLibVLCDebug(
+            WritePlayerDebug(
                 $"[mpv] engine initialized host=0x{host.ToInt64():X} optionFailures=[{string.Join("; ", failures)}]\n");
             // 构造期设过 _volumeCache；引擎此时才真正存在，补一次。
             engine.SetVolume(_volumeCache);
@@ -285,7 +286,7 @@ public partial class PlayerWindow
         catch (Exception ex)
         {
             _mpvCreationFailed = true;
-            WriteLibVLCDebug($"[mpv] engine init failed: {ex}\n");
+            WritePlayerDebug($"[mpv] engine init failed: {ex}\n");
             return null;
         }
     }
@@ -311,7 +312,7 @@ public partial class PlayerWindow
     {
         engine.LogLine += line =>
         {
-            try { WriteLibVLCDebug("[mpv] " + line + "\n"); } catch { }
+            try { WritePlayerDebug("[mpv] " + line + "\n"); } catch { }
         };
         engine.PlaybackRestart += () =>
         {
@@ -427,7 +428,7 @@ public partial class PlayerWindow
         // 首帧耗时（从 PlayMedia 算起）。
         if (_playWatch != null)
         {
-            WriteLibVLCDebug($"[Timing] first-frame={_playWatch.ElapsedMilliseconds}ms\n");
+            WritePlayerDebug($"[Timing] first-frame={_playWatch.ElapsedMilliseconds}ms\n");
             _playWatch = null;
         }
         // 补写应用侧记住的音量（本机无 aout 时旧内核会吞写入；mpv 侧同样每次起播对齐一次）。
@@ -449,7 +450,7 @@ public partial class PlayerWindow
 
         if (resumeTarget > 0 && effectiveLength <= 0)
         {
-            WriteLibVLCDebug($"[Resume] 时长未知, 跳过续播 pos={resumeTarget}ms\n");
+            WritePlayerDebug($"[Resume] 时长未知, 跳过续播 pos={resumeTarget}ms\n");
             resumeTarget = 0;
         }
         else if (resumeTarget > 0 && resumeIsSeekTarget &&
@@ -457,14 +458,14 @@ public partial class PlayerWindow
         {
             var seekUpper = Math.Max(0, effectiveLength - 500);
             var clampedSeek = Math.Min(resumeTarget, seekUpper);
-            WriteLibVLCDebug(
+            WritePlayerDebug(
                 $"[Seek] 跳转目标在片尾附近 {resumeTarget}→{clampedSeek}ms " +
                 $"length={effectiveLength}ms → 只夹取, 不从头播\n");
             resumeTarget = clampedSeek;
         }
         else if (resumeTarget > 0 && !ResumePolicy.IsResumable(resumeTarget, effectiveLength))
         {
-            WriteLibVLCDebug(
+            WritePlayerDebug(
                 $"[Resume] 跳过续播 pos={resumeTarget}ms length={effectiveLength}ms (片尾/越界)\n");
             if (!_isLive && !_isLocalPlayback)
                 Svc.PlaybackProgress.MarkCompleted(_currentBvid, _currentCid);
@@ -475,7 +476,7 @@ public partial class PlayerWindow
             var clamped = ResumePolicy.ClampResumeMs(resumeTarget, effectiveLength);
             if (clamped != resumeTarget)
             {
-                WriteLibVLCDebug(
+                WritePlayerDebug(
                     $"[Resume] 夹取续播位置 {resumeTarget}→{clamped}ms length={effectiveLength}ms\n");
                 resumeTarget = clamped;
             }
@@ -484,7 +485,7 @@ public partial class PlayerWindow
         var willResumeSeek = resumeTarget > 0;
         if (!willResumeSeek) HideLoading();
         RestoreVideoAreaBackground();
-        WriteLibVLCDebug(
+        WritePlayerDebug(
             $"\n[Playing] eofBlack={_eofBlackActive} ended={_ended} " +
             $"bg={DescribeVideoAreaBg()} time={SafeReadTime()} state={EngineState}\n");
         StartVideoBackdropFix();
@@ -510,7 +511,7 @@ public partial class PlayerWindow
     private void OnMpvEncounteredError(int epoch)
     {
         if (_closing || epoch != _mediaEpoch) return;
-        WriteLibVLCDebug(
+        WritePlayerDebug(
             $"\n[EncounteredError] bvid={_currentBvid} cid={_currentCid} lastUrl={_lastPlayUrl}\n");
         DiagnosticsState.Note($"播放出错 bvid={_currentBvid}");
         if (TryAutoRecoverFromError()) return;

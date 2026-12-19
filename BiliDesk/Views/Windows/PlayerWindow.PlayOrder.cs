@@ -193,7 +193,7 @@ public partial class PlayerWindow : FluentWindow
             _autoPlayExpectedBvid = item.Bvid;
             CancelAutoPlayCountdown();
 
-            WriteLibVLCDebug($"[PlayOrder] 跳转 → #{index + 1} {item.Bvid} {item.Title}\n");
+            WritePlayerDebug($"[PlayOrder] 跳转 → #{index + 1} {item.Bvid} {item.Title}\n");
 
             await StopPlayerAsync();
             if (_closing) return;
