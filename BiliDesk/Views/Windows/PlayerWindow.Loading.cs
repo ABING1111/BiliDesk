@@ -176,7 +176,7 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>点相关视频卡片: 换成那个视频</summary>
     public RelayCommand PlayRelatedCommand { get; }
 
-    /// <summary>简介是否处于"展开"态。默认 false = 收起(2026-12-19 参考 BiliSail 重排右栏后, 简介默认不占首屏)。</summary>
+    /// <summary>简介是否处于"展开"态。默认 false = 收起(2026-12-19 重排右栏后, 简介默认不占首屏)。</summary>
     private bool _descExpanded;
 
     /// <summary>当前视频是否有真实简介正文(空简介的占位文案不算; 标签另按 TagList.Items.Count 判)。</summary>

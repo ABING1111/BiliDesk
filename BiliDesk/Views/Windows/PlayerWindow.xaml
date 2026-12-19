@@ -1316,7 +1316,7 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
             <Setter Property="BorderThickness" Value="0" />
-            <!-- 2026-12-19 参考 BiliSail 重排右栏: 操作栏改为单行六等分, 图标在上、计数/短标签在下。
+            <!-- 2026-12-19 重排右栏: 操作栏改为单行六等分, 图标在上、计数/短标签在下。
                  列宽由外层 UniformGrid 决定(每列约 61 DIP), 按钮本身不再带右边距;
                  Padding 只留 2px, 给 Tint 圆角浅底一点呼吸空间, 同时不挤压 4 字标签。 -->
             <Setter Property="Padding" Value="2,3" />
@@ -1373,7 +1373,7 @@
 
         <!-- 选集入口条里的小胶囊(合集 / 分P / 播放顺序)。
              之前它们是混在「简介 / 评论」tab 行里的动作按钮; 重排后 tab 行只留两个真 tab,
-             这些入口按 BiliSail 的层级放进简介内容、排在相关推荐之前。 -->
+             这些入口按信息层级放进简介内容、排在相关推荐之前。 -->
         <Style x:Key="InfoEntryChipStyle" TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
             <Setter Property="FontSize" Value="{DynamicResource Fs120}" />
@@ -3530,7 +3530,7 @@
                 </Button>
 
                 <Border x:Name="InfoContentHost" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0">
-                    <!-- 2026-12-19 右栏重排(参考 BiliSail):
+                    <!-- 2026-12-19 右栏重排:
                          顶部「简介 / 评论」标签栏固定在滚动区外; 下方只滚当前 tab 的内容。
                          简介 tab 的顺序 = UP 主 → 标题(含展开简介) → 数据行 → 单行操作栏
                          → [展开后的简介正文+标签] → 选集入口条 → 相关推荐。 -->
@@ -3598,7 +3598,7 @@
                                     <StackPanel x:Name="IntroPanel">
                                         <!-- ===== 摘要区(随简介 tab 滚动) ===== -->
                                         <StackPanel x:Name="IntroSummary" Margin="0,14,0,0">
-                                            <!-- UP 主(提到标题之前, 对齐 BiliSail): 头像 42 + 名字/数据 + 关注 -->
+                                            <!-- UP 主(提到标题之前): 头像 42 + 名字/数据 + 关注 -->
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />
@@ -3710,7 +3710,7 @@
                                                 </StackPanel>
                                             </WrapPanel>
 
-                                            <!-- 操作栏(2026-12-19 单行六项, 参考 BiliSail):
+                                            <!-- 操作栏(2026-12-19 单行六项):
                                                  图标在上、计数/短标签在下, 等宽六列; 列宽只随容器均分,
                                                  不随计数长度漂移。字号 ≥130% 时由 ApplyActionBarLayout 整条切成 3×2。
                                                  固定色相、hover 预览、长按三连、稍后再看双层文字全部保留。 -->
@@ -3980,7 +3980,7 @@
                                             </Border>
                                         </Popup>
 
-                                    <!-- 相关推荐: 不再有「相关视频」大标题(参考 BiliSail), 直接接在摘要/选集之后。
+                                    <!-- 相关推荐: 不再有「相关视频」大标题, 直接接在摘要/选集之后。
                                          旧的状态控件保留在隐藏容器里(代码仍会写它们的显隐/文案),
                                          加载时只显示骨架, 不给首屏再叠一行标题 + 小转圈。 -->
                                     <StackPanel x:Name="RelatedPanel" Visibility="Collapsed" Margin="0,10,0,0">

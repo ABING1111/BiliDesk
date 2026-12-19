@@ -175,7 +175,7 @@ public partial class ApiClient
             audioOptions.Sort((a, b) =>
                 DownloadSelection.AudioRank(b.Tier).CompareTo(DownloadSelection.AudioRank(a.Tier)));
 
-            // 默认音轨: 优先 192K(与 BiliSail 一致), 没有则按档位从高到低回落
+            // 默认音轨: 优先 192K, 没有则按档位从高到低回落
             var defaultAudio = DownloadSelection.PickAudio(audioOptions, AudioTier.Aac192);
             var audioUrls = defaultAudio?.Urls.ToList() ?? new List<string>();
             var audioLabel = defaultAudio?.DisplayText ?? "";

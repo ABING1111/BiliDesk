@@ -1465,7 +1465,7 @@
 
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
-                    <!-- 下载附属文件与格式(2026-12-13 参照 BiliSail 增强下载) -->
+                    <!-- 下载附属文件与格式(2026-12-13) -->
                     <Grid Style="{StaticResource SettingsRowStyle}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />

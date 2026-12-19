@@ -24,7 +24,7 @@ namespace BiliDesk.Views;
 /// ★ 窗口只负责收集选择: 真正的下载由调用方拿 <see cref="Requests"/> 交给
 ///   <see cref="VideoDownloader"/>, 窗口立刻关闭。进度走右上角独立进度条。
 /// ★ 轨道选项只来自**接口这次真实返回的轨道**(<see cref="DownloadOptions.VideoTracks"/>),
-///   不列出"点了必然降级"的假项 —— 与 BiliSail 的下载窗同一取舍。
+///   不列出"点了必然降级"的假项 —— 只列出真正可选的清晰度组合。
 /// </summary>
 public partial class DownloadWindow : FluentWindow
 {
@@ -330,7 +330,7 @@ public partial class DownloadWindow : FluentWindow
     /// 按接口返回的**清晰度**生成单选卡片(从高到低, 默认选中的那张自动打勾)。
     ///
     /// ★ 同一清晰度的 HEVC/AVC/AV1 不再各占一行 —— 编码交给下面的「视频编码」下拉,
-    ///   否则列表里会出现两条一模一样的 "1080P", 用户分不清该点哪个(与 BiliSail 同一取舍)。
+    ///   否则列表里会出现两条一模一样的 "1080P", 用户分不清该点哪个(同一取舍)。
     /// ★ Tag 里放的是"这一档默认选中的轨道"(编码优先级最高), 换编码由下拉覆盖。
     /// </summary>
     private void BuildQualityList(DownloadOptions options)
@@ -641,7 +641,7 @@ public partial class DownloadWindow : FluentWindow
     }
 
     /// <summary>
-    /// 记住这次的选择, 下次打开下载窗默认沿用(与 BiliSail 的"下载设置记忆"一致)。
+    /// 记住这次的选择, 下次打开下载窗默认沿用(下载设置记忆)。
     /// 只记格式与附属文件开关 —— 清晰度/编码/音质仍按"当前播放档位"推默认。
     /// </summary>
     private void PersistChoices(DownloadOutput output, bool saveDanmaku, bool saveSubtitles)
