@@ -358,7 +358,23 @@ public partial class PlayerWindow
     private long _mpvLastDurationMs = -1;
     private bool _mpvPauseObserved;
 
-    /// <summary>在引擎事件线程上运行：从快照变化里提取 暂停沿 / 时长变化 / 节流后的时间推进。</summary>
+    /// <summary>
+    /// 上一次快照里"真的在出帧/出声"的口径(<see cref="SnapshotIsPlaying"/>)。
+    ///
+    /// ★★★ 2026-12-19 修"暂停后再点播放, 按钮仍显示播放三角": 解除暂停时 mpv 的
+    ///   PLAYBACK_RESTART 可能早于 pause / core-idle 属性在快照里翻转,
+    ///   <see cref="OnMpvPlaybackRestart"/> 当场读 EngineIsPlaying 会读到旧的 Paused=true
+    ///   ⇒ 仍画成播放图标; 而快照回调从前只认 paused=true 的上升沿,
+    ///   之后快照转成 playing 也不会再刷一次播放键, 图标就一直停在三角上。
+    ///   改成盯"快照口径的播放态"翻转: 不论事件与属性谁先到, 落定后都会再刷一次。
+    /// </summary>
+    private bool _mpvPlayingObserved;
+
+    /// <summary>与 <see cref="EngineIsPlaying"/> 同一判据的快照版本(事件线程用, 不反向读引擎)。</summary>
+    private static bool SnapshotIsPlaying(MpvPlaybackSnapshot snap)
+        => snap.FileLoaded && !snap.FileEnded && !snap.Paused && !snap.CoreIdle && !snap.EofReached;
+
+    /// <summary>在引擎事件线程上运行：从快照变化里提取 暂停沿 / 播放态 / 时长变化 / 节流后的时间推进。</summary>
     private void OnMpvSnapshotChanged(MpvPlaybackSnapshot snap)
     {
         // 暂停沿（旧 LibVLC Paused 事件）。
@@ -369,6 +385,15 @@ public partial class PlayerWindow
             try { Dispatcher.BeginInvoke(new Action(() => OnMpvPaused(epoch))); } catch { }
         }
         _mpvPauseObserved = paused;
+
+        // 播放/暂停态翻转(上升沿与下降沿都算): 回 UI 线程刷新播放键/聆听键。
+        var playing = SnapshotIsPlaying(snap);
+        if (playing != _mpvPlayingObserved)
+        {
+            _mpvPlayingObserved = playing;
+            var epoch = _mediaEpoch;
+            try { Dispatcher.BeginInvoke(new Action(() => OnMpvPlayingStateChanged(epoch))); } catch { }
+        }
 
         // 时长变化（旧 LengthChanged）。
         if (double.IsFinite(snap.Duration) && snap.Duration > 0)
@@ -404,6 +429,16 @@ public partial class PlayerWindow
         _mpvLastTimeDispatchTick = 0;
         _mpvLastDispatchedMs = -1;
         _mpvLastDurationMs = -1;
+        // 新 input: 上一条的暂停/播放沿记录作废, 否则新片的首个快照可能被当成"没有变化"。
+        _mpvPauseObserved = false;
+        _mpvPlayingObserved = false;
+    }
+
+    /// <summary>快照口径的播放态变了(UI 线程): 只重画播放键, 不掺暂停沿的弹幕/控制栏逻辑。</summary>
+    private void OnMpvPlayingStateChanged(int epoch)
+    {
+        if (_closing || epoch != _mediaEpoch) return;
+        UpdatePlayButton();
     }
 
     /// <summary>旧 Paused 事件（UI 线程）。</summary>

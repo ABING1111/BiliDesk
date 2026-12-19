@@ -1204,7 +1204,10 @@
                                           HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                           VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                           Margin="{TemplateBinding Padding}"
+                                          RenderTransformOrigin="0.5,0.5"
                                           TextElement.Foreground="{TemplateBinding Foreground}" />
+                        <!-- 点击时的按压缩放由 OnContentTabClick 给 Cp 挂独立的 ScaleTransform:
+                             模板里写死的 Freezable 会被冻结, BeginAnimation 直接抛异常。 -->
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
@@ -3789,7 +3792,7 @@
                                     </Grid.ColumnDefinitions>
                                     <RadioButton x:Name="TabIntro" Grid.Column="0" GroupName="ContentTab"
                                                  Style="{StaticResource PlayerContentTabStyle}" Content="简介"
-                                                 Checked="TabIntro_Checked" />
+                                                 Checked="TabIntro_Checked" Click="OnContentTabClick" />
                                     <!-- 「评论」tab = 文字 + 评论总数小标签(2026-11-22)。
                                          ★ 为什么不用 Content="评论" 再另找位置贴标签: 进「评论详情」时
                                            代码会把文案改成「评论详情」(见 ShowCommentDetail / CloseCommentDetail),
@@ -3802,7 +3805,7 @@
                                            而"0"挂在 tab 上反而像没加载出来)。 -->
                                     <RadioButton x:Name="TabComments" Grid.Column="1" GroupName="ContentTab"
                                                  Style="{StaticResource PlayerContentTabStyle}"
-                                                 Checked="TabComments_Checked">
+                                                 Checked="TabComments_Checked" Click="OnContentTabClick">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock x:Name="TabCommentsText" Text="评论" FontSize="{DynamicResource Fs150}"
                                                        VerticalAlignment="Center"
@@ -4043,6 +4046,7 @@
                                     <controls:LinkText x:Name="DescText"
                                              Background="Transparent" BorderThickness="0" Padding="0"
                                              Foreground="{DynamicResource TextSecondaryBrush}"
+                                             MentionForeground="{DynamicResource AccentTextBrush}"
                                              FontSize="{DynamicResource Fs120}" Cursor="IBeam"
                                              Text="加载中…"
                                              MaxHeight="{StaticResource DescCollapsedHeight}" />

@@ -888,6 +888,10 @@ public partial class ApiClient
                 Desc = GetStr(d, "desc"),
                 DurationSec = GetInt(d, "duration")
             };
+            // 简介富文本分段(2026-12-19): 同一份 view 响应里的 desc_v2 顺带带回,
+            // 让简介里的 @提及能按接口标注染强调色/点进主页(零额外请求)。
+            if (d.TryGetProperty("desc_v2", out var descV2))
+                detail.DescSegments = VideoDescParser.ParseSegments(descV2);
             if (d.TryGetProperty("owner", out var o))
             {
                 detail.Owner = GetStr(o, "name");

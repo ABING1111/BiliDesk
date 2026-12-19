@@ -8,6 +8,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
+using BiliDesk.Services;
 using BiliDesk.Utils;
 
 namespace BiliDesk.Views.Controls;
@@ -26,7 +27,7 @@ public class LinkText : RichTextBox
 {
     public static readonly DependencyProperty TextProperty = DependencyProperty.Register(
         nameof(Text), typeof(string), typeof(LinkText),
-        new PropertyMetadata("", OnTextChanged));
+        new PropertyMetadata("", OnSourceChanged));
 
     public string Text
     {
@@ -43,12 +44,42 @@ public class LinkText : RichTextBox
     /// </summary>
     public static readonly DependencyProperty EmotesProperty = DependencyProperty.Register(
         nameof(Emotes), typeof(IReadOnlyDictionary<string, MsgEmote>), typeof(LinkText),
-        new PropertyMetadata(null, OnTextChanged));
+        new PropertyMetadata(null, OnSourceChanged));
 
     public IReadOnlyDictionary<string, MsgEmote>? Emotes
     {
         get => (IReadOnlyDictionary<string, MsgEmote>?)GetValue(EmotesProperty);
         set => SetValue(EmotesProperty, value);
+    }
+
+    /// <summary>
+    /// @提及的强调色(2026-12-19 新增)。与评论区的 <c>CommentText.MentionForeground</c> 同款契约:
+    /// XAML 传 DynamicResource(强调色), 主题切换时跟着变; 不传(null)就完全不做 @ 高亮,
+    /// 其它用途(动态正文等)不会突然多出一堆着色文字。
+    /// </summary>
+    public static readonly DependencyProperty MentionForegroundProperty = DependencyProperty.Register(
+        nameof(MentionForeground), typeof(Brush), typeof(LinkText),
+        new PropertyMetadata(null, OnSourceChanged));
+
+    public Brush? MentionForeground
+    {
+        get => (Brush?)GetValue(MentionForegroundProperty);
+        set => SetValue(MentionForegroundProperty, value);
+    }
+
+    /// <summary>
+    /// 结构化正文分段(视频简介的 <c>desc_v2</c>, 2026-12-19)。非空时优先按这些段落渲染,
+    /// 不再拿 <see cref="Text"/> 重新扫 @ —— 接口标成 type=1 的 "@LibTV制作" 之类
+    /// 不是真提及, 自己扫会把后面的中文一起吞进去。为空时退回纯文本 <see cref="Text"/>。
+    /// </summary>
+    public static readonly DependencyProperty SegmentsProperty = DependencyProperty.Register(
+        nameof(Segments), typeof(IReadOnlyList<VideoDescSegment>), typeof(LinkText),
+        new PropertyMetadata(null, OnSourceChanged));
+
+    public IReadOnlyList<VideoDescSegment>? Segments
+    {
+        get => (IReadOnlyList<VideoDescSegment>?)GetValue(SegmentsProperty);
+        set => SetValue(SegmentsProperty, value);
     }
 
     public LinkText()
@@ -122,7 +153,7 @@ public class LinkText : RichTextBox
         UiTextScale.BindRichTextLineHeight(this);
     }
 
-    private static void OnTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    private static void OnSourceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         // 已加载时排到渲染前的一帧重建, 避免在 WPF 排版/渲染过程中改文本树(#155 FailFast)。
         var self = (LinkText)d;
@@ -130,7 +161,7 @@ public class LinkText : RichTextBox
         else self.Rebuild();
     }
 
-    /// <summary>是否已排了一次重建(合并 Text/Emotes 连续变化)。</summary>
+    /// <summary>是否已排了一次重建(合并 Text/Emotes/Segments/MentionForeground 连续变化)。</summary>
     private bool _rebuildScheduled;
 
     private void ScheduleRebuild()
@@ -173,27 +204,109 @@ public class LinkText : RichTextBox
         Document.Blocks.Clear();
         Document.Blocks.Add(p);
 
+        // ① 结构化分段(播放器简介): 提及段按接口标注染强调色 / 点进主页;
+        //    普通段不再做通用 @ 扫描, 避免误伤"@非用户"的普通文字。
+        var segments = Segments;
+        if (segments != null && segments.Count > 0)
+        {
+            foreach (var seg in segments)
+            {
+                if (seg == null || string.IsNullOrEmpty(seg.Text)) continue;
+                if (seg.IsMention)
+                {
+                    AddMention(p, VideoDescParser.MentionDisplayText(seg.Text), seg.Mid);
+                    continue;
+                }
+                AppendPlainText(p, seg.Text, allowMentionScan: false);
+            }
+            return;
+        }
+
+        // ② 纯文本: 链接仍照旧识别; 传了 MentionForeground 且正文有 @ 时再顺带扫提及
+        //    (简介缺少 desc_v2 时的兜底; 动态正文没传 MentionForeground, 行为不变)。
         var text = Text ?? "";
         if (text.Length == 0) return;
+        AppendPlainText(p, text, allowMentionScan: true);
+    }
 
-        // 绝大多数正文没有链接: 先做一次便宜的判断, 再决定要不要逐段切
-        if (!LinkParser.MightContainLink(text))
+    /// <summary>
+    /// 追加一段普通文字: 先按链接切(链接段做成可点 Hyperlink), 非链接段再按需扫 @提及,
+    /// 最后交给表情切分。
+    /// </summary>
+    private void AppendPlainText(Paragraph p, string text, bool allowMentionScan)
+    {
+        if (text.Length == 0) return;
+
+        var mentionBrush = allowMentionScan ? MentionForeground : null;
+        var mightLink = LinkParser.MightContainLink(text);
+        // 绝大多数正文既没链接也没提及: 走原来的快路径, 不白切
+        if (!mightLink && (mentionBrush == null || !text.Contains('@')))
         {
             RichTextBuilder.AppendTextWithEmotes(p.Inlines, text, Emotes, FontSize);
             return;
         }
 
-        foreach (var seg in LinkParser.Split(text))
+        IEnumerable<LinkSegment> parts = mightLink
+            ? LinkParser.Split(text)
+            : new[] { new LinkSegment(text, false, "") };
+        foreach (var seg in parts)
         {
             if (seg.IsLink)
             {
                 // 链接段不扫表情: URL 里的 [xx] 是查询参数, 不是表情
                 p.Inlines.Add(RichTextBuilder.CreateLink(seg.Text, seg.Url, this));
+                continue;
             }
-            else
-            {
-                RichTextBuilder.AppendTextWithEmotes(p.Inlines, seg.Text, Emotes, FontSize);
-            }
+            AppendMentionsAndEmotes(p, seg.Text, mentionBrush);
         }
+    }
+
+    /// <summary>非链接文字里按 @提及 再切一层: 提及段染强调色, 其余照旧扫表情。</summary>
+    private void AppendMentionsAndEmotes(Paragraph p, string text, Brush? mentionBrush)
+    {
+        if (text.Length == 0) return;
+        if (mentionBrush == null || !text.Contains('@'))
+        {
+            RichTextBuilder.AppendTextWithEmotes(p.Inlines, text, Emotes, FontSize);
+            return;
+        }
+        foreach (var (segText, isMention) in MentionParser.Split(text))
+        {
+            if (isMention)
+                RichTextBuilder.AppendText(p, segText, mentionBrush);
+            else
+                RichTextBuilder.AppendTextWithEmotes(p.Inlines, segText, Emotes, FontSize);
+        }
+    }
+
+    /// <summary>
+    /// 追加一个 @提及(已带 @ 的完整显示文字)。有强调色且知道对方 mid 时做成可点链接
+    /// (跳 UP 主主页, 与评论区 @提及同一套导航); 否则只染色 / 原样当文字。
+    /// </summary>
+    private void AddMention(Paragraph p, string displayText, long mid)
+    {
+        if (displayText.Length == 0) return;
+        var brush = MentionForeground;
+        if (brush == null)
+        {
+            RichTextBuilder.AppendTextWithEmotes(p.Inlines, displayText, Emotes, FontSize);
+            return;
+        }
+        if (mid <= 0)
+        {
+            // 接口没给 mid(biz_id 为 0): 只染色, 不假装能点
+            RichTextBuilder.AppendText(p, displayText, brush);
+            return;
+        }
+        p.Inlines.Add(RichTextBuilder.CreateMentionLink(displayText, () => OpenMention(mid), this, brush));
+    }
+
+    /// <summary>点简介里的 @提及 → 打开对方 UP 主主页(与评论区同一条 NavigationDispatcher 入口)。</summary>
+    private void OpenMention(long mid)
+    {
+        if (mid <= 0) return;
+        var win = Window.GetWindow(this);
+        if (win == null) return;
+        new NavigationDispatcher(win).OpenUserSpace(mid.ToString());
     }
 }

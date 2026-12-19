@@ -781,6 +781,7 @@ public partial class PlayerWindow : FluentWindow
             PubDateText.Text = "直播中";
             UpNameText.Text = "直播间 " + roomId;
             UpDescText.Text = "B 站直播";
+            DescText.Segments = null;
             DescText.Text = "这是一个直播间。弹幕实时来自直播间, 没有进度条与历史记录, 互动按钮在直播中不可用。";
             // 直播没有"相关视频"(接口只认视频稿件 bvid), 直接把整块藏掉,
             // 否则会停在上一片残留的推荐列表上 —— 那是**别的视频**的推荐。
@@ -1616,7 +1617,7 @@ public partial class PlayerWindow : FluentWindow
         nameof(_runtimeRegistered),  // 注册计数, 生命周期是窗口而非片源
         // libmpv 引擎的窗口级状态(见 PlayerWindow.Mpv.cs): 创建标记/事件节流游标都是窗口生命周期,
         // 每次 PlayMedia 会显式复位节流游标, 不随换片清单清。
-        nameof(_mpvCreationFailed), nameof(_mpvPauseObserved),
+        nameof(_mpvCreationFailed), nameof(_mpvPauseObserved), nameof(_mpvPlayingObserved),
         nameof(_mpvLastTimeDispatchTick), nameof(_mpvLastDispatchedMs), nameof(_mpvLastDurationMs),
         // 倍速弹层/窗口几何记忆(2026-11-03 未提交改动, 位置 2026-11-07)的窗口级状态
         nameof(_fillingSpeedMenu),   // 填充倍速列表时抑制 SelectionChanged, 纯 UI 瞬时闸
@@ -1857,6 +1858,7 @@ public partial class PlayerWindow : FluentWindow
             PubDateText.Text = "--";
             UpNameText.Text = "本地文件";
             UpDescText.Text = "离线缓存";
+            DescText.Segments = null;
             DescText.Text = "这是离线缓存里的本地文件, 没有在线视频的简介与评论。";
             ClearVideoTags();
             UpAvatarBox.Background = (Brush)FindResource("AccentSoftFillBrush");
@@ -2736,7 +2738,18 @@ public partial class PlayerWindow : FluentWindow
         // ★ 先清空再请求: 换片瞬间不能挂着上一位 UP 的数字, 新数据由 LoadUpStatsAsync 回填。
         UpDescText.Text = "";
         _ = LoadUpStatsAsync(detail.OwnerMid);
-        DescText.Text = string.IsNullOrEmpty(detail.Desc) ? "这个 UP 主很懒, 什么都没写~" : detail.Desc;
+        // 简介富文本(2026-12-19): 有 desc_v2 分段就带上(替 @提及染强调色、点进主页),
+        // 没有或正文为空就清空分段退回纯文本, 免得串到上一条视频的提及。
+        if (string.IsNullOrEmpty(detail.Desc))
+        {
+            DescText.Segments = null;
+            DescText.Text = "这个 UP 主很懒, 什么都没写~";
+        }
+        else
+        {
+            DescText.Segments = detail.DescSegments.Count > 0 ? detail.DescSegments : null;
+            DescText.Text = detail.Desc;
+        }
         // ★ 换片 ⇒ 折叠态必须复位: 否则在 A 片点开简介, 换到 B 片时它是展开的,
         //   而 B 片简介很短 —— 展开按钮又不显示, 用户会以为"按钮坏了"。
         _descExpanded = false;

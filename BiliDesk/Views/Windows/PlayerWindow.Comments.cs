@@ -54,6 +54,7 @@ public partial class PlayerWindow : FluentWindow
     private void TabIntro_Checked(object sender, RoutedEventArgs e)
     {
         IntroPanel.Visibility = Visibility.Visible;
+        PlayContentTabEnter(IntroPanel);
         // 切走评论 tab: 根评论列表整块隐藏, 它的 RichTextBox/FlowDocument 没必要常驻。
         // 放在 Visibility 变化之前, 这样卡片还有最后一次布局高度可用(释放要把高度冻结住)。
         ReleaseAllCommentContent();
@@ -75,6 +76,7 @@ public partial class PlayerWindow : FluentWindow
     {
         IntroPanel.Visibility = Visibility.Collapsed;
         CommentsPanel.Visibility = Visibility.Visible;
+        PlayContentTabEnter(CommentsPanel);
         // 底部横条滑到「评论」下面
         QueueContentTabIndicatorUpdate(animate: true);
         // 切到评论页时顺手校准一次输入框状态(FAB 显隐跟着 tab 走):
@@ -93,6 +95,97 @@ public partial class PlayerWindow : FluentWindow
         RestoreVisibleCommentCardsNow(forceLayout: true);
         QueueCommentContentWindow();
         ScheduleCommentAutoLoad();
+    }
+
+    // ------------------------------------------------------------ Tab 点击/切换动画(2026-12-19)
+
+    /// <summary>切换内容面板的入场时长(ms): 比底部横条 220ms 略快, 文字先落位、横条随后到位。</summary>
+    private const int ContentTabEnterMs = 170;
+
+    /// <summary>切换内容面板的入场位移(DIP): 与全局切页同一套"淡入 + 轻微上浮"语言, 面板内幅度收轻。</summary>
+    private const double ContentTabEnterOffsetY = 6;
+
+    /// <summary>
+    /// 点中「简介 / 评论」tab 时的按压回弹(1 → 0.9 → 1)。
+    ///
+    /// ★ 只缩模板里的 ContentPresenter(Cp), **不碰 RadioButton 本体**:
+    ///   底部共享横条靠 tab 的布局坐标/ActualWidth 定位(见 UpdateContentTabIndicator),
+    ///   缩 tab 会让 TranslatePoint 在动画中途量到偏移的 X, 横条会落歪或留在错位。
+    /// </summary>
+    private void OnContentTabClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not RadioButton tab || !tab.IsLoaded) return;
+        if (tab.Template?.FindName("Cp", tab) is not FrameworkElement content) return;
+        // ★ 模板里不放 ScaleTransform: 模板共享的 Freezable 会被冻结, BeginAnimation 会抛异常。
+        //   第一次点击时给这颗 ContentPresenter 挂一个自己的。
+        if (content.RenderTransform is not ScaleTransform scale || scale.IsFrozen)
+        {
+            scale = new ScaleTransform(1, 1);
+            content.RenderTransformOrigin = new Point(0.5, 0.5);
+            content.RenderTransform = scale;
+        }
+
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var press = TimeSpan.FromMilliseconds(55);
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty,
+            new DoubleAnimation(1, 0.9, press)
+            {
+                AutoReverse = true,
+                EasingFunction = ease,
+                FillBehavior = FillBehavior.Stop
+            });
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty,
+            new DoubleAnimation(1, 0.9, press)
+            {
+                AutoReverse = true,
+                EasingFunction = ease,
+                FillBehavior = FillBehavior.Stop
+            });
+    }
+
+    /// <summary>
+    /// 切到「简介 / 评论」时让新出现的面板淡入 + 上浮(与页面级 Claude 过渡同语言)。
+    ///
+    /// ★ 用 FillBehavior.Stop 并把基础值先写回终态(1 / 0): 动画结束后依赖属性自然落回终态,
+    ///   不会像 HoldEnd 那样把动画值"凝固"在属性上; 连点切换时也先把上一轮动画摘掉。
+    /// ★ 只在面板已加载后播放: 窗口初始化阶段 Checked 先于 Loaded 触发, 那时播了也看不见。
+    /// </summary>
+    private void PlayContentTabEnter(FrameworkElement panel)
+    {
+        if (panel == null) return;
+        var translate = panel.RenderTransform as TranslateTransform;
+        if (!panel.IsLoaded || _closing)
+        {
+            panel.BeginAnimation(OpacityProperty, null);
+            panel.Opacity = 1;
+            if (translate != null)
+            {
+                translate.BeginAnimation(TranslateTransform.YProperty, null);
+                translate.Y = 0;
+            }
+            return;
+        }
+
+        if (translate == null)
+        {
+            translate = new TranslateTransform();
+            panel.RenderTransform = translate;
+        }
+        panel.BeginAnimation(OpacityProperty, null);
+        translate.BeginAnimation(TranslateTransform.YProperty, null);
+        panel.Opacity = 1;
+        translate.Y = 0;
+
+        var duration = new Duration(TimeSpan.FromMilliseconds(ContentTabEnterMs));
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        panel.BeginAnimation(OpacityProperty,
+            new DoubleAnimation(0, 1, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+        translate.BeginAnimation(TranslateTransform.YProperty,
+            new DoubleAnimation(ContentTabEnterOffsetY, 0, duration)
+            {
+                EasingFunction = ease,
+                FillBehavior = FillBehavior.Stop
+            });
     }
 
     // ------------------------------------------------------------ Tab 底部滑动横条(2026-11-21)
