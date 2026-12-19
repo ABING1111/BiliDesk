@@ -656,6 +656,9 @@ public partial class PlayerWindow : FluentWindow
             _infoExpandApplied = expand;
             if (!hide) QueueInfoPanelLayoutRefresh();
         }
+        // FAB 对齐依赖 InfoPanel 的最终宽度(展开态居中内容列), 布局后也要补一次。
+        if (!hide)
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdateInfoChromeAlignment));
     }
 
     /// <summary>
@@ -716,12 +719,34 @@ public partial class PlayerWindow : FluentWindow
         {
             if (_closing) return;
             UpdateDescFold();
+            UpdateInfoChromeAlignment();
             QueueContentTabIndicatorUpdate(animate: false);
             // 评论卡片的"内容窗口"是按 InfoScroll 的视口算的: 面板变宽变高后
             // 视口里能装下的卡片数变了, 已释放的卡片要按新视口补回来。
             RestoreVisibleCommentCardsNow(forceLayout: true);
             QueueCommentContentWindow();
         }));
+    }
+
+    /// <summary>展开铺满窗口时右栏内容列的宽度上限(与 XAML 里 InfoContent / 标签行 MaxWidth 688 + 两侧边距一致)。</summary>
+    private const double InfoExpandedContentColumnWidth = 720;
+
+    /// <summary>
+    /// 右下悬浮工具列(FAB)与评论输入面板在「展开铺满窗口」时对齐到居中的内容列右边,
+    /// 不再贴着整个窗口的最右边(那样和 720 宽的正文列相隔几百像素)。
+    /// 常规 400 宽右栏下仍是原来的 Margin(0,0,16,16)。
+    /// </summary>
+    private void UpdateInfoChromeAlignment()
+    {
+        if (_closing || CommentFabBar == null || InfoPanel == null) return;
+        var right = 16.0;
+        if (_isInfoExpand && InfoPanel.Visibility == Visibility.Visible &&
+            InfoPanel.ActualWidth > InfoExpandedContentColumnWidth)
+            right += (InfoPanel.ActualWidth - InfoExpandedContentColumnWidth) / 2.0;
+
+        CommentFabBar.Margin = new Thickness(0, 0, right, 16);
+        if (CommentComposerPanel != null)
+            CommentComposerPanel.Margin = new Thickness(Math.Max(12, right - 4), 0, right + 54, 12);
     }
 
     /// <summary>

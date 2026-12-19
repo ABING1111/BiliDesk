@@ -2248,6 +2248,8 @@ public partial class PlayerWindow : FluentWindow
     {
         if (_closing) return;
         SyncSpeedOsdChips(animate: false);
+        // 130% 及以上: 右栏六项操作从单行切成 3×2(见 PlayerInfoLayoutPolicy)。
+        ApplyActionBarLayout();
 
         // 播完页互动按钮可能因窄窗收起; 字号变化后旧缓存宽度失效。
         // 先恢复并清缓存, 布局后由 ApplyEndHeaderResponsive 按新字号重新判断,

@@ -744,12 +744,34 @@ public partial class PlayerWindow : FluentWindow
     ///   · 「稍后再看」的两层文字在这里一处切换 —— 散在触发器里改必然出现
     ///     "图标点亮了文字没换"这种半状态(2026-10-06 改回两行布局时恢复)。
     /// </summary>
+    /// <summary>
+    /// 操作栏单行 / 3×2 回退(2026-12-19 重排): 只按全局字号档位切换,
+    /// 不按单个视频的计数长度换行 —— 同一档位下六颗按钮的位置永远稳定。
+    /// </summary>
+    private void ApplyActionBarLayout()
+    {
+        if (ActionGrid == null) return;
+        var percent = UiTextScale.Percent;
+        var singleRow = PlayerInfoLayoutPolicy.UseSingleRow(percent);
+        ActionGrid.Columns = PlayerInfoLayoutPolicy.Columns(percent);
+        ActionGrid.Rows = PlayerInfoLayoutPolicy.Rows(percent);
+        // 单行六列时每格约 60.8~64.8 DIP: 按钮左右 Padding 4, 计数/标签上限给 54, 4 字标签在 120% 字号下仍放得下;
+        // 3×2 时每格约 122 DIP, 放宽到 104 不截「稍后再看」。
+        var captionMax = singleRow ? 54.0 : 104.0;
+        foreach (var caption in new[] { LikeLabel, CoinLabel, FavLabel, LaterLabelOff, LaterLabelOn, ShareLabel, CacheLabel })
+            if (caption != null) caption.MaxWidth = captionMax;
+    }
+
     private void UpdateActionCounts()
     {
         if (_closing) return;
         LikeLabel.Text = VideoItem.FormatCount(_likeCount);
         CoinLabel.Text = VideoItem.FormatCount(_coinCount);
         FavLabel.Text = VideoItem.FormatCount(_favCount);
+        // 计数在窄格子里可能被末尾省略; 完整数字放 ToolTip。
+        if (BtnLike != null) BtnLike.ToolTip = $"点赞 ({_likeCount:N0}) (L)；长按一键三连";
+        if (BtnCoin != null) BtnCoin.ToolTip = $"投币 ({_coinCount:N0}) (1 或 2 枚)";
+        if (BtnFavorite != null) BtnFavorite.ToolTip = $"收藏到云端收藏夹 ({_favCount:N0})";
         ApplyActionVisual(BtnLike, _isLiked, ActionLikeColor);
         ApplyActionVisual(BtnFavorite, _isFavorited, ActionSaveColor);
         ApplyActionVisual(BtnWatchLater, _isInWatchLater, ActionSaveColor);

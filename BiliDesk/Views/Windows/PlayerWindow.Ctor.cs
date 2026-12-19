@@ -178,9 +178,10 @@ public partial class PlayerWindow : FluentWindow
         // 所以必须是窗口的**属性**(DataContext 就是 this), RelativeSource 才找得到。
         PlayRelatedCommand = new Helpers.RelayCommand(PlayRelated);
 
-        // 简介折叠要在**宽度确定之后**才判得出"要不要显示展开按钮", 而那一刻还没布局完
-        // (Loaded 时 ActualWidth 可能仍是 0)。SizeChanged 才是可靠信号。
-        DescText.SizeChanged += (_, _) => UpdateDescFold();
+        // 右栏操作栏单行/3×2 回退: 构造期先按当前字号摆一次, 之后由 OnTextScaleChanged 重算。
+        ApplyActionBarLayout();
+        // 展开铺满窗口时, 新布局的内容列限宽 720(含边距)居中; 右下 FAB 跟着内容列右边对齐。
+        InfoPanel.SizeChanged += (_, _) => UpdateInfoChromeAlignment();
 
         // 跳过赞助片段: 开关/类别一变就重算(关掉要立刻停, 改类别要立刻生效)
         Svc.Settings.SponsorBlockChanged += OnSponsorSettingsChanged;

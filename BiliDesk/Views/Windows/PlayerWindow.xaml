@@ -1,4 +1,4 @@
-<views:FluentWindow x:Class="BiliDesk.Views.PlayerWindow"
+﻿<views:FluentWindow x:Class="BiliDesk.Views.PlayerWindow"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:views="clr-namespace:BiliDesk.Views"
@@ -6,7 +6,6 @@
              xmlns:helpers="clr-namespace:BiliDesk.Helpers"
              xmlns:behaviors="clr-namespace:BiliDesk.Helpers"
              xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-     xmlns:sys="clr-namespace:System;assembly=mscorlib"
              Title="BiliDesk 播放器" Width="1280" Height="760"
              MinWidth="840" MinHeight="600" WindowStartupLocation="CenterScreen"
              WindowStyle="None" ResizeMode="CanResize" UseLayoutRounding="True">
@@ -22,15 +21,6 @@
                             UseAeroCaptionButtons="False" />
     </shell:WindowChrome.WindowChrome>
     <views:FluentWindow.Resources>
-        <!-- 简介折叠后的最大高度(2026-10-12)。12px 字号 × 行高 ≈ 18px, 这里约 6 行。
-             ★ 它只是**首次测量之前的初值**: 运行期由 PlayerWindow.UpdateDescFold 调
-               DescFoldPolicy.Decide 统一改写(折叠态/展开态/关掉相关视频时的无穷大)。
-               两个数必须保持一致(DescFoldPolicy.CollapsedHeight), 否则会出现
-               "明明没超却冒出展开按钮"或"关掉相关视频后还折着"。
-             ★ 关掉「显示相关视频」后简介整段展开(2026-11-16): 折叠本来就是给下方
-               推荐列表让位置的, 没有推荐就没有折叠的理由。 -->
-        <sys:Double x:Key="DescCollapsedHeight">108</sys:Double>
-
         <!-- ============ 三连 / 评论图标(B 站官方 SVG 的路径数据) ============
              WPF 不认 SVG, 所以把 svg 里 <path d="..."> 的数据原样搬进来当几何资源。
 
@@ -1222,6 +1212,86 @@
             </Setter>
         </Style>
 
+        <!-- ============ "展开简介 / 收起简介"按压动画(2026-12-19) ============
+             沿用全应用"按下缩小 → 松开回弹"的语言(同 tab 按压 / 弯曲控件):
+               · 按下(IsPressed, 鼠标左键或键盘空格/回车) 70ms 缩到 0.92, EaseOut 快出;
+               · 松开 160ms 回弹到 1, EaseOut 慢回 —— 不回弹过头, 标题区很安静, 不抢眼。
+             ★ 缩放挂在模板里的 Cp(RenderTransform)上, 不是 Button 本体: 不参与布局,
+               不会让标题文字在按压瞬间重排/抖动; 也不改 Padding 与点击热区。
+             ★ RenderTransform 写在模板里(每个实例一份), 不放进共享 Style Setter ——
+               共享 Freezable 会被冻结, BeginAnimation 会直接抛异常(见 PlayerActionBtn 注释)。
+             ★ 悬停仍保留下划线(继承 LinkButtonStyle 的交互), 按压态由 IsPressed 驱动,
+               鼠标/键盘/触摸板点击都生效, 不需要在 OnDescFoldClick 里重复挂事件。 -->
+        <Style x:Key="DescFoldButtonStyle" TargetType="Button"
+               BasedOn="{StaticResource LinkButtonStyle}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="Transparent">
+                            <ContentPresenter x:Name="Cp"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              RenderTransformOrigin="0.5,0.5"
+                                              TextElement.Foreground="{TemplateBinding Foreground}">
+                                <ContentPresenter.RenderTransform>
+                                    <ScaleTransform x:Name="PressScale" ScaleX="1" ScaleY="1" />
+                                </ContentPresenter.RenderTransform>
+                            </ContentPresenter>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Cp" Property="TextBlock.TextDecorations" Value="Underline" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Cp"
+                                                Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                To="0.92" Duration="0:0:0.07">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="Cp"
+                                                Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                To="0.92" Duration="0:0:0.07">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Cp"
+                                                Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                To="1" Duration="0:0:0.16">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="Cp"
+                                                Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                To="1" Duration="0:0:0.16">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.5" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!--
             ============ 播放页操作栏(六个按钮) ============
             2026-10-06 按设计稿「播放页_v4」重做。要点(每条都对应设计稿里的一节):
@@ -1246,20 +1316,12 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
             <Setter Property="BorderThickness" Value="0" />
-            <!-- ★★ 两行布局下每行只有三个按钮, 每个能用 ~130px(实测最宽的「稍后再看」约 90px),
-                 宽度富余 —— 所以 Padding/Margin 可以给得宽松一些, 排版才松快。
-                   · Padding 4,6: 垂直 6px 容纳点击时 PlayActionPop 的 1.3 倍弹跳
-                     (20px 盒 → 26px, 上下各溢出 3px), 不像单行那样几乎顶到边缘;
-                   · Margin 右 8 → **6**(2026-12-10, issue #161): 列宽固定为"逻辑 400 三等分"
-                     之后, 140% 字号下「稍后再看」(图标 20 + 间距 6 + 文字 72.8 + 内边距 8)
-                     需要 106.8 + 右 8 = 114.8, 刚好超过列宽 120-8=112 一点点 —— 被裁 1.6px。
-                     右距缩到 6 后可用 114, 全字号档(90%~140%)都放得下; 视觉上三个按钮
-                     只是靠近 2px, 比裁掉半个字划算。
-                 ★ 为什么改小而不是让 Grid 换行: 用户要求"单行/固定两行", 换行就违背了。
-                 ★ ActionCountText 的 MinWidth 20(原值): 两位数(10~99)在 13px 字号下
-                   宽约 16~18px, 给 20 有余量, 切到三位数时也不会推走右侧按钮。 -->
-            <Setter Property="Padding" Value="4,6" />
-            <Setter Property="Margin" Value="0,0,6,0" />
+            <!-- 2026-12-19 参考 BiliSail 重排右栏: 操作栏改为单行六等分, 图标在上、计数/短标签在下。
+                 列宽由外层 UniformGrid 决定(每列约 61 DIP), 按钮本身不再带右边距;
+                 Padding 只留 2px, 给 Tint 圆角浅底一点呼吸空间, 同时不挤压 4 字标签。 -->
+            <Setter Property="Padding" Value="2,3" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="MinHeight" Value="48" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <!-- hover / 离开统一在代码里处理色相(见 ApplyActionVisual), 所以这里挂样式级事件:
@@ -1288,6 +1350,56 @@
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.45" />
                             </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 操作栏图标下方的计数/短标签(2026-12-19 单行六项版)。
+             ★ 显式绑 Foreground: 全局隐式 TextBlock 样式带 Foreground setter, 不绑的话点亮时只有图标变色。
+             ★ 固定不换行 + 末尾省略: 计数由 VideoItem.FormatCount 压成「1.2万」这类短串, 完整数字看 ToolTip;
+               130% 以上字号整条操作栏会切成 3×2, 不在 100% 下按计数长度改变按钮位置。 -->
+        <Style x:Key="ActionCaptionText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="{DynamicResource Fs110}" />
+            <Setter Property="Margin" Value="0,3,0,0" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <!-- MaxWidth 由 ApplyActionBarLayout 写: 单行 58, 3×2 回退 104(否则 140% 的「稍后再看」会被截成省略号)。 -->
+            <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+        </Style>
+
+        <!-- 选集入口条里的小胶囊(合集 / 分P / 播放顺序)。
+             之前它们是混在「简介 / 评论」tab 行里的动作按钮; 重排后 tab 行只留两个真 tab,
+             这些入口按 BiliSail 的层级放进简介内容、排在相关推荐之前。 -->
+        <Style x:Key="InfoEntryChipStyle" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="FontSize" Value="{DynamicResource Fs120}" />
+            <Setter Property="Padding" Value="10,5" />
+            <Setter Property="Margin" Value="0,0,8,6" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{DynamicResource ControlFillDefaultBrush}"
+                                CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center"
+                                              TextElement.Foreground="{TemplateBinding Foreground}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background"
+                                        Value="{DynamicResource ControlFillHoverBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                            </Trigger>
+                            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="on">
+                                <Setter TargetName="Bd" Property="Background"
+                                        Value="{DynamicResource AccentSoftFillBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                            </DataTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -3418,703 +3530,473 @@
                 </Button>
 
                 <Border x:Name="InfoContentHost" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0">
-                    <!-- ★ 悬浮滚动条(OverlayScrollViewerStyle): 评论加载中列表变短时,
-                         滚动条消失不该把内容区撑宽 18px(用户报"标题/UP 主整块横向抖一下")。
-                         见 Styles.xaml 该样式的说明。 -->
-                    <ScrollViewer x:Name="InfoScroll" VerticalScrollBarVisibility="Auto"
-                                  Style="{StaticResource OverlayScrollViewerStyle}"
-                                  ScrollChanged="OnInfoScrollChanged">
-                        <StackPanel x:Name="InfoContent" Margin="20,18,20,24">
-                            <!-- 标题 + 数据 -->
-                            <!-- ★ 2026-11-09 用户要求"评论区标题自由复制": 原来用 TextBlock,
-                                 整段标题只能看、不能选。改成**只读 TextBox** —— 视觉上仍是
-                                 透明底/无边框/同样的字号字重, 但支持鼠标拖选 + Ctrl+C,
-                                 右键也有系统自带的复制菜单(与简介的 DescText 同一套做法 ——
-                                 DescText 已换成 LinkText, 同样支持拖选/Ctrl+C/右键复制)。
-                                 ★ IsTabStop=False: 不参与 Tab 键遍历, 免得用户按 Tab 时焦点
-                                   莫名停到标题上; 鼠标点选仍然可以(需要焦点才能拖选)。
-                                 ★ 键盘快捷键不受影响: OnPreviewKeyDown 只对
-                                   `IsReadOnly=false` 的 TextBox 放行, 只读框不会吞掉
-                                   空格/方向键(见 PlayerWindow.Keyboard.cs 的闸门)。 -->
-                            <TextBox x:Name="VideoTitleText" FontSize="{DynamicResource Fs170}" FontWeight="SemiBold"
-                                     TextWrapping="Wrap" Text="视频标题"
-                                     IsReadOnly="True" IsReadOnlyCaretVisible="False"
-                                     IsTabStop="False" Cursor="IBeam"
-                                     Background="Transparent" BorderThickness="0" Padding="0"
-                                     Foreground="{DynamicResource TextPrimaryBrush}"
-                                     TextOptions.TextFormattingMode="Ideal"
-                                     VerticalScrollBarVisibility="Disabled"
-                                     HorizontalScrollBarVisibility="Disabled" />
-                            <!-- ★ 元信息行用 WrapPanel(2026-12-10, issue #161): 以前是横向
-                                 StackPanel —— 它**不折行**, 一旦这一行比内容宽就整段被
-                                 ScrollViewer 从右边裁掉(用户截图里「20人」就是从这里切掉的)。
-                                 换行比裁字好: 最坏情况是「N人正在看」挪到第二行, 信息仍然完整。
-                                 ★ 分隔点「 · 」放在**前一组末尾**(组内是横向 StackPanel),
-                                   所以换行只会发生在组与组之间, 「·」贴在前一行行尾 ——
-                                   不会像"放在下一组开头"那样让新行以孤零零的「·」起头。
-                                 ★ 目前 400 逻辑宽 + 400×缩放倍率的列宽下(见
-                                   Helpers/PlayerInfoPanelWidth)90%~130% 字号都排得下一行
-                                   (分隔点间距从 6 收到 4, 给"超大 130%"多让出 12 DIP);
-                                   这层换行是给 140% 字号 / 更宽的自定义界面字体兜底。 -->
-                            <!-- ★ 播放量/弹幕数的「图标 + 数字」(2026-12-13 用户要求, 对标参考图):
-                                 去掉「播放」「弹幕」两个字, 改用与首页/搜索卡片封面角标同一套矢量几何
-                                 (VideoPlayStatIconGeometry / VideoDanmakuStatIconGeometry)。
-                                 ★ 图标 15×13 且不跟字号缩放: 几何按 16×14 画布设计, 放大字号时若跟着
-                                   一起 Stretch, 那条 1.2 的框线会被拉成半像素 —— 与小卡片角标同理。
-                                 ★ 「 · 」分隔点仍挂在各分组末尾, 换行时贴前行行尾, 逻辑不变。 -->
-                            <WrapPanel x:Name="MetaRow" Orientation="Horizontal" Margin="0,8,0,0">
-                                <StackPanel Orientation="Horizontal">
-                                    <Path Data="{StaticResource VideoPlayStatIconGeometry}"
-                                          Fill="{DynamicResource TextSecondaryBrush}"
-                                          Width="15" Height="13" Stretch="Uniform"
-                                          VerticalAlignment="Center" IsHitTestVisible="False" />
-                                    <TextBlock x:Name="ViewCountText" Style="{StaticResource MetaTextStyle}"
-                                               Text="--" Margin="4,0,0,0" />
-                                    <TextBlock Text=" · " Style="{StaticResource MetaTextStyle}" Margin="4,0" />
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal">
-                                    <Path Data="{StaticResource VideoDanmakuStatIconGeometry}"
-                                          Fill="{DynamicResource TextSecondaryBrush}"
-                                          Width="15" Height="13" Stretch="Uniform"
-                                          VerticalAlignment="Center" IsHitTestVisible="False" />
-                                    <TextBlock x:Name="DanmakuCountText" Style="{StaticResource MetaTextStyle}"
-                                               Text="--" Margin="4,0,0,0" />
-                                    <TextBlock Text=" · " Style="{StaticResource MetaTextStyle}" Margin="4,0" />
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock x:Name="PubDateText" Style="{StaticResource MetaTextStyle}" Text="--" />
-                                    <!-- ★ 这个分隔点跟着「N人正在看」一起显隐: 没数据时整行以日期收尾,
-                                         不能留下一个悬空的「·」。显隐由 ApplyOnlineWatchers 统一写。 -->
-                                    <TextBlock x:Name="OnlineWatchersSeparator" Text=" · "
-                                               Style="{StaticResource MetaTextStyle}" Margin="4,0"
-                                               Visibility="Collapsed" />
-                                </StackPanel>
-                                <!-- 「N 人正在看」(2026-12-06, 用户要求): 紧贴发布日期右侧, 每 30 秒刷新。
-                                     ★ 文案由 OnlineViewerPolicy 生成, 显隐由 PlayerWindow.OnlineViewers.cs 控制。 -->
-                                <StackPanel x:Name="OnlineWatchersPanel" Orientation="Horizontal"
-                                            Visibility="Collapsed">
-                                    <TextBlock x:Name="OnlineWatchersText" Style="{StaticResource MetaTextStyle}"
-                                               Text="" ToolTip="当前正在观看该视频的人数（约每 30 秒刷新）" />
-                                </StackPanel>
-                            </WrapPanel>
-                            <!-- UP 主信息(2026-12-13 用户要求: 去掉背后的卡片底色, 与标题直接对齐)。
-                                 三个元素(头像 / 名字+粉丝获赞 / 关注)仍同处一列的 Grid,
-                                 只是不再包一层 CardBackgroundBrush 的圆角卡片 —— 播放器信息栏本身
-                                 已经成为内容区, 再套一张浅底卡片会多出一圈与简介/操作栏不一致的边。 -->
-                            <Grid Margin="0,16,0,0">
+                    <!-- 2026-12-19 右栏重排(参考 BiliSail):
+                         顶部「简介 / 评论」标签栏固定在滚动区外; 下方只滚当前 tab 的内容。
+                         简介 tab 的顺序 = UP 主 → 标题(含展开简介) → 数据行 → 单行操作栏
+                         → [展开后的简介正文+标签] → 选集入口条 → 相关推荐。 -->
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <!-- ===== 固定标签栏 ===== -->
+                        <Border x:Name="InfoTabBar" Grid.Row="0"
+                                BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1">
+                            <Grid x:Name="ContentTabRow" Height="44" MaxWidth="688"
+                                  Margin="16,0,16,0"
+                                  Loaded="OnContentTabRowLoaded"
+                                  IsVisibleChanged="OnContentTabRowIsVisibleChanged">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <Border x:Name="UpAvatarBox" Grid.Column="0" Width="40" Height="40"
-                                        CornerRadius="20" Background="{DynamicResource AccentSoftFillBrush}"
-                                        Cursor="Hand" ToolTip="进入 UP 主主页"
-                                        MouseLeftButtonUp="OnUpAvatarClick">
-                                    <Border.ContextMenu>
-                                        <ContextMenu>
-                                            <MenuItem Header="查看头像大图" Click="OnViewUpAvatar">
-                                                <MenuItem.Icon>
-                                                    <TextBlock Text="&#xE8A7;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                               FontSize="13" VerticalAlignment="Center" />
-                                                </MenuItem.Icon>
-                                            </MenuItem>
-                                            <MenuItem Header="下载头像到本地" Click="OnDownloadUpAvatar">
-                                                <MenuItem.Icon>
-                                                    <TextBlock Text="&#xE896;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                               FontSize="13" VerticalAlignment="Center" />
-                                                </MenuItem.Icon>
-                                            </MenuItem>
-                                        </ContextMenu>
-                                    </Border.ContextMenu>
-                                    <TextBlock x:Name="UpAvatarFallback" Text="&#xE77B;"
-                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="20"
-                                               Foreground="{DynamicResource AccentTextBrush}"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
-                                    <TextBlock x:Name="UpNameText" FontSize="{DynamicResource Fs140}" FontWeight="SemiBold" Text="UP 主"
-                                               TextTrimming="CharacterEllipsis"
-                                               Cursor="Hand" ToolTip="进入 UP 主主页"
-                                               MouseLeftButtonUp="OnUpAvatarClick" Background="Transparent" />
-                                    <!-- 第二行由粉丝数 + 获赞数组成(2026-12-13, 原先是「UP 主 mid: xxx」)。
-                                         文案与显隐由 PlayerWindow.Loading 的 LoadUpStatsAsync 写入;
-                                         直播/本地文件仍写「B 站直播」「离线缓存」。 -->
-                                    <TextBlock x:Name="UpDescText" Style="{StaticResource MetaTextStyle}" Text="" Margin="0,2,0,0"
-                                               TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
-                                <Button Grid.Column="2" x:Name="BtnFollow" Style="{StaticResource PlayerFollowButtonStyle}"
-                                        Click="OnFollowClick" Padding="12,5" VerticalAlignment="Center"
-                                        Tag="follow" ToolTip="关注/取消关注">
+                                <RadioButton x:Name="TabIntro" Grid.Column="0" GroupName="ContentTab"
+                                             Style="{StaticResource PlayerContentTabStyle}" Content="简介"
+                                             Padding="0,12,0,10" Margin="0,0,24,0"
+                                             Checked="TabIntro_Checked" Click="OnContentTabClick" />
+                                <!-- 评论数改成紧跟在标签后的次要色文字(对齐参考图), 不再用灰底胶囊;
+                                     仍保留 CommentCountBadge 这个名字, 代码只切它的 Visibility 与文字。 -->
+                                <RadioButton x:Name="TabComments" Grid.Column="1" GroupName="ContentTab"
+                                             Style="{StaticResource PlayerContentTabStyle}"
+                                             Padding="0,12,0,10" Margin="0"
+                                             Checked="TabComments_Checked" Click="OnContentTabClick">
                                     <StackPanel Orientation="Horizontal">
-                                        <!-- 2026-12: 用户要求去掉左侧爱心图标, 只保留「+」加号(已含在文案里)。 -->
-                                        <TextBlock x:Name="FollowLabel" Text="+ 关注" FontSize="{DynamicResource Fs120}" Margin="0" />
-                                    </StackPanel>
-                                </Button>
-                            </Grid>
-                            <!-- 操作栏(2026-10-06 按设计稿「播放页_v4」重构): "图标 + 数量/文字"一行。
-                                 计数来自 view 接口的 stat; 分享 = 复制链接; 离线缓存复用同一条下载链路。
-
-                                 ★ 按 v4 稿第 07 节分成三组:
-                                     标记这个视频(点赞/投币/收藏/稍后再看) | 传出去(分享) | 拿走(下载)
-                                   组间一条竖线; 下载是低频"取出"类动作, 做得更小更淡。
-                                 ★ 每个动作的色相是**固定**的(见 ApplyActionVisual), 不跟主题强调色走 ——
-                                   红=情绪、金=货币、蓝=收进我的库、绿=拿走。用户把主题色改成绿色时,
-                                   "点赞"跟着变绿会立刻毁掉这套分工。
-                                 ★ 点赞/投币/收藏 沿用 B 站官方 SVG 几何(见文件头注释): 它们是**填充式**
-                                   图形(带挖空), 只能靠 Fill 上色、不能改描边 —— 描边会把挖空部分的
-                                   轮廓也画出来, 整个图标糊掉。所以这三个的激活反馈是"灰 → 该动作色相"。
-                                   稍后再看/分享/下载 是矢量描边图标: 与旁边三个的线宽圆角风格统一,
-                                   也不受字体缺失影响(v4 稿第 05 节的图标结论)。 -->
-                            <!-- ★★★ 固定两行(2026-10-06 方案A, 用户审核通过)。
-                                 以前用 WrapPanel 自动换行, 实测有两个硬伤:
-                                   ① 换行点是"字数/位数"决定的 —— 同一颗按钮在不同视频里会跳到
-                                      另一行(实测: 8 位数计数时「稍后再看」从第 1 行掉到第 2 行),
-                                      用户没法靠肌肉记忆点;
-                                   ② 断点落成 4+2, 第二行只剩两个, 右边空一大片, 看着像没排完。
-                                 改成**写死两行**后断点恒定:
-                                   第 1 行 = 点赞 投币 收藏      (标记这个视频, 三连)
-                                   第 2 行 = 稍后再看 分享 下载   (收起来 / 传出去 / 拿走)
-                                 实测两行各自的最大宽度: 真实计数下 240, 8 位数计数下 282,
-                                 都远小于可用 351 ⇒ 任何视频都不会再换行。
-                                 ★ 两行本身就是分组, 所以原先那两条分组竖线一并删掉
-                                   (它们在第 2 行里会悬在「分享」和「下载」中间, 本来就怪)。 -->
-                            <StackPanel x:Name="ActionBar" Margin="0,14,0,0">
-                                <!-- ★★ 2026-10-06 改回**两行**(点赞 投币 收藏 / 稍后再看 分享 下载)。
-                                     一行六列试过, 两个问题都出在"只有一行"上:
-                                       ① 六个挤在 392px 里, 每个只剩 ~62px, 数字(三位数)几乎顶到边缘;
-                                       ② 点击时 PlayActionPop 放大到 1.3 倍(20px 盒 → 26px),
-                                          单行时水平方向没有富余, 弹跳溢出量会碰到相邻按钮。
-                                     两行每行只有三个 ⇒ 每个能用 90px 以上, 图标与文字都松快。
-
-                                     ★★ 图标**上下对齐**(2026-10-06 用户要求): 图标盒与文字格都设
-                                        VerticalAlignment="Center", 两者等高居中对齐。
-                                        ActionIconBox 固定 20×20, 所以一排里六个图标的基线也一致
-                                        —— 与 XAML 里"图标格必须同为 20×20"是同一个道理。 -->
-                                <Grid x:Name="ActionRowMark" VerticalAlignment="Center">
-                                    <!-- 三列等分: 每行三个按钮, 每个可用 ~130px, 远用不完
-                                         (实测最宽的「稍后再看」约 90px) ⇒ 数字与文字都不会被裁,
-                                         也不必再靠调 Padding/Margin 去抠宽度。
-                                         ★ 列宽用 "*" 而不是 Auto 是因为**文字会变**:
-                                           「稍后再看」↔「已添加」宽度不同, Auto 会让某一列
-                                           跟着变宽、把整排推着走; 等分则每列固定, 谁也不动谁。 -->
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <!-- 点赞: 点过 = 图标和数字一起变红 -->
-                                    <!-- ★ 2026-11-12: 长按 = 一键三连(点赞 + 投币 + 收藏), 见 OnTripleButtonPreviewMouseDown。
-                                         短按仍然只是点赞/取消点赞。
-                                         ★ 按钮外框那圈描边是长按反馈(见 StartLikePressProgress):
-                                           按住前 0.5 秒只做"长按确认"(不显示动画), 确认后环才开始扫,
-                                           1.5 秒扫满(合计约 2 秒)触发三连; 三连演出中三个按钮依次弹跳、
-                                           环按「点赞(红) → 投币(金) → 收藏(蓝)」换色, 随后徽章浮现并淡出。
-                                         ★ 进度环用 PressRingAdorner 画在按钮**外框**上(不参与布局);
-                                           这里 Content 里只放图标/数字和「一键三连」徽章。 -->
-                                    <Button x:Name="BtnLike" Style="{StaticResource PlayerActionBtn}" Grid.Column="0"
-                                            Click="OnLikeClick" ToolTip="点赞 (L)；长按一键三连"
-                                            PreviewMouseLeftButtonDown="OnTripleButtonPreviewMouseDown"
-                                            PreviewMouseLeftButtonUp="OnTripleButtonPreviewMouseUp"
-                                            MouseLeave="OnTripleButtonMouseLeave">
-                                        <Grid>
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <Grid x:Name="LikeIconBox" Style="{StaticResource ActionIconBox}">
-                                                    <Path Data="{StaticResource LikeIconGeometry}"
-                                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                                          Width="20" Height="20" Stretch="Uniform" VerticalAlignment="Center" />
-                                                </Grid>
-                                                <TextBlock x:Name="LikeLabel" Text="--"
-                                                           Style="{StaticResource ActionCountText}" />
-                                            </StackPanel>
-                                            <!-- 长按进度环由 PressRingAdorner 绘制在按钮外框上(不参与布局, 不会撑大按钮)。 -->
-                                            <!-- 「一键三连」徽章: 三连演出最后约 1 秒浮现在按钮上方, 之后随演出淡出。 -->
-                                            <Border x:Name="TripleComboBadge"
-                                                    HorizontalAlignment="Center" VerticalAlignment="Top"
-                                                    Margin="0,-24,0,0" Padding="8,2" CornerRadius="9"
-                                                    Background="#F43F5E" Opacity="0" IsHitTestVisible="False"
-                                                    RenderTransformOrigin="0.5,0.5">
-                                                <Border.RenderTransform>
-                                                    <ScaleTransform x:Name="TripleComboBadgeScale" ScaleX="0.8" ScaleY="0.8" />
-                                                </Border.RenderTransform>
-                                                <TextBlock Text="一键三连" FontSize="{DynamicResource Fs100}" Foreground="White" />
-                                            </Border>
-                                        </Grid>
-                                    </Button>
-                                    <!-- 投币 -->
-                                    <Button x:Name="BtnCoin" Style="{StaticResource PlayerActionBtn}"  Grid.Column="1"
-                                            Click="OnCoinClick" ToolTip="投币 (1 或 2 枚)">
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Grid x:Name="CoinIconBox" Style="{StaticResource ActionIconBox}">
-                                                <Path Data="{StaticResource CoinIconGeometry}"
-                                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                                      Width="20" Height="20" Stretch="Uniform" VerticalAlignment="Center" />
-                                            </Grid>
-                                            <TextBlock x:Name="CoinLabel" Text="--"
-                                                       Style="{StaticResource ActionCountText}" />
-                                        </StackPanel>
-                                    </Button>
-                                    <!-- 收藏 -->
-                                    <Button x:Name="BtnFavorite" Style="{StaticResource PlayerActionBtn}"  Grid.Column="2"
-                                            Click="OnFavoriteClick" ToolTip="收藏到云端收藏夹">
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Grid x:Name="FavIconBox" Style="{StaticResource ActionIconBox}">
-                                                <Path Data="{StaticResource FavoriteIconGeometry}"
-                                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                                      Width="20" Height="20" Stretch="Uniform" VerticalAlignment="Center" />
-                                            </Grid>
-                                            <TextBlock x:Name="FavLabel" Text="--"
-                                                       Style="{StaticResource ActionCountText}" />
-                                        </StackPanel>
-                                    </Button>
-                                </Grid>
-
-                                <!-- ===== 第 2 行: 稍后再看 + 传出去(分享) + 拿走(下载) ===== -->
-                                <Grid x:Name="ActionRowOther" Margin="0,2,0,0" VerticalAlignment="Center">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-
-                                <!-- 稍后再看: 点一下加入/移出 B 站账号的云端列表。
-                                         ★ 图标: 空心钟, 点亮时**只变色**(描边绑 Button.Foreground,
-                                           由 ApplyActionVisual 统一刷成该动作的蓝色)。
-                                         ★ 用户要求(2026-10-06): **不要打勾图案**, 保留时钟图标 + 跳动动画即可,
-                                           所以这里只有一个空心钟, 不再切换到"实心圆+白勾"。
-                                           ★ 旧版那两层(实心圆 LaterIconOnFill + 白勾 LaterIconOnCheck)已删除;
-                                             它们换来的代价是两个 Path 必须同步显隐, 而用户明确表示不需要勾。 -->
-                                    <Button x:Name="BtnWatchLater" Style="{StaticResource PlayerActionBtn}"  Grid.Column="0"
-                                            Click="OnWatchLaterClick" ToolTip="加入稍后再看">
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Grid x:Name="LaterIconBox" Style="{StaticResource ActionIconBox}">
-                                                <Path x:Name="LaterIcon" Style="{StaticResource ActionGlyphStroke}"
-                                                      Width="20" Height="20" Stretch="Uniform" VerticalAlignment="Center"
-                                                      Data="M3.4,12 A8.6,8.6 0 1 1 20.6,12 A8.6,8.6 0 1 1 3.4,12 Z M12,7.2 L12,12 L15.1,14" />
-                                            </Grid>
-                                            <!-- 文字**双层叠放**(稍后再看 / 已添加 叠在同一格): 宽度自动取两者
-                                                 最大值, 切换只做透明度过渡 —— 否则"已添加"比"稍后再看"少一个字,
-                                                 宽度一变后面整排按钮全被推着走(设计稿 v4 第 05 节修的就是这个 bug)。
-                                                 ★ 这对两层在两行布局下是必需的(2026-10-06 改回两行时恢复)。 -->
-                                            <Grid Margin="6,0,0,0" VerticalAlignment="Center">
-                                                <TextBlock x:Name="LaterLabelOff" Text="稍后再看"
-                                                           Style="{StaticResource ActionLabelText}" />
-                                                <TextBlock x:Name="LaterLabelOn" Text="已添加" Opacity="0"
-                                                           Style="{StaticResource ActionLabelText}" />
-                                            </Grid>
-                                        </StackPanel>
-                                    </Button>
-
-                                    <!-- 分享(复制链接): 几何取自设计稿「播放页_v4.html」的分享按钮,
-                                         用户要求"按参照方案设计"。它由两段组成:
-                                           · 箭头: 竖杆自 y15 上到 3.5, 顶端两撇
-                                           · 托盘: 开口朝上的 U 形(自 y12.5 往下, 圆角 2),
-                                             箭头竖杆伸到 y15 —— 比托盘口低 2.5, 等于"插进托盘里"
-                                         ★★★ 两段必须合并进**同一个 Path**, 不能拆成两个 Path 元素。
-                                           原因(实测验过, .probes/bd-share-real):
-                                           Stretch="Uniform" 是按**该元素自己的几何包围盒**同比缩放的。
-                                           箭头高(10.2)、托盘矮(10.1)却宽窄不同, 拆开后两者
-                                           各自算出不同的缩放比(实测渲染尺寸 13.6x16.8 vs 16.8x13.6),
-                                           结果是箭头被放大到戳穿托盘底部, 整个图标变形。
-                                           合并之后只有一个包围盒, 两段共用同一套比例 ⇒ 严丝合缝。
-                                           合并是安全的: 两段都是**只描边不填充**(Fill 透明)、
-                                            线宽与圆角完全相同, 拆开本来只是为了分组可读。
-                                            ★ 尺寸 18×18(与「下载」一致): 分享和下载是同一排的
-                                              "传出去/拿走"动作, 图标大小必须对齐(2026-10-06 用户要求)。 -->
-                                    <Button x:Name="BtnShare" Style="{StaticResource PlayerActionBtn}"  Grid.Column="1"
-                                            Click="OnCopyLinkClick" ToolTip="复制视频链接">
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Grid x:Name="ShareIconBox" Style="{StaticResource ActionIconBox}">
-                                                <Path x:Name="ShareGlyph" Width="18" Height="18"
-                                                      Stretch="Uniform" Fill="Transparent"
-                                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                                      StrokeThickness="1.7" StrokeLineJoin="Round"
-                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                      HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                      Data="M12,15 V3.5 M8.2,7.3 L12,3.5 L15.8,7.3 M4.5,12.5 V18.5 A2,2 0 0 0 6.5,20.5 H17.5 A2,2 0 0 0 19.5,18.5 V12.5" />
-                                            </Grid>
-                                            <TextBlock Text="分享" Style="{StaticResource ActionLabelText}" />
-                                        </StackPanel>
-                                    </Button>
-
-                                    <!-- 离线缓存(下载) -->
-                                    <Button x:Name="BtnCache" Style="{StaticResource PlayerActionBtn}"  Grid.Column="2"
-                                            Click="OnCacheClick" ToolTip="下载视频（可选清晰度与保存位置）">
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <!-- ★★★ 图标格必须与其它五个按钮**同为 20×20**(ActionIconBox),
-                                                 否则整颗按钮的图文会被压低 —— 这是用户报"6 个按钮没有上下对齐"的根因。
-                                                 (实测: 原来这里写死 Width/Height=18 ⇒ 图标格量成 17.6,
-                                                  图标中心 15.2 而其它五个是 14.8, 差 0.4px 肉眼可辨;
-                                                  文字中心也被推到 15.6。)
-                                                 需要"下载看起来更小一档"时, 应该缩**里面的 Path**(18px),
-                                                 而不是缩外面的 Grid —— 格子尺寸是排版基线, 不是观感参数。
-                                                 ★ 不参与弹跳: 一次性动作, 弹一下反而像"可以反复点"。
-                                                   ScaleTransform 由 PlayActionPop 按需新建(样式里放共享的会被冻结)。 -->
-                                            <Grid x:Name="CacheIconBox" Style="{StaticResource ActionIconBox}">
-                                                <Path Width="18" Height="18" Stretch="Uniform" Fill="Transparent"
-                                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                                      StrokeThickness="1.85" StrokeLineJoin="Round"
-                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                      HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                      Data="M12,3.5 L12,15 M8.2,11.3 L12,15 L15.8,11.3 M4.5,17 L4.5,19 A2,2 0 0 0 6.5,21 L17.5,21 A2,2 0 0 0 19.5,19 L19.5,17" />
-                                            </Grid>
-                                            <TextBlock Text="下载" Style="{StaticResource ActionLabelText}" />
-                                        </StackPanel>
-                                    </Button>
-                                </Grid>
-                            </StackPanel>
-
-                            <!-- Tab 简介/评论 -->
-                            <Border Margin="0,18,0,0" BorderBrush="{DynamicResource DividerBrush}"
-                                    BorderThickness="0,1,0,0" Padding="0,10,0,0">
-                                <Grid x:Name="ContentTabRow" Loaded="OnContentTabRowLoaded"
-                                      IsVisibleChanged="OnContentTabRowIsVisibleChanged">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <!-- 第 3 列给「合集」按钮: 它**不能**用 GroupName=ContentTab,
-                                             那是个动作按钮不是 tab(点了要把内容区换成合集列表, 而不是"选中某个 tab")。
-                                             也因此它必须有自己的列 —— 挤进 tab 组会把 简介/评论 这两个互斥的
-                                             tab 拆开, 用户就看不出"这两个是一组的"了。 -->
-                                        <ColumnDefinition Width="Auto" />
-                                        <!-- 第 4 列给「分P」入口(2026-10-11)。同「合集」的理由:
-                                             它是个动作按钮不是 tab, 不能进 GroupName=ContentTab。
-                                             分P 与合集会同时存在(一个分P 稿件被收进合集), 所以各占一列,
-                                             不挤成同一个入口 —— 用户分不清"点这条是换稿件还是换段落"。 -->
-                                        <ColumnDefinition Width="Auto" />
-                                        <!-- 第 5 列给「播放顺序」入口(2026-12-06): 仅在「播放全部」会话期间显示,
-                                             此时「合集」「分P」两个入口隐藏(互斥), 这一行不会挤爆 400px 信息栏。 -->
-                                        <ColumnDefinition Width="Auto" />
-                                        <!-- ★ 2026-11-05: 原来这里还有第 6 列 `*` 给「返回评论列表」,
-                                             那个按钮已搬到**右下角悬浮工具列**(见文件末尾 CommentFabBar),
-                                             所以这一列连同它的占位一起删掉 —— tab 行现在只有五个
-                                             动作/tab 入口, 全部靠左排, 不再有一个"撑满剩余宽度"的空列。 -->
-                                    </Grid.ColumnDefinitions>
-                                    <RadioButton x:Name="TabIntro" Grid.Column="0" GroupName="ContentTab"
-                                                 Style="{StaticResource PlayerContentTabStyle}" Content="简介"
-                                                 Checked="TabIntro_Checked" Click="OnContentTabClick" />
-                                    <!-- 「评论」tab = 文字 + 评论总数小标签(2026-11-22)。
-                                         ★ 为什么不用 Content="评论" 再另找位置贴标签: 进「评论详情」时
-                                           代码会把文案改成「评论详情」(见 ShowCommentDetail / CloseCommentDetail),
-                                           写 Content 字符串会把整个内容换掉, 标签跟着消失。改成模板内的
-                                           TextBlock 后, 只改文字, 标签留在原处。
-                                         ★ 标签底色用 ControlFillDefaultBrush(浅灰, 两套主题各自成立),
-                                           文字 11px 次要色: 它只是"看一眼有多少条"的辅助信息,
-                                           不能和 15px 的 tab 文字抢焦点。
-                                         ★ 数字为 0 / 未知时整个标签 Collapsed(0 条不是有用信息,
-                                           而"0"挂在 tab 上反而像没加载出来)。 -->
-                                    <RadioButton x:Name="TabComments" Grid.Column="1" GroupName="ContentTab"
-                                                 Style="{StaticResource PlayerContentTabStyle}"
-                                                 Checked="TabComments_Checked" Click="OnContentTabClick">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock x:Name="TabCommentsText" Text="评论" FontSize="{DynamicResource Fs150}"
-                                                       VerticalAlignment="Center"
-                                                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
-                                            <Border x:Name="CommentCountBadge" Visibility="Collapsed"
-                                                    Background="{DynamicResource ControlFillDefaultBrush}"
-                                                    CornerRadius="7" Padding="5,1" Margin="6,0,0,0"
-                                                    VerticalAlignment="Center" IsHitTestVisible="False">
-                                                <TextBlock x:Name="CommentCountBadgeText" Text="0" FontSize="{DynamicResource Fs110}"
-                                                           FontWeight="Normal" LineHeight="{DynamicResource Lh140}"
-                                                           VerticalAlignment="Center"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
-                                            </Border>
-                                        </StackPanel>
-                                    </RadioButton>
-                                    <!-- 视频合集入口(2026-10-02 新增; 2026-10-03 改成与 简介/评论 统一风格):
-                                         无合集的视频整个按钮**隐藏**(不是禁用) —— 右侧信息栏只有 400px,
-                                         一个常年灰着的按钮既占位又像是坏了, 而 B 站自己在没有合集时也不给入口。
-                                         ★ 用 ContentActionTabStyle: 与旁边两个 tab 完全同款的字号(15)/内边距(4,6)/
-                                           悬停色, 并带同款下划线(展开时点亮) —— 见 Styles.xaml 里该样式的说明。
-                                           ★ 2026-10-03 用户要求"与简介评论区的按钮统一风格, 并且就在他们的右边,
-                                             不要隔那么远": 原来用 SubtleButtonStyle + 额外 Margin/Padding,
-                                             视觉上是另一套语言、还被推远了 10px。现在那两笔已去掉。
-                                         文案用显式 TextBlock 并绑到按钮 Foreground: 全局那个隐式 TextBlock 样式
-                                         带 Foreground setter, 优先级高于继承, 直接写 Content="合集" 是改不动颜色的
-                                         (面板展开时要把它点亮成强调色)。 -->
-                                    <Button x:Name="BtnSeason" Grid.Column="2" Visibility="Collapsed"
-                                            Style="{StaticResource ContentActionTabStyle}"
-                                            HorizontalAlignment="Left" VerticalAlignment="Center"
-                                            Click="OnSeasonToggleClick"
-                                            ToolTip="查看/收起视频合集">
-                                        <!-- ★ x:Name: 番剧走同一块面板, 入口文案要改成「选集」
-                                             (见 UpdateSeasonButtonState —— 番剧没有"合集"这个概念)。 -->
-                                        <TextBlock x:Name="BtnSeasonText" Text="合集" FontSize="{DynamicResource Fs150}"
-                                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                                    </Button>
-                                    <!-- 分P 入口(2026-10-11 新增, 用户报「纪录片等影视无法选集」时加的)。
-                                         ★ 与「合集」是**两回事**, 入口分开给:
-                                           合集 = 多个独立稿件, 换集要换 bvid;
-                                           分P = 同一个稿件切成几段, 换段只换 cid。
-                                         ★ 单P 视频整个按钮隐藏(Visibility=Collapsed, 同「合集」的理由):
-                                           pages 里永远有 1 项, 判 Count > 1 才知道是不是真分P。
-                                         ★ 文案随播放位置变成 "分P 12/40" —— 40 段的纪录片只靠弹层
-                                           里的高亮, 用户根本不知道自己在第几段。 -->
-                                    <Button x:Name="BtnPages" Grid.Column="3" Visibility="Collapsed"
-                                            Style="{StaticResource ContentActionTabStyle}"
-                                            HorizontalAlignment="Left" VerticalAlignment="Center"
-                                            Click="OnPagesToggleClick"
-                                            ToolTip="查看/切换分P">
-                                        <TextBlock x:Name="BtnPagesText" Text="分P" FontSize="{DynamicResource Fs150}"
-                                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                                    </Button>
-                                    <!-- 「播放顺序」入口(2026-12-06): 只在「播放全部」会话期间出现, 与「合集/分P」互斥。
-                                         点开是和合集同款的浮层列表, 可自由选一条继续按顺序播放。
-                                         ★ 用 ContentActionTabStyle: 与旁边入口完全同款的字号/内边距/悬停与下划线。 -->
-                                    <Button x:Name="BtnPlayOrder" Grid.Column="4" Visibility="Collapsed"
-                                            Style="{StaticResource ContentActionTabStyle}"
-                                            HorizontalAlignment="Left" VerticalAlignment="Center"
-                                            Click="OnPlayOrderToggleClick"
-                                            ToolTip="查看/收起播放顺序">
-                                        <TextBlock x:Name="BtnPlayOrderText" Text="播放顺序" FontSize="{DynamicResource Fs150}"
-                                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                                    </Button>
-                                    <!-- ★ 2026-11-05 「返回评论列表」从这里搬走了:
-                                         原来它贴在「评论详情」tab 右边, 结果**压在「热门 / 时间」排序按钮上**
-                                         (用户截图: 按钮和它的 tooltip 把排序入口整个盖住, 排序点不到)。
-                                         现在搬到右下角悬浮工具列(见文件末尾 CommentFabBar),
-                                         做成 38×38 的返回箭头图标按钮 —— 既不遮排序, 也和首页/分区页
-                                         的右下角工具列是同一套观感。
-                                         ★ 事件处理器 OnCommentDetailBack 没变, 只是位置换了。 -->
-
-                                    <!-- ============ 共享滑动横条(2026-11-21) ============
-                                         简介/评论的下划线**只有这一条**, 由代码(UpdateContentTabIndicator)
-                                         把它挪到当前选中的 tab 正下方, 切 tab 时做 220ms 缓动滑动。
-                                         ★ 叠在两个 tab 之上(z 序在最后), 高度 2 / 底边 -1 与原来各自
-                                           template 里的下划线完全同款, 静止时看不出区别。
-                                         ★ 宽度与 X 都由代码按 tab 的**实测宽度/坐标**写:
-                                           文字从「评论」变成「评论详情」时横条也要跟着变长。
-                                         ★ IsHitTestVisible=False: 它只是指示器, 不能挡 tab 的点击。 -->
-                                    <Border x:Name="ContentTabIndicator"
-                                            Grid.Column="0" Grid.ColumnSpan="2"
-                                            Height="2" HorizontalAlignment="Left" VerticalAlignment="Bottom"
-                                            Margin="0,0,0,-1"
-                                            Background="{DynamicResource AccentBrush}"
-                                            IsHitTestVisible="False">
-                                        <Border.RenderTransform>
-                                            <TranslateTransform x:Name="ContentTabIndicatorShift" />
-                                        </Border.RenderTransform>
-                                    </Border>
-                                </Grid>
-                            </Border>
-
-                            <!-- ============ 分P 弹层(点「分P」滑出, 2026-10-11 新增) ============
-                                 ★ 它挂在上面那个 Border **外面**(是同一个 StackPanel 里的兄弟),
-                                   不是 Border 的子级 —— Border 只接受一个子级, 塞进去直接编译不过;
-                                   而且 Popup 本身不参与布局, 放哪儿都不占地方。
-                                 ★ 为什么用 Popup 而不是复用合集那套"盖住信息栏的浮层 Grid":
-                                       分P 与合集**能同时存在**(一个分P 稿件被收进合集是常态),
-                                       两个浮层会直接盖在一起, 用户只能操作最上面那个 ——
-                                       于是"合集和分P 只能二选一", 那是错的。
-                                       改成挂在按钮下方的 Popup 后, 合集面板开着时点分P
-                                       能看见"当前 P"再决定, 两边信息都在。
-                                     ★ Popup 是独立 HWND, 不必担心盖住 VideoView 的 airspace
-                                       (合集面板当年为这个才改用 Grid)。位置在代码里摆
-                                       (见 PlayerWindow.Ctor.cs 与 PositionPagesPopupAtButton):
-                                       锚点是**不滚动**的 InfoContentHost, 打开时再按「分P」按钮的
-                                       当前屏幕坐标算偏移 —— 直接锚在按钮上会被 ScrollViewer
-                                       带着一起滚(用户报"分P 面板随滚轮向下移动")。
-                                     ★ MaxHeight 必填: 40 个 P 的纪录片不封顶的话弹层会顶出屏幕。 -->
-                                <Popup x:Name="PagesPopup" StaysOpen="False" AllowsTransparency="True"
-                                       PopupAnimation="Fade" Closed="OnPagesPopupClosed">
-                                    <Border Background="{DynamicResource OverlaySurfaceBrush}"
-                                            CornerRadius="10" BorderThickness="1"
-                                            BorderBrush="{DynamicResource FlyoutBorderBrush}"
-                                            Width="300" MaxHeight="420">
-                                        <Border.Effect>
-                                            <DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.3"
-                                                              Direction="270" Color="#000000" />
-                                        </Border.Effect>
-                                        <Grid>
-                                            <Grid.RowDefinitions>
-                                                <RowDefinition Height="Auto" />
-                                                <RowDefinition Height="*" />
-                                            </Grid.RowDefinitions>
-                                            <TextBlock x:Name="PagesMetaText" Grid.Row="0" Text="共 0 个分P"
-                                                       Style="{StaticResource MetaTextStyle}"
-                                                       Margin="14,11,14,7" />
-                                            <!-- ListBox 而非 ItemsControl: 靠 SelectedItem 给"正在播的那一段"高亮,
-                                                 打开时由代码滚到当前段并居中(见 OnPagesToggleClick)。
-                                                 ★ 2026-11-28 补 ScrollUnit=Pixel: 不设时 VerticalOffset /
-                                                   ViewportHeight 的单位是**条目**, 按像素算的居中公式会算错
-                                                   (合集列表 PlayerWindow.xaml 里早就设了, 这里漏了)。
-                                                 像素滚动下滚轮也交给全局 WheelScroll 统一平滑。 -->
-                                            <ListBox x:Name="PagesList" Grid.Row="1"
-                                                     Background="Transparent" BorderThickness="0"
-                                                     Padding="8,0,8,8"
-                                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                                     ScrollViewer.CanContentScroll="True"
-                                                     VirtualizingPanel.IsVirtualizing="True"
-                                                     VirtualizingPanel.VirtualizationMode="Recycling"
-                                                     VirtualizingPanel.ScrollUnit="Pixel"
-                                                     SelectionChanged="OnPageSelected">
-                                                <ListBox.ItemContainerStyle>
-                                                    <Style TargetType="ListBoxItem">
-                                                        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-                                                        <Setter Property="Padding" Value="0" />
-                                                        <Setter Property="Margin" Value="0,0,0,2" />
-                                                        <Setter Property="Cursor" Value="Hand" />
-                                                        <Setter Property="Template">
-                                                            <Setter.Value>
-                                                                <ControlTemplate TargetType="ListBoxItem">
-                                                                    <Border x:Name="Bd" Background="Transparent"
-                                                    CornerRadius="7" Padding="7,6">
-                                                <ContentPresenter />
-                                            </Border>
-                                                                    <ControlTemplate.Triggers>
-                                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                                            <Setter TargetName="Bd" Property="Background"
-                                                                                    Value="{DynamicResource ControlFillHoverBrush}" />
-                                                                        </Trigger>
-                                                                        <Trigger Property="IsSelected" Value="True">
-                                                                            <Setter TargetName="Bd" Property="Background"
-                                                                                    Value="{DynamicResource AccentSoftFillBrush}" />
-                                                                        </Trigger>
-                                                                    </ControlTemplate.Triggers>
-                                                                </ControlTemplate>
-                                                            </Setter.Value>
-                                                        </Setter>
-                                                    </Style>
-                                                </ListBox.ItemContainerStyle>
-                                                <ListBox.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <Grid>
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="Auto" />
-                                                                <ColumnDefinition Width="*" />
-                                                                <ColumnDefinition Width="Auto" />
-                                                            </Grid.ColumnDefinitions>
-                                                            <!-- P 序号: 固定 30px 右对齐, 标题再长也不会把序号顶得忽左忽右 -->
-                                                            <TextBlock Grid.Column="0" Text="{Binding Page}" MinWidth="30"
-                                                                       TextAlignment="Right" FontSize="{DynamicResource Fs120}"
-                                                                       Margin="0,0,10,0" VerticalAlignment="Center"
-                                                                       Foreground="{DynamicResource TextTertiaryBrush}" />
-                                                            <!-- DisplayTitle: part 为空时退回 "P{序号}", 不会出现空白行 -->
-                                                            <TextBlock Grid.Column="1" Text="{Binding DisplayTitle}"
-                                                                       FontSize="{DynamicResource Fs125}" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}"
-                                                                       MaxHeight="{DynamicResource Mh17x2}" TextTrimming="CharacterEllipsis"
-                                                                       VerticalAlignment="Center"
-                                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
-                                                            <TextBlock Grid.Column="2" Text="{Binding Duration}"
-                                                                       FontSize="{DynamicResource Fs110}" Margin="10,0,0,0"
-                                                                       VerticalAlignment="Center"
-                                                                       Foreground="{DynamicResource TextTertiaryBrush}" />
-                                                        </Grid>
-                                                    </DataTemplate>
-                                                </ListBox.ItemTemplate>
-                                            </ListBox>
-                                        </Grid>
-                                    </Border>
-                                </Popup>
-
-                            <Grid Margin="0,12,0,0" MinHeight="120">
-                                <StackPanel x:Name="IntroPanel">
-                                    <!-- 视频标签(2026-11-20, issue #98): 属于「简介」内容的一部分 ——
-                                         切到「评论」/「合集」时随简介一起隐藏。
-                                         ★ 2026-11-20 用户要求移到这里并加底衬: TagChipStyle 常态就有浅底
-                                           (与搜索历史的词条胶囊同一个样式), 不再像纯文字按钮那样"飘"在正文上。
-                                         ★ 接口异步取, 取不到就隐藏整块; 点击 = 用 BiliDesk 自己的搜索页搜这个标签
-                                           (不打开内置浏览器, 结果直接是原生视频卡片)。 -->
-                                    <ItemsControl x:Name="TagList" Margin="0,0,0,10" Visibility="Collapsed">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <WrapPanel />
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Button Content="{Binding}" Tag="{Binding}"
-                                                        Style="{StaticResource TagChipStyle}"
-                                                        Padding="10,4" FontSize="{DynamicResource Fs110}" Margin="0,0,6,6"
-                                                        ToolTip="在 BiliDesk 中搜索该标签"
-                                                        Click="OnTagClick" />
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <!-- ============ 简介(2026-10-12 加折叠) ============
-                                         ★ 折叠是**给下面的「相关视频」让位置**: 很多 UP 主的简介
-                                           动辄几百字, 不折的话右半屏全被它吃掉,
-                                           用户得滚很久才看得到推荐列表。
-                                         ★ 所以这个折叠与「显示相关视频」开关联动(2026-11-16):
-                                           关掉相关视频 ⇒ 简介整段展开, 连展开按钮都不显示
-                                           (见 DescFoldPolicy / UpdateDescFold)。
-                                         ★ MaxHeight 判据选的是"折起来大约 6 行"(12px 字号 + 行高):
-                                           低于它就没必要折, 多出的展开按钮是纯噪音。 -->
-                                    <!-- ★ 2026-11-14 换掉原来的只读 TextBox: 简介里的链接要能点,
-                                         而 TextBox 放不了 Hyperlink。LinkText 是只读 RichTextBox,
-                                         保留拖选/Ctrl+C/右键复制与"高度由内容撑开", 只是多了链接识别。 -->
-                                    <controls:LinkText x:Name="DescText"
-                                             Background="Transparent" BorderThickness="0" Padding="0"
-                                             Foreground="{DynamicResource TextSecondaryBrush}"
-                                             MentionForeground="{DynamicResource AccentTextBrush}"
-                                             FontSize="{DynamicResource Fs120}" Cursor="IBeam"
-                                             Text="加载中…"
-                                             MaxHeight="{StaticResource DescCollapsedHeight}" />
-                                    <!-- 展开/收起(2026-10-12 用户要求"加粗、居中、加展开/收起符号";
-                                         2026-11-28 箭头统一成矢量, 见 FoldChevronStyle):
-                                         ★ 加粗 + 居中: 它是简介的唯一操作入口, 之前是 12px 普通体
-                                           靠左, 夹在一大段灰色正文里几乎看不见。
-                                         ★ 箭头用 FoldChevronStyle 的矢量 chevron, **只翻转不换形**:
-                                           之前是 ⌄/⌃ 两个不同字符, 行框高度/基线不同,
-                                           切换时整行会轻微上下跳(而且字形墨迹偏左上, 看着歪)。
-                                         ★ 箭头与文案仍是**同一次调用**里一起写的(见 ApplyDescFoldText):
-                                           分两处写早晚会漏掉一个, 出现"文字说收起、箭头还朝下"。
-                                         ★ 显式给 Foreground(局部值): 全局隐式 TextBlock 样式带
-                                           Foreground setter, 会吃掉继承来的颜色。
-                                         ★ 文案与箭头都用**普通主文字色**, 不用强调色
-                                           (2026-11-28 用户要求"去除主题色, 改为普通颜色"):
-                                           它是功能操作, 不该跟着主题色走。箭头那边由
-                                           FoldChevronStyle 自己给 TextPrimaryBrush, 与文案同色。 -->
-                                    <Button x:Name="BtnDescFold" Style="{StaticResource LinkButtonStyle}"
-                                            HorizontalAlignment="Center" Padding="6,4,6,4"
-                                            Margin="0,4,0,0"
-                                            Visibility="Collapsed" Click="OnDescFoldClick"
-                                            ToolTip="展开完整简介">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Path x:Name="BtnDescFoldGlyph"
-                                                  Style="{StaticResource FoldChevronStyle}"
-                                                  Margin="0,0,5,0" />
-                                            <TextBlock x:Name="BtnDescFoldLabel" Text="展开简介"
-                                                       FontSize="{DynamicResource Fs125}" FontWeight="SemiBold"
-                                                       VerticalAlignment="Center"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
-                                        </StackPanel>
-                                    </Button>
-
-                                    <!-- ============ 相关视频(2026-10-12 新增) ============
-                                         ★ 位置在简介**下方**(用户指定), 所以上面那段折叠
-                                           是为它腾位置的 —— 两者是配套改动, 不是两件独立的事。
-                                         ★ 与简介同属 IntroPanel: 切到「评论」tab 时整块一起隐藏
-                                           (相关视频是"这个视频的补充信息", 不是评论的一部分),
-                                           放在 IntroPanel 里就不必再单独写一遍可见性联动。
-                                         ★ 一行一个视频(用户指定): 卡片横排会挤在 400px 的信息栏里,
-                                           标题会被压成两三行, 反而看不清"这是哪个视频"。 -->
-                                    <StackPanel x:Name="RelatedPanel" Visibility="Collapsed" Margin="0,16,0,0">
-                                        <Border BorderBrush="{DynamicResource DividerBrush}"
-                                                BorderThickness="0,1,0,0" Padding="0,12,0,0">
-                                            <DockPanel>
-                                                <StackPanel DockPanel.Dock="Right"
-                                                            Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <controls:LoadingRing x:Name="RelatedLoadingRing"
-                                                                          Width="12" Height="12"
-                                                                          Visibility="Collapsed" />
-                                                    <TextBlock x:Name="RelatedHint" FontSize="{DynamicResource Fs110}"
-                                                               Style="{StaticResource MetaTextStyle}"
-                                                               Margin="6,0,0,0" Text="" />
-                                                </StackPanel>
-                                                <TextBlock Text="相关视频" FontSize="{DynamicResource Fs130}" FontWeight="SemiBold"
-                                                           Style="{StaticResource MetaTextStyle}"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
-                                            </DockPanel>
+                                        <TextBlock x:Name="TabCommentsText" Text="评论" FontSize="{DynamicResource Fs150}"
+                                                   VerticalAlignment="Center"
+                                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                                        <Border x:Name="CommentCountBadge" Visibility="Collapsed"
+                                                Background="Transparent" Margin="5,1,0,0" VerticalAlignment="Center"
+                                                IsHitTestVisible="False">
+                                            <TextBlock x:Name="CommentCountBadgeText" Text="0" FontSize="{DynamicResource Fs120}"
+                                                       FontWeight="Normal" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource TextTertiaryBrush}" />
                                         </Border>
+                                    </StackPanel>
+                                </RadioButton>
+                                <!-- 共享滑动横条: 只覆盖两个 tab 列, X/宽度由 UpdateContentTabIndicator 按实测几何写。 -->
+                                <Border x:Name="ContentTabIndicator"
+                                        Grid.Column="0" Grid.ColumnSpan="2"
+                                        Height="2" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                        Margin="0,0,0,0"
+                                        Background="{DynamicResource AccentBrush}"
+                                        IsHitTestVisible="False">
+                                    <Border.RenderTransform>
+                                        <TranslateTransform x:Name="ContentTabIndicatorShift" />
+                                    </Border.RenderTransform>
+                                </Border>
+                            </Grid>
+                        </Border>
+
+                        <ScrollViewer x:Name="InfoScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                                      Style="{StaticResource OverlayScrollViewerStyle}"
+                                      ScrollChanged="OnInfoScrollChanged">
+                            <!-- 展开铺满窗口时内容列限宽 688(含两侧 16 边距 = 720), 平铺时自然占满 400 逻辑宽。 -->
+                            <StackPanel x:Name="InfoContent" MaxWidth="688" Margin="16,0,16,24">
+                                <Grid>
+                                    <StackPanel x:Name="IntroPanel">
+                                        <!-- ===== 摘要区(随简介 tab 滚动) ===== -->
+                                        <StackPanel x:Name="IntroSummary" Margin="0,14,0,0">
+                                            <!-- UP 主(提到标题之前, 对齐 BiliSail): 头像 42 + 名字/数据 + 关注 -->
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border x:Name="UpAvatarBox" Grid.Column="0" Width="42" Height="42"
+                                                        CornerRadius="21" Background="{DynamicResource AccentSoftFillBrush}"
+                                                        Cursor="Hand" ToolTip="进入 UP 主主页"
+                                                        MouseLeftButtonUp="OnUpAvatarClick">
+                                                    <Border.ContextMenu>
+                                                        <ContextMenu>
+                                                            <MenuItem Header="查看头像大图" Click="OnViewUpAvatar">
+                                                                <MenuItem.Icon>
+                                                                    <TextBlock Text="&#xE8A7;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                                               FontSize="13" VerticalAlignment="Center" />
+                                                                </MenuItem.Icon>
+                                                            </MenuItem>
+                                                            <MenuItem Header="下载头像到本地" Click="OnDownloadUpAvatar">
+                                                                <MenuItem.Icon>
+                                                                    <TextBlock Text="&#xE896;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                                               FontSize="13" VerticalAlignment="Center" />
+                                                                </MenuItem.Icon>
+                                                            </MenuItem>
+                                                        </ContextMenu>
+                                                    </Border.ContextMenu>
+                                                    <TextBlock x:Name="UpAvatarFallback" Text="&#xE77B;"
+                                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="20"
+                                                               Foreground="{DynamicResource AccentTextBrush}"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock x:Name="UpNameText" FontSize="{DynamicResource Fs140}" FontWeight="SemiBold" Text="UP 主"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               Cursor="Hand" ToolTip="进入 UP 主主页"
+                                                               MouseLeftButtonUp="OnUpAvatarClick" Background="Transparent" />
+                                                    <TextBlock x:Name="UpDescText" Style="{StaticResource MetaTextStyle}" Text="" Margin="0,2,0,0"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                                <Button Grid.Column="2" x:Name="BtnFollow" Style="{StaticResource PlayerFollowButtonStyle}"
+                                                        Click="OnFollowClick" Padding="12,4" VerticalAlignment="Center"
+                                                        Tag="follow" ToolTip="关注/取消关注">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock x:Name="FollowLabel" Text="+ 关注" FontSize="{DynamicResource Fs120}" Margin="0" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </Grid>
+
+                                            <!-- 标题 + 展开简介: 标题完整换行(只读 TextBox, 保留拖选复制);
+                                                 「展开简介」紧贴标题右侧、顶对齐, 点击后在操作栏下方展开正文与标签。 -->
+                                            <Grid x:Name="TitleRow" Margin="0,10,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox x:Name="VideoTitleText" Grid.Column="0" FontSize="{DynamicResource Fs160}" FontWeight="SemiBold"
+                                                         TextWrapping="Wrap" Text="视频标题"
+                                                         IsReadOnly="True" IsReadOnlyCaretVisible="False"
+                                                         IsTabStop="False" Cursor="IBeam"
+                                                         Background="Transparent" BorderThickness="0" Padding="0"
+                                                         Foreground="{DynamicResource TextPrimaryBrush}"
+                                                         TextOptions.TextFormattingMode="Ideal"
+                                                         VerticalScrollBarVisibility="Disabled"
+                                                         HorizontalScrollBarVisibility="Disabled" />
+                                                <Button x:Name="BtnDescFold" Grid.Column="1" Style="{StaticResource DescFoldButtonStyle}"
+                                                        VerticalAlignment="Top" Margin="8,2,0,0" Padding="4,2"
+                                                        Visibility="Collapsed" Click="OnDescFoldClick"
+                                                        ToolTip="展开简介">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock x:Name="BtnDescFoldLabel" Text="展开简介"
+                                                                   FontSize="{DynamicResource Fs120}" FontWeight="SemiBold"
+                                                                   VerticalAlignment="Center"
+                                                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                        <Path x:Name="BtnDescFoldGlyph" Style="{StaticResource FoldChevronStyle}"
+                                                              Margin="4,0,0,0" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </Grid>
+
+                                            <!-- 数据行: 图标 + 文本, 去掉组间圆点(参考图); 仍用 WrapPanel 给大字号兜底。 -->
+                                            <WrapPanel x:Name="MetaRow" Orientation="Horizontal" Margin="0,7,0,0">
+                                                <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
+                                                    <Path Data="{StaticResource VideoPlayStatIconGeometry}"
+                                                          Fill="{DynamicResource TextSecondaryBrush}"
+                                                          Width="15" Height="13" Stretch="Uniform"
+                                                          VerticalAlignment="Center" IsHitTestVisible="False" />
+                                                    <TextBlock x:Name="ViewCountText" Style="{StaticResource MetaTextStyle}"
+                                                               Text="--" Margin="4,0,0,0" />
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
+                                                    <Path Data="{StaticResource VideoDanmakuStatIconGeometry}"
+                                                          Fill="{DynamicResource TextSecondaryBrush}"
+                                                          Width="15" Height="13" Stretch="Uniform"
+                                                          VerticalAlignment="Center" IsHitTestVisible="False" />
+                                                    <TextBlock x:Name="DanmakuCountText" Style="{StaticResource MetaTextStyle}"
+                                                               Text="--" Margin="4,0,0,0" />
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
+                                                    <Path Data="M8,1.5 A6.5,6.5 0 1 1 7.99,1.5 M8,4.6 L8,8.2 L10.6,9.6"
+                                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.4"
+                                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                          Fill="Transparent" Width="14" Height="14" Stretch="Uniform"
+                                                          VerticalAlignment="Center" IsHitTestVisible="False" />
+                                                    <TextBlock x:Name="PubDateText" Style="{StaticResource MetaTextStyle}" Text="--" Margin="4,0,0,0" />
+                                                </StackPanel>
+                                                <StackPanel x:Name="OnlineWatchersPanel" Orientation="Horizontal" Visibility="Collapsed">
+                                                    <TextBlock x:Name="OnlineWatchersText" Style="{StaticResource MetaTextStyle}"
+                                                               Text="" ToolTip="当前正在观看该视频的人数（约每 30 秒刷新）" />
+                                                </StackPanel>
+                                            </WrapPanel>
+
+                                            <!-- 操作栏(2026-12-19 单行六项, 参考 BiliSail):
+                                                 图标在上、计数/短标签在下, 等宽六列; 列宽只随容器均分,
+                                                 不随计数长度漂移。字号 ≥130% 时由 ApplyActionBarLayout 整条切成 3×2。
+                                                 固定色相、hover 预览、长按三连、稍后再看双层文字全部保留。 -->
+                                            <UniformGrid x:Name="ActionGrid" Margin="0,8,0,0"
+                                                         Rows="1" Columns="6">
+                                                <!-- 点赞: 点过 = 图标和数字一起变红; 长按一键三连 -->
+                                                <Button x:Name="BtnLike" Style="{StaticResource PlayerActionBtn}"
+                                                        Click="OnLikeClick" ToolTip="点赞 (L)；长按一键三连"
+                                                        PreviewMouseLeftButtonDown="OnTripleButtonPreviewMouseDown"
+                                                        PreviewMouseLeftButtonUp="OnTripleButtonPreviewMouseUp"
+                                                        MouseLeave="OnTripleButtonMouseLeave">
+                                                    <Grid>
+                                                        <StackPanel Orientation="Vertical" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                            <Grid x:Name="LikeIconBox" Style="{StaticResource ActionIconBox}">
+                                                                <Path Data="{StaticResource LikeIconGeometry}"
+                                                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                                      Width="20" Height="20" Stretch="Uniform" VerticalAlignment="Center" />
+                                                            </Grid>
+                                                            <TextBlock x:Name="LikeLabel" Text="--" Style="{StaticResource ActionCaptionText}" />
+                                                        </StackPanel>
+                                                        <!-- 「一键三连」徽章: 三连演出最后约 1 秒浮现在按钮上方。
+                                                             挂在 0×0 Canvas 里: Canvas 子元素不参与 DesiredSize, 否则 60 多宽的徽章
+                                                             会把单行 61 DIP 宽的点赞按钮撑出"内容被裁"的假象(布局探针实测)。 -->
+                                                        <Canvas Width="0" Height="0" HorizontalAlignment="Center" VerticalAlignment="Top"
+                                                                IsHitTestVisible="False">
+                                                            <Border x:Name="TripleComboBadge"
+                                                                    Canvas.Left="-41" Canvas.Top="-24"
+                                                                    Width="82" Padding="8,2" CornerRadius="9"
+                                                                    Background="#F43F5E" Opacity="0"
+                                                                    RenderTransformOrigin="0.5,0.5">
+                                                                <Border.RenderTransform>
+                                                                    <ScaleTransform x:Name="TripleComboBadgeScale" ScaleX="0.8" ScaleY="0.8" />
+                                                                </Border.RenderTransform>
+                                                                <TextBlock Text="一键三连" FontSize="{DynamicResource Fs100}" Foreground="White"
+                                                                           HorizontalAlignment="Center" />
+                                                            </Border>
+                                                        </Canvas>
+                                                    </Grid>
+                                                </Button>
+                                                <!-- 投币 -->
+                                                <Button x:Name="BtnCoin" Style="{StaticResource PlayerActionBtn}"
+                                                        Click="OnCoinClick" ToolTip="投币 (1 或 2 枚)">
+                                                    <StackPanel Orientation="Vertical" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                        <Grid x:Name="CoinIconBox" Style="{StaticResource ActionIconBox}">
+                                                            <Path Data="{StaticResource CoinIconGeometry}"
+                                                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                                  Width="20" Height="20" Stretch="Uniform" VerticalAlignment="Center" />
+                                                        </Grid>
+                                                        <TextBlock x:Name="CoinLabel" Text="--" Style="{StaticResource ActionCaptionText}" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <!-- 收藏 -->
+                                                <Button x:Name="BtnFavorite" Style="{StaticResource PlayerActionBtn}"
+                                                        Click="OnFavoriteClick" ToolTip="收藏到云端收藏夹">
+                                                    <StackPanel Orientation="Vertical" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                        <Grid x:Name="FavIconBox" Style="{StaticResource ActionIconBox}">
+                                                            <Path Data="{StaticResource FavoriteIconGeometry}"
+                                                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                                  Width="20" Height="20" Stretch="Uniform" VerticalAlignment="Center" />
+                                                        </Grid>
+                                                        <TextBlock x:Name="FavLabel" Text="--" Style="{StaticResource ActionCaptionText}" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <!-- 稍后再看: 空心钟, 点亮只变色; 文案双层叠放(稍后再看 / 已添加)保持宽度稳定。 -->
+                                                <Button x:Name="BtnWatchLater" Style="{StaticResource PlayerActionBtn}"
+                                                        Click="OnWatchLaterClick" ToolTip="加入稍后再看">
+                                                    <StackPanel Orientation="Vertical" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                        <Grid x:Name="LaterIconBox" Style="{StaticResource ActionIconBox}">
+                                                            <Path x:Name="LaterIcon" Style="{StaticResource ActionGlyphStroke}"
+                                                                  Width="20" Height="20" Stretch="Uniform" VerticalAlignment="Center"
+                                                                  Data="M3.4,12 A8.6,8.6 0 1 1 20.6,12 A8.6,8.6 0 1 1 3.4,12 Z M12,7.2 L12,12 L15.1,14" />
+                                                        </Grid>
+                                                        <Grid Margin="0,3,0,0" HorizontalAlignment="Center">
+                                                            <TextBlock x:Name="LaterLabelOff" Text="稍后再看"
+                                                                       Style="{StaticResource ActionCaptionText}" Margin="0" />
+                                                            <TextBlock x:Name="LaterLabelOn" Text="已添加" Opacity="0"
+                                                                       Style="{StaticResource ActionCaptionText}" Margin="0" />
+                                                        </Grid>
+                                                    </StackPanel>
+                                                </Button>
+                                                <!-- 分享(复制链接): 箭头 + 托盘合并成一个 Path, 原因见原注释(Stretch 包围盒)。 -->
+                                                <Button x:Name="BtnShare" Style="{StaticResource PlayerActionBtn}"
+                                                        Click="OnCopyLinkClick" ToolTip="复制视频链接">
+                                                    <StackPanel Orientation="Vertical" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                        <Grid x:Name="ShareIconBox" Style="{StaticResource ActionIconBox}">
+                                                            <Path x:Name="ShareGlyph" Width="20" Height="20"
+                                                                  Stretch="Uniform" Fill="Transparent"
+                                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                                  StrokeThickness="1.7" StrokeLineJoin="Round"
+                                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                  Data="M12,15 V3.5 M8.2,7.3 L12,3.5 L15.8,7.3 M4.5,12.5 V18.5 A2,2 0 0 0 6.5,20.5 H17.5 A2,2 0 0 0 19.5,18.5 V12.5" />
+                                                        </Grid>
+                                                        <TextBlock x:Name="ShareLabel" Text="分享" Style="{StaticResource ActionCaptionText}" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <!-- 下载(离线缓存) -->
+                                                <Button x:Name="BtnCache" Style="{StaticResource PlayerActionBtn}"
+                                                        Click="OnCacheClick" ToolTip="下载视频（可选清晰度与保存位置）">
+                                                    <StackPanel Orientation="Vertical" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                        <Grid x:Name="CacheIconBox" Style="{StaticResource ActionIconBox}">
+                                                            <Path Width="20" Height="20" Stretch="Uniform" Fill="Transparent"
+                                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                                  StrokeThickness="1.85" StrokeLineJoin="Round"
+                                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                  Data="M12,3.5 L12,15 M8.2,11.3 L12,15 L15.8,11.3 M4.5,17 L4.5,19 A2,2 0 0 0 6.5,21 H17.5 A2,2 0 0 0 19.5,19 L19.5,17" />
+                                                        </Grid>
+                                                        <TextBlock x:Name="CacheLabel" Text="下载" Style="{StaticResource ActionCaptionText}" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </UniformGrid>
+
+                                            <!-- 摘要与下方内容之间的一条细分隔线 -->
+                                            <Border x:Name="IntroSummaryDivider" Height="1" Margin="0,12,0,0"
+                                                    Background="{DynamicResource DividerBrush}" />
+                                        </StackPanel>
+
+                                        <!-- ===== 简介正文 + 标签(默认收起, 仅展开时出现) ===== -->
+                                        <StackPanel x:Name="DescPanel" Visibility="Collapsed" Margin="0,10,0,0">
+                                            <controls:LinkText x:Name="DescText"
+                                                               Background="Transparent" BorderThickness="0" Padding="0"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               MentionForeground="{DynamicResource AccentTextBrush}"
+                                                               FontSize="{DynamicResource Fs130}" Cursor="IBeam"
+                                                               Text="加载中…" />
+                                            <!-- 标签放在简介正文之后(参考图顺序); 默认随简介一起收起。 -->
+                                            <ItemsControl x:Name="TagList" Margin="0,8,0,0" Visibility="Collapsed">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <WrapPanel />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Button Content="{Binding}" Tag="{Binding}"
+                                                                Style="{StaticResource TagChipStyle}"
+                                                                Padding="10,4" FontSize="{DynamicResource Fs110}" Margin="0,0,6,6"
+                                                                ToolTip="在 BiliDesk 中搜索该标签"
+                                                                Click="OnTagClick" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+
+                                        <!-- ===== 选集入口条(合集 / 分P / 播放顺序) =====
+                                             不再是 tab 行里的动作按钮: 只保留在有对应上下文的视频上, 位置在推荐之前。
+                                             点开仍走原来的合集铺满面板 / 分P 弹层 / 播放顺序面板。 -->
+                                        <WrapPanel x:Name="CollectionEntryBar" Margin="0,10,0,0">
+                                            <Button x:Name="BtnSeason" Visibility="Collapsed"
+                                                    Style="{StaticResource InfoEntryChipStyle}"
+                                                    Click="OnSeasonToggleClick" ToolTip="查看/收起视频合集">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock x:Name="BtnSeasonText" Text="合集" FontSize="{DynamicResource Fs120}"
+                                                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                                    <TextBlock Text="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                               FontSize="9" Margin="4,0,0,0" VerticalAlignment="Center"
+                                                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button x:Name="BtnPages" Visibility="Collapsed"
+                                                    Style="{StaticResource InfoEntryChipStyle}"
+                                                    Click="OnPagesToggleClick" ToolTip="查看/切换分P">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock x:Name="BtnPagesText" Text="分P" FontSize="{DynamicResource Fs120}"
+                                                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                                    <TextBlock Text="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                               FontSize="9" Margin="4,0,0,0" VerticalAlignment="Center"
+                                                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button x:Name="BtnPlayOrder" Visibility="Collapsed"
+                                                    Style="{StaticResource InfoEntryChipStyle}"
+                                                    Click="OnPlayOrderToggleClick" ToolTip="查看/收起播放顺序">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock x:Name="BtnPlayOrderText" Text="播放顺序" FontSize="{DynamicResource Fs120}"
+                                                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                                    <TextBlock Text="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                               FontSize="9" Margin="4,0,0,0" VerticalAlignment="Center"
+                                                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                                </StackPanel>
+                                            </Button>
+                                        </WrapPanel>
+
+                                        <!-- Popup 必须留在可视树里; 仍在相对 InfoContentHost 定位(见 PositionPagesPopupAtButton)。 -->
+                                        <Popup x:Name="PagesPopup" StaysOpen="False" AllowsTransparency="True"
+                                               PopupAnimation="Fade" Closed="OnPagesPopupClosed">
+                                            <Border Background="{DynamicResource OverlaySurfaceBrush}"
+                                                    CornerRadius="10" BorderThickness="1"
+                                                    BorderBrush="{DynamicResource FlyoutBorderBrush}"
+                                                    Width="300" MaxHeight="420">
+                                                <Border.Effect>
+                                                    <DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.3"
+                                                                      Direction="270" Color="#000000" />
+                                                </Border.Effect>
+                                                <Grid>
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto" />
+                                                        <RowDefinition Height="*" />
+                                                    </Grid.RowDefinitions>
+                                                    <TextBlock x:Name="PagesMetaText" Grid.Row="0" Text="共 0 个分P"
+                                                               Style="{StaticResource MetaTextStyle}"
+                                                               Margin="14,11,14,7" />
+                                                    <ListBox x:Name="PagesList" Grid.Row="1"
+                                                             Background="Transparent" BorderThickness="0"
+                                                             Padding="8,0,8,8"
+                                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                             ScrollViewer.CanContentScroll="True"
+                                                             VirtualizingPanel.IsVirtualizing="True"
+                                                             VirtualizingPanel.VirtualizationMode="Recycling"
+                                                             VirtualizingPanel.ScrollUnit="Pixel"
+                                                             SelectionChanged="OnPageSelected">
+                                                        <ListBox.ItemContainerStyle>
+                                                            <Style TargetType="ListBoxItem">
+                                                                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                                                                <Setter Property="Padding" Value="0" />
+                                                                <Setter Property="Margin" Value="0,0,0,2" />
+                                                                <Setter Property="Cursor" Value="Hand" />
+                                                                <Setter Property="Template">
+                                                                    <Setter.Value>
+                                                                        <ControlTemplate TargetType="ListBoxItem">
+                                                                            <Border x:Name="Bd" Background="Transparent"
+                                                                                    CornerRadius="7" Padding="7,6">
+                                                                                <ContentPresenter />
+                                                                            </Border>
+                                                                            <ControlTemplate.Triggers>
+                                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                                    <Setter TargetName="Bd" Property="Background"
+                                                                                            Value="{DynamicResource ControlFillHoverBrush}" />
+                                                                                </Trigger>
+                                                                                <Trigger Property="IsSelected" Value="True">
+                                                                                    <Setter TargetName="Bd" Property="Background"
+                                                                                            Value="{DynamicResource AccentSoftFillBrush}" />
+                                                                                </Trigger>
+                                                                            </ControlTemplate.Triggers>
+                                                                        </ControlTemplate>
+                                                                    </Setter.Value>
+                                                                </Setter>
+                                                            </Style>
+                                                        </ListBox.ItemContainerStyle>
+                                                        <ListBox.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Grid>
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="Auto" />
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="Auto" />
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <TextBlock Grid.Column="0" Text="{Binding Page}" MinWidth="30"
+                                                                               TextAlignment="Right" FontSize="{DynamicResource Fs120}"
+                                                                               Margin="0,0,10,0" VerticalAlignment="Center"
+                                                                               Foreground="{DynamicResource TextTertiaryBrush}" />
+                                                                    <TextBlock Grid.Column="1" Text="{Binding DisplayTitle}"
+                                                                               FontSize="{DynamicResource Fs125}" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}"
+                                                                               MaxHeight="{DynamicResource Mh17x2}" TextTrimming="CharacterEllipsis"
+                                                                               VerticalAlignment="Center"
+                                                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                                    <TextBlock Grid.Column="2" Text="{Binding Duration}"
+                                                                               FontSize="{DynamicResource Fs110}" Margin="10,0,0,0"
+                                                                               VerticalAlignment="Center"
+                                                                               Foreground="{DynamicResource TextTertiaryBrush}" />
+                                                                </Grid>
+                                                            </DataTemplate>
+                                                        </ListBox.ItemTemplate>
+                                                    </ListBox>
+                                                </Grid>
+                                            </Border>
+                                        </Popup>
+
+                                    <!-- 相关推荐: 不再有「相关视频」大标题(参考 BiliSail), 直接接在摘要/选集之后。
+                                         旧的状态控件保留在隐藏容器里(代码仍会写它们的显隐/文案),
+                                         加载时只显示骨架, 不给首屏再叠一行标题 + 小转圈。 -->
+                                    <StackPanel x:Name="RelatedPanel" Visibility="Collapsed" Margin="0,10,0,0">
+                                        <StackPanel Visibility="Collapsed" Orientation="Horizontal">
+                                            <controls:LoadingRing x:Name="RelatedLoadingRing" Width="12" Height="12" Visibility="Collapsed" />
+                                            <TextBlock x:Name="RelatedHint" FontSize="{DynamicResource Fs110}" Style="{StaticResource MetaTextStyle}"
+                                                       Margin="6,0,0,0" Text="" />
+                                        </StackPanel>
 
                                         <!-- ★ 用 ItemsControl 而不是 ListBox: 这里**不需要选中态**
                                              (不像合集要标"正在播的这一集"), 点击走按钮事件即可。
                                              ListBox 那套 ItemContainerStyle 模板在这里纯属负担。 -->
-                                        <ItemsControl x:Name="RelatedList" Margin="0,10,0,0">
+                                        <ItemsControl x:Name="RelatedList" Margin="0,0,0,0">
                                             <ItemsControl.ItemContainerStyle>
                                                 <Style TargetType="ContentPresenter">
-                                                    <Setter Property="Margin" Value="0,0,0,10" />
+                                                    <Setter Property="Margin" Value="0,0,0,8" />
                                                 </Style>
                                             </ItemsControl.ItemContainerStyle>
                                             <ItemsControl.ItemTemplate>
@@ -4251,9 +4133,9 @@
                                          ★ 显隐由代码驱动(与上面的 RelatedLoadingRing 同一批赋值点), 不走绑定:
                                            播放器整套面板的可见性本来就是 code-behind 说了算。 -->
                                     <controls:SkeletonHost x:Name="RelatedSkeleton" Kind="ListRow"
-                                                           IsActive="False" Margin="0,10,0,0" />
+                                                           IsActive="False" Margin="0,0,0,0" />
                                 </StackPanel>
-                                <StackPanel x:Name="CommentsPanel" Visibility="Collapsed">
+                                <StackPanel x:Name="CommentsPanel" Visibility="Collapsed" Margin="0,12,0,0">
                                     <!-- ★★ 2026-11-01 评论输入改为右下角悬浮按钮(FAB):
                                           原来的输入框长在列表顶部, 占掉 90px 高度, 一进评论区就是一大块灰;
                                           现在换成右下角一颗悬浮的"写评论"按钮(颜色跟主题强调色),
@@ -4503,6 +4385,7 @@
                             </Grid>
                         </StackPanel>
                     </ScrollViewer>
+                    </Grid>
                 </Border>
 
                 <!-- ============ 直播弹幕列表(2026-11-13) ============
