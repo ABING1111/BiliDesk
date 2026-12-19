@@ -90,6 +90,19 @@ public class ThemeService
     /// </summary>
     public PlayerChromeTheme PlayerChrome { get; private set; } = PlayerChromeTheme.FollowApp;
 
+    /// <summary>
+    /// 图片查看器的配色模式(2026-12-19)。默认跟随应用主题。
+    /// ★ 与 <see cref="PlayerChrome"/> 是两套独立配置: 查看器整窗整体浅色/深色(画布/顶栏/
+    ///   工具条胶囊/文字图标一起变), 覆盖方式与 <see cref="ApplyImageViewerTheme"/> 同款。
+    /// </summary>
+    public ImageViewerTheme ImageViewerTheme { get; private set; } = ImageViewerTheme.FollowApp;
+
+    /// <summary>
+    /// 图片查看器配色变化(显式浅/深色切换, 或跟随主题时随应用主题变化)。
+    /// 查看器里顶栏渐变与模糊铺底强度是代码取色, 不会因 DynamicResource 自动刷新, 由订阅方重刷。
+    /// </summary>
+    public event Action? ImageViewerThemeChanged;
+
     public AppTheme Mode { get; private set; } = AppTheme.System;
     public bool IsDark { get; private set; }
     public bool IsSystemDark { get; private set; }
@@ -291,6 +304,8 @@ public class ThemeService
         LoadPalettes();
         // 播放器浮层配色(2026-12-13): 必须在 Apply 之前读, Apply 里会按它铺覆盖字典。
         PlayerChrome = Svc.Settings.PlayerChromeTheme;
+        // 图片查看器配色(2026-12-19): 同理, 必须在 Apply 之前读。
+        ImageViewerTheme = Svc.Settings.ImageViewerTheme;
         Apply(animate: false);
         HookSystemEvents();
     }
@@ -435,6 +450,99 @@ public class ThemeService
     }
 
     /// <summary>
+    /// 当前图片查看器**实际**是不是浅色(把「跟随应用主题」解析成具体结果)。
+    /// ★ 别去读 `ImageViewer*Brush` 的颜色来判断 —— 换肤期间那支笔刷正被 ColorAnimation
+    ///   插值, 读到的会是中间色。
+    /// </summary>
+    public bool IsImageViewerLight => ImageViewerTheme switch
+    {
+        ImageViewerTheme.Light => true,
+        ImageViewerTheme.Dark => false,
+        _ => !IsDark
+    };
+
+    /// <summary>
+    /// 改图片查看器配色并落盘(2026-12-19)。
+    /// ★ 立即生效: 已打开的查看器靠 <see cref="ImageViewerThemeChanged"/> 重刷代码取色的那几处,
+    ///   XAML 里的 DynamicResource 则跟着覆盖字典自动刷新。
+    /// </summary>
+    public void SetImageViewerTheme(ImageViewerTheme mode)
+    {
+        if (mode == ImageViewerTheme)
+        {
+            // 与 SetPlayerChrome 同款: 值没变也重放一次, 防止启动/外部流程留下不一致的覆盖字典。
+            ApplyImageViewerTheme(animate: false);
+            ImageViewerThemeChanged?.Invoke();
+            return;
+        }
+        ImageViewerTheme = mode;
+        Svc.Settings.SetImageViewerTheme(mode);
+        ApplyImageViewerTheme(animate: true, newEpoch: true);
+        ImageViewerThemeChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// 图片查看器的覆盖字典(只建一次, 挂在 <see cref="_playerDict"/> 之后)。
+    /// ★ 与播放器浮层同一套机制: 色板里两套 `ImageViewer*` 键跟随应用主题, 显式浅/深色
+    ///   要压过当前主题只能叠一本更晚加入的字典。不参与材质覆盖。
+    /// </summary>
+    private ResourceDictionary? _viewerDict;
+
+    /// <summary>图片查看器那套键名。两套色板必须都有, 少一个就会在另一套主题下露底。</summary>
+    private static readonly string[] ImageViewerKeys =
+    {
+        "ImageViewerCanvasBrush",
+        "ImageViewerTextPrimaryBrush", "ImageViewerTextSecondaryBrush",
+        "ImageViewerTextMutedBrush", "ImageViewerIconBrush",
+        "ImageViewerButtonHoverBrush", "ImageViewerButtonPressedBrush",
+        "ImageViewerGroupBrush", "ImageViewerGroupBorderBrush",
+        "ImageViewerStatusBrush", "ImageViewerStatusTextBrush",
+    };
+
+    /// <summary>
+    /// 把图片查看器的配色写进覆盖字典(写法与 <see cref="ApplyPlayerChrome"/> 完全一致)。
+    /// ★ `FollowApp` 时清空覆盖项, 键重新由色板决定(切应用主题自动跟随);
+    ///   显式 Light/Dark 时从对应色板写入, 已存在的笔刷只改 Color。
+    /// </summary>
+    private void ApplyImageViewerTheme(bool animate, bool newEpoch = false)
+    {
+        var app = Application.Current;
+        if (app == null) return;
+        EnsureDictionary(app);
+
+        if (_viewerDict == null)
+        {
+            _viewerDict = new ResourceDictionary();
+            app.Resources.MergedDictionaries.Add(_viewerDict);
+        }
+
+        if (ImageViewerTheme == ImageViewerTheme.FollowApp)
+        {
+            if (_viewerDict.Count > 0)
+            {
+                foreach (var key in ImageViewerKeys) _viewerDict.Remove(key);
+            }
+            return;
+        }
+
+        var palette = ImageViewerTheme == ImageViewerTheme.Dark ? _dark : _light;
+        // ★ 默认沿用当前代号(从 Apply() 进来时 ApplyThemeColors 刚递增过); 单独切查看器配色
+        //   时由 SetImageViewerTheme 传 newEpoch 打开, 作废上一次还在跑的过渡。
+        if (newEpoch) ++_fadeEpoch;
+        var epoch = _fadeEpoch;
+        foreach (var key in ImageViewerKeys)
+        {
+            if (!palette.TryGetValue(key, out var target)) continue;
+            if (!_viewerDict.Contains(key))
+            {
+                _viewerDict[key] = CreateLiveBrush(target);
+                continue;
+            }
+            if (_viewerDict[key] is SolidColorBrush b) AnimateBrush(b, target, animate, epoch);
+        }
+    }
+
+    /// <summary>
     /// 播放器浮层的**覆盖字典**(只建一次, 挂在 <see cref="_dict"/> 之后)。
     ///
     /// ★ 为什么需要单独一本: `PlayerChrome*` 这套键在两张色板里各有一份(跟随应用主题),
@@ -564,10 +672,13 @@ public class ThemeService
         ApplyThemeColors(animate);
         ApplyAccentColors();
         ApplyPlayerChrome(animate);
+        ApplyImageViewerTheme(animate);
         // 通知所有窗口重建 chrome(标题栏深浅色 / 窗口底色)
         ThemeChanged?.Invoke();
         // 播放器浮层配色可能变了(代码里取色的那几处要重刷, 见 PlayerWindow 的订阅)
         PlayerChromeChanged?.Invoke();
+        // 图片查看器配色可能变了(顶栏渐变/铺底强度由查看器自己重刷)
+        ImageViewerThemeChanged?.Invoke();
     }
 
     /// <summary>建好那本**唯一**的动态字典(只做一次), 挂在 MergedDictionaries 最后。</summary>

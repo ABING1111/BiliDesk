@@ -8,7 +8,7 @@
         MinWidth="480" MinHeight="340"
         WindowStartupLocation="CenterOwner"
         WindowStyle="None" ResizeMode="CanResize"
-        Background="#0B0B0B"
+        Background="{DynamicResource ImageViewerCanvasBrush}"
         UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Display">
 
@@ -32,6 +32,11 @@
 
         ★ 画面外的深色底与"当前图的模糊铺底"都在 ImageHost 里: 仅当有图时显示, 不额外下载,
           由代码把当前位图缩到 ~96px 再套 BlurEffect(与动态单图的模糊铺底同一个套路)。
+
+        ★★★ 浅色模式(2026-12-19): 整窗配色全部走 `ImageViewer*` 色板键(见 Themes/Colors.*.xaml),
+          由 ThemeService 的覆盖字典按「图片查看器主题」(跟随应用主题/深色/浅色)切换。
+          别再写死深色字面量 —— 浅色下会变成浅底上的浅字。顶栏渐变是渐变笔刷不参与换色,
+          由代码在 ApplyViewerTheme 里按当前查看器配色选用 ViewerTopBarDark/LightBrush。
     -->
 
     <shell:WindowChrome.WindowChrome>
@@ -42,7 +47,21 @@
 
     <vw:FluentWindow.Resources>
         <!--
-            查看器专用按钮: 固定深色画面上的白字/白图标, 不跟主题走。
+            顶栏渐变: 压在任意亮度照片上都能托住标题与窗口按钮。
+            渐变不参与 ThemeService 的换色(只收纯色), 由代码按当前查看器配色选用其中一支。
+            深色档 = 原来的黑色渐隐; 浅色档 = 从画布色 #F3F3F3 渐隐到透明。
+        -->
+        <LinearGradientBrush x:Key="ViewerTopBarDarkBrush" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#B3000000" Offset="0" />
+            <GradientStop Color="#00000000" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="ViewerTopBarLightBrush" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#B3F3F3F3" Offset="0" />
+            <GradientStop Color="#00F3F3F3" Offset="1" />
+        </LinearGradientBrush>
+
+        <!--
+            查看器专用按钮: 前景/悬停底全部走 ImageViewer* 色板键, 跟随查看器主题(深色=白字, 浅色=深字)。
             ★ Focusable=False: 点完按钮之后 ←→ 仍要落到窗口的 OnKey 上,
               否则按钮会抢走方向键做焦点导航。
             ★ ContentPresenter.Resources 里那段 Style 补丁**必须保留**: 全局隐式 TextBlock 样式
@@ -51,7 +70,7 @@
         -->
         <Style x:Key="ViewerButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="#F2F2F2" />
+            <Setter Property="Foreground" Value="{DynamicResource ImageViewerTextPrimaryBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="10,6" />
             <Setter Property="MinWidth" Value="30" />
@@ -77,10 +96,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#33FFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ImageViewerButtonHoverBrush}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#4DFFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ImageViewerButtonPressedBrush}" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.35" />
@@ -104,18 +123,21 @@
             <Setter Property="Padding" Value="10,4" />
         </Style>
 
-        <!-- 工具条分组: 深色不透明底, 压在任意亮度的照片上都读得出来 -->
+        <!-- 工具条分组: 胶囊底跟随查看器主题(深色 #CC1B1B1B 不透明底 / 浅色白底 + 细描边)。
+             ★ Padding 2,0 + 1px 描边 = 原来的 3,1 外尺寸, 深色档观感与尺寸都不变。 -->
         <Style x:Key="ViewerGroupStyle" TargetType="Border">
-            <Setter Property="Background" Value="#CC1B1B1B" />
+            <Setter Property="Background" Value="{DynamicResource ImageViewerGroupBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ImageViewerGroupBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="3,1" />
+            <Setter Property="Padding" Value="2,0" />
             <Setter Property="Margin" Value="5,2" />
         </Style>
     </vw:FluentWindow.Resources>
 
     <Grid>
         <!-- 画面层: 铺满整窗; 图片区自己留出顶栏与底部工具条的位置 -->
-        <Grid x:Name="ImageHost" Background="#0B0B0B" ClipToBounds="True"
+        <Grid x:Name="ImageHost" Background="{DynamicResource ImageViewerCanvasBrush}" ClipToBounds="True"
               MouseLeftButtonDown="OnImageHostMouseDown"
               MouseMove="OnImageHostMouseMove"
               MouseLeftButtonUp="OnImageHostMouseUp"
@@ -171,7 +193,7 @@
                         HorizontalAlignment="Center" VerticalAlignment="Center"
                         Visibility="Collapsed">
                 <TextBlock x:Name="MessageText"
-                           Foreground="#D0D0D0"
+                           Foreground="{DynamicResource ImageViewerTextMutedBrush}"
                            FontSize="{DynamicResource Fs130}"
                            TextAlignment="Center"
                            TextWrapping="Wrap"
@@ -190,11 +212,14 @@
         <Border x:Name="StatusBorder"
                 VerticalAlignment="Top" HorizontalAlignment="Left"
                 Margin="16,50,16,0" Padding="10,6"
-                CornerRadius="6" Background="#B31A1A1A"
+                CornerRadius="6"
+                Background="{DynamicResource ImageViewerStatusBrush}"
+                BorderBrush="{DynamicResource ImageViewerGroupBorderBrush}"
+                BorderThickness="1"
                 Visibility="Collapsed"
                 IsHitTestVisible="False">
             <TextBlock x:Name="StatusText"
-                       Foreground="#E6E6E6"
+                       Foreground="{DynamicResource ImageViewerStatusTextBrush}"
                        FontSize="{DynamicResource Fs110}"
                        TextWrapping="Wrap"
                        LineHeight="{DynamicResource Lh170}" />
@@ -202,26 +227,21 @@
 
         <!-- 顶栏: 标题 + 最小化 / 最大化 / 关闭; 空白处由 WindowChrome 接管拖动/双击最大化 -->
         <Grid VerticalAlignment="Top" Height="44">
-            <Border IsHitTestVisible="False">
-                <Border.Background>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                        <GradientStop Color="#B3000000" Offset="0" />
-                        <GradientStop Color="#00000000" Offset="1" />
-                    </LinearGradientBrush>
-                </Border.Background>
-            </Border>
+            <Border x:Name="TopBarScrim" IsHitTestVisible="False"
+                    Background="{StaticResource ViewerTopBarDarkBrush}" />
 
             <TextBlock x:Name="TitleText"
                        Text="图片预览"
                        Margin="16,0,150,0" VerticalAlignment="Center"
-                       Foreground="#F0F0F0"
+                       Foreground="{DynamicResource ImageViewerTextPrimaryBrush}"
                        FontSize="{DynamicResource Fs130}"
                        TextTrimming="CharacterEllipsis" />
 
             <!-- 最小化 / 最大化(还原) / 关闭(2026-12-15 用户要求补上最小化和最大化)。
                  三颗都是 44×44 的方形悬停块, 与顶栏同高; 每个都要显式
                  IsHitTestVisibleInChrome —— 顶栏被 WindowChrome 当成拖动条, 漏了就是"点了没反应"。
-                 图标用 Segoe Fluent 的窗口控制字形(与系统按钮同一套观感), 深色画面上固定白色。 -->
+                 图标用 Segoe Fluent 的窗口控制字形(与系统按钮同一套观感), 颜色跟查看器主题走。
+                 ★ 查看器主题切换按钮不在这里, 在底部工具条最后一组(2026-12-19 用户要求挪到地下控制栏)。 -->
             <StackPanel Orientation="Horizontal"
                         HorizontalAlignment="Right" VerticalAlignment="Top">
                 <Button x:Name="MinimizeButton"
@@ -231,7 +251,8 @@
                         Click="OnMinimizeClick" ToolTip="最小化">
                     <TextBlock Text="&#xE921;"
                                FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                               FontSize="14" Foreground="#F2F2F2" />
+                               FontSize="14"
+                               Foreground="{DynamicResource ImageViewerIconBrush}" />
                 </Button>
                 <Button x:Name="MaximizeButton"
                         Style="{StaticResource ViewerIconButtonStyle}"
@@ -240,7 +261,8 @@
                         Click="OnMaximizeClick" ToolTip="最大化">
                     <TextBlock x:Name="MaximizeGlyph" Text="&#xE922;"
                                FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                               FontSize="14" Foreground="#F2F2F2" />
+                               FontSize="14"
+                               Foreground="{DynamicResource ImageViewerIconBrush}" />
                 </Button>
                 <Button x:Name="CloseButton"
                         Style="{StaticResource ViewerIconButtonStyle}"
@@ -249,7 +271,8 @@
                         Click="OnCloseClick" ToolTip="关闭 (Esc)">
                     <TextBlock Text="&#xE711;"
                                FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                               FontSize="14" Foreground="#F2F2F2" />
+                               FontSize="14"
+                               Foreground="{DynamicResource ImageViewerIconBrush}" />
                 </Button>
             </StackPanel>
         </Grid>
@@ -282,14 +305,16 @@
                                 Click="OnSaveClick" ToolTip="保存图片">
                             <TextBlock Text="&#xE74E;"
                                        FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                       FontSize="16" Foreground="#F2F2F2" />
+                                       FontSize="16"
+                                       Foreground="{DynamicResource ImageViewerIconBrush}" />
                         </Button>
                         <Button x:Name="CopyButton"
                                 Style="{StaticResource ViewerIconButtonStyle}"
                                 Click="OnCopyClick" ToolTip="复制图片">
                             <TextBlock Text="&#xE8C8;"
                                        FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                       FontSize="16" Foreground="#F2F2F2" />
+                                       FontSize="16"
+                                       Foreground="{DynamicResource ImageViewerIconBrush}" />
                         </Button>
                     </StackPanel>
                 </Border>
@@ -312,7 +337,7 @@
                         <TextBlock x:Name="ZoomText"
                                    Text="100%"
                                    Width="52"
-                                   Foreground="#E0E0E0"
+                                   Foreground="{DynamicResource ImageViewerTextSecondaryBrush}"
                                    FontSize="{DynamicResource Fs110}"
                                    TextAlignment="Center"
                                    VerticalAlignment="Center" />
@@ -335,13 +360,13 @@
                                       StrokeThickness="1.6"
                                       StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                       StrokeLineJoin="Round"
-                                      Stroke="#F2F2F2" />
+                                      Stroke="{DynamicResource ImageViewerIconBrush}" />
                             </Viewbox>
                         </Button>
                         <TextBlock x:Name="IndexText"
                                    Text=""
                                    MinWidth="58"
-                                   Foreground="#E0E0E0"
+                                   Foreground="{DynamicResource ImageViewerTextSecondaryBrush}"
                                    FontSize="{DynamicResource Fs110}"
                                    TextAlignment="Center"
                                    VerticalAlignment="Center" />
@@ -354,10 +379,26 @@
                                       StrokeThickness="1.6"
                                       StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                       StrokeLineJoin="Round"
-                                      Stroke="#F2F2F2" />
+                                      Stroke="{DynamicResource ImageViewerIconBrush}" />
                             </Viewbox>
                         </Button>
                     </StackPanel>
+                </Border>
+
+                <!-- 查看器主题切换(2026-12-19): 太阳/月亮, 与播放器顶栏同款(字形实测: E706 太阳 / E708 月亮,
+                     E70B 是一页折角纸别用)。点击写显式 Light/Dark 并落盘; 图标画**当前状态**。
+                     ★ 位置: 底部工具条最后一组(用户要求从顶栏挪到"地下控制栏"), 窄窗随整条自动折行。
+                     ★ 图标前景走 ImageViewerIconBrush 且写在显式 TextBlock 上 —— 全局隐式 TextBlock 样式带
+                       Foreground setter, 改 Button.Foreground 对字形无效(项目里反复踩的坑)。 -->
+                <Border Style="{StaticResource ViewerGroupStyle}">
+                    <Button x:Name="BtnViewerTheme"
+                            Style="{StaticResource ViewerIconButtonStyle}"
+                            Click="OnViewerThemeToggleClick" ToolTip="查看器主题">
+                        <TextBlock x:Name="ViewerThemeGlyph" Text="&#xE708;"
+                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                   FontSize="16"
+                                   Foreground="{DynamicResource ImageViewerIconBrush}" />
+                    </Button>
                 </Border>
             </WrapPanel>
         </Border>

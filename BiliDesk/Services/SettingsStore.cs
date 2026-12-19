@@ -35,6 +35,14 @@ public class SettingsStore
     public PlayerChromeTheme PlayerChromeTheme { get; set; } = PlayerChromeTheme.FollowApp;
 
     /// <summary>
+    /// 图片查看器的配色(2026-12-19, 默认跟随应用主题)。
+    /// ★ 与 <see cref="PlayerChromeTheme"/> 是两套独立配置: 查看器是整窗整体浅色/深色。
+    /// ★ 老配置缺这个字段 ⇒ 反序列化保留初始化值 FollowApp ⇒ 跟随应用主题。
+    /// ★ 与 <see cref="Models.AppSettings.ImageViewerTheme"/> 是读写契约, 两处必须一致。
+    /// </summary>
+    public ImageViewerTheme ImageViewerTheme { get; set; } = ImageViewerTheme.FollowApp;
+
+    /// <summary>
     /// 窗口背景材质的**可选定值**(设置页那四个胶囊; 顺序就是界面顺序)。
     /// ★ 把"无"放在第一个: 它等价于以前的"亚克力开关关掉", 用户一眼能找到关闭项。
     /// </summary>
@@ -1053,6 +1061,18 @@ public class SettingsStore
         Save();
     }
 
+    /// <summary>
+    /// 改图片查看器配色并落盘(2026-12-19)。
+    /// ★ 生效走 <see cref="Helpers.ThemeService.SetImageViewerTheme"/>, 由 ThemeService 的
+    ///   ImageViewerThemeChanged 通知已打开的查看器。设置页/查看器顶栏按钮都只调它。
+    /// </summary>
+    public void SetImageViewerTheme(ImageViewerTheme mode)
+    {
+        if (ImageViewerTheme == mode) return;
+        ImageViewerTheme = mode;
+        Save();
+    }
+
     public void Load()
     {
         try
@@ -1113,6 +1133,9 @@ public class SettingsStore
         PlayerChromeTheme = Enum.IsDefined(typeof(PlayerChromeTheme), s.PlayerChromeTheme)
             ? s.PlayerChromeTheme
             : PlayerChromeTheme.FollowApp;
+        ImageViewerTheme = Enum.IsDefined(typeof(ImageViewerTheme), s.ImageViewerTheme)
+            ? s.ImageViewerTheme
+            : ImageViewerTheme.FollowApp;
 
         // ★★★ 材质迁移(2026-10-06: 旧的"亚克力开关 + 材质变体"合并成一个选择器):
         //   · 新配置带 AcrylicMaterial(可空) ⇒ 校验合法性后直接用;
@@ -1517,6 +1540,7 @@ public class SettingsStore
     {
         ThemeMode = ThemeMode,
         PlayerChromeTheme = PlayerChromeTheme,
+        ImageViewerTheme = ImageViewerTheme,
         AcrylicMaterial = AcrylicMaterial,
         AcrylicBackground = AcrylicBackground,
         AcrylicOpacityLight = AcrylicOpacityLight,

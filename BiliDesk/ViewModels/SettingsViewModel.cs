@@ -488,6 +488,40 @@ public class SettingsViewModel : ObservableObject
         _ => "跟随上面的「应用主题」; 深色主题下是半透明深底, 浅色主题下是白底"
     };
 
+    // ---------------- 图片查看器主题(2026-12-19) ----------------
+    //
+    // ★ 与「播放器主题」/「应用主题」都是独立配置: 查看器是整窗整体浅色/深色(画布、顶栏、
+    //   底部工具条胶囊、文字与图标一起变), 不是只换组件。
+    // ★ 默认「跟随应用主题」, 老配置缺字段时就是这个值。
+
+    /// <summary>下拉框的 ItemsSource。顺序必须与 <see cref="ImageViewerTheme"/> 的枚举值一致。</summary>
+    public string[] ImageViewerThemeOptions { get; } = { "跟随应用主题", "深色", "浅色" };
+
+    /// <summary>
+    /// 图片查看器主题(字符串投影, 写法同 <see cref="PlayerChromeSelected"/>)。
+    /// ★ 必须显式通知两项: 下拉框显示的是 getter 返回值, 不推通知会停在旧值; 副标题也要跟着换。
+    /// </summary>
+    public string ImageViewerThemeSelected
+    {
+        get => ImageViewerThemeOptions[(int)Svc.Theme.ImageViewerTheme];
+        set
+        {
+            var idx = Array.IndexOf(ImageViewerThemeOptions, value);
+            if (idx < 0 || (int)Svc.Theme.ImageViewerTheme == idx) return;
+            Svc.Theme.SetImageViewerTheme((ImageViewerTheme)idx);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ImageViewerThemeHint));
+        }
+    }
+
+    /// <summary>副标题: 说清这一项管的是哪块界面。</summary>
+    public string ImageViewerThemeHint => Svc.Theme.ImageViewerTheme switch
+    {
+        ImageViewerTheme.Dark => "查看器始终用近黑画布 + 白字, 看暗色图片不刺眼",
+        ImageViewerTheme.Light => "查看器始终用浅灰画布 + 深字, 适合亮色界面与浅色图片",
+        _ => "跟随上面的「应用主题」; 浅色主题下查看器是浅色, 深色主题下是深色"
+    };
+
     // ---------------- 窗口背景材质(2026-10-06 合并为四选一) ----------------
     //
     // ★★★ 为什么合并: 原来"亚克力背景"是个开关、云母/云母Alt 是它下面的子选项 ——

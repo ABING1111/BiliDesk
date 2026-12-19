@@ -123,6 +123,8 @@ public static class SettingsSearchCatalog
                 "骨架屏 占位 加载 呼吸 动效 动画 减少动效 无障碍"),
             new(TabGeneral, TabTitles[TabGeneral], "外观", "播放器主题",
                 "播放器 控制栏 进度条 弹幕栏 浅色 深色 白色 黑色 配色 主题 太阳 月亮 浮层"),
+            new(TabGeneral, TabTitles[TabGeneral], "外观", "图片查看器主题",
+                "图片 查看器 预览 看图 大图 画布 背景 浅色 深色 配色 主题 太阳 月亮"),
             new(TabGeneral, TabTitles[TabGeneral], "交互", "滚轮速度",
                 "滚轮 滚动 速度 鼠标 灵敏度 一格"),
             new(TabGeneral, TabTitles[TabGeneral], "交互", "卡片列数",

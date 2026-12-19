@@ -180,6 +180,28 @@
                     </Grid>
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
+                    <!-- 图片查看器主题(2026-12-19): 与「播放器主题」独立的一套配置。
+                         查看器是整窗整体浅色/深色(画布、顶栏、底部工具条胶囊、文字图标一起变),
+                         默认跟随应用主题; 查看器底部工具条里的太阳/月亮按钮读写同一个配置。 -->
+                    <Grid Style="{StaticResource SettingsRowStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="图片查看器主题" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="{Binding ImageViewerThemeHint}"
+                                       Style="{StaticResource SettingsRowDescStyle}" />
+                            <TextBlock Text="查看器底部工具条里的太阳/月亮按钮也能随时切换本项"
+                                       Style="{StaticResource SettingsRowDescStyle}" />
+                        </StackPanel>
+                        <ComboBox Grid.Column="1" Style="{StaticResource SettingsComboStyle}"
+                                  Width="170" VerticalAlignment="Center"
+                                  ItemsSource="{Binding ImageViewerThemeOptions}"
+                                  SelectedItem="{Binding ImageViewerThemeSelected, Mode=TwoWay}" />
+                    </Grid>
+                    <Border Style="{StaticResource SettingsRowDivider}" />
+
                     <!-- 主题色。这块不是"一行"能装下的(调色盘 150 高), 用竖排布局,
                          但标题/描述与行标题同一套字号。 -->
                     <StackPanel Style="{StaticResource SettingsRowStyle}">

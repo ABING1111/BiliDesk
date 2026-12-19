@@ -152,6 +152,21 @@
          播放器浅色只保留组件配色；见 Colors.Light.xaml 同名键）。 -->
     <SolidColorBrush x:Key="PlayerChromeListenSurfaceBrush" Color="#141418" />
 
+    <!-- ============ 图片查看器配色(2026-12-19 浅色模式) ============
+         用途与覆盖机制见 Colors.Light.xaml 同名键。深色档取值 = 新增浅色模式之前的硬编码色。 -->
+    <SolidColorBrush x:Key="ImageViewerCanvasBrush" Color="#0B0B0B" />
+    <SolidColorBrush x:Key="ImageViewerTextPrimaryBrush" Color="#F0F0F0" />
+    <SolidColorBrush x:Key="ImageViewerTextSecondaryBrush" Color="#E0E0E0" />
+    <SolidColorBrush x:Key="ImageViewerTextMutedBrush" Color="#D0D0D0" />
+    <SolidColorBrush x:Key="ImageViewerIconBrush" Color="#F2F2F2" />
+    <SolidColorBrush x:Key="ImageViewerButtonHoverBrush" Color="#33FFFFFF" />
+    <SolidColorBrush x:Key="ImageViewerButtonPressedBrush" Color="#4DFFFFFF" />
+    <SolidColorBrush x:Key="ImageViewerGroupBrush" Color="#CC1B1B1B" />
+    <!-- 深色下胶囊无描边(透明), 只为与浅色档键名对齐; 与 #CC1B1B1B 叠在同一像素上不改变观感 -->
+    <SolidColorBrush x:Key="ImageViewerGroupBorderBrush" Color="#00000000" />
+    <SolidColorBrush x:Key="ImageViewerStatusBrush" Color="#B31A1A1A" />
+    <SolidColorBrush x:Key="ImageViewerStatusTextBrush" Color="#E6E6E6" />
+
     <!-- 说明: 强调色(Accent*)一律由 ThemeService 注入品牌粉, 见 App.xaml 里的兜底定义。
          这里不放任何固定的强调色, 否则会和品牌色打架。 -->
 

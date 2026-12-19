@@ -214,6 +214,27 @@
     <!-- 聆听态(「听视频」)画布底色：固定近黑音乐播放器底（浅色主题也不再变白）。 -->
     <SolidColorBrush x:Key="PlayerChromeListenSurfaceBrush" Color="#141418" />
 
+    <!-- ============ 图片查看器配色(2026-12-19 浅色模式) ============
+         查看器整窗整体浅色/深色: 画布底、顶栏文字、底部工具条胶囊、状态提示、图标一起变。
+         这套键跟随应用主题(浅色应用 → 浅色查看器), 用户在「通用 → 外观 → 图片查看器主题」
+         或查看器顶栏太阳/月亮按钮显式选浅/深时, 由 ThemeService 的覆盖字典压过当前主题
+         (键名登记在 ThemeService.ImageViewerKeys)。
+         ★ 必须与 Colors.Dark.xaml 逐键同名; 深色档的取值 = 新增浅色模式之前的硬编码色。
+         ★ 顶栏渐变是渐变笔刷, 不在这里(ThemeService.ReadPalette 只收纯色), 由查看器自己选。 -->
+    <SolidColorBrush x:Key="ImageViewerCanvasBrush" Color="#F3F3F3" />
+    <SolidColorBrush x:Key="ImageViewerTextPrimaryBrush" Color="#E61A1A1A" />
+    <SolidColorBrush x:Key="ImageViewerTextSecondaryBrush" Color="#CC1A1A1A" />
+    <SolidColorBrush x:Key="ImageViewerTextMutedBrush" Color="#B31A1A1A" />
+    <SolidColorBrush x:Key="ImageViewerIconBrush" Color="#E61A1A1A" />
+    <SolidColorBrush x:Key="ImageViewerButtonHoverBrush" Color="#14000000" />
+    <SolidColorBrush x:Key="ImageViewerButtonPressedBrush" Color="#29000000" />
+    <!-- 底部工具条每组胶囊: 浅色下白底 + 细描边, 压在任意亮度的照片上都读得出来 -->
+    <SolidColorBrush x:Key="ImageViewerGroupBrush" Color="#F2FFFFFF" />
+    <SolidColorBrush x:Key="ImageViewerGroupBorderBrush" Color="#1A000000" />
+    <!-- 左上状态条(保存/复制结果、原图超限说明) -->
+    <SolidColorBrush x:Key="ImageViewerStatusBrush" Color="#F2FFFFFF" />
+    <SolidColorBrush x:Key="ImageViewerStatusTextBrush" Color="#E61A1A1A" />
+
     <!-- 说明: 强调色(Accent*)一律由 ThemeService 注入品牌粉, 见 App.xaml 里的兜底定义。
          这里不放任何固定的强调色, 否则会和品牌色打架。 -->
 

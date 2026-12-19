@@ -12,6 +12,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using BiliDesk.Helpers;
+using BiliDesk.Models;
 using BiliDesk.Services;
 
 namespace BiliDesk.Views.Windows;
@@ -52,6 +53,15 @@ public partial class ImagePreviewWindow : FluentWindow
 
     /// <summary>开始拖动翻页的最小水平位移(DIP); 小于它仍按点击/平移处理。</summary>
     private const double SwipeStartDistance = 16;
+
+    /// <summary>模糊铺底强度: 深色画面下 0.14; 浅色画布下要更淡, 否则整片发灰(2026-12-19 浅色模式)。</summary>
+    private const double BackdropOpacityDark = 0.14;
+    private const double BackdropOpacityLight = 0.08;
+
+    /// <summary>查看器主题切换按钮(底部工具条最后一组)字形: 太阳(E706)= 当前浅色, 月亮(E708)= 当前深色。
+    /// ★ 别换成 E70B —— 那个字形是"一页折角的纸", 不是月亮(播放器侧实测确认过)。</summary>
+    private const string ViewerThemeLightGlyph = "\uE706";
+    private const string ViewerThemeDarkGlyph = "\uE708";
 
     private enum DragMode
     {
@@ -161,8 +171,53 @@ public partial class ImagePreviewWindow : FluentWindow
         // 画面/工具条上的控件(会吃掉普通 MouseDown)也挡不住它。
         PreviewMouseDown += OnViewerPreviewMouseDown;
         Closed += OnClosed;
+        // 图片查看器主题(2026-12-19): 顶栏渐变/铺底强度是代码取色, 要自己订阅重刷;
+        // XAML 里的 ImageViewer* 笔刷走 DynamicResource 自动跟随。退订在 OnClosed。
+        ThemeService.Instance.ImageViewerThemeChanged += OnViewerThemeChanged;
+        ApplyViewerTheme();
         UpdateToolbar();
     }
+
+    // ------------------------------------------------------------ 查看器主题(2026-12-19)
+
+    /// <summary>底部工具条里的太阳/月亮按钮: 浅色 ↔ 深色, 点一次切一次。</summary>
+    private void OnViewerThemeToggleClick(object sender, RoutedEventArgs e)
+    {
+        if (_closed) return;
+        // ★ 判据用解析后的 IsImageViewerLight(跟随应用主题时枚举值看不出当前是哪一种);
+        //   写入的是**显式** Light/Dark, 不写 FollowApp —— 点了就该记住, 不被应用主题冲掉。
+        var light = ThemeService.Instance.IsImageViewerLight;
+        ThemeService.Instance.SetImageViewerTheme(
+            light ? ImageViewerTheme.Dark : ImageViewerTheme.Light);
+        // SetImageViewerTheme 会触发 ImageViewerThemeChanged, 但别指望事件顺序, 这里显式再刷一次。
+        ApplyViewerTheme();
+    }
+
+    /// <summary>同步主题按钮的图标与提示(画的是当前状态, 与播放器顶栏同款)。</summary>
+    private void UpdateViewerThemeButton()
+    {
+        if (ViewerThemeGlyph == null) return;
+        var light = ThemeService.Instance.IsImageViewerLight;
+        ViewerThemeGlyph.Text = light ? ViewerThemeLightGlyph : ViewerThemeDarkGlyph;
+        BtnViewerTheme.ToolTip = light
+            ? "查看器主题: 浅色（点击切换到深色）"
+            : "查看器主题: 深色（点击切换到浅色）";
+    }
+
+    /// <summary>
+    /// 把当前查看器配色(跟随应用主题解析后的生效值)落到代码取色的两处:
+    /// 顶栏渐变(渐变笔刷不参与 ThemeService 换色)与模糊铺底强度。可重复调用。
+    /// </summary>
+    private void ApplyViewerTheme()
+    {
+        var light = ThemeService.Instance.IsImageViewerLight;
+        TopBarScrim.Background = (Brush)FindResource(
+            light ? "ViewerTopBarLightBrush" : "ViewerTopBarDarkBrush");
+        BackdropImage.Opacity = light ? BackdropOpacityLight : BackdropOpacityDark;
+        UpdateViewerThemeButton();
+    }
+
+    private void OnViewerThemeChanged() => ApplyViewerTheme();
 
     /// <summary>单图预览(封面/头像/番剧封面等)。转调整组重载。</summary>
     public Task LoadAsync(string url, string? title = null)
@@ -1571,6 +1626,7 @@ public partial class ImagePreviewWindow : FluentWindow
         PersistWindowPlacement();
 
         _closed = true;
+        ThemeService.Instance.ImageViewerThemeChanged -= OnViewerThemeChanged;
         _loadGen++;
         _prefetchGen++;
         CancelLoad();
