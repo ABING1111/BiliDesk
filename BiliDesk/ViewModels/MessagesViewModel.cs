@@ -233,6 +233,7 @@ public class MessagesViewModel : ObservableObject
             OnPropertyChanged(nameof(CanType));
             OnPropertyChanged(nameof(PeerName));
             OnPropertyChanged(nameof(PeerFace));
+            OnPropertyChanged(nameof(ThreadSkeletonKind));
         }
     }
 
@@ -260,6 +261,17 @@ public class MessagesViewModel : ObservableObject
     /// 页面侧同时把消息列表压透明, 完成后一次滚到底再显示。
     /// </summary>
     public bool ShowThreadSkeleton => ThreadLoading;
+
+    /// <summary>
+    /// 右栏消息骨架的版式: 官方通知会话(创作助手/社区中心等)是居中 480 宽的通知卡片,
+    /// 普通会话是"头像 + 元信息 + 气泡"的行式版式。两种一屏能铺的数量和位置完全不同,
+    /// 用错版式会在骨架消失的瞬间整块高度骤变(与动态页 ListRow/DynamicCard 同一个坑)。
+    /// Current 变化时必须通知本属性, 否则切进官方会话骨架还是上一条会话的版式。
+    /// </summary>
+    public SkeletonKind ThreadSkeletonKind => _current?.IsOfficialNotifySession == true
+        ? SkeletonKind.NotifyCard
+        : SkeletonKind.MessageThread;
+
     public string ThreadError { get => _threadError; private set => SetProperty(ref _threadError, value); }
 
     /// <summary>输入框内容(空/全空白时发送按钮会自己变灰)</summary>
@@ -685,6 +697,15 @@ public class MessagesViewModel : ObservableObject
             if (m.IsSystem)
             {
                 m.ShowHeader = true;
+                prevKey = long.MinValue;
+                continue;
+            }
+
+            // 官方通知卡片(创作助手/社区中心等)不显示外层头像与昵称/时间(与网页版 MsgNotify 一致),
+            // 并且要断开分组: 卡片之后即使还是同一个发送者, 下一条普通消息也应重新显示头像。
+            if (m.IsNotify)
+            {
+                m.ShowHeader = false;
                 prevKey = long.MinValue;
                 continue;
             }

@@ -1,0 +1,55 @@
+<UserControl x:Class="BiliDesk.Views.Controls.SkeletonMessageRow"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="False" IsHitTestVisible="False"
+             HorizontalAlignment="Stretch">
+    <!-- ===== 私信右栏普通消息行的骨架 =====
+         与 MessagesPage 的对方消息模板同构:
+           · ScrollViewer Padding=20,14 -> 由 SkeletonHost 的 MessageHost.Margin 给;
+           · 行 Grid Margin=0,0,0,2; 三列 34 / * / 34;
+           · 34×34 圆头像, VerticalAlignment=Top, Margin=0,2,0,0;
+           · 右侧 StackPanel Margin=9,0,9,0, 先是一行昵称+时间元信息(Margin=2,0,0,4),
+             再是圆角 10 的气泡(Padding=11,8, 限宽 440)。
+         通用 ListRow 是"40 方头像 + 三条整行宽线", 与真实气泡行在头像大小、元信息行和
+         气泡宽度上都不一致 —— 这里逐块对齐, 骨架消失时元信息/气泡不会跳位。 -->
+    <Grid Margin="0,0,0,2">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="34" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="34" />
+        </Grid.ColumnDefinitions>
+
+        <Border Grid.Column="0" Width="34" Height="34" CornerRadius="17"
+                VerticalAlignment="Top" Margin="0,2,0,0"
+                Background="{DynamicResource SkeletonBaseBrush}"
+                SnapsToDevicePixels="True" UseLayoutRounding="True" />
+
+        <StackPanel Grid.Column="1" Margin="9,0,9,0" HorizontalAlignment="Left">
+            <!-- 元信息行: 昵称 + 时间 -->
+            <StackPanel Orientation="Horizontal" Margin="2,0,0,4">
+                <Border Style="{StaticResource SkeletonTitleStyle}" Width="56" Height="12" />
+                <Border Width="40" Height="9" CornerRadius="3" Margin="8,0,0,0"
+                        VerticalAlignment="Center"
+                        Background="{DynamicResource SkeletonBaseBrush}"
+                        SnapsToDevicePixels="True" UseLayoutRounding="True" />
+            </StackPanel>
+
+            <!-- 气泡本体: 宽度与真实气泡同量级(不是铺满整行) -->
+            <Border CornerRadius="10" Padding="11,8" BorderThickness="1"
+                    HorizontalAlignment="Left"
+                    BorderBrush="{DynamicResource SkeletonBaseBrush}"
+                    Background="{DynamicResource SkeletonCardBackgroundBrush}">
+                <StackPanel Width="330">
+                    <Border Style="{StaticResource SkeletonLineStyle}" Height="18" />
+                    <Grid Margin="0,6,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="3*" />
+                            <ColumnDefinition Width="2*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Style="{StaticResource SkeletonLineStyle}" Height="18" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </Grid>
+</UserControl>

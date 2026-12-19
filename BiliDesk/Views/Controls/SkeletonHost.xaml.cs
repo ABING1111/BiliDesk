@@ -368,11 +368,14 @@ public partial class SkeletonHost : UserControl
         var rows = kind is SkeletonKind.ListRow or SkeletonKind.CommentRow or SkeletonKind.Lines;
         var header = kind == SkeletonKind.DetailHeader;
         var dynamicCards = kind == SkeletonKind.DynamicCard;
+        var messageCards = kind is SkeletonKind.MessageSession or SkeletonKind.MessageThread
+            or SkeletonKind.NotifyCard or SkeletonKind.FeedCard;
 
         WallHost.Visibility = wall ? Visibility.Visible : Visibility.Collapsed;
         RowHost.Visibility = rows ? Visibility.Visible : Visibility.Collapsed;
         HeaderHost.Visibility = header ? Visibility.Visible : Visibility.Collapsed;
         DynamicHost.Visibility = dynamicCards ? Visibility.Visible : Visibility.Collapsed;
+        MessageHost.Visibility = messageCards ? Visibility.Visible : Visibility.Collapsed;
 
         // 详情页头是固定版式(与 BangumiPage 顶部同构), 只有一块, 不需要算数量
         if (header) return true;
@@ -385,6 +388,13 @@ public partial class SkeletonHost : UserControl
             var cardCount = SkeletonPolicy.PlaceholderCount(1, AvailableHeight(), cardHeight);
             for (var i = 0; i < cardCount; i++)
                 DynamicHost.Children.Add(new SkeletonDynamicCard());
+            return true;
+        }
+
+        // 私信 / 互动消息: 每种版式有自己的外边距与卡片度量, 见 BuildMessageKind
+        if (messageCards)
+        {
+            BuildMessageKind(kind);
             return true;
         }
 
@@ -443,6 +453,43 @@ public partial class SkeletonHost : UserControl
     }
 
     /// <summary>
+    /// 私信与互动消息的专用版式。外层的 Margin 必须与页面 ScrollViewer 的 Padding /
+    /// ListBox 的 Margin 对齐, 否则第一行灰块就会比真实内容偏几像素 ——
+    /// 这正是"骨架和真实位置对不上"最容易被一眼看穿的地方。
+    /// </summary>
+    private void BuildMessageKind(SkeletonKind kind)
+    {
+        MessageHost.Children.Clear();
+        MessageHost.Margin = kind switch
+        {
+            // 左栏 ListBox Margin=8,10,8,10
+            SkeletonKind.MessageSession => new Thickness(8, 10, 8, 10),
+            // 右栏 ScrollViewer Padding=20,14,20,14
+            SkeletonKind.MessageThread => new Thickness(20, 14, 20, 14),
+            // 通知卡片是会话区里居中的卡片, 同样按 ScrollViewer 的左右 20 / 上 14 摆位
+            SkeletonKind.NotifyCard => new Thickness(20, 14, 20, 14),
+            // 互动消息 ScrollViewer Padding=36,6,36,24
+            SkeletonKind.FeedCard => new Thickness(36, 6, 36, 24),
+            _ => new Thickness(0),
+        };
+
+        var rowHeight = ItemHeight > 0 ? ItemHeight : EstimateRowHeight(kind);
+        var viewport = AvailableHeight() - MessageHost.Margin.Top - MessageHost.Margin.Bottom;
+        var count = SkeletonPolicy.PlaceholderCount(1, viewport, rowHeight);
+        for (var i = 0; i < count; i++)
+            MessageHost.Children.Add(CreateMessageCard(kind));
+    }
+
+    private static FrameworkElement CreateMessageCard(SkeletonKind kind) => kind switch
+    {
+        SkeletonKind.MessageSession => new SkeletonMessageSessionRow(),
+        SkeletonKind.MessageThread => new SkeletonMessageRow(),
+        SkeletonKind.NotifyCard => new SkeletonNotifyCard(),
+        SkeletonKind.FeedCard => new SkeletonFeedCard(),
+        _ => new SkeletonListRow(),
+    };
+
+    /// <summary>
     /// 占位卡高度估算(只用于算"铺满一屏要几块", 不影响真实排版)。
     /// 加 95/68 是文字区: 视频卡是"两行标题 + 一行 meta", 海报卡是"标题 + 副标题"。
     /// 估算偏大只会少建一两块占位卡, 偏小才会多建 —— 所以这里刻意取偏大值。
@@ -458,6 +505,14 @@ public partial class SkeletonHost : UserControl
     {
         SkeletonKind.CommentRow => 84,
         SkeletonKind.Lines => 27,
+        // 私信会话行: 40 头像 + 上下各 7 内边距 = 54
+        SkeletonKind.MessageSession => 54,
+        // 私信气泡行: 元信息 16 + 气泡(16 内边距 + 两行 18 + 6 间距) = 74, 再加 2 行距
+        SkeletonKind.MessageThread => 76,
+        // 官方通知卡: 标题/正文 + 三条信息行 + 底部按钮 ≈ 203, 取 210 略偏大
+        SkeletonKind.NotifyCard => 210,
+        // 互动消息卡: 卡片 95 + 下外边距 10 = 105
+        SkeletonKind.FeedCard => 105,
         _ => 76,
     };
 

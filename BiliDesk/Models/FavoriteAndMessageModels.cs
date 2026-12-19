@@ -100,6 +100,17 @@ public class MsgSession : System.ComponentModel.INotifyPropertyChanged
     /// <summary>对话对象的 UID(群聊时是群 id)</summary>
     public long TalkerId { get; set; }
 
+    /// <summary>
+    /// 会话类型(服务端 system_msg_type)。0 = 普通用户会话;
+    /// 7 = 官方通知类会话(创作助手 / 社区中心 / 服务通知 等)。
+    /// 这个值在会话对象里就下发, 不必等消息加载完 —— 右栏骨架据此选择
+    /// "居中通知卡"还是"普通气泡行"版式(见 MessagesViewModel.ThreadSkeletonKind)。
+    /// </summary>
+    public int SystemMsgType { get; set; }
+
+    /// <summary>是否官方通知类会话(创作助手/社区中心等), 右栏以通知卡片为主。</summary>
+    public bool IsOfficialNotifySession => SystemMsgType == 7;
+
     private string _name = "";
     public string Name
     {

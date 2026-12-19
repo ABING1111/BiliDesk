@@ -65,6 +65,12 @@
             <!-- 行式版式(列表条目 / 评论 / 正文行) -->
             <StackPanel x:Name="RowHost" Visibility="Collapsed" Margin="12,4" />
 
+            <!-- 私信 / 互动消息的专用版式:
+                 会话行、气泡行、通知卡与互动卡各有自己的外边距与卡片度量,
+                 与真实列表共用同一个 SkeletonHost, 但绝不能塞进 RowHost 那套 12,4 的通用行里。
+                 外边距在 BuildMessageKind 里按 Kind 写(位置必须与页面的 ScrollViewer Padding 对齐)。 -->
+            <StackPanel x:Name="MessageHost" Visibility="Collapsed" />
+
             <!-- 动态卡版式: 与 DynamicCard 同构的高卡, 见 SkeletonDynamicCard.xaml。
                  为什么不复用上面的 RowHost: 那 12,4 的内边距是给"评论 / 私信 / UP 列表"
                  那类通用行定的, 而动态卡自己是 MaxWidth=720 居中 + 外层列表还有 4,0,8,0,

@@ -91,6 +91,23 @@ public class MessageGroupingTests
     }
 
     [Fact]
+    public void NotifyCard_NeverShowsHeaderAndBreaksGroup()
+    {
+        // 官方通知卡片(创作助手/社区中心等)按网页版不显示外层头像/昵称/时间;
+        // 它还会断开分组 —— 卡片之后的普通消息即使同一个人也要重新显示头像。
+        var vm = NewVm();
+        vm.Messages.Add(new MsgItem { SenderUid = 1, IsMine = false, Text = "一" });
+        vm.Messages.Add(new MsgItem { SenderUid = 1, IsMine = false, MsgType = 10, Notify = new MsgNotify() });
+        vm.Messages.Add(new MsgItem { SenderUid = 1, IsMine = false, Text = "二" });
+
+        MarkGroups(vm);
+
+        Assert.True(vm.Messages[0].ShowHeader);
+        Assert.False(vm.Messages[1].ShowHeader);
+        Assert.True(vm.Messages[2].ShowHeader);
+    }
+
+    [Fact]
     public void ShowHeader_RaisesPropertyChanged()
     {
         // 分组是在消息已经绑到界面之后才算的: 不发通知的话那一条仍然显示上一次的值

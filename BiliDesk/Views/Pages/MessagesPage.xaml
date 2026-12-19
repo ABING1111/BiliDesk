@@ -225,8 +225,8 @@
                         BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,1,0">
                     <Grid>
                         <!-- ===== 左栏会话列表骨架 =====
-                             会话行是"左头像 + 右标题/摘要"的版式, 用 ListRow。 -->
-                        <controls:SkeletonHost Kind="ListRow" IsActive="{Binding ShowListSkeleton}" />
+                             会话行是"40 圆头像 + 昵称/摘要 + 右上角时间"的版式, 用 MessageSession。 -->
+                        <controls:SkeletonHost Kind="MessageSession" IsActive="{Binding ShowListSkeleton}" />
 
                         <!-- 左栏会话列表需要平滑滚轮:
                              默认 ScrollUnit=Item 时偏移单位是"条", 全局 WheelScroll 的按像素弹簧平滑会主动跳过
@@ -354,8 +354,9 @@
                     <!-- 消息列表 -->
                     <Grid Grid.Row="1">
                         <!-- ===== 右栏消息流骨架 =====
-                             私信气泡是"左头像 + 右多行文字", 与 ListRow 同构。 -->
-                        <controls:SkeletonHost Kind="ListRow" IsActive="{Binding ShowThreadSkeleton}" />
+                             普通会话是"34 圆头像 + 昵称/时间 + 限宽气泡"的行式版式;
+                             创作助手/社区中心等通知会话是 480 宽居中的通知卡(ThreadSkeletonKind)。 -->
+                        <controls:SkeletonHost Kind="{Binding ThreadSkeletonKind}" IsActive="{Binding ShowThreadSkeleton}" />
 
                         <!-- 加载失败提示: 只在没有消息可显示时占位。
                              翻页失败、或末尾那条乐观消息发送成功后服务端报错, 都会留下 ThreadError ——
@@ -452,7 +453,7 @@
                                                 <StackPanel x:Name="PeerSide" Grid.Column="1" Margin="9,0,9,0"
                                                             HorizontalAlignment="Left">
                                                     <!-- 昵称 + 时间(组首才显示) -->
-                                                    <StackPanel Orientation="Horizontal" Margin="2,0,0,4"
+                                                    <StackPanel x:Name="PeerHeader" Orientation="Horizontal" Margin="2,0,0,4"
                                                                 Visibility="{Binding ShowHeader, Converter={StaticResource BoolToVis}}">
                                                         <TextBlock Text="{Binding DataContext.PeerName,
                                                                           RelativeSource={RelativeSource AncestorType=UserControl}}"
@@ -567,7 +568,7 @@
                                                          可选发送者行 / 标题 + 正文 / modules 两列信息行 / 132×74 封面 /
                                                          底部跳转按钮。点击逻辑见 MessagesPage.xaml.cs 的 OnMessageNotify*。 -->
                                                     <Border x:Name="PeerNotify" MaxWidth="480"
-                                                            Margin="0,2,0,0" HorizontalAlignment="Left"
+                                                            Margin="0,2,0,0" HorizontalAlignment="Center"
                                                             CornerRadius="12" ClipToBounds="True"
                                                             Background="{DynamicResource CardBackgroundBrush}"
                                                             BorderBrush="{DynamicResource CardBorderBrush}"
@@ -628,13 +629,15 @@
                                                                 </Grid.ColumnDefinitions>
                                                                 <ItemsControl Grid.Column="0"
                                                                               ItemsSource="{Binding Notify.Modules}"
+                                                                              Grid.IsSharedSizeScope="True"
                                                                               Visibility="{Binding Notify.HasModules,
                                                                                   Converter={StaticResource BoolToVis}}">
                                                                     <ItemsControl.ItemTemplate>
                                                                         <DataTemplate>
                                                                             <Grid Margin="0,0,0,8">
                                                                                 <Grid.ColumnDefinitions>
-                                                                                    <ColumnDefinition Width="Auto" />
+                                                                                    <ColumnDefinition Width="Auto"
+                                                                                                      SharedSizeGroup="MsgNotifyModuleTitle" />
                                                                                     <ColumnDefinition Width="*" />
                                                                                 </Grid.ColumnDefinitions>
                                                                                 <TextBlock Grid.Column="0"
@@ -849,6 +852,15 @@
                                                 <Setter TargetName="MyAvatar" Property="Visibility" Value="Collapsed" />
                                             </DataTrigger>
 
+                                            <!-- 官方通知卡片(创作助手/社区中心等): 与网页版 MsgNotify 一致 ——
+                                                 不显示外层头像/昵称/时间元信息, 卡片在会话区居中。
+                                                 卡片自身带着标题/信息行/按钮, 再套一层聊天气泡头反而重复。 -->
+                                            <DataTrigger Binding="{Binding IsNotify}" Value="True">
+                                                <Setter TargetName="PeerAvatar" Property="Visibility" Value="Collapsed" />
+                                                <Setter TargetName="PeerHeader" Property="Visibility" Value="Collapsed" />
+                                                <Setter TargetName="PeerSide" Property="HorizontalAlignment" Value="Stretch" />
+                                            </DataTrigger>
+
                                             <!-- 连续消息(不显示头): 只收掉头像里的图, 头像那一列**保留** ——
                                                  保留缩进才能让同一侧的气泡始终左/右对齐(微信也是这样)。
                                                  整列塌掉的话, 后面的气泡会往外顶一截, 一列消息就参差了。 -->
@@ -1006,7 +1018,7 @@
                      回复/@/赞 都是"左头像 + 右多行"的行式版式。
                      绑 CurrentFeed.ShowSkeleton: 三个 Tab 各有自己的 MsgFeedViewModel 实例,
                      切回来时已加载好的那个不会闪灰。 -->
-                <controls:SkeletonHost Kind="ListRow" IsActive="{Binding CurrentFeed.ShowSkeleton}" />
+                <controls:SkeletonHost Kind="FeedCard" IsActive="{Binding CurrentFeed.ShowSkeleton}" />
 
                 <!-- 整块错误: 只在**一条都没加载出来**时占位(ShowError) -->
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440"

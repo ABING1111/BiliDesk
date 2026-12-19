@@ -62,4 +62,31 @@ public enum SkeletonKind
     /// 骨架和内容的位置对不上。
     /// </summary>
     DynamicCard = 6,
+
+    /// <summary>
+    /// 私信左栏的会话列表行(与 MessagesPage 的 SessionList 行同构):
+    /// 8,7 内边距 + 40×40 圆头像 + 右侧昵称/摘要两行 + 右上角时间元信息。
+    /// 通用 ListRow 是方头像 + 三条线、没有右侧时间, 与真实会话行对不上。
+    /// </summary>
+    MessageSession = 7,
+
+    /// <summary>
+    /// 私信右栏的普通消息行(与 MessagesPage 的气泡行同构):
+    /// 34×34 圆头像(上对齐) + 右侧昵称/时间元信息行 + 圆角气泡(限宽 440)。
+    /// 不是"头像 + 三条等宽长线": 气泡比整行窄、元信息单独占一行。
+    /// </summary>
+    MessageThread = 8,
+
+    /// <summary>
+    /// 私信右栏的官方通知卡片(创作助手/社区中心等 msg_type=10):
+    /// 与网页版 MsgNotify 同构 —— 无外层头像/昵称/时间, 480 宽卡片在会话区居中,
+    /// 内部为标题 + 正文 + 信息行 + 底部按钮。
+    /// </summary>
+    NotifyCard = 9,
+
+    /// <summary>
+    /// 互动消息(回复我的/@我的/收到的赞)卡片:
+    /// 与 MessagesPage 互动 Tab 的真实卡片同构 —— 圆角外框 + 38 圆头像 + 右侧正文/来源 + 右上时间。
+    /// </summary>
+    FeedCard = 10,
 }

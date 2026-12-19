@@ -66,6 +66,7 @@ public partial class ApiClient
                     if (talker <= 0) continue; // 系统会话可能没有 talker_id, 跳过
 
                     var atTime = GetLong(s, "at_time");
+                    var systemMsgType = GetInt(s, "system_msg_type");
                     // 官方会话(创作助手/社区中心/系统通知等)不一定能从用户名片接口拿到资料:
                     // 服务端在会话对象里直接给了 account_info.name / pic_url(粉丝团则是 group_name/cover)。
                     // 不读这一层就会退化成 "UID <talker_id>"。
@@ -82,7 +83,7 @@ public partial class ApiClient
                     if (name.Length == 0)
                     {
                         // 极少数系统会话连 account_info 都没有: 至少别显示成 UID。
-                        name = GetInt(s, "system_msg_type") switch
+                        name = systemMsgType switch
                         {
                             1 => "主播小助手",
                             5 => "系统通知",
@@ -96,6 +97,7 @@ public partial class ApiClient
                     list.Add(new MsgSession
                     {
                         TalkerId = talker,
+                        SystemMsgType = systemMsgType,
                         Name = name,
                         Face = face,
                         UnreadCount = GetInt(s, "unread_count"),
