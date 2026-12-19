@@ -20,9 +20,7 @@ using System.Windows.Threading;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
 using BiliDesk.Services;
-using LibVLCSharp.Shared;
-using LibVLCSharp.WPF;
-using MediaPlayer = LibVLCSharp.Shared.MediaPlayer;
+using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 
@@ -129,7 +127,7 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 后台停流。
     ///
-    /// ★★★ `_mp.Stop()` 会阻塞等待解码/vout 线程退出(实测约 1 秒, 见 TeardownAndCloseAsync),
+    /// ★★★ `EngineStop()` 会阻塞等待解码/vout 线程退出(实测约 1 秒, 见 TeardownAndCloseAsync),
     ///   绝不能放在 UI 线程上: 一旦它和"刚设好的遮罩/聆听画面"挤在同一个消息里,
     ///   WPF 一帧都画不出来 —— 用户看到的就是"点听视频先卡一下(窗口定格),
     ///   等 Stop 返回后界面才突然变成听视频"。
@@ -137,7 +135,7 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private Task StopPlayerAsync() => Task.Run(() =>
     {
-        try { _mp.Stop(); } catch { /* 已停/未起播/窗口正在拆解 */ }
+        try { EngineStop(); } catch { /* 已停/未起播/窗口正在拆解 */ }
     });
 
     /// <summary>
@@ -174,7 +172,7 @@ public partial class PlayerWindow : FluentWindow
         {
             _isListenMode = true;
             // 先在暂停/播到一半时也能接上: 用当前播放位置(拿不到就从 0 开始)
-            try { _listenResumeMs = _mp.Time; } catch { _listenResumeMs = 0; }
+            try { _listenResumeMs = EngineTimeMs; } catch { _listenResumeMs = 0; }
             if (_listenResumeMs < 0) _listenResumeMs = 0;
 
             ApplyListenMode(true);
@@ -182,7 +180,7 @@ public partial class PlayerWindow : FluentWindow
 
             var sw = Stopwatch.StartNew();
             await StopPlayerAsync();
-            WriteLibVLCDebug($"[Listen] enter stop={sw.ElapsedMilliseconds}ms\n");
+            WritePlayerDebug($"[Listen] enter stop={sw.ElapsedMilliseconds}ms\n");
 
             // 等待期间被换片 / 切清晰度 / 关窗顶掉: 交给接管的那条流程, 这里绝不再起播 ——
             // 否则会拿旧地址把新流程刚起的流盖掉(最典型的是"新片开头突然响上一集的声音")。
@@ -201,7 +199,7 @@ public partial class PlayerWindow : FluentWindow
             _isListenMode = false;
             ApplyListenMode(false);
             HideLoading();
-            WriteLibVLCDebug($"[Listen] enter failed: {ex.Message}\n");
+            WritePlayerDebug($"[Listen] enter failed: {ex.Message}\n");
             Svc.Toast.Show("切换到听视频失败: " + ex.Message);
         }
         finally
@@ -213,7 +211,7 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 退出「听视频」: 用原来的视频 + 音轨组合重建 Media(进度同样接回来), 收掉聆听视觉。
     ///
-    /// ★ 退出时**不能**直接 _mp.Stop() 就完事: 那样视频就再也不播了。
+    /// ★ 退出时**不能**直接 EngineStop() 就完事: 那样视频就再也不播了。
     ///   必须用 _lastPlayUrl/_lastAudioUrl 把"进入之前那条组合"原样拼回去 ——
     ///   这正是这两个字段必须原封不动保留的原因(见 _listenAudioUrl 的说明)。
     ///
@@ -232,7 +230,7 @@ public partial class PlayerWindow : FluentWindow
         {
             _isListenMode = false;
 
-            try { _listenResumeMs = _mp.Time; } catch { _listenResumeMs = 0; }
+            try { _listenResumeMs = EngineTimeMs; } catch { _listenResumeMs = 0; }
             if (_listenResumeMs < 0) _listenResumeMs = 0;
 
             ApplyListenMode(false);
@@ -249,7 +247,7 @@ public partial class PlayerWindow : FluentWindow
             ShowLoading("正在恢复视频…");
             var sw = Stopwatch.StartNew();
             await StopPlayerAsync();
-            WriteLibVLCDebug($"[Listen] exit stop={sw.ElapsedMilliseconds}ms\n");
+            WritePlayerDebug($"[Listen] exit stop={sw.ElapsedMilliseconds}ms\n");
 
             // 等待期间换片 / 切清晰度 / 又重新点了聆听: 让接管的那条流程起播
             if (_closing || loadGen != _loadGen || _isListenMode) return;
@@ -264,7 +262,7 @@ public partial class PlayerWindow : FluentWindow
         {
             if (_closing) return;
             HideLoading();
-            WriteLibVLCDebug($"[Listen] exit failed: {ex.Message}\n");
+            WritePlayerDebug($"[Listen] exit failed: {ex.Message}\n");
             Svc.Toast.Show("恢复视频失败: " + ex.Message);
         }
         finally
@@ -332,7 +330,7 @@ public partial class PlayerWindow : FluentWindow
     private string FormatListenLabel()
     {
         long ms = 0;
-        try { ms = _mp.Time; } catch { /* 播放器未就绪 */ }
+        try { ms = EngineTimeMs; } catch { /* 播放器未就绪 */ }
         if (ms < 0) ms = 0;
         var t = TimeSpan.FromMilliseconds(ms);
         // ★ 分钟**补两位**(设计稿写的是 "0:14", 但那样字串长度会在 10 分钟那一刻从 4 位变 5 位,
@@ -380,7 +378,7 @@ public partial class PlayerWindow : FluentWindow
         try { img = await CoverLoader.LoadAsync(url, 720); }
         catch (Exception ex)
         {
-            WriteLibVLCDebug($"[Listen] cover failed: {ex.Message}\n");
+            WritePlayerDebug($"[Listen] cover failed: {ex.Message}\n");
         }
         await Dispatcher.InvokeAsync(() =>
         {
@@ -512,7 +510,7 @@ public partial class PlayerWindow : FluentWindow
         }
 
         if (ListenSpeedButton != null)
-            ListenSpeedButton.Content = FormatRate(_mp?.Rate ?? 1.0f);
+            ListenSpeedButton.Content = FormatRate(EngineRate);
 
         UpdateListenSubtitleButton();
         UpdateSleepTimerUi();
@@ -525,7 +523,7 @@ public partial class PlayerWindow : FluentWindow
     private void UpdateListenPlayButton()
     {
         if (ListenPlayButton == null) return;
-        var playing = _mp?.IsPlaying == true;
+        var playing = EngineIsPlaying;
         // ★ 2026-12-13: 聆听态现在也支持浅色底(见 PlayerChromeListenSurfaceBrush), 播放键那颗
         //   实心圆用的是 AccentBrush —— 图标必须取 TextOnAccentBrush(由 ThemeService 按强调色亮度
         //   算出来), 不能写死白色; 浅色底/浅强调色下白图标会糊掉。
@@ -548,8 +546,8 @@ public partial class PlayerWindow : FluentWindow
         }
 
         // ★ 跳转在途: 显示目标而不是真实位置。聆听态播的是音轨单流, seek 受理后
-        //   `_mp.Time` 会先回旧值几十毫秒再跳过去 —— 不钉住的话滑杆会"弹回原位再跳过来"。
-        // ★★ 但必须**限时**: 音轨单流的 `_mp.Length` 有时读回 0, 那时 UpdateProgressUi 的
+        //   `EngineTimeMs` 会先回旧值几十毫秒再跳过去 —— 不钉住的话滑杆会"弹回原位再跳过来"。
+        // ★★ 但必须**限时**: 音轨单流的 `EngineLengthMs` 有时读回 0, 那时 UpdateProgressUi 的
         //   看门狗整段被跳过(它要求 Length > 0), `_pendingSeekMs` 就永远不会被清 ——
         //   不设上限的话滑杆会永久冻在目标位置。8 秒足够任何一次 seek 落地。
         var pinning = _pendingSeekMs >= 0 && !_ended &&
@@ -698,8 +696,8 @@ public partial class PlayerWindow : FluentWindow
 
     private void OnListenSpeedClick(object sender, RoutedEventArgs e)
     {
-        if (ListenSpeedButton == null || _mp == null) return;
-        var current = _mp.Rate;
+        if (ListenSpeedButton == null || _mpv == null) return;
+        var current = EngineRate;
         var menu = new ContextMenu { PlacementTarget = ListenSpeedButton };
         foreach (var rate in SpeedPresets)
         {
@@ -736,7 +734,7 @@ public partial class PlayerWindow : FluentWindow
 
     private void OnListenProgressMouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
-        if (_closing || _mp == null || ListenProgressSlider == null) return;
+        if (_closing || _mpv == null || ListenProgressSlider == null) return;
         if (e.ChangedButton != MouseButton.Left || !ListenProgressSlider.IsEnabled) return;
 
         _listenSeeking = true;
@@ -817,17 +815,17 @@ public partial class PlayerWindow : FluentWindow
     /// 聆听态的跳转入口(与 <see cref="SeekTo"/> 分开一层的原因)。
     ///
     /// ★★★ 2026-12-12 修"听视频拖进度条会被强制拉回原位":
-    ///   <see cref="SeekTo"/> 的第一道闸是 `_mp.Length <= 0` 就**直接返回**。聆听态播的是
+    ///   <see cref="SeekTo"/> 的第一道闸是 `EngineLengthMs <= 0` 就**直接返回**。聆听态播的是
     ///   纯音轨单流, LibVLC 对它的 Length 在某些线路上会长期返回 0(要等整个容器解析完),
     ///   于是拖完松手什么也没发生, 下一拍心跳又把滑杆写回真实位置 —— 用户看到的就是"拉回去"。
     ///   这里改用 <see cref="TryReadPlayerLength"/> 的兜底值(详情接口给的 _totalMs)做夹取。
     ///
-    /// ★ 另外把目标**钉住**: 起播后到落地前 `_mp.Time` 会先回旧值几十毫秒,
+    /// ★ 另外把目标**钉住**: 起播后到落地前 `EngineTimeMs` 会先回旧值几十毫秒,
     ///   不钉的话滑杆会先弹回去再跳过来(闪一下)。见 UpdateListenProgressUi 的 _pendingSeekMs 分支。
     /// </summary>
     private void SeekListenTo(long targetMs)
     {
-        if (_closing || _mp == null) return;
+        if (_closing || _mpv == null) return;
         TryReadPlayerLength(out var length);
         if (length <= 0) return;
 
@@ -841,7 +839,7 @@ public partial class PlayerWindow : FluentWindow
             return;
         }
 
-        try { _mp.Time = targetMs; } catch { return; }
+        try { EngineTimeMs = targetMs; } catch { return; }
         MarkSeekIssued(targetMs);
         // 立即把滑杆/时间写到目标: 不等下一拍心跳, 松手那一下就有反馈
         _listenProgressUpdating = true;
@@ -863,7 +861,7 @@ public partial class PlayerWindow : FluentWindow
     private void TryReadPlayerLength(out long length)
     {
         length = 0;
-        try { length = _mp?.Length ?? 0; } catch { length = 0; }
+        try { length = EngineLengthMs; } catch { length = 0; }
         if (length <= 0) length = _totalMs;
     }
 

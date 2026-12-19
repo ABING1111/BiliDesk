@@ -6,7 +6,7 @@
 
 **干净、流畅的哔哩哔哩第三方 Windows 桌面客户端**
 
-*WPF · .NET 10 · LibVLC*
+*WPF · .NET 10 · libmpv*
 
 <br>
 
@@ -27,7 +27,7 @@
 
 **播放**
 
-- LibVLC 内核，DASH 双流，最高 4K（HEVC 优先选流），免登录 1080P
+- libmpv 内核，DASH 双流，最高 4K（HEVC 优先选流），免登录 1080P
 - 画质预选（不可用时自动降级），线路跟随服务端或手动指定
 - 倍速 0.25x–4.0x 预设，也可自定义任意倍速
 - 铺满窗口 / 全屏 / 窗口置顶 / 小窗播放（16:9 置顶浮窗）
@@ -127,7 +127,9 @@ cd BiliDesk
 dotnet build BiliDesk/BiliDesk.csproj -c Release
 ```
 
-LibVLC 原生库由 NuGet 包（`VideoLAN.LibVLC.Windows`）自动部署。
+播放内核为 libmpv：把 `libmpv-2.dll` 放到 `BiliDesk/libmpv/win-x64/libmpv-2.dll`（该二进制不入库，见 `.gitignore`），
+构建/发布会自动复制到输出目录根目录。当前使用的构建来自
+[shinchiro/mpv-winbuild-cmake](https://github.com/shinchiro/mpv-winbuild-cmake)（`20261210`，mpv v0.42.0-269-gafd386480）。
 完整发布（完整便携版 zip + 精简便携版 zip + Inno 安装器）运行仓库根目录的 `发布.ps1`；精简便携版以 `-p:EmbedFonts=false` 发布（见 `BiliDesk/BiliDesk.csproj`）。
 
 ## ⭐ Star History
@@ -143,3 +145,6 @@ LibVLC 原生库由 NuGet 包（`VideoLAN.LibVLC.Windows`）自动部署。
 ## ⚖️ 许可
 
 本项目基于 [GPL-3.0](LICENSE) 协议开源。
+
+第三方组件：libmpv（GPLv2+）与 FFmpeg（本构建为 GPL 配置）。分发安装包/便携版时必须随附
+`libmpv-2.dll` 对应的许可文本与源码获取方式，详见 [docs/third-party-notices.md](docs/third-party-notices.md)。

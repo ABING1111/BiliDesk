@@ -6,6 +6,7 @@ using System.Windows.Threading;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
 using BiliDesk.Services;
+using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 
@@ -352,7 +353,7 @@ public partial class PlayerWindow : FluentWindow
         UpdateSeasonButtonState();
         UpdatePlayOrderButtonState();
 
-        if (string.Equals(first.Bvid, _currentBvid, StringComparison.Ordinal) && _mp.IsPlaying)
+        if (string.Equals(first.Bvid, _currentBvid, StringComparison.Ordinal) && EngineIsPlaying)
         {
             SetBangumiPlaylist(null);
             EnsureAutoPlaySession();
@@ -360,7 +361,7 @@ public partial class PlayerWindow : FluentWindow
             return;
         }
 
-        try { _mp.Stop(); } catch { }
+        try { EngineStop(); } catch { }
         _currentBvid = first.Bvid;
         _isLocalPlayback = false;
         _isLive = false;
@@ -498,7 +499,7 @@ public partial class PlayerWindow : FluentWindow
         _autoPlayCountdownTimer.Tick += OnAutoPlayCountdownTick;
         _autoPlayCountdownTimer.Start();
 
-        WriteLibVLCDebug($"[AutoPlay] 倒计时开始 → {entry.Bvid} {entry.Title}\n");
+        WritePlayerDebug($"[AutoPlay] 倒计时开始 → {entry.Bvid} {entry.Title}\n");
     }
 
     /// <summary>
@@ -618,7 +619,7 @@ public partial class PlayerWindow : FluentWindow
     {
         CancelAutoPlayCountdown();
         ShowEndNormalState();
-        WriteLibVLCDebug("[AutoPlay] 用户取消连播(该条仍留在队列)\n");
+        WritePlayerDebug("[AutoPlay] 用户取消连播(该条仍留在队列)\n");
     }
 
     /// <summary>「立即播放」: 跳过剩余倒计时。</summary>
@@ -640,7 +641,7 @@ public partial class PlayerWindow : FluentWindow
     /// ★ 复用 <c>_switchingSeasonEpisode</c> 闸门: 它与"点合集/选集里的一集"是同一件事
     ///   (换 bvid), 共用一个闸门才能挡住"倒计时刚响、用户又点了一集"导致两条
     ///   LoadVideoAsync 叠跑(后回来的覆盖前一个 ⇒ 点了 A 却播了 B)。
-    /// ★ `_mp.Stop()` 走 <see cref="StopPlayerAsync"/>: 它会阻塞约 1 秒(等解码/vout 线程退出),
+    /// ★ `EngineStop()` 走 <see cref="StopPlayerAsync"/>: 它会阻塞约 1 秒(等解码/vout 线程退出),
     ///   放 UI 线程上就是"倒计时结束那一刻窗口定格一下"。
     /// ★ 不调 <c>Svc.Player.PlayVideo</c>: 那条路在窗口不可复用时会**新建一个播放器窗口**,
     ///   而连播必须留在本窗口(与 SwitchToSeasonEpisodeAsync 同一个理由)。
@@ -660,7 +661,7 @@ public partial class PlayerWindow : FluentWindow
             _autoPlayExpectedBvid = entry.Bvid;
             CancelAutoPlayCountdown();
 
-            WriteLibVLCDebug($"[AutoPlay] 切换 → {entry.Bvid} cid={entry.Cid} {entry.Title}\n");
+            WritePlayerDebug($"[AutoPlay] 切换 → {entry.Bvid} cid={entry.Cid} {entry.Title}\n");
 
             await StopPlayerAsync();
             if (_closing) return;

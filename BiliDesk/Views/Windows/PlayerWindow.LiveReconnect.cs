@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using BiliDesk.Helpers;
 using BiliDesk.Services;
+using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 
@@ -125,7 +126,7 @@ public partial class PlayerWindow : FluentWindow
         }
 
         // 预算用完 / 地址都没了: 失败重试态, 绝不显示「已播完」。
-        WriteLibVLCDebug("[Live] 断流且重连预算用完 → 失败重试态(不显示已播完)\n");
+        WritePlayerDebug("[Live] 断流且重连预算用完 → 失败重试态(不显示已播完)\n");
         StopLiveDanmaku();
         ShowFail("直播连接中断，请点击重试");
     }
@@ -136,7 +137,7 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private async Task ReconnectLiveAsync()
     {
-        if (_closing || !_isLive || _mp == null || _liveReconnectInFlight || _switchingQuality) return;
+        if (_closing || !_isLive || _mpv == null || _liveReconnectInFlight || _switchingQuality) return;
 
         var roomId = _liveRoomId;
         if (roomId <= 0)
@@ -158,7 +159,7 @@ public partial class PlayerWindow : FluentWindow
 
                 _liveReconnectAttempts++;
                 ShowLoading("直播流中断，正在重连…");
-                WriteLibVLCDebug(
+                WritePlayerDebug(
                     $"[Live] 断流重连第 {_liveReconnectAttempts}/{LiveReconnectMaxAttempts} 次 room={roomId}\n");
 
                 var (ok, err, url, actualQn, qualities, urls) =
@@ -170,12 +171,12 @@ public partial class PlayerWindow : FluentWindow
                     // 接口明确说房间没开播: 这一场确实结束了, 再重试也没意义。
                     if (IsLiveOfflineError(err))
                     {
-                        WriteLibVLCDebug($"[Live] 房间已下播({err}) → 直播已结束\n");
+                        WritePlayerDebug($"[Live] 房间已下播({err}) → 直播已结束\n");
                         StopLiveDanmaku();
                         ShowFail("直播已结束");
                         return;
                     }
-                    WriteLibVLCDebug($"[Live] 重连取流失败: {err}\n");
+                    WritePlayerDebug($"[Live] 重连取流失败: {err}\n");
                 }
                 else
                 {
@@ -195,17 +196,17 @@ public partial class PlayerWindow : FluentWindow
                     ResetLiveDanmakuLayer();
 
                     // LibVLC 3 里已有 input 时 play() 会被忽略, 必须先 Stop。
-                    try { _mp.Stop(); } catch { /* 旧 input 可能已经拆解 */ }
+                    try { EngineStop(); } catch { /* 旧 input 可能已经拆解 */ }
 
                     // 直播缓冲自适应: 记一次断流, 之后同一条线路的 :live-caching 会加深。
                     BufferPolicy.ReportLiveReconnect(next);
 
                     if (PlayLiveStream(next, roomId))
                     {
-                        WriteLibVLCDebug($"[Live] 重连起播成功 host={HostOf(next)}\n");
+                        WritePlayerDebug($"[Live] 重连起播成功 host={HostOf(next)}\n");
                         return;   // 遮罩由 Playing 事件收起
                     }
-                    WriteLibVLCDebug("[Live] 重连取到地址但起播失败\n");
+                    WritePlayerDebug("[Live] 重连取到地址但起播失败\n");
                 }
 
                 if (_liveReconnectAttempts < LiveReconnectMaxAttempts)
@@ -216,13 +217,13 @@ public partial class PlayerWindow : FluentWindow
                 }
             }
 
-            WriteLibVLCDebug("[Live] 自动重连全部失败 → 失败重试态\n");
+            WritePlayerDebug("[Live] 自动重连全部失败 → 失败重试态\n");
             StopLiveDanmaku();
             ShowFail("直播连接中断，请点击重试");
         }
         catch (Exception ex)
         {
-            WriteLibVLCDebug($"[Live] 重连异常: {ex.Message}\n");
+            WritePlayerDebug($"[Live] 重连异常: {ex.Message}\n");
             if (!_closing) ShowFail("直播连接中断，请点击重试");
         }
         finally

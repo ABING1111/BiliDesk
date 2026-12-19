@@ -7,6 +7,8 @@ using System.Windows.Input;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
 
+using BiliDesk.Services.Playback;
+
 namespace BiliDesk.Views;
 
 /// <summary>
@@ -234,7 +236,7 @@ public partial class PlayerWindow : FluentWindow
         var bvid = _currentBvid;
         var cid = _currentCid;
         // 进度取**点击发送这一刻**的媒体时间: 服务端按这个毫秒值决定它出现在哪儿。
-        var progressMs = VideoDanmakuSendPolicy.ClampProgress(_mp?.Time ?? 0, _totalMs);
+        var progressMs = VideoDanmakuSendPolicy.ClampProgress(Math.Max(0, EngineTimeMs), _totalMs);
         var seconds = progressMs / 1000.0;
 
         _sendingVideoDanmaku = true;

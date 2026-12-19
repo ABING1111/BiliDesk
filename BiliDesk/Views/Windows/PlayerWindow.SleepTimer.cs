@@ -4,6 +4,8 @@ using System.Windows.Threading;
 using BiliDesk.Helpers;
 using BiliDesk.Views.Windows;
 
+using BiliDesk.Services.Playback;
+
 namespace BiliDesk.Views;
 
 public partial class PlayerWindow : FluentWindow
@@ -84,9 +86,9 @@ public partial class PlayerWindow : FluentWindow
         _sleepPausing = true;
         try
         {
-            if (_mp?.IsPlaying == true)
+            if (EngineIsPlaying)
             {
-                _mp.Pause();
+                EnginePause();
                 UpdatePlayButton();
                 SyncProgressNow();
             }

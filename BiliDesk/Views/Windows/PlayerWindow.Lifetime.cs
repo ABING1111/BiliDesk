@@ -19,9 +19,7 @@ using System.Windows.Threading;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
 using BiliDesk.Services;
-using LibVLCSharp.Shared;
-using LibVLCSharp.WPF;
-using MediaPlayer = LibVLCSharp.Shared.MediaPlayer;
+using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 
@@ -42,7 +40,7 @@ public partial class PlayerWindow : FluentWindow
         if (!_teardownDone)
         {
             e.Cancel = true;
-            // 必须在 Stop() 之前抓取进度: 一旦拆解开始, _mp.Time 会归零/_mp 会被 Dispose,
+            // 必须在 Stop() 之前抓取进度: 一旦拆解开始, EngineTimeMs 会归零/_mp 会被 Dispose,
             // 再取就只能拿到 0, 云端历史会丢位置。这里同步取好数值交给 fire-and-forget 任务。
             var finalAid = _aid;
             var finalCid = _currentCid;
@@ -51,10 +49,10 @@ public partial class PlayerWindow : FluentWindow
             var finalLength = 0L;
             try
             {
-                if (_mp != null)
+                if (_mpv != null)
                 {
-                    finalLength = _mp.Length;
-                    var t = _mp.Time;
+                    finalLength = EngineLengthMs;
+                    var t = EngineTimeMs;
                     if (t > 0) finalProgressMs = t;
                 }
             }
@@ -89,11 +87,11 @@ public partial class PlayerWindow : FluentWindow
             // Pause 是非阻塞的, 在 UI 线程当场生效, 于是声音在 Hide() 之前就断了。
             // 位置必须在 `_closing = true` 之后、DetachVideoOverlay 之前 —— 与上面读进度是同一个
             // "拆解尚未开始"的安全窗口, 再晚就有碰已释放原生指针的风险。
-            // ★ 这里**不要**再叠一句 `_mp.Mute = true`: 实测(2026-09-30 探针)在 LibVLCSharp 3.8 +
+            // ★ 这里**不要**再叠一句 `EngineMute = true`: 实测(2026-09-30 探针)在 LibVLCSharp 3.8 +
             //   本机 libvlc 上 `MediaPlayer.Mute` 是不可靠读数 —— 全新进程里第一个播放器读回就是
             //   True, 显式置 false 也改不动; 往它上面写只会留下一个查不出真假的静音隐患。
             //   停声靠 Pause 就够了。
-            try { _mp?.SetPause(true); } catch { /* 已经停了/正在拆解 */ }
+            try { EnginePause(); } catch { /* 已经停了/正在拆解 */ }
 
             _progressTimer?.Stop();
             _kaomojiTimer?.Stop();
@@ -165,39 +163,31 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private async Task TeardownAndCloseAsync()
     {
-        var mp = _mp;
+        var engine = _mpv;
 
-        // 顺序很关键: **先 Stop, 再解绑 Hwnd**。
-        //
-        // 反过来写(VideoView.MediaPlayer = null 会走到 libvlc_media_player_set_hwnd(NULL))
-        // 有两个问题:
-        //   1. 视频还在播的情况下把 Hwnd 清成 NULL, LibVLC 会另建一个属于它自己的顶层输出窗口,
-        //      关闭瞬间就会闪出一个"多出来的视频窗口";
-        //   2. "边播边换 HWND, 紧接着 Stop" 正是原生层最容易踩访问违例(0xc0000005)的组合 ——
-        //      而这恰好对应用户反馈的"反复打开关闭后偶发 Unexpected parameters"。
-        // Stop 会阻塞等待解码线程退出(约 1 秒), 所以先丢到后台线程。
-        if (mp != null)
+        // 顺序：先 Stop（后台线程，mpv_terminate 可能等待解码/输出线程退出），
+        // 再在 UI 线程释放宿主控件（含 ForegroundWindow 浮层），最后后台 Dispose 引擎。
+        if (engine != null)
         {
             await Task.Run(() =>
             {
-                try { mp.Stop(); } catch { /* 可能已经停了 */ }
+                try { engine.Stop(); } catch { /* 可能已经停了 */ }
             });
         }
 
-        // 回到 UI 线程解绑(VideoView 是 DependencyObject, 只能在 UI 线程操作)
-        try { VideoView.MediaPlayer = null; } catch { }
+        // 回到 UI 线程释放控件（DependencyObject 只能在 UI 线程操作）
         try { VideoView.Content = null; } catch { }
-        // 释放 VideoView 自己持有的原生子窗口 + ForegroundWindow
+        // 释放 VideoView 自己持有的原生宿主窗口 + ForegroundWindow
         try { VideoView.Dispose(); } catch { }
 
-        // MediaPlayer 的 Dispose 同样可能有内部等待, 也放后台
-        if (mp != null)
+        if (engine != null)
         {
             await Task.Run(() =>
             {
-                try { mp.Dispose(); } catch { }
+                try { engine.Dispose(); } catch { }
             });
         }
+        _mpv = null;
 
         _teardownDone = true;
         try { Close(); } catch { /* 应用可能已在退出 */ }
@@ -226,20 +216,21 @@ public partial class PlayerWindow : FluentWindow
         // 避免对同一个 MediaPlayer 重复 Dispose。
         if (!_teardownDone)
         {
-            try { _mp?.Stop(); } catch { }
-            try { _mp?.Dispose(); } catch { }
+            var engine = _mpv;
+            _mpv = null;
+            try { engine?.Stop(); } catch { }
+            try { engine?.Dispose(); } catch { }
             try { VideoView?.Dispose(); } catch { }
         }
         // 播放缓存(issue #67): 视频窗口关闭 = "整条视频结束", 此时才清掉本窗口的本地缓存。
         // 放在原生播放器释放之后: 确保代理上不再有在途请求, 再删文件才不会撞占用。
         try { _playCacheSession?.Dispose(); } catch { /* 清理失败下次启动 Prune */ }
         _playCacheSession = null;
-        // 注意: 绝不释放 _libVLC —— 它是进程级共享实例(见 VlcCore),
-        // 由 App.OnExit 统一释放。窗口级别的反复创建/销毁不会再触碰原生库生命周期。
-        if (_playerRegistered)
+        // 播放器窗口存活计数（供 MemoryTrim 避让）：与 [Mpv] 引擎的创建无关，窗口关掉就登记注销。
+        if (_runtimeRegistered)
         {
-            _playerRegistered = false;
-            VlcCore.UnregisterPlayer();
+            _runtimeRegistered = false;
+            Services.Playback.PlayerRuntime.UnregisterPlayer();
         }
         Svc.Toast.Shown -= OnToast;
         Svc.Session.Changed -= UpdateButtonState;
@@ -380,10 +371,10 @@ public partial class PlayerWindow : FluentWindow
         _audioStateLogged = true;
         try
         {
-            WriteLibVLCDebug(
+            WritePlayerDebug(
                 $"[Audio] bvid={_currentBvid} cid={_currentCid} qn={_currentQn} " +
-                $"音轨数={_mp.AudioTrackCount} 当前音轨={_mp.AudioTrack} " +
-                $"原生音量={_mp.Volume} 应用音量={_volumeCache} " +
+                $"音轨数={EngineAudioTrackCount} 当前音轨={EngineAudioTrack} " +
+                $"原生音量={EngineVolume} 应用音量={_volumeCache} " +
                 $"独立音轨={(string.IsNullOrEmpty(_lastAudioUrl) ? "无(单文件源)" : "有")}\n");
         }
         catch { /* 诊断信息拿不到就算了, 绝不影响播放 */ }
@@ -415,24 +406,24 @@ public partial class PlayerWindow : FluentWindow
     {
         try
         {
-            var t = _mp?.Time ?? -1;
+            var t = EngineTimeMs;
             return (t < 0 || t > 24L * 3600 * 1000) ? -1 : t;
         }
         catch { return -1; }
     }
 
-    /// <summary>原生日志(排查最近一次播放问题用, 见 WriteLibVLCDebug)</summary>
-    private static void WriteLibVLCDebug(string content)
+    /// <summary>原生日志(排查最近一次播放问题用, 见 WritePlayerDebug)</summary>
+    private static void WritePlayerDebug(string content)
     {
         try
         {
-            var path = Path.Combine(AppPaths.DataDir, "vlc-debug.txt");
+            var path = Path.Combine(AppPaths.DataDir, "player-debug.txt");
 
             // ★★★ 2026-12-05 性能修复: 不再每次写都做一次"元数据探测 + 判断"。
             //
             //   旧写法每次调用都 `new FileInfo(path)` + `f.Exists` + `f.Length` ——
             //   那是 **3 次文件系统 syscall**, 而它挂在 500ms 心跳与 1s 采样这些高频路径上
-            //   (见 UpdateAudioHealthDetector / UpdateVoutFreezeDetector / HealAudioIfDead)。
+            //   (见 UpdateAudioOutageDetector / UpdateVoutFreezeDetector / HealAudioIfDead)。
             //   在机械盘或杀软实时扫描下, 这几次 syscall 每次几毫秒, 累积起来就是
             //   "播放中偶发的轻微卡顿"。
             //
@@ -444,42 +435,42 @@ public partial class PlayerWindow : FluentWindow
             //     改成后台缓冲就会在崩溃时丢掉最后那几行 —— 那正是最需要的。
             //   ★ 多播放器窗口会共享这个文件, 所以全程加锁。
             var bytes = System.Text.Encoding.UTF8.GetByteCount(content);
-            lock (VlcDebugGate)
+            lock (PlayerDebugGate)
             {
-                if (_vlcDebugBytes < 0)
+                if (_playerDebugBytes < 0)
                 {
                     // 第一次: 探一次真实长度(进程内只付这一次)
                     try
                     {
                         var f = new FileInfo(path);
-                        _vlcDebugBytes = f.Exists ? f.Length : 0;
+                        _playerDebugBytes = f.Exists ? f.Length : 0;
                     }
-                    catch { _vlcDebugBytes = 0; }
+                    catch { _playerDebugBytes = 0; }
                 }
 
-                if (_vlcDebugBytes + bytes > VlcDebugMaxBytes)
+                if (_playerDebugBytes + bytes > PlayerDebugMaxBytes)
                 {
                     // 超限: 整份重来(与旧行为一致), 计数归零
                     try { File.Delete(path); } catch { /* 删不掉就继续追加, 下次再试 */ }
-                    _vlcDebugBytes = 0;
+                    _playerDebugBytes = 0;
                 }
 
                 File.AppendAllText(path, content);
-                _vlcDebugBytes += bytes;
+                _playerDebugBytes += bytes;
             }
         }
         catch { /* 静默 */ }
     }
 
-    /// <summary>写 vlc-debug.txt 的闸门: 多个播放器窗口可能同时写同一个文件。</summary>
-    private static readonly object VlcDebugGate = new();
+    /// <summary>写 player-debug.txt 的闸门: 多个播放器窗口可能同时写同一个文件。</summary>
+    private static readonly object PlayerDebugGate = new();
 
     /// <summary>
-    /// 当前 vlc-debug.txt 的字节数(**内存计数**, -1 = 还没探过真实长度)。
-    /// 见 <see cref="WriteLibVLCDebug"/> 里为什么不能每次去问文件系统。
+    /// 当前 player-debug.txt 的字节数(**内存计数**, -1 = 还没探过真实长度)。
+    /// 见 <see cref="WritePlayerDebug"/> 里为什么不能每次去问文件系统。
     /// </summary>
-    private static long _vlcDebugBytes = -1;
+    private static long _playerDebugBytes = -1;
 
-    /// <summary>vlc-debug.txt 的上限: 超过就整份重来(只保留最近一次播放的排查线索)。</summary>
-    private const long VlcDebugMaxBytes = 256 * 1024;
+    /// <summary>player-debug.txt 的上限: 超过就整份重来(只保留最近一次播放的排查线索)。</summary>
+    private const long PlayerDebugMaxBytes = 256 * 1024;
 }

@@ -70,52 +70,18 @@ internal static class VideoBackdropInterop
     private delegate IntPtr WindowProc(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
     /// <summary>
-    /// 「视频区边带」(letterbox 黑边/白边)当前用的 GDI 笔刷。
+    /// 「视频区边带」(letterbox 黑边)用的 GDI 笔刷 —— **固定近黑 #010101**（2026-12-19 起
+    /// 播放器不再做浅色背景模式；浅色播放器主题只保留组件浅色，边带始终深色）。
     ///
-    /// ★ 类背景刷要求笔刷长期有效, 不能用完就删 —— 所以两套笔刷都建一次就常驻,
-    ///   切换时只换引用(见 <see cref="SetLetterboxLight"/>)。
-    ///
-    /// ★★★ 为什么深色是 **近黑 #010101 而不是纯黑 #000000**(2026-11-16):
+    /// ★★★ 为什么是 **近黑 #010101 而不是纯黑 #000000**(2026-11-16):
     ///   云母/亚克力开启时整个客户区是 DWM 玻璃区(见 <see cref="EnsureLetterboxVideoHost"/>
     ///   的类注释)。DWM 把 GDI 绘制的**纯黑**(0x00000000)视为**全透明**,
     ///   于是视频上下/左右的黑边会露出材质, 并在 resize 时反复闪。
     ///   RGB(1,1,1) 肉眼与纯黑无差别, 但不会命中 DWM 的透明色。
     ///   ★ 这是 GDI 在玻璃上的固有坑 —— 换成 <c>FillRect</c> 的任意纯黑笔刷都会复发。
-    ///
-    /// ★ 2026-12-13 新增**浅色**一套(浅色下是压暗的中性白, 见 <see cref="LightLetterboxBrush"/>):
-    ///   播放器控制栏有了浅色模式, 视频上下/左右的边带也要跟着变浅, 否则"浅色控制栏 +
-    ///   黑边"仍然是一块压不住的深色。浅色不会命中 DWM 的透明色(那一条只针对纯黑)。
+    /// ★ 类背景刷要求笔刷长期有效, 所以只建一次、常驻到进程结束（不再有浅色切换）。
     /// </summary>
-    private static readonly IntPtr DarkLetterboxBrush = CreateSolidBrush(0x010101);
-
-    /// <summary>
-    /// 浅色模式的边带色: **压暗的中性白 #E5E5E5**, 不是纯白。
-    /// ★ 用户反馈(2026-12-13): 纯白在暗环境里看片太刺眼 —— 边带占的画面面积不小,
-    ///   一块纯白等于在屏幕边上放了个光源。2026-12-16 先把暖白 #F2F0EB 压到纸白 #EAE5D9,
-    ///   同日用户再要求"改回白色, 但压暗处理" ⇒ 去掉纸白的黄调, 亮度保持那一档 = #E5E5E5
-    ///   (相对亮度仍是 0.80 左右, 不比纸白亮)。
-    /// ★ 取值**只在 <see cref="PlayerLightTheme"/> 里写一份**: 这支原生笔刷、
-    ///   Colors.Light.xaml 的边带键、全屏窗口底必须是同一个值, 差一点就露色差。
-    /// ★ CreateSolidBrush 的入参是 **COLORREF(0x00BBGGRR)**, 不是 RGB ——
-    ///   #E5E5E5 是灰阶, 写成 0x00E5E5E5(见 PlayerLightTheme.BackdropColorRef)。
-    /// </summary>
-    private static readonly IntPtr LightLetterboxBrush = CreateSolidBrush(PlayerLightTheme.BackdropColorRef);
-
-    /// <summary>当前生效的边带笔刷(深色近黑 / 浅色压暗中性白)。默认深色, 与改动前一致。</summary>
-    private static IntPtr LetterboxBrush = DarkLetterboxBrush;
-
-    /// <summary>
-    /// 切换边带颜色: true = 浅色(压暗中性白) / false = 深色(近黑)。
-    /// ★ 只换引用并重刷一次, 不重建笔刷 —— 类背景刷是**长期引用**, 每次新建会把旧笔刷
-    ///   留在窗口类上, 迟早泄漏 GDI 对象。
-    /// ★ 调用方(播放器窗口)在配色变化后要再走一遍
-    ///   <see cref="EnsureLetterboxVideoHost"/>, 否则类背景刷已经换新、窗口却还停在旧色上。
-    /// </summary>
-    public static void SetLetterboxLight(bool light)
-        => LetterboxBrush = light ? LightLetterboxBrush : DarkLetterboxBrush;
-
-    /// <summary>当前边带是不是浅色(供播放器窗口判断"要不要给 WPF 那两层也换成白")。</summary>
-    public static bool IsLetterboxLight => LetterboxBrush == LightLetterboxBrush;
+    private static readonly IntPtr LetterboxBrush = CreateSolidBrush(0x010101);
 
     /// <summary>子类化用的委托必须静态持有, 否则 GC 后窗口过程会指向已释放的托管对象。</summary>
     private static readonly WindowProc SubclassProcDelegate = SubclassWndProc;
@@ -300,7 +266,7 @@ internal static class VideoBackdropInterop
     ///   `Vout` 原生回调那种"不能做子类化/SetWindowPos"的线程使用, 以及作为额外兜底。
     /// ★ 用 `SetClassLongPtr`(改类)而不是 `SetWindowLongPtr(GWL_HBRBACKGROUND)`:
     ///   后者只在 Win32 子类化路径里有效, 对 WPF 的 HwndWrapper 不生效(实测)。
-    /// ★ 底色必须是当前边带色(深色近黑 #010101 / 浅色压暗中性白 #E5E5E5), 不是纯黑 ——
+    /// ★ 底色必须是当前边带色(固定近黑 #010101), 不是纯黑 ——
     ///   云母/亚克力下纯黑 GDI 会被 DWM 当透明(见类注释与 <see cref="LetterboxBrush"/>)。
     /// ★★★ 2026-12-13(修"浅色应用主题 + 深色控制栏时打开播放器有概率闪白"):
     ///   这里原来**只**把父窗口(HwndWrapper)的类背景刷设成边带色就返回了 —— 但视频区/

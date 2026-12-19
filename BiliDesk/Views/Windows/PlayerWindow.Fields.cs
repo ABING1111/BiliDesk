@@ -19,9 +19,7 @@ using System.Windows.Threading;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
 using BiliDesk.Services;
-using LibVLCSharp.Shared;
-using LibVLCSharp.WPF;
-using MediaPlayer = LibVLCSharp.Shared.MediaPlayer;
+using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 
@@ -79,13 +77,11 @@ public partial class PlayerWindow : FluentWindow
     /// ★ 连带的页面底色: 页面底原来挂 AppBackgroundBrush, 而它在材质下会被 ThemeService
     ///   换成"壁纸色调 + 半透明"(见 ComputeSurfaceColors) —— 窗口不申请材质了, 页面底却还是
     ///   材质色, 播放器看起来仍然是"特殊材质" ⇒ 页面底改用不吃材质覆盖的
-    ///   PlayerPageBackgroundBrush(见 Colors.*.xaml 同名键与 PlayerLightThemeContractTests)。
+    ///   PlayerPageBackgroundBrush(见 Colors.*.xaml 同名键与 PlayerBackdropContractTests)。
     /// ★ 不要为了"好看一点"把这里改回 true: 那等于把 HwndHost + 玻璃区那个随机瑕疵放回来。
     /// </summary>
     protected override bool AllowBackdropMaterial => false;
 
-    private readonly LibVLC _libVLC;
-    private readonly MediaPlayer _mp;
     private readonly DispatcherTimer _progressTimer;
     private string _currentBvid = "";
     /// <summary>当前播的是离线缓存里的本地文件(没有 aid/cid, 也没有在线互动)</summary>
@@ -153,7 +149,7 @@ public partial class PlayerWindow : FluentWindow
     ///   但没有画面」的根因。
     ///
     ///   机理(探针 bd-probe-eofseek 实锤):
-    ///     ① EOF 时 <see cref="OnEndReached"/> **刻意不调 `_mp.Stop()`**, 那条 input 就停在
+    ///     ① EOF 时 <see cref="OnEndReached"/> **刻意不调 `EngineStop()`**, 那条 input 就停在
     ///        ENDED 状态(实测 `state=Ended` / `vout=0`), vout 已被拆掉 —— 这正是"重播页"
     ///        需要一层不透明黑遮罩盖住白底的原因(见 RestoreVideoAreaBackground)。
     ///     ② 对一条 **ENDED 的 input** 发 seek, libvlc 只是把 `Time` 改成目标值当回执,
@@ -198,7 +194,7 @@ public partial class PlayerWindow : FluentWindow
 
     // --- 跳转看门狗 ---
     // LibVLC 的 seek 是异步的: 网络流上偶尔会"丢"一次跳转指令(解复用器重建失败/片段拉取慢),
-    // 表现为"拖了进度条要等好几秒甚至永远不动"。看门狗在跳转发出后盯着 _mp.Time,
+    // 表现为"拖了进度条要等好几秒甚至永远不动"。看门狗在跳转发出后盯着 EngineTimeMs,
     // 迟迟没到目标就重发一次(最多 SeekRetryMax 次), 等待太久就给出缓冲提示。
     private long _pendingSeekMs = -1;     // 待确认的跳转目标(毫秒), -1 = 没有
     private long _seekDeadline;           // 本次跳转的确认截止时刻(TickCount64)
@@ -466,7 +462,7 @@ public partial class PlayerWindow : FluentWindow
     // ------------------------------------------------------------ 画面输出冻结的自愈
     //
     // ★★★ 2026-11-22(issue #119「鼠标点画面暂停时随机卡死」):
-    //   点画面与空格最终都走同一个 `_mp.Pause()`, 所以不是暂停逻辑的差异。真正的原因在
+    //   点画面与空格最终都走同一个 `EnginePause()`, 所以不是暂停逻辑的差异。真正的原因在
     //   打包的 libvlc 3.0.24: 显示池需要超过 30 个 slice 时, 它对 NVIDIA 一律退回一个
     //   “刚好够解码器用”的内部输出池; 暂停帧 + 显示缓冲帧把池占满后, 恢复时创建不出新的
     //   DecoderOutputView —— 音频继续、画面永冻。
@@ -493,43 +489,27 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>MediaStats 采样间隔(毫秒)。1 秒足够判定 4 秒冻结, 又不给心跳添负担。</summary>
     private const long VoutSampleIntervalMs = 1_000;
 
-    // ------------------------------------------------------------ 音频卡顿 / 掉线的自愈
+    // ------------------------------------------------------------ 音频掉线自愈
     //
-    // ★★★ 2026-11-29(用户报「播放视频容易音频卡顿, 小概率前进后退几下能好,
-    //   有时只能退出视频重新进入, 暂时无法稳定复现」):
-    //   现有两套看门狗都盖不住这个故障 ——
-    //     · 卡顿自愈(StallRecoveryPolicy)只看 `_mp.Time`: 本故障里视频是主时钟、照常推进,
-    //       所以它永远不触发;
-    //     · 画面冻结自愈(VoutFreezePolicy)只看 `DisplayedPictures`: 本故障画面恰恰是好的;
-    //     · HealAudioIfDead 只认 `AudioTrack == -1`, 对"音轨选着但缓冲一直丢 / 输出卡住"无能为力。
-    //   ⇒ 用 MediaStats 的音频计数补上第三套: 丢缓冲判定「卡顿」、计数停住判定「掉线」,
-    //     逐级用「重选音轨(廉价) → 重建 input(等于退出重进)」恢复。
-    //     判定逻辑全在 Services/AudioHealthPolicy.cs(纯逻辑, 可单测); 这里只负责采样与执行。
-
-    /// <summary>音频健康看门狗的判定状态机(阈值/沉降/预算全在里面)</summary>
-    private readonly AudioHealthPolicy _audioPolicy = new();
+    // 2026-12-19 阶段 D（libmpv 化）: 旧版 MediaStats 音频计数层（AudioHealthPolicy）已删除 —
+    // libmpv 不暴露等价累计计数。保留与统计无关的 音轨数 / aid / 音量 掉线兜底
+    // （AudioOutagePolicy，纯逻辑见 Services/AudioOutagePolicy.cs）与 HealAudioIfDead 的廉价重选。
 
     /// <summary>一次音频自愈是否正在进行(防和心跳 / 卡顿自愈 / 画面冻结自愈叠出两条重建)</summary>
     private bool _audioRecoveryInFlight;
 
-    /// <summary>上一次采样音频 MediaStats 的时刻(TickCount64; 心跳 500ms, 这里降频到 1s)</summary>
+    /// <summary>上一次采样音频状态的时刻(TickCount64; 心跳 500ms, 这里降频到 1s)</summary>
     private long _lastAudioSampleAt = -1;
-
-    /// <summary>本片是否已经提示过"音频自动恢复放弃"(只弹一次, 别每拍刷 Toast)</summary>
-    private bool _audioGiveUpToasted;
-
-    /// <summary>本片是否已经记录过"拿不到音频统计"(只记一次, 免得日志每秒一行)</summary>
-    private bool _audioStatsUnavailableLogged;
 
     /// <summary>音频自愈时的遮罩文案(与"正在缓冲""画面卡住"区分开, 便于日志与收尾判断)</summary>
     private const string AudioRecoveringText = "音频卡顿，正在恢复…";
 
-    /// <summary>音频 MediaStats 采样间隔(毫秒)。1 秒足够判定 5 秒卡死, 又不给心跳添负担。</summary>
+    /// <summary>音频掉线检测采样间隔(毫秒)。1 秒足够判定 3 秒持续掉线, 又不给心跳添负担。</summary>
     private const long AudioSampleIntervalMs = 1_000;
 
     // ------------------------------------------------------------ 音频掉线兜底(2026-12-05, issue #150)
     //
-    // ★ 为什么在 AudioHealthPolicy 之外再加一层: 那套依赖 MediaStats 音频计数, 而 B 站点播是
+    // ★ 为什么保留这一层(旧 AudioHealthPolicy 已随 libmpv 迁移删除, 它依赖 MediaStats 音频计数): 而 B 站点播是
     //   DASH 双流 + :input-slave 音轨, slave 音频不保证把计数汇进主 Media 统计 —— 统计拿不到时
     //   它只会记一次日志然后永不动作, 恰好在"声音彻底没了"时失明。本层改用不依赖统计的
     //   AudioTrackCount / Volume 判"本片曾有过音频、后来 aout 消失"。判定逻辑全在
@@ -606,7 +586,7 @@ public partial class PlayerWindow : FluentWindow
     //     已物理缺失 → 立刻再 EOF → 重播遮罩, 纯白等一趟。
     //   ★ 2026-11-05 之后这 10s 不再是为"B 站音轨缺口"留的(缺口是 demux bug, 已修);
     //     它现在的意义是"最后 10s 内任何提前 EOF 都不值得重建"(重建的黑屏比少几秒更糟)。
-    private long _lastKnownMs;            // TimeChanged 报告的最后位置(EOF 后 _mp.Time 会归零, 不能用)
+    private long _lastKnownMs;            // TimeChanged 报告的最后位置(EOF 后 EngineTimeMs 会归零, 不能用)
     private int _eofResumeCount;
     private long _lastEofResumeMs;
     private const int EofResumeMax = 3;
@@ -723,7 +703,6 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private volatile int _mediaEpoch;
     // 是否已在 VlcCore 登记本窗口的 MediaPlayer(构造函数中途抛异常时可能没登记, 避免计数漂移)
-    private bool _playerRegistered;
 
     // --- 清晰度 ---
     /// <summary>
@@ -912,11 +891,11 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private void StartFastForward()
     {
-        if (_closing || _mp == null) return;
+        if (_closing || _mpv == null) return;
         // 直播没有"加速往前放"这回事(本来就一直在最新处); 播完了也没有
         if (_isLive || _ended) return;
 
-        try { _rateBeforeFastForward = _mp.Rate; }
+        try { _rateBeforeFastForward = EngineRate; }
         catch { _rateBeforeFastForward = 1.0f; }
         if (_rateBeforeFastForward <= 0) _rateBeforeFastForward = 1.0f;
 
@@ -932,7 +911,7 @@ public partial class PlayerWindow : FluentWindow
         _isFastForwarding = true;
         // ★ 顺序: 先让弹幕时钟按新倍速落定当前值, 再真正 SetRate(同 OnSpeedClick 那条说明)
         SyncDanmakuClockRate(_fastForwardTarget);
-        try { _mp.SetRate(_fastForwardTarget); }
+        try { SetEngineRate(_fastForwardTarget); }
         catch { StopFastForward(); return; }
         // ★★★ 2026-11-21 修"长按倍速时控制栏倍速与实际不同步": 控制栏那颗倍速按钮显示的
         //   是**当前实际播放速率**, 长按把它切成临时倍速之后必须一起改; 松手由 StopFastForward
@@ -948,11 +927,11 @@ public partial class PlayerWindow : FluentWindow
         // ★ 关窗路径不恢复速率: 那里 _closing 已置位, 而且这个窗口的 MediaPlayer
         //   马上就要被 Dispose —— 再去碰它是"访问已释放原生指针"的来源(0xc0000005),
         //   恢复了也没有意义(播放器跟窗口一起没了)。
-        if (_closing || _mp == null) return;
+        if (_closing || _mpv == null) return;
         var back = _rateBeforeFastForward > 0 ? _rateBeforeFastForward : 1.0f;
         // 同 StartFastForward: 先落定弹幕时钟, 再改速率
         SyncDanmakuClockRate(back);
-        try { _mp.SetRate(back); } catch { /* 播放器已失效 */ }
+        try { SetEngineRate(back); } catch { /* 播放器已失效 */ }
         // ★ 2026-11-28(issue #131): 收尾**不再**把档位抹回 2x, 而是重新同步成记住的档位 ——
         //   它此刻应该就是刚才切到的那个值(切档时已写回配置)。这样既保持了"这个字段只描述
         //   本次长按"的语义, 又不会把用户的偏好覆盖掉。

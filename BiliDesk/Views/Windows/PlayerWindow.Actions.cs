@@ -20,9 +20,7 @@ using System.Windows.Threading;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
 using BiliDesk.Services;
-using LibVLCSharp.Shared;
-using LibVLCSharp.WPF;
-using MediaPlayer = LibVLCSharp.Shared.MediaPlayer;
+using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 
@@ -67,7 +65,7 @@ public partial class PlayerWindow : FluentWindow
             }
             catch (Exception ex)
             {
-                WriteLibVLCDebug($"[Stop] 重试前停流异常: {ex.Message}\n");
+                WritePlayerDebug($"[Stop] 重试前停流异常: {ex.Message}\n");
             }
         }
         if (_closing) return;
@@ -102,7 +100,7 @@ public partial class PlayerWindow : FluentWindow
         if (_aid <= 0 || !Svc.Session.HasLogin) return;
         var (ok, _, liked) = await Svc.Api.HasLikedAsync(_aid);
         // 查不到就保持原状(别把按钮图标刷成"未赞"), 但把原因记一笔便于排查
-        if (!ok) WriteLibVLCDebug($"\n[HasLiked] 查询失败 aid={_aid}\n");
+        if (!ok) WritePlayerDebug($"\n[HasLiked] 查询失败 aid={_aid}\n");
         else _isLiked = liked;
         if (!_closing) UpdateActionCounts();
     }
@@ -121,7 +119,7 @@ public partial class PlayerWindow : FluentWindow
     {
         if (_aid <= 0 || !Svc.Session.HasLogin || _isLocalPlayback || _isLive) return;
         var (ok, _, coins) = await Svc.Api.GetCoinCountAsync(_aid);
-        if (!ok) { WriteLibVLCDebug($"\n[Coined] 查询失败 aid={_aid}\n"); return; }
+        if (!ok) { WritePlayerDebug($"\n[Coined] 查询失败 aid={_aid}\n"); return; }
         _isCoined = coins > 0;
         if (!_closing) UpdateActionCounts();
     }

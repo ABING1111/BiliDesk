@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Media;
 using BiliDesk.Helpers;
 using BiliDesk.Services;
+using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 

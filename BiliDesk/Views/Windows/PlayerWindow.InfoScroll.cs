@@ -2,6 +2,8 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using BiliDesk.Helpers;
 
+using BiliDesk.Services.Playback;
+
 namespace BiliDesk.Views;
 
 public partial class PlayerWindow : FluentWindow

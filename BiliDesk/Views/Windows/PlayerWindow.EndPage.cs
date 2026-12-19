@@ -11,6 +11,8 @@ using System.Windows.Threading;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
 
+using BiliDesk.Services.Playback;
+
 namespace BiliDesk.Views;
 
 /// <summary>
@@ -55,7 +57,7 @@ public partial class PlayerWindow : FluentWindow
     ///
     /// ★ 由 <see cref="HandleEndReached"/> 的"真播完"分支与 <see cref="RestoreEndedOverlay"/>
     ///   (重建失败兜底)调用。
-    /// ★ 顺手收起控制栏: 播完之后 `_mp.IsPlaying` 为 false, 控制栏的自动隐藏判据
+    /// ★ 顺手收起控制栏: 播完之后 `EngineIsPlaying` 为 false, 控制栏的自动隐藏判据
     ///   (<see cref="ShouldHideControls"/>) 在非播放态恒不成立 —— 一开始不收的话它会一直压在
     ///   结束页上。★ 但用户仍可移动鼠标把它**临时唤出**(拖回去重看/调清晰度), 由 ShouldHideControls
     ///   对播完页新增的"静止自动收起"分支负责再藏起来(2026-12-06)。

@@ -4,7 +4,7 @@
 #   1) 完整便携版(zip): 自包含 + 单文件压缩 + **内置字体**(抖音美好体/HarmonyOS Sans SC) —— 解压即用;
 #   2) 精简便携版(zip): 同 1 但 -p:EmbedFonts=false, **不嵌 26MB 内置字体**, 默认回落系统字体(微软雅黑) ——
 #      体积小 ~12MB; 两份便携包只差这一点, 安装器与完整便携版观感一致;
-#   3) 安装器载荷: 框架依赖(只含 app + LibVLC) + 内置字体 —— 配 Publish\installer.iss 打 Inno 安装包,
+#   3) 安装器载荷: 框架依赖(只含 app + libmpv) + 内置字体 —— 配 Publish\installer.iss 打 Inno 安装包,
 #      .NET 桌面运行时(10+)由安装器检测、全无时引导下载(见 installer.iss 的 [Code];
 #      程序在 csproj 配了 RollForward=Major, 只有 .NET 10+ 也能跑)。
 #
@@ -98,7 +98,7 @@ foreach ($pdir in @($PortableDir, $PortableLiteDir)) {
 # 为什么需要: 本机(DSH 沙箱)会给**工作区内**新建的文件打 Low 完整性标签
 # (`Mandatory Label\Low Mandatory Level`)。带这个标签的 exe 一旦被跑起来,
 # 进程就以**低完整性**运行, 于是:
-#   ① 读不了机器级证书存储 ⇒ VLC 的 GnuTLS 无法校验 B 站证书 ⇒ **视频一帧都放不出**
+#   ① 读不了机器级证书存储 ⇒ libmpv(curl) 无法校验 B 站证书 ⇒ **视频一帧都放不出**
 #      (表现:"视频播放出错, 请检查网络或尝试其他清晰度")。
 #      ★ 这正是"bin\Debug 下播放正常、便携版却放不出"的原因 —— 那个目录是 Medium
 #        (2026-10-11 修过一次, 见长期记忆)。

@@ -3,6 +3,8 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 
+using BiliDesk.Services.Playback;
+
 namespace BiliDesk.Views;
 
 public partial class PlayerWindow
@@ -36,7 +38,7 @@ public partial class PlayerWindow
     {
         if (_closing || !_controlsHidden) return false;
         if (_isListenMode || _endPageVisible) return false;
-        if (_mp == null || ProgressSlider == null || !ProgressSlider.IsEnabled) return false;
+        if (_mpv == null || ProgressSlider == null || !ProgressSlider.IsEnabled) return false;
         return true;
     }
 
@@ -118,14 +120,14 @@ public partial class PlayerWindow
     private bool TryGetMiniProgressAnimation(double from, double to, out TimeSpan duration)
     {
         duration = TimeSpan.Zero;
-        if (!_miniProgressShown || _closing || _ended || _isSeeking || _mp == null) return false;
-        try { if (!_mp.IsPlaying) return false; } catch { return false; }
+        if (!_miniProgressShown || _closing || _ended || _isSeeking || _mpv == null) return false;
+        try { if (!EngineIsPlaying) return false; } catch { return false; }
 
         // 只补"向前走"; 往回跳(重播/回拖)或原地不动都瞬切。
         if (!(to > from)) return false;
 
         long total;
-        try { total = _totalMs > 0 ? _totalMs : _mp.Length; }
+        try { total = _totalMs > 0 ? _totalMs : EngineLengthMs; }
         catch { return false; }
         if (total <= 0) return false;
 
@@ -133,7 +135,7 @@ public partial class PlayerWindow
         if (interval <= TimeSpan.Zero) interval = ProgressTickIdle;
 
         var rate = 1.0;
-        try { rate = _mp.Rate; } catch { /* 原生对象暂时读不到就按 1 倍算 */ }
+        try { rate = EngineRate; } catch { /* 原生对象暂时读不到就按 1 倍算 */ }
         if (double.IsNaN(rate) || rate <= 0) rate = 1;
         // 倍速上限按播放器支持的档位夹一下, 免得脏值把"突跳"误判成正常步进。
         var expectedStep = interval.TotalMilliseconds * Math.Clamp(rate, 0.25, 8.0) / total;

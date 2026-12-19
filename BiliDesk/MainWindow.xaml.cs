@@ -95,7 +95,7 @@ public partial class MainWindow : FluentWindow
         //   工作集同样会停在 200~300MB。这里按"最后一次鼠标/滚轮/键盘输入"计时, 45 秒没动
         //   就做一次与失焦相同的空闲回收。
         //   · 有输入就重置 ⇒ 正常浏览时永远不会触发;
-        //   · 播放器开着时 RequestIdleRelease 内部会避让(见 VlcCore.HasLivePlayers);
+        //   · 播放器开着时 RequestIdleRelease 内部会避让(见 Services.Playback.PlayerRuntime.HasLivePlayers);
         //   · 回收只是把空闲页交还系统, 不丢数据 —— 下次操作最多多一次软缺页。
         PreviewMouseDown += OnUserActivity;
         PreviewMouseWheel += OnUserActivity;
@@ -199,7 +199,7 @@ public partial class MainWindow : FluentWindow
             // 正在看视频: 不做阻塞式 GC/交还工作集(会打断播放/渲染), 但也不能"完全不回收" ——
             // 连续看几小时内存只涨不落。播放期改走温和路径(后台并发回收, 不阻塞 UI),
             // 闸门见 MemoryTrimPolicy(2026-12-05)。
-            if (VlcCore.HasLivePlayers)
+            if (Services.Playback.PlayerRuntime.HasLivePlayers)
             {
                 MemoryTrim.RequestPlaybackTrim();
                 return;
@@ -242,7 +242,7 @@ public partial class MainWindow : FluentWindow
             if (!IsVisible && WindowState != WindowState.Minimized) return;
             // 正在看视频时不要做阻塞式 GC/交还工作集 —— 会打断播放/渲染。
             // ★ 2026-12-05: 但不能"完全不回收"(长时播放内存只涨不落) ⇒ 改走温和的播放期路径。
-            if (VlcCore.HasLivePlayers)
+            if (Services.Playback.PlayerRuntime.HasLivePlayers)
             {
                 MemoryTrim.RequestPlaybackTrim();
                 return;
@@ -517,7 +517,7 @@ public partial class MainWindow : FluentWindow
             //   正在播放视频时跳过 —— 阻塞式 GC 会让画面/声音抖一下。
             //   ★ 2026-12-05: 走到这里时窗口**已经 Hide()** 了(不可见), 所以显式传 false
             //     才是本意 —— 完整的阻塞式释放 + 交还工作集: 用户看不见, 数字也立刻回落。
-            if (!VlcCore.HasLivePlayers) MemoryTrim.RequestIdleRelease(windowVisible: false);
+            if (!Services.Playback.PlayerRuntime.HasLivePlayers) MemoryTrim.RequestIdleRelease(windowVisible: false);
             return;
         }
         base.OnClosing(e);

@@ -10,6 +10,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using BiliDesk.Models;
 using BiliDesk.Services;
+using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 
@@ -115,7 +116,7 @@ public partial class PlayerWindow : FluentWindow
         _lastSkipSeg = coverStart;
         ShowSkipNotice(
             $"已跳过{coverStart.Label}  {VideoItem.FormatSeconds((int)coverStart.EndSec)}");
-        WriteLibVLCDebug(
+        WritePlayerDebug(
             $"[Sponsor] 空降 {coverStart.Category} {coverStart.StartSec:0.##}~{coverStart.EndSec:0.##}s\n");
     }
 
@@ -147,20 +148,20 @@ public partial class PlayerWindow : FluentWindow
     ///   · <c>_pendingSeekMs</c> —— 上一次跳转还没确认时再跳会把目标改来改去;
     ///   · <c>_isSeeking</c> —— 用户正拖着进度条, 这时跳是跟用户抢;
     ///   · <c>_isLive/_isLocalPlayback</c> —— 没有在线语境, 也没有片段数据;
-    ///   · <c>_mp.Length &lt;= 0</c> —— 还没探到时长, Time 不可信;
+    ///   · <c>EngineLengthMs &lt;= 0</c> —— 还没探到时长, Time 不可信;
     ///   · <see cref="SponsorMinRemainMs"/> —— 快到片段尾巴了, 跳过去只前进一点点。
     /// </summary>
     private void MaybeSkipSponsorSegment()
     {
-        if (_closing || _mp == null) return;
+        if (_closing || _mpv == null) return;
         if (_sponsorActive.Count == 0) return;
         if (_isLive || _isLocalPlayback) return;
         if (!Svc.Settings.SponsorBlockEnabled) return;
         if (_ended || _isSeeking) return;
         if (_pendingSeekMs >= 0) return;
-        if (_mp.Length <= 0) return;
+        if (EngineLengthMs <= 0) return;
 
-        var t = _mp.Time;
+        var t = EngineTimeMs;
         foreach (var seg in _sponsorActive)
         {
             if (t < seg.StartMs || t >= seg.EndMs) continue;
@@ -180,9 +181,9 @@ public partial class PlayerWindow : FluentWindow
         var target = seg.EndMs;
         _lastSkipSeg = seg;
         MarkSeekIssued(target);
-        try { _mp.Time = target; } catch { /* 播放器可能刚好失效 */ }
+        try { EngineTimeMs = target; } catch { /* 播放器可能刚好失效 */ }
         ShowSkipNotice($"已跳过{seg.Label}  {VideoItem.FormatSeconds((int)((target - fromMs) / 1000.0))}");
-        WriteLibVLCDebug(
+        WritePlayerDebug(
             $"[Sponsor] skip {seg.Category} {seg.StartSec:0.##}~{seg.EndSec:0.##}s (from {fromMs / 1000.0:0.##}s)\n");
     }
 
@@ -239,12 +240,12 @@ public partial class PlayerWindow : FluentWindow
     {
         var seg = _lastSkipSeg;
         HideSkipNotice();
-        if (_closing || _mp == null || seg == null) return;
+        if (_closing || _mpv == null || seg == null) return;
 
         var target = seg.StartMs;
         MarkSeekIssued(target);
-        try { _mp.Time = target; } catch { }
-        WriteLibVLCDebug($"[Sponsor] undo -> {seg.StartSec:0.##}s\n");
+        try { EngineTimeMs = target; } catch { }
+        WritePlayerDebug($"[Sponsor] undo -> {seg.StartSec:0.##}s\n");
     }
 
     // ------------------------------------------------------------ 进度条上的片段色块
@@ -287,7 +288,7 @@ public partial class PlayerWindow : FluentWindow
         SponsorMarks.Children.Clear();
         if (_sponsorActive.Count == 0) return;
 
-        var total = _totalMs > 0 ? _totalMs : (_mp?.Length ?? 0);
+        var total = _totalMs > 0 ? _totalMs : (EngineLengthMs);
         if (total <= 0) return;
 
         var (offset, usable) = TrackMetrics();

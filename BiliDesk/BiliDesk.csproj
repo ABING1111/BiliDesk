@@ -37,33 +37,6 @@
     <!-- 涓嶈璺熺潃寮曠敤绋嬪簭闆嗕竴璧锋嫹 .xml/.pdb 绛?鏂囨。/绗﹀彿"绫绘枃浠?WebView2 閭?3 涓?XML 鏂囨。 ~0.8MB 灏辨槸瀹冨甫杩涙潵鐨? -->
     <AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
 
-    <!--
-      鈽?鍏虫帀 LibVLC 鐨?x86 閭ｄ竴浠?鍙戝竷鍖呴噷 126.7MB, 绾补鐧借)銆?
-      涓轰粈涔堜互鍓嶄細甯︿笂: VideoLAN.LibVLC.Windows 鐨?targets 鏄寜 **$(Platform)** 鍒ゆ柇鏋舵瀯鐨?鈥斺€?        VlcWindowsX86Enabled 榛樿鍦?'$(Platform)' == 'x86' **鎴?'AnyCPU'** 鏃朵负 true銆?      鑰屾湰宸ョ▼璁剧殑鏄?<PlatformTarget>x64</PlatformTarget>(閭ｆ槸**缂栬瘧鍣?*鐩爣),
-      $(Platform) 浠嶇劧鏄?AnyCPU, 浜庢槸鍖呮妸 x86 涓?x64 涓ゅ鍘熺敓搴撳叏鎷蜂簡杩涙潵銆?      鏈伐绋嬫槸 x64-only(PlatformTarget=x64), x86 閭ｅ姘歌繙涓嶄細琚姞杞?鈥斺€?鐩存帴鍏虫帀銆?    -->
-    <VlcWindowsX86Enabled>false</VlcWindowsX86Enabled>
-    <!--
-      ★★★ 必须显式打开 x64 那一份, 不能再靠 targets 自己推导(2026-10-11 修的"视频无法播放")。
-      为什么: VideoLAN.LibVLC.Windows 的 targets 判据是
-          '$(Platform)' == 'x64' OR '$(Platform)' == 'AnyCPU'
-      注意它写的是 **AnyCPU(无空格)**。而本仓库的构建命令一直写
-          dotnet build ... -p:Platform="Any CPU"   ← 带空格
-      ⇒ $(Platform) 变成 'Any CPU', 与 'AnyCPU' 不相等, 两个开关都落空
-      ⇒ 原生库**一个都不复制**, 输出目录里没有 libvlc/, 程序一开视频就报
-         "Failed to load required native libraries"。
-      ★ 危害在于它**静默**: 构建成功(0 错误 0 警告), 只是产物少了一整个目录;
-        而且不同构建入口结果还不一样 —— 用 .sln 构建时 Platform 会被映射成 AnyCPU(正常),
-        直接构建 .csproj 或被别的工程 ProjectReference 带出来时才是 'Any CPU'(异常)。
-      所以这里把 x64 显式写死(本工程是 x64-only, PlatformTarget=x64),
-      无论外面怎么拼 Platform, 原生库都照常复制。
-      ★ 别把它"顺手"删掉改回依赖推导 —— 那就是把这个错误再种一遍。
-    -->
-    <VlcWindowsX64Enabled>true</VlcWindowsX64Enabled>
-    <!--
-      ★ 3.0.24 的 targets 新增了 ARM64 那一份, 默认判据与 x86 相同(AnyCPU 时自动开) ——
-      不显式关掉它, 90MB 的 arm64 原生库会被静默带进发布包(1.5.0 首发踩过:
-      setup 20.7MB → 46.4MB), 本工程 x64-only, 与上面的 x86 开关同款处理。    -->
-    <VlcWindowsArm64Enabled>false</VlcWindowsArm64Enabled>
   </PropertyGroup>
 
   <!--
@@ -92,203 +65,20 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="LibVLCSharp" Version="3.10.2" />
-    <PackageReference Include="LibVLCSharp.WPF" Version="3.10.2" />
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4191.47" />
-    <!-- ★ 3.0.20 → 3.0.24(2026-10-31 修"所有视频破音/爆音"): 3.0.21~3.0.24 累积了一整批
-         Windows 音频输出(mmdevice/WASAPI)修复 —— 线程模型重写、nonblocking play 重写、
-         缓冲 underrun 修复, 3.0.24 更新说明明确写有 "Fixes Windows audio crashes";
-         同时内置 FFmpeg 从 4.4 升到 8.1.2(AAC 解码三年的改进)。升级后必须实测
-         DASH 双流(input-slave)与短视频本地合流两条路(见 VlcCore.Get 的注释)。 -->
-    <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.24" />
+    <!-- libmpv 原生库（迁移期新增；123MB 不入库，见 .gitignore / .libmpv\README.txt）：
+         放在 libmpv\win-x64\libmpv-2.dll，构建时复制到输出根目录（libmpv-2.dll），
+         P/Invoke 的 "libmpv-2.dll" 由 .NET 默认从程序目录解析。缺失时 MpvPlayerEngine 在运行期报错，不拦构建。 -->
+    <None Include="libmpv\win-x64\libmpv-2.dll" Condition="Exists('libmpv\win-x64\libmpv-2.dll')">
+      <Link>libmpv-2.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </None>
   </ItemGroup>
 
-  <!--
-    ============================ LibVLC 鍘熺敓搴撴€庝箞閮ㄧ讲 ============================
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4191.47" />
+  </ItemGroup>
 
-    VideoLAN.LibVLC.Windows 鑷繁浼氭妸鍘熺敓搴撴斁鍒?<OutDir>/libvlc/win-x64/锛堝惈 plugins/锛夛紝
-    杩欏氨澶熶簡 鈥斺€?VlcCore 璧扮殑鏄?Core.Initialize(<閭ｄ釜鐩綍鐨勭粷瀵硅矾寰?)锛屽畠浼氭樉寮?LoadLibrary
-    閭ｄ釜 libvlc.dll锛岃€?libvlccore 3.0.20 鐨勬彃浠舵壂鎻忔壘鐨勬鏄?libvlc.dll **鍚岀洰褰?*涓嬬殑 plugins/銆?
-    鈽?2026-09-26 鐦﹁韩锛堣瑙佹牴鐩綍 鐦﹁韩鏂规.md锛?
-      浠ュ墠杩欓噷棰濆鍐欎簡涓や釜 Target锛屾妸 libvlc.dll / libvlccore.dll / plugins 鍙堟嫹涓€浠藉埌杈撳嚭**鏍圭洰褰?*锛?      鐞嗙敱鏄?LibVLC 鍦?Windows 涓?P/Invoke 鍙湪 exe 鍚岀洰褰曟煡鎵? 鈥斺€?閭ｄ釜鐞嗙敱涓嶆垚绔嬶紙鎴戜滑涓嶆槸闈?      P/Invoke 榛樿鎼滅储锛屾槸 Core.Initialize 鎸囧畾缁濆璺緞锛夈€備簬鏄湪鍙戝竷鍖呴噷鍑虹幇浜嗕笁浠藉悓鏍风殑杩愯鏃?
-      x86 涓€浠?126.7MB) + libvlc/win-x64 涓€浠?92.8MB) + 鏍圭洰褰曚竴浠?90.8MB) = 308MB銆?      瀹炴祴(bd-probe-vlc 鎺㈤拡: 鍦ㄨ娴嬭緭鍑虹洰褰曢噷鐢?app 鑷繁鍚堟祦鍑烘潵鐨?MP4 鐪熸挱涓€閬?:
-        路 涓変唤閮藉湪      鈫?鍔犺浇 497 涓ā鍧楋紝姝ｅ父鎾斁
-        路 鍙暀宓屽閭ｄ唤  鈫?鍔犺浇 497 涓ā鍧楋紝姝ｅ父鎾斁锛圴LC_PLUGIN_PATH 鎸囧悜涓嶅瓨鍦ㄧ殑鐩綍涔熸病鍏崇郴锛?      缁撹: 鏍圭洰褰曢偅浠界函鍐椾綑锛屽凡鍒犻櫎锛泋86 閭ｄ唤鐢ㄤ笂闈㈢殑 <VlcWindowsX86Enabled>false</VlcWindowsX86Enabled>
-      浠庢簮澶村叧鎺夈€傛敼鍔ㄨ繖涓€鍧椾箣鍚?*蹇呴』**澶嶈窇 bd-probe-vlc 鎺㈤拡銆?  -->
-
-  <!--
-    鍙戝竷鏃惰鍓帀鎾斁璺緞鐢ㄤ笉鍒扮殑鎻掍欢锛堢害 -30MB锛夈€傝鎺夌殑閮芥槸"B绔欏鎴风姘歌繙纰颁笉鍒?鐨勪笢瑗?
-      路 閲囬泦/澶栬: dshow(DirectShow 閲囬泦), cdda(CD 闊宠建), dtv(鏁板瓧鐢佃)
-      路 鍏夌洏/褰遍櫌: dvdnav/dvdread(DVD), libbluray(钃濆厜), dcp(鏁板瓧褰遍櫌鍖?
-      路 浼犺緭鍗忚: srt, vnc, sftp, nfs, rtp, live555(RTSP 鏈嶅姟鍣?
-      路 鐢ㄤ笉鍒扮殑闊充箰鏍煎紡: sid/gme/mod(娓告垙闊虫簮), schroedinger(Dirac), theora, zvbi(鍥炬枃鐢佃)
-      路 鍏冩暟鎹?婊ら暅: taglib(闊抽鏍囩), spatialaudio/mad(閲嶉噰鏍蜂笌绌洪棿闊抽)
-      路 绾紪鐮佸櫒: x264/x265/aom/twolame/shine 鈥斺€?鎴戜滑鍙В鐮侊紝缂栫爜璧拌嚜鐮斾笅杞界閬?      路 VLC 鑷甫鐣岄潰/鎺ㄦ祦/鑴氭湰: gui, visualization, stream_out, access_output, services_discovery, lua, mux
-    鈽?涓€寰?*淇濈暀**: 瑙ｇ爜(avcodec/dav1d)銆佽В灏佽(mp4/mkv/ts/adaptive)銆佽緭鍑?d3d11/d3d11va/dxva2/mmdevice/wasapi)銆?      璁块棶(http/https/file)銆佸瓧骞?libass/freetype)銆佺缉鏀?swscale)銆佹墦鍖?packetizer)銆?  -->
-  <!--
-    发布时裁掉播放路径用不到的插件。删掉的都是 B 站客户端永远碰不到的东西:
-      · 采集/外设: dshow, cdda, dtv, srt, vnc, dcp, libbluray(含 j2se/awt 两个 jar)
-      · 传输协议: sftp, nfs, ftp, smb, mms, vcd, vdr, satip, screen, shm, timecode, sdp, rist, live555, rtp
-      · 用不到的音乐格式: sid/gme/mod(游戏音源), schroedinger, theora, zvbi, fluidsynth(MIDI), crystalhd, cdg
-      · 元数据/外挂: addons 存储, fingerprinter, chromecast, archive 解包
-      · 纯编码器: x264/x265/aom/twolame/shine (只解不编)
-      · VLC 自带界面/推流/脚本: gui, visualization, stream_out, access_output, services_discovery, lua, mux
-      · VLC 原生字幕渲染: codec/liblibass + 整个 text_renderer( freetype/sapi/tdummy ) ——
-        B 站字幕是 WPF 浮层自己画的(PlayerWindow.Subtitle.cs), 离线字幕是同目录 .srt 由 WPF 读;
-        全项目没有 SetSubtitleTrack / SetSpu 调用, 内嵌字幕轨本来就不显示。删掉后日志只多一行
-        "no text renderer modules", 视频/音频照常播 (vlcprobe 实测 mkv/mp4 内嵌字幕轨仍能被识别)。
-      · 用不到的音效/滤镜: equalizer/compressor/spatializer/karaoke/tospdif 等; video_filter 除 deinterlace 外全部;
-        spu 里 rss/mosaic/logo/marq/audiobargraph; video_output 里 directdraw/flaschen/yuv/vmem/vdummy/winhibit/drawable
-    ★ 一律保留: 解码(avcodec/dav1d)、解封装(mp4/mkv/ts/adaptive/avi/flv)、输出(d3d11/d3d9/gl/mmdevice/wasapi)、
-      访问(http/https/file/tcp/udp)、缩放(swscale)、打散(packetizer)、音频重采样(speex/ugly)。
-    ★ 改这张清单后必须复跑 bd-probe-vlc 探针 + 真机放一遍 DASH/直播 FLV/本地 mp4/mkv。
-    ★ 之前清单写死的是 libbluray-j2se-1.3.2.jar, 而 3.0.24 包里实际叫 1.4.1 ⇒ 两个 jar 一直没删掉;
-      版本号变了要同步改这里 (下面同时列了新旧两个名字)。
-  -->
-  <Target Name="TrimLibVLCPlugins" AfterTargets="Publish">
-    <ItemGroup>
-      <_VlcTrimDir Include="$(PublishDir)libvlc\win-x64\plugins\gui;
-                          $(PublishDir)libvlc\win-x64\plugins\visualization;
-                          $(PublishDir)libvlc\win-x64\plugins\stream_out;
-                          $(PublishDir)libvlc\win-x64\plugins\access_output;
-                          $(PublishDir)libvlc\win-x64\plugins\services_discovery;
-                          $(PublishDir)libvlc\win-x64\plugins\lua;
-                          $(PublishDir)libvlc\win-x64\plugins\mux;
-                          $(PublishDir)libvlc\win-x64\plugins\meta_engine;
-                          $(PublishDir)libvlc\win-x64\plugins\stream_extractor;
-                          $(PublishDir)libvlc\win-x64\plugins\text_renderer;
-                          $(PublishDir)libvlc\win-x64\lua;
-                          $(PublishDir)libvlc\win-x64\hrtfs" />
-      <_VlcTrimFile Include="$(PublishDir)libvlc\win-x64\plugins\codec\libx264_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\codec\libx26410b_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\codec\libx265_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\codec\libaom_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\codec\libtwolame_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\codec\libshine_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\codec\libschroedinger_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\codec\libtheora_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\codec\libzvbi_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\codec\libaribsub_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\codec\libfluidsynth_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\codec\libcrystalhd_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\codec\libcdg_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\codec\liblibass_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\access\libaccess_srt_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\access\libvnc_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\access\libdcp_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\access\liblibbluray_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\access\libbluray-j2se-1.4.1.jar;
-                           $(PublishDir)libvlc\win-x64\plugins\access\libbluray-awt-j2se-1.4.1.jar;
-                           $(PublishDir)libvlc\win-x64\plugins\access\libbluray-j2se-1.3.2.jar;
-                           $(PublishDir)libvlc\win-x64\plugins\access\libdshow_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\access\libdtv_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\access\libsftp_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\access\libcdda_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\access\librtp_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\access\liblive555_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\access\libnfs_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\access\libdvdnav_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\access\libdvdread_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\access\librist_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\access\libftp_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\access\libsmb_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\access\libaccess_mms_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\access\libvcd_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\access\libvdr_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\access\libsatip_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\access\libscreen_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\access\libshm_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\access\libtimecode_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\access\libidummy_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\access\libsdp_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\demux\libsid_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\demux\libgme_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\demux\libmod_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\demux\libdemux_chromecast_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\demux\libdemux_cdg_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\audio_filter\libspatialaudio_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\audio_filter\libmad_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\audio_filter\libequalizer_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\audio_filter\libaudiobargraph_a_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\audio_filter\libtospdif_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\audio_filter\libcompressor_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\audio_filter\libparam_eq_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\audio_filter\libchorus_flanger_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\audio_filter\libheadphone_channel_mixer_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\audio_filter\libstereo_widen_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\audio_filter\libdolby_surround_decoder_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\audio_filter\libkaraoke_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\audio_filter\libspatializer_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_output\libcaca_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_output\libdirectdraw_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_output\libflaschen_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_output\libyuv_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_output\libvmem_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_output\libvdummy_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_output\libwinhibit_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_output\libdrawable_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libadjust_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libalphamask_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libanaglyph_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libantiflicker_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libball_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libblend_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libblendbench_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libbluescreen_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libcanvas_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libcolorthres_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libcroppadd_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\liberase_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libextract_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libfps_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libfreeze_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libgaussianblur_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libgradfun_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libgrain_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libhqdn3d_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libinvert_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libmagnify_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libmirror_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libmotionblur_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libmotiondetect_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\liboldmovie_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libposterize_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libpsychedelic_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libpuzzle_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libripple_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libscale_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libscene_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libsepia_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libsharpen_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libtransform_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libvhs_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libwave_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libedgedetection_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\video_filter\libgradient_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\spu\libremoteosd_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\spu\librss_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\spu\libmosaic_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\spu\libaudiobargraph_v_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\spu\liblogo_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\spu\libmarq_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\stream_filter\libhds_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\stream_filter\libaribcam_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\stream_filter\libadf_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\stream_filter\librecord_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\stream_filter\libskiptags_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\misc\libxml_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\misc\libaddonsfsstorage_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\misc\libaddonsvorepository_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\plugins\misc\libfingerprinter_plugin.dll;
-                           $(PublishDir)libvlc\win-x64\libvlc.lib;
-                           $(PublishDir)libvlc\win-x64\libvlccore.lib;
-                           $(PublishDir)BiliDesk.pdb;
-                           $(PublishDir)WebView2Loader.dll" />
-    </ItemGroup>
-    <RemoveDir Directories="@(_VlcTrimDir)" />
-    <Delete Files="@(_VlcTrimFile)" />
-    <Message Text="LibVLC 插件已裁剪: 只保留播放必需模块" Importance="high" />
-  </Target>
 
   <!--
     ============================================================

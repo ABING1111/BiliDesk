@@ -19,9 +19,7 @@ using System.Windows.Threading;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
 using BiliDesk.Services;
-using LibVLCSharp.Shared;
-using LibVLCSharp.WPF;
-using MediaPlayer = LibVLCSharp.Shared.MediaPlayer;
+using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 
@@ -68,27 +66,12 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
-    /// 全屏时窗口/根网格的底色(2026-12-13 跟随播放器配色)。
-    /// ★ 深色下仍是纯黑 —— 全屏要求所有缝隙"看不见", 近黑反而会在材质关闭时露出一点灰。
-    ///   云母/亚克力下纯黑被 DWM 当透明的那个坑只影响 GDI 笔刷(视频边带),
-    ///   WPF 笔刷画的是 DWM 合成后的位图, 不受那条规则约束。
+    /// 全屏时窗口/根网格的底色：**固定纯黑**（2026-12-19 起不再做浅色背景模式；
+    /// 浅色播放器主题只保留组件配色，全屏四周必须始终是黑的）。
+    /// ★ 云母/亚克力下纯黑被 DWM 当透明的坑只影响 GDI 笔刷（视频边带），
+    ///   WPF 笔刷画的是 DWM 合成后的位图，不受那条规则约束。
     /// </summary>
-    private static Brush FullscreenBackdropBrush =>
-        ThemeService.Instance.IsPlayerChromeLight ? FullscreenLightBrush : Brushes.Black;
-
-    /// <summary>
-    /// </summary>
-    private static readonly Brush FullscreenLightBrush = CreateFullscreenLightBrush();
-
-    private static Brush CreateFullscreenLightBrush()
-    {
-        // ★ 与视频边带、Colors.Light.xaml 的 PlayerChromeVideoBackdropBrush 同一个值,
-        //   只从 Helpers/PlayerLightTheme 取 —— 三处差一点点, 全屏时画面四周就会看出
-        //   "两种白"的接缝(2026-12-13 踩过一次, 现在有契约测试钉着)。
-        var b = new SolidColorBrush(PlayerLightTheme.Backdrop);
-        b.Freeze();
-        return b;
-    }
+    private static Brush FullscreenBackdropBrush => Brushes.Black;
 
     /// <summary>
     /// 改布局与窗口状态。**全屏唯一改动布局的地方**。
@@ -117,8 +100,6 @@ public partial class PlayerWindow : FluentWindow
             //   ★★ 要切的是**两层**—— 窗口 Background 只是最底下那层, 上面还压着根网格
             //   RootGrid 的 PlayerPageBackgroundBrush(浅色主题 = 白), 它不被一起切掉,
             //   全屏期间露出来的任何缝隙就是一块白(2026-10-01 用户报"浅色全屏全白")。
-            //   ★ 2026-12-13: 颜色跟着播放器配色走 —— 播放器控制栏选了浅色时, 全屏四周
-            //   也应该是同一个暖白, 否则"浅色控制栏 + 黑边"仍然是一块压不住的深色。
             //   ★ 必须用**冻结的**纯色笔刷(见 FullscreenBackdropBrush): 每次 new 一支
             //     半透明以下的笔刷无妨, 但这里是逐次切换的热路径, 能省就省。
             Background = FullscreenBackdropBrush;
@@ -702,13 +683,7 @@ public partial class PlayerWindow : FluentWindow
         if (_closing) return;
         try
         {
-            var fw = _overlayKeyboardWindow;
-            if (fw == null)
-            {
-                var prop = typeof(VideoView).GetProperty("ForegroundWindow",
-                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-                fw = prop?.GetValue(VideoView) as Window;
-            }
+            var fw = _overlayKeyboardWindow ?? VideoView.ForegroundWindow;
             if (fw == null) return;
 
             if (hide)
@@ -1269,7 +1244,7 @@ public partial class PlayerWindow : FluentWindow
     [Conditional("DEBUG")]
     private void WritePlacementLog(string tag, string detail)
     {
-        WriteLibVLCDebug($"[Placement] {tag} {detail}\n");
+        WritePlayerDebug($"[Placement] {tag} {detail}\n");
     }
 
     // ------------------------------------------------------------ 几何记忆的 Win32 兜底
