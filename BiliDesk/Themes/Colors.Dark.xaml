@@ -148,9 +148,8 @@
          会露出材质并随 resize 闪烁(见 Helpers/VideoBackdropInterop)。 -->
     <SolidColorBrush x:Key="PlayerChromeVideoBackdropBrush" Color="#010101" />
 
-    <!-- 聆听态(「听视频」)画布底色(2026-12-13 补浅色支持): 近黑音乐播放器底。
-         原先是 ListenOverlay 里写死的三段线性渐变; 渐变没法参与 ThemeService 的换色
-         (它只改 SolidColorBrush 的 Color), 所以换成这一档纯色, 深浅两套各一份。 -->
+    <!-- 聆听态(「听视频」)画布底色: 固定近黑音乐播放器底（2026-12-19 起浅色主题也同值，
+         播放器浅色只保留组件配色；见 Colors.Light.xaml 同名键）。 -->
     <SolidColorBrush x:Key="PlayerChromeListenSurfaceBrush" Color="#141418" />
 
     <!-- 说明: 强调色(Accent*)一律由 ThemeService 注入品牌粉, 见 App.xaml 里的兜底定义。

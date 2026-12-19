@@ -77,7 +77,7 @@ public partial class PlayerWindow : FluentWindow
     /// ★ 连带的页面底色: 页面底原来挂 AppBackgroundBrush, 而它在材质下会被 ThemeService
     ///   换成"壁纸色调 + 半透明"(见 ComputeSurfaceColors) —— 窗口不申请材质了, 页面底却还是
     ///   材质色, 播放器看起来仍然是"特殊材质" ⇒ 页面底改用不吃材质覆盖的
-    ///   PlayerPageBackgroundBrush(见 Colors.*.xaml 同名键与 PlayerLightThemeContractTests)。
+    ///   PlayerPageBackgroundBrush(见 Colors.*.xaml 同名键与 PlayerBackdropContractTests)。
     /// ★ 不要为了"好看一点"把这里改回 true: 那等于把 HwndHost + 玻璃区那个随机瑕疵放回来。
     /// </summary>
     protected override bool AllowBackdropMaterial => false;

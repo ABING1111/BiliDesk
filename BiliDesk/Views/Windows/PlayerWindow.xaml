@@ -1633,10 +1633,10 @@
                   - LoadingOverlay / FailOverlay 模态遮罩
                   - 覆盖 Grid 本身承担单击/双击/长按手势
             -->
-            <!-- ★ 视频列底色(2026-12-13): 跟着播放器配色走 —— 浅色模式下视频上下/左右的
-                 边带变白, 与浅色控制栏是一套观感; 深色模式仍是近黑。
-                 这一层只是"兜底": 真正盖住边带的是 libvlc 那个 Static 宿主窗口的类背景刷
-                 (见 Helpers/VideoBackdropInterop), 两者颜色必须一致, 由 ApplyVideoBackdropTint 同步。 -->
+            <!-- ★ 视频列底色: 固定近黑 #010101（2026-12-19 起不再做浅色背景模式；浅色播放器主题
+                 只保留组件浅色，视频上下/左右的边带始终深色）。
+                 这一层只是"兜底": 真正盖住边带的是 libmpv 宿主 Static 窗口的类背景刷
+                 (见 Helpers/VideoBackdropInterop), 两者颜色一致，由 ApplyVideoBackdropTint 同步。 -->
             <Grid x:Name="VideoColumnHost" Grid.Column="0"
                   Background="{DynamicResource PlayerChromeVideoBackdropBrush}">
                 <controls:MpvVideoView x:Name="VideoView">
@@ -1757,14 +1757,31 @@
                                    照常落到 VideoAreaRoot 上; 这层只是"看"的。
                                  ★ 层级: 放在弹幕层之后、加载遮罩之前 —— 弹出的是"正在加载"而不是
                                    垫在它下面。控制栏在它之后声明, 所以仍然压在它上面(可操作)。
-                                 ★ 2026-12-13 起**跟随播放器浮层配色**(PlayerChromeListenSurfaceBrush):
-                                   它替代的是视频画面, 所以不能直接用页面底色(会和顶栏/信息栏糊成一片);
-                                   但深色模式下必须仍是近黑音乐播放器底, 浅色模式下则是与视频边带同色的
-                                   暖白 —— 用户要求"给听视频加上浅色模式的支持", 白面板上不能再用白字。
-                                   色值在 Themes/Colors.*.xaml, 由 ThemeService 的覆盖字典支持"强制浅/深色"。 -->
+                                 ★ 2026-12-19 起**不做浅色背景模式**: 聆听画布固定近黑音乐播放器底
+                                   (PlayerChromeListenSurfaceBrush 两套色板同值 #141418), 浅色播放器
+                                   主题只保留组件浅色。本面板内的文字/按钮/滑杆固定一套深色组件色,
+                                   避免浅色组件配色下的深字压在深底上不可读。 -->
                             <Grid x:Name="ListenOverlay" Visibility="Collapsed" IsHitTestVisible="False"
                                   PreviewMouseLeftButtonDown="OnListenOverlayMouseDown"
                                   Background="{DynamicResource PlayerChromeListenSurfaceBrush}">
+                                <Grid.Resources>
+                                    <!-- 聆听画布固定深底：组件配色固定为深色档(与 Colors.Dark.xaml 同值) -->
+                                    <SolidColorBrush x:Key="PlayerChromeTextPrimaryBrush" Color="#F2FFFFFF" />
+                                    <SolidColorBrush x:Key="PlayerChromeTextSecondaryBrush" Color="#E6FFFFFF" />
+                                    <SolidColorBrush x:Key="PlayerChromeTextTertiaryBrush" Color="#99FFFFFF" />
+                                    <SolidColorBrush x:Key="PlayerChromeTextMutedBrush" Color="#80FFFFFF" />
+                                    <SolidColorBrush x:Key="PlayerChromeIconOffBrush" Color="#99FFFFFF" />
+                                    <SolidColorBrush x:Key="PlayerChromeHoverFillBrush" Color="#1AFFFFFF" />
+                                    <SolidColorBrush x:Key="PlayerChromePressedFillBrush" Color="#2EFFFFFF" />
+                                    <SolidColorBrush x:Key="PlayerChromeItemHoverBrush" Color="#1FFFFFFF" />
+                                    <SolidColorBrush x:Key="PlayerChromeItemSelectedBrush" Color="#26FFFFFF" />
+                                    <SolidColorBrush x:Key="PlayerChromeDividerBrush" Color="#1FFFFFFF" />
+                                    <SolidColorBrush x:Key="PlayerChromeTrackBrush" Color="#26FFFFFF" />
+                                    <SolidColorBrush x:Key="PlayerChromeTrackFillBrush" Color="#F2FFFFFF" />
+                                    <SolidColorBrush x:Key="PlayerChromeChipBrush" Color="#CC000000" />
+                                    <SolidColorBrush x:Key="PlayerChromeChipBorderBrush" Color="#26FFFFFF" />
+                                    <SolidColorBrush x:Key="PlayerChromeInputBrush" Color="#33000000" />
+                                </Grid.Resources>
                                 <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled"
                                               PanningMode="VerticalOnly">
                                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -2016,12 +2033,15 @@
                             </Border>
 
                             <!-- 加载遮罩: 转圈 + 轮换颜文字 + 文案(颜文字由后台定时器驱动, 见 ShowLoading)
-                                 ★ 2026-12-13: 底色与文字跟着播放器配色走。浅色模式下这里如果还是
-                                   纯黑, 起播那一两秒就是整块黑闪一下 —— 与"浅色视频区"完全冲突。
-                                   深色下仍是纯黑(与改动前一致), 浅色下是白底 + 深灰字。 -->
+                                 ★ 2026-12-19 起底色固定深色(不再做浅色背景模式), 文字/转圈用浅色。 -->
                             <Border x:Name="LoadingOverlay"
                                     Background="{DynamicResource PlayerChromeVideoBackdropBrush}"
                                     Visibility="Collapsed">
+                                <Border.Resources>
+                                    <!-- 加载遮罩固定深底：文字/转圈轨道固定为浅色，别跟浅色组件配色变深字 -->
+                                    <SolidColorBrush x:Key="PlayerChromeTextTertiaryBrush" Color="#99FFFFFF" />
+                                    <SolidColorBrush x:Key="ControlFillPressedBrush" Color="#33FFFFFF" />
+                                </Border.Resources>
                                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <controls:LoadingRing Width="40" Height="40" HorizontalAlignment="Center" />
                                     <TextBlock x:Name="LoadingKaomoji" Text="(´･ω･`)" FontSize="{DynamicResource Fs200}"
@@ -2032,10 +2052,14 @@
                                                FontSize="{DynamicResource Fs130}" HorizontalAlignment="Center" />
                                 </StackPanel>
                             </Border>
-                            <!-- 失败遮罩。配色同上(浅色下白底深灰字, 深色下不变)。 -->
+                            <!-- 失败遮罩。固定深底浅字(同上)。 -->
                             <Border x:Name="FailOverlay"
                                     Background="{DynamicResource PlayerChromeVideoBackdropBrush}"
                                     Visibility="Collapsed">
+                                <Border.Resources>
+                                    <!-- 失败遮罩固定深底：图标/文字固定浅色 -->
+                                    <SolidColorBrush x:Key="PlayerChromeTextTertiaryBrush" Color="#99FFFFFF" />
+                                </Border.Resources>
                                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <TextBlock Text="&#xE783;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                FontSize="34" Foreground="{DynamicResource PlayerChromeTextTertiaryBrush}"

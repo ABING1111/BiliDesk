@@ -44,6 +44,24 @@
   - 直播房间 6 **ALL_PASS**（`[BufferPolicy] kind=Live mpv cache=yes readahead=3s max-bytes=50331648`，`OptionFailures=[]`）；
   - 探针诊断日志改为写入 `%LOCALAPPDATA%\BiliDesk\player-debug.txt`。
 
+
+### 4. 播放器浅色背景模式移除（2026-12-19，用户要求：去掉播放器白色，只保留播放器组件浅色）
+
+- `Themes/Colors.Light.xaml`：`PlayerChromeVideoBackdropBrush`、`PlayerChromeListenSurfaceBrush` 两键由 `#E5E5E5` 改为与深色色板同值（`#010101` 近黑 / `#141418` 近黑聆听底）；控制栏/弹层/小胶囊/文字等组件键保持浅色白面板。
+- `Themes/Colors.Dark.xaml` 同步注释；`ThemeService` 从 `PlayerChromeKeys` 移除这两个背景键，删除 `SyncNativeLetterbox()` 及调用（不再随浅色/深色切边带笔刷）；`ThemeService.IsPlayerChromeLight` 只用于组件取色。
+- `Helpers/PlayerLightTheme.cs` 删除；`VideoBackdropInterop` 固定单一近黑笔刷 `#010101`，删除 `LightLetterboxBrush/SetLetterboxLight/IsLetterboxLight`。
+- `PlayerWindow.Fullscreen.cs`：`FullscreenBackdropBrush` 固定 `Brushes.Black`，删除 `FullscreenLightBrush`。
+- `PlayerWindow.VideoArea.cs`：`ApplyVideoBackdropTint()` 只刷新原生宿主近黑底；聆听画布固定深色。
+- `PlayerWindow.xaml`：
+  - `LoadingOverlay` / `FailOverlay` 固定深底，在各自 `Resources` 里固定 `PlayerChromeTextTertiaryBrush=#99FFFFFF`、`ControlFillPressedBrush=#33FFFFFF`（转圈轨道），避免浅色组件配色下深字压深底；
+  - `ListenOverlay` 固定深底，在 `Grid.Resources` 里固定整套深色组件色（文字白色/半透明、滑杆白色、选中底白透明等），保证聆听面板在白面板主题下仍可读；
+  - 视频列底色与加载/失败遮罩仍绑同名背景键（现两套色板均深色）。
+- 测试：删除 `PlayerLightThemeContractTests`，新增 `BiliDesk.Tests/PlayerBackdropContractTests.cs`（6 条：两套色板背景键同值深色；原生边带固定 `0x010101` 且无浅色切换；全屏底固定纯黑；`PlayerChromeKeys` 不含背景键；浅色组件白面板保持；固定深底的遮罩/聆听面板文字固定浅色）。
+- `playerprobe chrome` 探针（真实 `PlayerWindow` + `ThemeService.SetPlayerChrome(Light)`）**ALL_PASS**：
+  `IsPlayerChromeLight=True panel=#F2FFFFFF textPrimary=#E61A1A1A videoBackdrop=#FF010101 listenSurface=#FF141418`；
+  `VideoColumnHost` 底色 `#FF010101`；`ListenOverlay` 底色 `#FF141418`、局部文字 `#F2FFFFFF`；`LoadingOverlay` 底色 `#FF010101`、局部文字 `#99FFFFFF`；全屏底 `#FF000000`。
+- 全量测试 **2112 通过 / 0 失败**；构建 0 警告 0 错误。
+
 ## 阶段 D 剩余（下一轮）
 
 1. **卡片悬停预览重写**：`VideoPreviewService` 仍为停用空 no-op；用 libmpv render API（`MPV_RENDER_API_TYPE_SW` + 独立无窗 `MpvPlayerEngine` 实例）写回 `IVideoPreviewTarget` 帧推送，旧 LibVLC vmem 实现备份在 `C:\Agent\Bilidesk-work\.libmpv\VideoPreviewService.vlc.cs.txt`。

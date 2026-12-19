@@ -433,9 +433,8 @@ public partial class PlayerWindow : FluentWindow
     ///   那段时间露出来的是 <c>VideoAreaRoot</c> 的 #01000000(近透明) —— 再往下就是
     ///   没有内容的 LibVLC 视频 HWND(白底)。聆听态本来就不显示画面, 所以这里可以
     ///   放心把它压成实色; 退出聆听时由 <see cref="RestoreListenOverlayBackdrop"/> 还原。
-    /// ★ 2026-12-13 起颜色跟着播放器浮层走(PlayerChromeListenSurfaceBrush):
-    ///   深色=近黑(#141418), 浅色=压暗的中性白(#E5E5E5, 与视频边带同色)。同一档笔刷也用于
-    ///   ListenOverlay 的背景, 所以两层永远同色, 重摆位期间不会闪出另一种颜色的边。
+    /// ★ 2026-12-19 起聆听画布固定深色(#141418, 与 Colors.Dark 同值；浅色播放器主题也不再变白),
+    ///   同一档笔刷也用于 ListenOverlay 的背景, 所以两层永远同色, 重摆位期间不会闪出另一种颜色的边。
     /// ★ 用近黑而不是纯黑: 云母/亚克力下 DWM 把 GDI 纯黑当透明(见 VideoBackdropInterop 的说明),
     ///   深色档取的 #141418 也不是纯黑, 与本仓库一贯的做法一致。
     /// </summary>
@@ -634,33 +633,20 @@ public partial class PlayerWindow : FluentWindow
     private void StartVideoBackdropFix() => RunVideoBackdropGuard();
 
     /// <summary>
-    /// 把视频区边带(letterbox)的颜色对齐到当前播放器配色(2026-12-13)。
+    /// 视频区边带(letterbox)与聆听态画布的底色修复入口（2026-12-19 起固定深色）。
     ///
-    /// ★ 要改的是**三处**, 少一处就会留一条不同色的边:
-    ///   ① libvlc 那个 `Static` 宿主窗口的类背景刷 + `WM_ERASEBKGND` 填色
-    ///      (<see cref="VideoBackdropInterop.SetLetterboxLight"/>) —— 真正盖住边带的那层;
-    ///   ② 视频列容器(PlayerWindow.xaml 里那个 `Grid Grid.Column="0"`)的底色 ——
-    ///      XAML 里已经绑了 DynamicResource, 这里不用管;
-    ///   ③ 全屏时的窗口/根网格底色 —— 全屏走的是纯色硬切(见 ApplyFullscreenLayout),
-    ///      浅色下必须一起变白, 否则画面四周仍是一圈黑框。
-    /// ★ 之后必须再套一次 <see cref="ApplyHwndHostLetterboxBackground"/>: 类背景刷换了新笔刷,
-    ///   但窗口还停在旧色上, 得让它重绘一次才会真的变。
-    /// ★ EOF 那层"手势层压黑"不动: 它盖的是 vout 被拆掉后露出的白底, 与配色无关。
+    /// ★ 播放器不再有"浅色背景模式"：浅色播放器主题只改组件配色，边带/聆听画布/全屏底
+    ///   一律深色（见 Themes/Colors.*.xaml 同名键与 Helpers/VideoBackdropInterop 固定 #010101）。
+    ///   本方法仍会在配色变化/起播/尺寸变化时调用，用来把原生 Static 宿主窗口刷成固定近黑。
     /// </summary>
     private void ApplyVideoBackdropTint()
     {
         if (_closing) return;
-        var light = ThemeService.Instance.IsPlayerChromeLight;
-        VideoBackdropInterop.SetLetterboxLight(light);
-
-        // 全屏期间窗口与根网格是纯色硬切的(ApplyFullscreenLayout 里赋的 Black),
-        // 配色一变就要跟着重切; 非全屏时它们跟主题走, 不归这里管。
         if (_isFullscreen)
         {
             Background = FullscreenBackdropBrush;
             RootGrid.Background = FullscreenBackdropBrush;
         }
-
         ApplyHwndHostLetterboxBackground();
     }
 
