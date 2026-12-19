@@ -95,6 +95,17 @@ public partial class ImagePreviewWindow : FluentWindow
     private bool _exporting;
     private bool _originalBusy;
 
+    /// <summary>
+    /// 后台自动升级原图进行中(与 <see cref="_originalBusy"/> 分开记):
+    /// 自动升级是静默行为, 不把按钮文字改成"正在加载原图…", 也不立即改变工具条的显隐,
+    /// 而是保持上一张时的显隐把 <see cref="_autoUpgradeBusy"/> 期间的布局稳住
+    /// (用户报"切图时底部控制栏像变长了, 图片加载出来又变回去")。
+    /// </summary>
+    private bool _autoUpgradeBusy;
+
+    /// <summary>底部"查看原图"分组当前是否显示 —— 自动升级期间拿它当"保持现状"的基准。</summary>
+    private bool _originalEntryVisible;
+
     /// <summary>保存时使用的基名(通常是视频标题/UP 名)。</summary>
     private string _suggestedName = "image";
 
@@ -177,6 +188,8 @@ public partial class ImagePreviewWindow : FluentWindow
         _shownIsOriginal = false;
         _displayUrl = "";
         _originalBusy = false;
+        _autoUpgradeBusy = false;
+        _originalEntryVisible = false;
         SetStatus(null);
         PreviewImage.Source = null;
         BackdropImage.Source = null;
@@ -211,6 +224,7 @@ public partial class ImagePreviewWindow : FluentWindow
         CancelLoad();
         _loadCts = new CancellationTokenSource();
         _originalBusy = false;
+        _autoUpgradeBusy = false;
         ResetSwipe();
 
         var idx = _index;
@@ -238,6 +252,9 @@ public partial class ImagePreviewWindow : FluentWindow
         // ② 预览已缓存: 同步上屏, 之后异步决定要不要升级原图
         if (hasPreview && _cache.TryGet(previewKey, out var cachedPreview))
         {
+            // ★ 先把"即将自动升级"标记立起来再 Show: UpdateToolbar 看到忙碌态会保持上一张的
+            //   工具条显隐, 不会先露出"查看原图"等原图到了再收起(那正是切图时工具条变长的来源)。
+            _autoUpgradeBusy = !_autoTried.Contains(url);
             Show(cachedPreview, idx);
             StartPrefetch();
             _ = TryAutoUpgradeAsync(gen, url);
@@ -253,6 +270,9 @@ public partial class ImagePreviewWindow : FluentWindow
             await LoadOriginalAsync(gen, url);
             return;
         }
+
+        // 预览上屏后就会尝试自动升级原图: 同样提前立起忙碌态, 让 Show 保持上一张的工具条显隐
+        _autoUpgradeBusy = !_autoTried.Contains(url);
 
         BitmapImage? preview;
         try
@@ -274,6 +294,7 @@ public partial class ImagePreviewWindow : FluentWindow
 
         if (preview == null)
         {
+            _autoUpgradeBusy = false;
             PreviewImage.Opacity = 1.0;
             ShowMessage("预览图加载失败", canRetry: true);
             UpdateToolbar();
@@ -295,11 +316,15 @@ public partial class ImagePreviewWindow : FluentWindow
     private async Task TryAutoUpgradeAsync(int gen, string url)
     {
         if (_closed || gen != _loadGen) return;
-        if (!ImageViewerPolicy.HasPreview(url)) return;
-        if (!_autoTried.Add(url)) return;
+        if (!ImageViewerPolicy.HasPreview(url) || !_autoTried.Add(url))
+        {
+            // 没真正发起自动升级: 把调用方提前立起的忙碌态收掉, 让"查看原图"正常露出
+            SetAutoUpgradeBusy(false);
+            return;
+        }
 
         var token = _loadCts?.Token ?? CancellationToken.None;
-        SetOriginalBusy(true);
+        SetAutoUpgradeBusy(true);
         try
         {
             var length = await OriginalImageLoader.ProbeLengthAsync(
@@ -343,7 +368,7 @@ public partial class ImagePreviewWindow : FluentWindow
         }
         finally
         {
-            if (!_closed && gen == _loadGen) SetOriginalBusy(false);
+            if (!_closed && gen == _loadGen) SetAutoUpgradeBusy(false);
         }
     }
 
@@ -481,8 +506,14 @@ public partial class ImagePreviewWindow : FluentWindow
         var hasPreview = url.Length > 0 && ImageViewerPolicy.HasPreview(url);
         var hasImage = PreviewImage.Source != null;
 
-        // 只有"当前显示的是预览 + 存在独立原图"时才需要这个入口
-        var showOriginal = hasPreview && !_shownIsOriginal && hasImage;
+        // 只有"当前显示的是预览 + 存在独立原图"时才需要这个入口。
+        // ★ 自动升级原图期间保持进入本次加载前的显隐(见 _autoUpgradeBusy / _originalEntryVisible):
+        //   升级成功后按钮本来就要收起, 若在预览刚上屏那一帧先露出来再收起, 切图时底部工具条
+        //   就会"变长一下又变回去"。等自动升级确定留在预览(原图超限/探测失败)后再一次性露出。
+        var showOriginal = _autoUpgradeBusy
+            ? _originalEntryVisible
+            : hasPreview && !_shownIsOriginal && hasImage;
+        _originalEntryVisible = showOriginal;
         OriginalGroup.Visibility = showOriginal ? Visibility.Visible : Visibility.Collapsed;
         OriginalButton.IsEnabled = showOriginal && !_originalBusy;
         OriginalButton.Content = _originalBusy ? "正在加载原图…" : "查看原图";
@@ -512,6 +543,12 @@ public partial class ImagePreviewWindow : FluentWindow
     private void SetOriginalBusy(bool busy)
     {
         _originalBusy = busy;
+        UpdateToolbar();
+    }
+
+    private void SetAutoUpgradeBusy(bool busy)
+    {
+        _autoUpgradeBusy = busy;
         UpdateToolbar();
     }
 
@@ -934,6 +971,12 @@ public partial class ImagePreviewWindow : FluentWindow
                 SlideShift.BeginAnimation(TranslateTransform.XProperty, null);
                 SlideShift.X = 0;
 
+                // 与 LoadCurrentAsync 的②③同一套: 新图是预览时会马上尝试自动升级,
+                // 先立忙碌态让 Show 保持上一张的工具条显隐。
+                var targetUrl = _urls[_index];
+                if (ImageViewerPolicy.HasPreview(targetUrl) && !_autoTried.Contains(targetUrl))
+                    _autoUpgradeBusy = true;
+
                 Show(neighbor, _index);
                 UpdateToolbar();
 
@@ -1136,6 +1179,18 @@ public partial class ImagePreviewWindow : FluentWindow
 
         var url = _urls[_index];
         if (!ImageViewerPolicy.HasPreview(url)) return;
+
+        if (_autoUpgradeBusy)
+        {
+            // 自动升级期间"查看原图"可能因保持上一张的显隐而仍然可见:
+            // 用户明确要原图时放弃后台自动升级, 改走手动原图(上限 32 MiB)。
+            var gen = ++_loadGen;
+            CancelLoad();
+            _loadCts = new CancellationTokenSource();
+            _autoUpgradeBusy = false;
+            _ = LoadOriginalAsync(gen, url);
+            return;
+        }
 
         _ = LoadOriginalAsync(_loadGen, url);
     }
