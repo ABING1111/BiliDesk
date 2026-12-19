@@ -610,10 +610,12 @@ public class FluentWindow : Window, IWindowStateTransitionAware
     /// ★ 注意:`DwmInterop.DisableWindowTransitions` 的删除方向与上面相反 —— 播放器全屏以前是
     ///   "秒切"(主动关掉系统动画), 现在正是要靠系统动画, 所以那里已改为**不再关**。
     ///
-    /// ★ 2026-11-09: 最大化/还原**不在状态变化那一刻收敛**了。系统现在会播一段窗口动画,
-    ///   期间 WPF 每帧都会发 SizeChanged; 当场收敛 + 逐帧收敛叠在一起正是用户报的"抽搐"。
-    ///   改为只登记"缩放中"(CardWall.IsResizing), 由卡片墙的宽度 SizeChanged 不断续期,
-    ///   尺寸稳定 220ms 后再一次性收敛(CardWall.ResizeSettled → ConvergeForResize)。
+    /// ★ 2026-11-09: 每次状态变化只登记"缩放中"(CardWall.IsResizing), 由卡片墙的宽度
+    ///   SizeChanged 不断续期, 尺寸稳定 220ms 后再走 ResizeSettled 收尾。
+    /// ★ 2026-12-19: 最大化/还原这类**非模态的一次性宽度跳变**改为在卡片墙 SizeChanged
+    ///   当帧 ConvergeForResize(见 CardWallPanel.OnWallResized): 等 220ms 会让旧卡宽在新墙宽下
+    ///   先排成 5 列(还原时先 3 列)再跳回 4 列 —— 用户报的"最大化/还原时先五列又迅速四列"。
+    ///   模态拖动(WM_ENTERSIZEMOVE)不受影响, 仍等 settle。
     /// </summary>
     protected override void OnStateChanged(EventArgs e)
     {
@@ -629,8 +631,8 @@ public class FluentWindow : Window, IWindowStateTransitionAware
         if (WindowState == WindowState.Minimized) return;
         if (Content is not FrameworkElement) return;
 
-        // 只需置位"缩放中": 真正的收敛由稳定后的 ResizeSettled 触发。
-        // 系统动画期间每帧的 SizeChanged 会继续把这个状态续期(见 CardWall.OnWallSizeChanged)。
+        // 置位"缩放中": 模态拖动由稳定后的 ResizeSettled 收尾; 最大化/还原这次
+        // 非模态宽度跳变会在卡片墙 SizeChanged 里当帧收敛(见 CardWallPanel.OnWallResized)。
         CardWall.NotifyLayoutResize();
     }
 

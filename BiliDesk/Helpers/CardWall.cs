@@ -233,9 +233,11 @@ public static class CardWall
     ///     · 各页面的 <c>ScrollChanged</c> 只要看到"离底很近 / 内容不满一屏"就拉下一页 ——
     ///       而 resize 的中间态里 ScrollableHeight 是按新宽度重算的, 旧 VerticalOffset 会让
     ///       这两个判据临时为真 ⇒ 连续自动加载。
-    ///   现在统一用一个"缩放进行中"的闸: 面板暂停重排, 页面暂停自动加载; 尺寸稳定
+    ///   现在统一用一个"缩放进行中"的闸: 页面暂停自动加载; 模态拖动时面板暂停重排, 尺寸稳定
     ///   <see cref="ResizeSettleMs"/> 毫秒后发一次 <see cref="ResizeSettled"/>, 由面板
     ///   **一次性**收敛。用户看到的才是"松手后重排一次", 而不是每帧抽一下。
+    ///   (最大化/还原这种非模态的一次性宽度跳变不走"等 settle": 见 CardWallPanel.OnWallResized,
+    ///    它当帧 ConvergeForResize, 否则旧卡宽会先折成错误列数 —— 先 5 列再 4 列。)
     ///
     /// ★ 只认**宽度**变化: 卡片墙的高度会随滚动加载不断长, 把高度也当 resize 的话,
     ///   用户在正常翻页时会一直被当成"正在缩放", 收敛和自动加载都被冻结。
@@ -497,6 +499,14 @@ public static class CardWall
 
     /// <summary>用户是否正拖着窗口边缘(Win32 的模态缩放循环)</summary>
     private static bool _modalResizing;
+
+    /// <summary>
+    /// 当前是不是"拖着窗口边缘"的模态缩放(见 <see cref="_modalResizing"/>)。
+    /// ★ 与 <see cref="IsResizing"/> 的区别: 后者还包含最大化/还原这种**一次性**的尺寸跳变。
+    ///   一次性跳变必须当帧做 ConvergeForResize(否则旧卡宽会在新墙宽下先折成错误列数);
+    ///   模态拖动每帧都在变, 不能逐帧做整段收敛(会重新变成"拖边缘很卡")。
+    /// </summary>
+    internal static bool IsModalResizing => _modalResizing;
 
     /// <summary>拖动期间的合流计时器(到点后把所有墙的目标值补算一遍)</summary>
     private static DispatcherTimer? _throttleTimer;
