@@ -67,11 +67,11 @@ public class SettingsViewModel : ObservableObject
     // ------------------------------------------------------------ 下载/缓存位置
 
     /// <summary>
-    /// 当前**实际生效**的下载位置(下载的视频 / 图片另存为都存这里)。
-    /// ★ 读 AppPaths.DownloadDir 而不是 Svc.Settings.DownloadDir: 设置里存的是"用户填了什么",
-    ///   而这里要显示的是"真的落在哪" —— 用户填了非法路径(比如拔掉的移动盘)时两者会不同,
-    ///   显示实际值才能让他看出"我那个填错了/盘没插"。
-    /// ★ 界面上叫"缓存位置"是沿用用户的说法(离线缓存页也是这个说法), 实际语义是下载目录。
+    /// 当前实际生效的下载位置(下载的视频 / 图片另存为都存这里)。
+    /// 读 AppPaths.DownloadDir 而不是 Svc.Settings.DownloadDir: 设置里存的是"填了什么",
+    /// 而这里要显示的是"真的落在哪" —— 填的路径非法(比如拔掉的移动盘)时两者会不同,
+    /// 显示实际值才能看出填错了或盘没插。
+    /// 界面上叫"缓存位置"(沿用离线缓存页的叫法), 实际语义是下载目录。
     /// </summary>
     public string CacheLocation => AppPaths.DownloadDir;
 
@@ -88,10 +88,10 @@ public class SettingsViewModel : ObservableObject
     /// <summary>
     /// 弹窗让用户选下载目录。
     ///
-    /// ★ 用 .NET 8 自带的 <see cref="Microsoft.Win32.OpenFolderDialog"/>: 它就是系统原生的
-    ///   选文件夹对话框(与 Windows 设置里选目录同款), 不需要引 WinForms 的 FolderBrowserDialog
-    ///   (那是另一套老界面), 也不用自己 P/Invoke。
-    /// ★ 已下载的视频**不会被搬走**: 那是用户的成品文件。改了位置只影响以后的新下载。
+    /// 用 .NET 8 自带的 <see cref="Microsoft.Win32.OpenFolderDialog"/>: 系统原生的选文件夹
+    /// 对话框(与 Windows 设置里选目录同款), 不需要引 WinForms 的 FolderBrowserDialog
+    /// (那是另一套老界面), 也不用自己 P/Invoke。
+    /// 已下载的视频不会被搬走: 那是成品文件, 改了位置只影响以后的新下载。
     /// </summary>
     private void PickCacheLocation()
     {
@@ -175,7 +175,7 @@ public class SettingsViewModel : ObservableObject
     /// <summary>「关于 → 版本号」一栏右侧显示的版本(与 App.AppVersion 单一来源, 别在这里写死)</summary>
     public string VersionNumber => "v" + App.AppVersion;
 
-    // ----------------- 顶部 Tab(2026-10-03 重做) -----------------
+    // ----------------- 顶部 Tab -----------------
 
     private int _tabIndex;
 
@@ -196,7 +196,7 @@ public class SettingsViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Tab 投影。★ **只写 true**: RadioButton 组里的一个被勾上时, WPF 会先把**上一个**
+    /// Tab 投影。只写 true: RadioButton 组里的一个被勾上时, WPF 会先把上一个
     /// Radio 的 IsChecked 置 false —— TwoWay 绑定把 false 也写进来, 如果无条件执行
     /// TabIndex = 0, 刚切到的 Tab 会被立刻盖回去, 表现就是"五个 Tab 都点不动"。
     /// false 只来自"取消勾选", 目标 Tab 自己的 true 会跟着来, 忽略即可。
@@ -207,15 +207,14 @@ public class SettingsViewModel : ObservableObject
     public bool IsDataTab     { get => TabIndex == 3; set { if (value) TabIndex = 3; } }
     public bool IsAboutTab    { get => TabIndex == 4; set { if (value) TabIndex = 4; } }
 
-    // ----------------- 设置项搜索(2026-11-28) -----------------
+    // ----------------- 设置项搜索 -----------------
     //
-    // 用户要求"设置页增加搜索功能, 按钮放在胶囊的右边默认收缩态"。
-    // 形态与收藏页/历史页的吸顶搜索完全一致(Views/Controls/TabSearchBox),
-    // 这里只管**搜什么、命中哪些**; "切 Tab + 滚到那一行 + 高亮"是页面的活
+    // 形态与收藏页/历史页的吸顶搜索一致(Views/Controls/TabSearchBox), 按钮在胶囊右边、默认收缩。
+    // 这里只管"搜什么、命中哪些"; "切 Tab + 滚到那一行 + 高亮"由页面负责
     // (它才拿得到可视树, 见 SettingsPage.OnLocateRequested)。
     //
-    // ★ 索引在 Models/SettingsSearchCatalog 里: 纯静态、无网络, 52 条行 + 快捷键目录投影。
-    //   每次输入遍历一遍即可, 不需要防抖 —— 也不该防抖: 本地几十条, 延迟只会让人觉得卡。
+    // 索引在 Models/SettingsSearchCatalog 里: 纯静态、无网络, 52 条行 + 快捷键目录投影。
+    // 每次输入遍历一遍即可, 不需要防抖 —— 本地几十条, 延迟只会让人觉得卡。
 
     private string _searchText = "";
     private readonly System.Collections.ObjectModel.ObservableCollection<SettingsSearchEntry> _searchHits = new();
@@ -251,8 +250,8 @@ public class SettingsViewModel : ObservableObject
 
     /// <summary>
     /// 请求页面把某条设置项滚到视野里并高亮。
-    /// ★ 走事件而不是让 VM 直接碰可视树: VM 在设置页长期缓存、且完全没有 UI 引用;
-    ///   页面在 OnLoaded 里订阅(见 SettingsPage)。
+    /// 走事件而不是让 VM 直接碰可视树: VM 在设置页长期缓存、且完全没有 UI 引用;
+    /// 页面在 OnLoaded 里订阅(见 SettingsPage)。
     /// </summary>
     public event Action<SettingsSearchEntry>? LocateRequested;
 
@@ -270,9 +269,9 @@ public class SettingsViewModel : ObservableObject
 
     /// <summary>
     /// 跳到一条命中项: 先清空关键词(结果卡片随之收起、搜索框收回圆), 再切 Tab 并请求定位。
-    /// ★ 必须**先**清空: 否则结果卡片会盖在刚跳过去的那一行上, 用户看不到高亮。
-    /// ★ 清空后 TabSearchBox 不会自己收回(它只在失焦/Esc/点外面时收), 由页面补一次
-    ///   CollapseIfEmpty。
+    /// 必须先清空: 否则结果卡片会盖在刚跳过去的那一行上, 看不到高亮。
+    /// 清空后 TabSearchBox 不会自己收回(它只在失焦/Esc/点外面时收), 由页面补一次
+    /// CollapseIfEmpty。
     /// </summary>
     public void ActivateSearchHit(SettingsSearchEntry? hit)
     {
@@ -318,9 +317,8 @@ public class SettingsViewModel : ObservableObject
     /// 拖动时每帧都要序列化一次; 更要紧的是拖到纯黑时 `#000000` 反推不出色相, 游标会自己跳
     /// (见 <see cref="Views.Controls.ColorPalette"/> 的类注释)。这里让调色盘直接持有 Color。
     ///
-    /// ★ 拖动中不需要任何特殊处理(2026-11-08): 强调色笔刷是**共享实例**, 改 Color 后所有
-    ///   引用它的元素在下一帧就变色, 没有"缓存页面还拿着旧色"这回事 —— 旧的
-    ///   `settle: false` / `Settle()` 那一套全树 InvalidateProperty 已经随换字典方案一起删除。
+    /// 拖动中不需要任何特殊处理: 强调色笔刷是共享实例, 改 Color 后所有
+    /// 引用它的元素在下一帧就变色, 没有"缓存页面还拿着旧色"这回事。
     /// </summary>
     public Color AccentPickerColor
     {
@@ -336,11 +334,10 @@ public class SettingsViewModel : ObservableObject
     /// <summary>
     /// 调色盘开始 / 结束拖动。
     ///
-    /// ★ 2026-11-08 起这两个回调**什么都不用做**: 强调色笔刷是共享可变实例, 拖动过程中每次
-    ///   `SetAccent` 改 Color, 所有引用它的元素下一帧就跟着变, 不存在"要等松手才全量刷新"
-    ///   的问题。旧的 `settle: false` + 松手补一次全树 InvalidateProperty 已随换字典方案删除。
-    ///   保留这两个方法是因为 SettingsPage 已经把它们挂到调色盘的 DragStarted/DragEnded 上 ——
-    ///   删掉签名会牵动 UI 代码, 而这里本来就没有副作用需要执行。
+    /// 这两个回调什么都不用做: 强调色笔刷是共享可变实例, 拖动过程中每次
+    /// `SetAccent` 改 Color, 所有引用它的元素下一帧就跟着变, 不存在"要等松手才全量刷新"
+    /// 的问题。保留这两个方法是因为 SettingsPage 已经把它们挂到调色盘的
+    /// DragStarted/DragEnded 上, 删掉签名会牵动 UI 代码, 而这里本来就没有副作用需要执行。
     /// </summary>
     public void BeginAccentDrag() { }
 
@@ -428,10 +425,10 @@ public class SettingsViewModel : ObservableObject
 
     /// <summary>
     /// 下拉框的 ItemsSource(字符串)与选中投影。
-    /// ★ 为什么不用 SelectedIndex + ComboBoxItem: ThemeService.Mode **没有**变化通知,
-    ///   ComboBox 的 SelectedIndex 初始化读一次后, 主题在别处被改(跟随系统的自动逻辑)
-    ///   下拉框不会跟着刷; 用"字符串列表 + SelectedItem"再靠 OnPropertyChanged 推,
-    ///   至少能保证"打开页面就是当前值、点选就生效"。
+    /// 为什么不用 SelectedIndex + ComboBoxItem: ThemeService.Mode 没有变化通知,
+    /// ComboBox 的 SelectedIndex 初始化读一次后, 主题在别处被改(跟随系统的自动逻辑)
+    /// 下拉框不会跟着刷; 用"字符串列表 + SelectedItem"再靠 OnPropertyChanged 推,
+    /// 至少能保证"打开页面就是当前值、点选就生效"。
     /// </summary>
     public string[] ThemeOptions { get; } = { "跟随系统", "浅色", "深色" };
 
@@ -443,29 +440,28 @@ public class SettingsViewModel : ObservableObject
             var idx = Array.IndexOf(ThemeOptions, value);
             if (idx < 0 || (int)Svc.Theme.Mode == idx) return;
             ThemeMode = (AppTheme)idx;
-            // ★ 必须显式通知: SelectedItem 的显示 = getter 的返回值, 但 TwoWay 回写时
-            //   WPF 不会重新读一遍 —— 主题模式在 ThemeService 侧落定后, 这里不推通知的话
-            //   方框里的文字保持空白/旧值(真机实证)。
+            // 必须显式通知: SelectedItem 的显示 = getter 的返回值, 但 TwoWay 回写时
+            // WPF 不会重新读一遍 —— 主题模式在 ThemeService 侧落定后, 这里不推通知的话
+            // 方框里的文字保持空白/旧值。
             OnPropertyChanged();
         }
     }
 
-    // ---------------- 播放器主题(2026-12-13; 2026-12-16 从「控制栏配色」改名并挪到「通用 → 外观」) ----------------
+    // ---------------- 播放器主题(位于「通用 → 外观」) ----------------
     //
-    // ★ 与上面的"应用主题"独立: 播放器那一整套配色(控制栏/弹层/提示气泡/视频边带/聆听画布)
-    //   压在视频画面上, 可读性场景与界面不同 —— 有人要"深色界面 + 深色播放器", 也有人要
-    //   "亮色界面 + 浅色播放器"。绑死在一起就总有一方拿不到想要的组合。
-    // ★ 名字从「控制栏配色」改成「播放器主题」: 它管的远不止那条控制栏, 旧名字让人以为
-    //   只影响底部那一条(实际连视频上下边带的填充色都跟着换)。
-    // ★ 默认「跟随应用主题」, 老配置缺字段时就是这个值, 行为与新增本设置项之前一致。
+    // 与上面的"应用主题"独立: 播放器那一整套配色(控制栏/弹层/提示气泡/视频边带/聆听画布)
+    // 压在视频画面上, 可读性场景与界面不同 —— 有人要"深色界面 + 深色播放器", 也有人要
+    // "亮色界面 + 浅色播放器"。绑死在一起就总有一方拿不到想要的组合。
+    // 叫「播放器主题」而不是「控制栏配色」: 它管的不止那条控制栏, 连视频上下边带的填充色都跟着换。
+    // 默认「跟随应用主题」, 老配置缺字段时就是这个值。
 
     /// <summary>下拉框的 ItemsSource。顺序必须与 <see cref="PlayerChromeTheme"/> 的枚举值一致。</summary>
     public string[] PlayerChromeOptions { get; } = { "跟随应用主题", "深色", "浅色" };
 
     /// <summary>
     /// 播放器主题(字符串投影, 写法同 <see cref="ThemeSelected"/>)。
-    /// ★ 必须显式通知: ComboBox 的 SelectedItem 显示的是 getter 的返回值, TwoWay 回写时
-    ///   WPF 不会重新读一遍 —— 不推通知的话方框里会停在旧值(与主题下拉框同一个坑)。
+    /// 必须显式通知: ComboBox 的 SelectedItem 显示的是 getter 的返回值, TwoWay 回写时
+    /// WPF 不会重新读一遍 —— 不推通知的话方框里会停在旧值(与主题下拉框同一个坑)。
     /// </summary>
     public string PlayerChromeSelected
     {
@@ -488,18 +484,18 @@ public class SettingsViewModel : ObservableObject
         _ => "跟随上面的「应用主题」; 深色主题下是半透明深底, 浅色主题下是白底"
     };
 
-    // ---------------- 图片查看器主题(2026-12-19) ----------------
+    // ---------------- 图片查看器主题 ----------------
     //
-    // ★ 与「播放器主题」/「应用主题」都是独立配置: 查看器是整窗整体浅色/深色(画布、顶栏、
-    //   底部工具条胶囊、文字与图标一起变), 不是只换组件。
-    // ★ 默认「跟随应用主题」, 老配置缺字段时就是这个值。
+    // 与「播放器主题」/「应用主题」都是独立配置: 查看器是整窗整体浅色/深色(画布、顶栏、
+    // 底部工具条胶囊、文字与图标一起变), 不是只换组件。
+    // 默认「跟随应用主题」, 老配置缺字段时就是这个值。
 
     /// <summary>下拉框的 ItemsSource。顺序必须与 <see cref="ImageViewerTheme"/> 的枚举值一致。</summary>
     public string[] ImageViewerThemeOptions { get; } = { "跟随应用主题", "深色", "浅色" };
 
     /// <summary>
     /// 图片查看器主题(字符串投影, 写法同 <see cref="PlayerChromeSelected"/>)。
-    /// ★ 必须显式通知两项: 下拉框显示的是 getter 返回值, 不推通知会停在旧值; 副标题也要跟着换。
+    /// 必须显式通知两项: 下拉框显示的是 getter 返回值, 不推通知会停在旧值; 副标题也要跟着换。
     /// </summary>
     public string ImageViewerThemeSelected
     {
@@ -522,21 +518,17 @@ public class SettingsViewModel : ObservableObject
         _ => "跟随上面的「应用主题」; 浅色主题下查看器是浅色, 深色主题下是深色"
     };
 
-    // ---------------- 窗口背景材质(2026-10-06 合并为四选一) ----------------
+    // ---------------- 窗口背景材质(四选一) ----------------
     //
-    // ★★★ 为什么合并: 原来"亚克力背景"是个开关、云母/云母Alt 是它下面的子选项 ——
-    //   这在语义上是错的(云母根本不是亚克力), 而且"关掉开关就选不了云母"很别扭。
-    //   现在四种材质**平级**: 无 / 亚克力 / 云母 / 云母Alt, 选"无"就是关闭。
+    // 四种材质平级: 无 / 亚克力 / 云母 / 云母Alt, 选"无"就是关闭。云母不是亚克力, 不该挂在
+    // 亚克力开关下面。提供的是材质选择而不是"模糊度"滑杆: 系统没有改模糊半径的 API
+    // (模糊是 DWM 写死的内部常量, 唯一办法是注入 dwm.exe hook 私有符号, 普通应用做不到),
+    // 官方开放的只有"用哪种材质"(DWMWA_SYSTEMBACKDROP_TYPE), 详见 Models.BackdropMaterial。
     //
-    // ★ 为什么给用户选材质、而不是给"模糊度"滑杆: 系统**没有**改模糊半径的 API
-    //   (模糊是 DWM 写死的内部常量, 唯一办法是注入 dwm.exe hook 私有符号, 普通应用做不到)。
-    //   官方开放的只有"用哪种材质"(DWMWA_SYSTEMBACKDROP_TYPE), 所以把这一层开放出来。
-    //   详见 Models.BackdropMaterial 的说明。
-    //
-    // ★★ 四个 bool 投影的写法照抄"主题色来源"那一组(那里已经踩过坑, 见 MEMORY):
-    //    RadioButton 组切换时 WPF 会先把旧项 IsChecked 写 false, TwoWay 绑定会把 false 也送进
-    //    setter —— 所以 setter **只处理 true**(`if (!value || ...) return;`),
-    //    无条件处理 false 会把刚选中的那一项立刻盖回去(表现为"点了没反应")。
+    // 四个 bool 投影的写法与"主题色来源"那一组一致:
+    // RadioButton 组切换时 WPF 会先把旧项 IsChecked 写 false, TwoWay 绑定会把 false 也送进
+    // setter —— 所以 setter 只处理 true(`if (!value || ...) return;`),
+    // 无条件处理 false 会把刚选中的那一项立刻盖回去(表现为"点了没反应")。
 
     /// <summary>材质: 无(不用任何材质=关闭)</summary>
     public bool IsMaterialNone
@@ -568,8 +560,8 @@ public class SettingsViewModel : ObservableObject
 
     /// <summary>
     /// 当前**是否用到了半透明材质**(亚克力) —— 只有它为 true 时, 下面那两条透明度滑杆才有意义。
-    /// ★ 云母是不透明的(只采样壁纸), 对它调"页面底不透明度"没有实际效果,
-    ///   所以 UI 上要把滑杆折叠掉, 免得用户调了半天发现没反应。
+    /// 云母是不透明的(只采样壁纸), 对它调"页面底不透明度"没有实际效果,
+    /// 所以 UI 上要把滑杆折叠掉, 免得调了半天发现没反应。
     /// </summary>
     public bool IsTransparentMaterial => Svc.Settings.AcrylicMaterial == BackdropMaterial.Acrylic;
 
@@ -587,9 +579,9 @@ public class SettingsViewModel : ObservableObject
     }
 
     /// <summary>当前材质对应的说明(用户一眼知道这个材质是透还是不透)</summary>
-    /// ★ 2026-10-17 起云母的说明要提到"壁纸色调由程序自己算": 实测不少机器上 DWM 的云母
-    ///   会退化成纯灰白(见 Helpers/DesktopTint 的说明), 只靠系统材质的话用户会觉得"没生效"。
-    ///   现在颜色由我们自己保证, 说明里讲清楚这一点, 用户才不会以为那是 bug。
+    /// 云母的说明要提到"壁纸色调由程序自己算": 不少机器上 DWM 的云母
+    /// 会退化成纯灰白(见 Helpers/DesktopTint 的说明), 只靠系统材质会以为"没生效"。
+    /// 颜色由程序自己保证, 说明里讲清楚这一点。
     public string AcrylicMaterialHint => Svc.Settings.AcrylicMaterial switch
     {
         BackdropMaterial.Acrylic => "亚克力: 半透明磨砂, 实时透出桌面内容；窗口失焦时改用主题底色(系统限制)",
@@ -617,8 +609,8 @@ public class SettingsViewModel : ObservableObject
     /// <summary>浅色透明度滑杆下方那行说明(与"弹幕显示区域"同款: 数值写进描述行)</summary>
     public string AcrylicOpacityLightText => $"页面底不透明度 {AcrylicOpacityLight}%";
 
-    // ★ 滑杆上下限直接取存储层的常量(单一来源): 以后改范围只动 SettingsStore 一处,
-    //   XAML 不用跟着改 —— 否则"滑杆能拉到 100 但 setter 夹回 70"会让滑杆自己弹回去。
+    // 滑杆上下限直接取存储层的常量(单一来源): 以后改范围只动 SettingsStore 一处,
+    // XAML 不用跟着改 —— 否则"滑杆能拉到 100 但 setter 夹回 70"会让滑杆自己弹回去。
     /// <summary>浅色透明度滑杆下限</summary>
     public double AcrylicOpacityLightMin => SettingsStore.AcrylicOpacityLightMin;
     /// <summary>浅色透明度滑杆上限</summary>
@@ -645,11 +637,11 @@ public class SettingsViewModel : ObservableObject
     /// <summary>深色透明度滑杆上限</summary>
     public double AcrylicOpacityDarkMax => SettingsStore.AcrylicOpacityDarkMax;
 
-    // ---------------- 界面字体(2026-11-14) ----------------
+    // ---------------- 界面字体 ----------------
     //
-    // ★ 全局文字字体: 所有窗口继承 FluentWindow, 选中即生效(不用重启); 弹幕跟随同一字体。
-    //   图标字体不受影响(元素局部值优先于继承)。存储语义/导入生命周期见 Helpers/UiFont 类注释。
-    // ★ 系统字体列表**懒加载**: 首次展开字体下拉时才枚举(进程级缓存), 不拖启动、也不卡设置页打开。
+    // 全局文字字体: 所有窗口继承 FluentWindow, 选中即生效(不用重启); 弹幕跟随同一字体。
+    // 图标字体不受影响(元素局部值优先于继承)。存储语义/导入生命周期见 Helpers/UiFont 类注释。
+    // 系统字体列表懒加载: 首次展开字体下拉时才枚举(进程级缓存), 不拖启动、也不卡设置页打开。
 
     private readonly System.Collections.ObjectModel.ObservableCollection<FontOption> _fontOptions = new();
     private bool _fontOptionsBuilt;
@@ -678,10 +670,10 @@ public class SettingsViewModel : ObservableObject
     /// <summary>
     /// 展开字体下拉时调用: 把系统字体全表分批补进 <see cref="FontOptions"/>。
     ///
-    /// ★ 为什么不在打开设置页时做: 枚举全部系统字体 + 为每一项建 FontFamily 实测上百毫秒
-    ///   (见 UiFont.SystemFonts 的说明), 是"点设置页卡一下"的来源。多数用户只是路过设置页,
-    ///   真正要改字体的人才会展开这份全表。
-    /// ★ 每批 24 项: 一次 Add 一两百项会让下拉弹出/滚动掉帧。
+    /// 为什么不在打开设置页时做: 枚举全部系统字体 + 为每一项建 FontFamily 实测上百毫秒
+    /// (见 UiFont.SystemFonts 的说明), 是"点设置页卡一下"的来源。只有真正要改字体的人
+    /// 才会展开这份全表。
+    /// 每批 24 项: 一次 Add 一两百项会让下拉弹出/滚动掉帧。
     /// </summary>
     public void EnsureAllFontOptions()
     {
@@ -727,7 +719,7 @@ public class SettingsViewModel : ObservableObject
 
     /// <summary>
     /// 重建下拉: 「默认」+ 当前导入的字体(若有) + 当前系统字体(若有) (+ 已展开时的全表)。
-    /// ★ 每一项用自己的字体渲染(Preview) —— 所见即所得, 不用逐个试。
+    /// 每一项用自己的字体渲染(Preview) —— 所见即所得, 不用逐个试。
     /// </summary>
     private void RebuildFontOptions()
     {
@@ -850,7 +842,7 @@ public class SettingsViewModel : ObservableObject
         _resetFontCommand?.RaiseCanExecuteChanged();
     }
 
-    // ---------------- 快捷键自定义(2026-11-28) ----------------
+    // ---------------- 快捷键自定义 ----------------
     //
     // 目录(哪些操作、默认键、分组、说明)全部来自 Models/ShortcutCatalog, 这里只负责把它
     // 投影成设置页可绑定的分组列表。改绑/校验/落盘/重建映射都在 Services/ShortcutService 里;
@@ -913,7 +905,7 @@ public class SettingsViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 改绑/重置后刷新所有行。★ 不能只刷当前行: 一条覆盖项可能让出/占用另一个默认键
+    /// 改绑/重置后刷新所有行。不能只刷当前行: 一条覆盖项可能让出/占用另一个默认键
     /// (例如把「静音」改成 K 后, 原本用 K 的自定义项会被校验拦下, 但显示必须一致)。
     /// </summary>
     private void RefreshShortcutRows()
@@ -924,7 +916,7 @@ public class SettingsViewModel : ObservableObject
         _resetAllShortcutsCommand?.RaiseCanExecuteChanged();
     }
 
-    // ---------------- 鼠标侧键翻页(2026-12-15) ----------------
+    // ---------------- 鼠标侧键翻页 ----------------
     //
     // 侧键不是键盘键, 进不了 ShortcutCatalog(那套只认 Key 枚举); 这里单独一组:
     // 一个总开关 + 两个方向各自选鼠标键。规则/清洗在 Helpers.SideKeyNavigationPolicy,
@@ -985,20 +977,20 @@ public class SettingsViewModel : ObservableObject
                ?? SideKeyChoices[0];
     }
 
-    // ---------------- 软件缩放(2026-10-06; 2026-11-29 改拖动提交模型) ----------------
+    // ---------------- 软件缩放 ----------------
     //
-    // ★ 与"系统 DPI 缩放"是两件事: 那个由 Windows 管、作用于所有程序; 这个是本程序自己缩界面。
-    // ★★ 播放器的缩放范围: **只有右侧信息栏(含评论区)跟着缩, 视频画面与顶栏保持原尺寸**。
-    //    不能连视频区一起缩 —— LibVLCSharp.WPF 3.8.0 把控制栏/弹幕层放在一棵独立浮层窗口里,
-    //    那层按局部坐标定尺寸、不认祖先缩放, 实测会与视频区错开 195×186px(整窗缩放实测数据见
-    //    .probes/bd-probe-uiscale-player)。说明文案要把这条讲清楚, 否则用户会以为"视频没缩放"是 bug。
+    // 与"系统 DPI 缩放"是两件事: 那个由 Windows 管、作用于所有程序; 这个是本程序自己缩界面。
+    // 播放器的缩放范围: 只有右侧信息栏(含评论区)跟着缩, 视频画面与顶栏保持原尺寸。
+    // 不能连视频区一起缩 —— LibVLCSharp.WPF 3.8.0 把控制栏/弹幕层放在一棵独立浮层窗口里,
+    // 那层按局部坐标定尺寸、不认祖先缩放, 整窗缩放时实测会与视频区错开 195×186px。
+    // 说明文案要把这条讲清楚, 否则会以为"视频没缩放"是 bug。
     //
-    // ★★★ 为什么滑杆绑的是"草稿值"而不是 UiScalePercent(2026-11-29 修"拖动时精度难控"):
-    //   软件缩放作用于**整窗内容(含设置页自身)**。旧写法每改一档就 SetUiScalePercent → ApplyAll,
-    //   整页重排、滑杆随缩放不断长大/位移, 鼠标下的滑块一路跑开, 根本没法微调到某个百分比。
-    //   现在: 拖动只更新 <see cref="UiScaleDraft"/> 与说明文字, **不碰布局**; 松手(DragCompleted)、
-    //   点轨道、键盘方向键时由 <see cref="CommitUiScaleDrag"/> 一次性提交并落盘。
-    //   提交判定走 <see cref="Helpers.UiScale.NeedsApply"/>: 与已生效值相同就 no-op, 不 Save 不重排。
+    // 滑杆绑的是"草稿值"而不是 UiScalePercent: 软件缩放作用于整窗内容(含设置页自身),
+    // 若每改一档就 SetUiScalePercent → ApplyAll, 整页重排、滑杆随缩放不断长大/位移,
+    // 鼠标下的滑块一路跑开, 根本没法微调到某个百分比。
+    // 所以拖动只更新 <see cref="UiScaleDraft"/> 与说明文字, 不碰布局; 松手(DragCompleted)、
+    // 点轨道、键盘方向键时由 <see cref="CommitUiScaleDrag"/> 一次性提交并落盘。
+    // 提交判定走 <see cref="Helpers.UiScale.NeedsApply"/>: 与已生效值相同就 no-op, 不 Save 不重排。
 
     /// <summary>软件缩放百分比(已生效值, 80~150, 默认 100)。UI 滑杆不直接绑它, 见 UiScaleDraft。</summary>
     public int UiScalePercent
@@ -1063,7 +1055,7 @@ public class SettingsViewModel : ObservableObject
 
     /// <summary>
     /// 提交草稿: 结束拖动并真正应用缩放。松手 / 点轨道 / 键盘改变都走这里。
-    /// ★ 与已生效值相同则 no-op(不 Save、不 ApplyAll), 避免初始化同步时白重排一次。
+    /// 与已生效值相同则 no-op(不 Save、不 ApplyAll), 避免初始化同步时白重排一次。
     /// </summary>
     public void CommitUiScaleDrag()
     {
@@ -1094,17 +1086,15 @@ public class SettingsViewModel : ObservableObject
     /// <summary>缩放滑杆上限</summary>
     public double UiScaleMax => Helpers.UiScale.MaxPercent;
 
-    // ---------------- 字号 / 行距(2026-12-05) ----------------
+    // ---------------- 字号 / 行距 ----------------
     //
-    // ★ 与上面的「软件缩放」是**两件事**, 说明文案必须把它们区分开(用户已经混过一次):
-    //   软件缩放 = 整窗按比例放大(字、控件、间距、图片一起变, 一屏条目数变少);
-    //   字号缩放 = **只放大文字**(控件不动, 一屏条目数几乎不变)。
-    // ★★ 为什么这里**不需要**"拖动只预览、松手才提交"那套(与软件缩放相反):
-    //   软件缩放要重排整棵树, 拖动中提交会让滑杆在鼠标底下跑开;
-    //   而字号只是改字典里的几个 Double, WPF 增量重排、滑杆自身尺寸不受影响。
-    //   所以这里用分段按钮**点一下就生效**, 手感与"调字号"的预期一致(立刻看到字变大)。
-    // ★ 用分段按钮而不是滑杆: 五档够用, 且"标准/大/更大"比"112%"更好理解。
-    //   档位定义只在 Helpers.UiTextScale.Presets 一处。
+    // 与上面的「软件缩放」是两件事, 说明文案必须把它们区分开:
+    // 软件缩放 = 整窗按比例放大(字、控件、间距、图片一起变, 一屏条目数变少);
+    // 字号缩放 = 只放大文字(控件不动, 一屏条目数几乎不变)。
+    // 这里不需要"拖动只预览、松手才提交"那套(与软件缩放相反): 字号只是改字典里的几个 Double,
+    // WPF 增量重排、滑杆自身尺寸不受影响, 所以用分段按钮点一下就生效。
+    // 用分段按钮而不是滑杆: 五档够用, 且"标准/大/更大"比"112%"更好理解。
+    // 档位定义只在 Helpers.UiTextScale.Presets 一处。
 
     /// <summary>字号缩放百分比(已生效值, 85~140, 默认 110)。</summary>
     public int UiTextScalePercent
@@ -1131,7 +1121,7 @@ public class SettingsViewModel : ObservableObject
 
     /// <summary>
     /// 字号那一行的说明文字: 当前档 + 具体百分比 + 与"软件缩放"的区别。
-    /// ★ 说明必须点明"只放大文字、控件不变" —— 否则用户会以为它与软件缩放重复。
+    /// 说明必须点明"只放大文字、控件不变" —— 否则会以为它与软件缩放重复。
     /// </summary>
     public string TextScaleText
     {
@@ -1231,11 +1221,10 @@ public class SettingsViewModel : ObservableObject
         => Svc.Settings.UiLineSpacingPercent == Helpers.UiTextScale.DefaultLineSpacing;
 
     // 分段单选(RadioButton)的选中态。
-    // ★ 沿用「主题色来源」「窗口背景材质」那套写法: 每个档位一个 bool 属性,
-    //   而不是 ItemsControl + 转换器 —— 那套在这两处已经用了两次, 再引入第三种写法
-    //   会让设置页出现三种"看起来一样、行为略有差异"的分段控件。
-    // ★ setter 里的 `if (!value) return` 不是多余的: 同组里被取消选中的旧项也会收到
-    //   false, 不挡掉就会"先落一次别的档, 界面闪一下再变回目标档"(见 IsAccentDefault)。
+    // 沿用「主题色来源」「窗口背景材质」那套写法: 每个档位一个 bool 属性,
+    // 而不是 ItemsControl + 转换器 —— 避免设置页出现第三种"看起来一样、行为略有差异"的分段控件。
+    // setter 里的 `if (!value) return` 不是多余的: 同组里被取消选中的旧项也会收到
+    // false, 不挡掉就会"先落一次别的档, 界面闪一下再变回目标档"(见 IsAccentDefault)。
 
     /// <summary>字号档: 紧凑 90%</summary>
     public bool IsTextScale90
@@ -1305,11 +1294,11 @@ public class SettingsViewModel : ObservableObject
     /// <inheritdoc cref="TextScaleMin"/>
     public double TextScaleMax => Helpers.UiTextScale.MaxPercent;
 
-    // ---------------- 滚轮速度(2026-11-07) ----------------
+    // ---------------- 滚轮速度 ----------------
     //
-    // ★ 语义是"每格滑多远"的百分比: 100% = 与引擎默认一格的距离相同, 250% = 2.5 倍。
-    //   弹簧平滑(滑过去而不是瞬移)由 Helpers/WheelScroll 统一施加, 这里只调距离。
-    // ★ 条目滚动的虚拟化列表(动态页动态流等)不受影响, 保持引擎原生的"一格 3 条"。
+    // 语义是"每格滑多远"的百分比: 100% = 与引擎默认一格的距离相同, 250% = 2.5 倍。
+    // 弹簧平滑(滑过去而不是瞬移)由 Helpers/WheelScroll 统一施加, 这里只调距离。
+    // 条目滚动的虚拟化列表(动态页动态流等)不受影响, 保持引擎原生的"一格 3 条"。
 
     /// <summary>滚轮速度百分比(100 = 原生距离; 默认 250)</summary>
     public int WheelSpeedPercent
@@ -1334,10 +1323,10 @@ public class SettingsViewModel : ObservableObject
     /// <summary>滚轮速度滑杆上限</summary>
     public double WheelSpeedMax => Helpers.WheelScroll.MaxPercent;
 
-    // ---------------- 卡片列数(2026-10-06) ----------------
+    // ---------------- 卡片列数 ----------------
     //
-    // ★ 0 = 自动(按窗口宽度算, 沿用原有行为); 2~8 = 固定列数。
-    // ★ 作用于**所有**卡片页: 首页/历史/收藏/搜索/分区/稍后再看/关注/个人空间 共用同一套卡片墙。
+    // 0 = 自动(按窗口宽度算); 2~8 = 固定列数。
+    // 作用于所有卡片页: 首页/历史/收藏/搜索/分区/稍后再看/关注/个人空间 共用同一套卡片墙。
 
     /// <summary>卡片页每行显示几列(0 = 自动)</summary>
     public int CardColumns
@@ -1404,8 +1393,8 @@ public class SettingsViewModel : ObservableObject
 
     /// <summary>
     /// 当前来源的一句话说明。
-    /// ★ 不强推 App "更准": 历史实测它对第三方客户端可能返回更通用的内容,
-    ///   文案要如实说明差异, 由用户自己选。
+    /// 不强推 App "更准": 实测它对第三方客户端可能返回更通用的内容,
+    /// 文案要如实说明差异, 由用户自己选。
     /// </summary>
     public string RecommendSourceHint => Svc.Settings.RecommendSource == RecommendSource.App
         ? "使用 B 站手机客户端首页推荐流, 每次 10 条; 第三方客户端拿到的内容可能比网页版更通用"
@@ -1415,7 +1404,7 @@ public class SettingsViewModel : ObservableObject
 
     /// <summary>
     /// 总开关。关掉之后: 播放器不再自动跳过任何片段, 也不会再向社区服务端查询。
-    /// ★ 默认关 —— 开着意味着每条视频的 BV 号都会被发到第三方服务器, 这必须由用户自己选。
+    /// 默认关 —— 开着意味着每条视频的 BV 号都会被发到第三方服务器, 这必须由用户自己选。
     /// </summary>
     public bool SponsorBlockEnabled
     {
@@ -1489,9 +1478,9 @@ public class SettingsViewModel : ObservableObject
 
     /// <summary>
     /// 点击正文里的链接时用系统默认浏览器打开(默认关 = 用内置浏览器)。
-    /// ★ 只影响**网页**链接(<see cref="LinkLauncher.OpenWebBrowser"/>); 内置浏览器里的
-    ///   "在浏览器中打开"按钮始终走系统浏览器, 不受这个开关影响。
-    /// ★ B 站视频 / 番剧 / 直播链接不走这里 —— 它们在应用内播放(见 <see cref="Services.BiliMediaRouter"/>)。
+    /// 只影响网页链接(<see cref="LinkLauncher.OpenWebBrowser"/>); 内置浏览器里的
+    /// "在浏览器中打开"按钮始终走系统浏览器, 不受这个开关影响。
+    /// B 站视频 / 番剧 / 直播链接不走这里 —— 它们在应用内播放(见 <see cref="Services.BiliMediaRouter"/>)。
     /// </summary>
     public bool OpenLinksInExternalBrowser
     {
@@ -1538,7 +1527,7 @@ public class SettingsViewModel : ObservableObject
     // ----------------- 播放器窗口大小记忆 -----------------
 
     /// <summary>
-    /// 是否记住播放器窗口大小和位置(默认开, 2026-11-03 新增, 位置 2026-11-07)。
+    /// 是否记住播放器窗口大小和位置(默认开)。
     /// 只记宽高与位置, 不记最大化状态 —— 全屏是临时态, 不该带到下一次启动。
     /// </summary>
     public bool RememberPlayerWindowSize
@@ -1559,8 +1548,8 @@ public class SettingsViewModel : ObservableObject
         : "播放器每次打开都用默认窗口大小并居中显示";
 
     /// <summary>
-    /// 是否记住**主界面**窗口大小和位置(2026-11-20, issue #98)。
-    /// ★ 与播放器开关独立: 两者是完全不同的窗口, 用户可能只想让其中一个保持固定。
+    /// 是否记住主界面窗口大小和位置(issue #98)。
+    /// 与播放器开关独立: 两者是完全不同的窗口, 可能只想让其中一个保持固定。
     /// </summary>
     public bool RememberMainWindowPlacement
     {
@@ -1579,7 +1568,7 @@ public class SettingsViewModel : ObservableObject
         ? "退出时记住主界面窗口大小和位置, 下次启动沿用"
         : "主界面每次启动都用默认窗口大小并居中显示";
 
-    // ----------------- 硬件解码(2026-11-22, issue #119) -----------------
+    // ----------------- 硬件解码(issue #119) -----------------
 
     /// <summary>
     /// 是否允许 libmpv 硬件解码（默认开，hwdec=auto-safe）。关掉后新起播的文件以 hwdec=no 走 CPU 软解；
@@ -1648,7 +1637,7 @@ public class SettingsViewModel : ObservableObject
             : $"每次起播都请求 {QualityPreference.LabelOf(Svc.Settings.PreferredQualityQn)}; " +
               "该清晰度不存在或没有权限时自动降到可用的下一档";
 
-    // ----------------- 音质(2026-11-06) -----------------
+    // ----------------- 音质 -----------------
 
     /// <summary>音质下拉框的显示项(顺序即 AudioPreference.All 的顺序)</summary>
     public string[] AudioTierOptions { get; } =
@@ -1680,7 +1669,7 @@ public class SettingsViewModel : ObservableObject
             : $"播放器优先使用 {AudioPreference.LabelOf(Svc.Settings.PreferredAudioTier)}; " +
               "该视频没有这一档时自动降到可用音质, 不影响画面清晰度";
 
-    // ----------------- 下载附属文件与格式(2026-12-13) -----------------
+    // ----------------- 下载附属文件与格式 -----------------
 
     /// <summary>下载时随包保存弹幕(默认开)。与下载窗的勾选读写同一个配置。</summary>
     public bool DownloadSaveDanmaku
@@ -1728,7 +1717,7 @@ public class SettingsViewModel : ObservableObject
         }
     }
 
-    // ----------------- 高音质音轨(2026-11-06) -----------------
+    // ----------------- 高音质音轨 -----------------
 
     /// <summary>
     /// 优先 Hi-Res 无损 / 杜比音轨。开启后取流请求带 fnval=4048,
@@ -1750,7 +1739,7 @@ public class SettingsViewModel : ObservableObject
     public string PreferHighQualityAudioHint =>
         "有 Hi-Res 无损 / 杜比音轨时优先使用; 需要大会员且视频本身提供, 普通视频仍是 192K AAC";
 
-    // ----------------- 自动续播(2026-11-06) -----------------
+    // ----------------- 自动续播 -----------------
 
     /// <summary>打开视频时自动跳到此前的本机 / B 站云端进度</summary>
     public bool AutoResume
@@ -1781,7 +1770,7 @@ public class SettingsViewModel : ObservableObject
         }
     }
 
-    // ----------------- 相关视频(2026-11-14) -----------------
+    // ----------------- 相关视频 -----------------
 
     /// <summary>
     /// 是否在播放器信息栏显示「相关视频」(默认开)。
@@ -1801,21 +1790,21 @@ public class SettingsViewModel : ObservableObject
 
     /// <summary>
     /// 副标题: 说清关闭后的行为(不再请求 + 不再显示 + 简介不再折叠), 以及立即生效。
-    /// ★ 简介折叠是为了给相关视频让位置, 两者联动(见 DescFoldPolicy):
-    ///   不写明的话, 用户会以为"关掉推荐"与"简介折着"是两件互不相干的事。
+    /// 简介折叠是为了给相关视频让位置, 两者联动(见 DescFoldPolicy):
+    /// 不写明的话会以为"关掉推荐"与"简介折着"是两件互不相干的事。
     /// </summary>
     public string ShowRelatedVideosHint => Svc.Settings.ShowRelatedVideos
         ? "播放器右侧简介下方显示相关推荐; 关闭后不再加载相关视频, 简介也不再折叠"
         : "已关闭, 播放器不再请求与显示相关视频, 简介整段展开";
 
-    // ----------------- 骨架屏动效(2026-12-13) -----------------
+    // ----------------- 骨架屏动效 -----------------
 
     /// <summary>
     /// 骨架屏占位动效是否跟随系统「动画效果」(默认)。
     ///
-    /// ★ 三档做成三颗 RadioButton(与「窗口背景材质」「主题色来源」同一套 SegmentRadioStyle),
-    ///   setter 只处理 true —— WPF 在组内切换时会先把旧项 IsChecked 写 false,
-    ///   TwoWay 绑定会把 false 也送进来, 无条件处理会把刚选中的那项立刻盖回去(点着没反应)。
+    /// 三档做成三颗 RadioButton(与「窗口背景材质」「主题色来源」同一套 SegmentRadioStyle),
+    /// setter 只处理 true —— WPF 在组内切换时会先把旧项 IsChecked 写 false,
+    /// TwoWay 绑定会把 false 也送进来, 无条件处理会把刚选中的那项立刻盖回去(点着没反应)。
     ///   这个坑在 IsMaterialNone 那组已经踩过并写在注释里, 这里照抄同一套写法。
     /// </summary>
     public bool IsSkeletonMotionFollowSystem
@@ -1858,7 +1847,7 @@ public class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(SkeletonMotionHint));
     }
 
-    // ----------------- 详情栏展开把手(2026-11-28) -----------------
+    // ----------------- 详情栏展开把手 -----------------
 
     /// <summary>
     /// 播放器详情栏左缘那条「展开/收起」把手是否显示(默认开)。
@@ -1878,14 +1867,14 @@ public class SettingsViewModel : ObservableObject
 
     /// <summary>
     /// 副标题: 说清这个把手干什么、关掉之后怎么用, 以及立即生效。
-    /// ★ 必须写明"关掉只是没有入口, 已展开的仍能按 Esc 收回" —— 否则用户会担心
-    ///   关掉开关时万一正处于展开态, 就再也回不到视频了。
+    /// 必须写明"关掉只是没有入口, 已展开的仍能按 Esc 收回" —— 否则会担心
+    /// 关掉开关时万一正处于展开态, 就再也回不到视频了。
     /// </summary>
     public string ShowInfoExpandGripHint => Svc.Settings.ShowInfoExpandGrip
         ? "详情栏左缘显示一条展开把手, 点一下让详情栏(含评论区)铺满整个窗口"
         : "已隐藏该把手; 详情栏保持常规宽度, 已展开的窗口仍可按 Esc 收回";
 
-    // ----------------- 点楼中楼直接开卡片(2026-12-04) -----------------
+    // ----------------- 点楼中楼直接开卡片 -----------------
 
     /// <summary>
     /// 点楼中楼预览框时直接打开图文卡片(默认关)。关 = 保持原行为(右栏展开详情)。
@@ -1906,7 +1895,7 @@ public class SettingsViewModel : ObservableObject
         ? "点楼中楼会直接弹出图文卡片(覆盖播放器, 整层楼自动展开)"
         : "点楼中楼在右侧信息栏展开评论详情; 开启后改为直接弹出图文卡片";
 
-    // ----------------- 自动连播(2026-11-19) -----------------
+    // ----------------- 自动连播 -----------------
 
     /// <summary>
     /// 播完自动播下一条(默认开)。多P 视频先接下一个 P, 然后是合集/番剧的下一集,
@@ -1926,14 +1915,14 @@ public class SettingsViewModel : ObservableObject
 
     /// <summary>
     /// 副标题: 说清"下一条"从哪来 + 有倒计时可取消。
-    /// ★ 必须写明"倒计时可取消": 否则用户会担心"开了就停不下来"。
-    /// ★ 也要说明它独立于「显示相关视频」: 关了显示时连播仍然用那份推荐当队列。
+    /// 必须写明"倒计时可取消": 否则会担心"开了就停不下来"。
+    /// 也要说明它独立于「显示相关视频」: 关了显示时连播仍然用那份推荐当队列。
     /// </summary>
     public string AutoPlayNextHint => Svc.Settings.AutoPlayNext
         ? "播完后 5 秒自动播下一条: 多P 视频先接下一个 P, 再接合集/番剧的下一集, 都没有才播相关视频; 倒计时中可随时取消"
         : "已关闭; 播完后停在「已播完」, 需要自己点下一条";
 
-    // ----------------- 字幕(2026-11-15) -----------------
+    // ----------------- 字幕 -----------------
 
     /// <summary>有字幕的视频自动显示(默认关; 在播放器点一次 CC 也会记住)</summary>
     public bool SubtitleEnabled
@@ -2018,7 +2007,7 @@ public class SettingsViewModel : ObservableObject
 
     /// <summary>
     /// 网络缓冲的可选档位(文字 + 毫秒)。顺序即下拉框顺序: 从"最小/最省"到"最抗抖动"。
-    /// ★ 值为 300/500/1000/3000, 与 SettingsStore.NetworkCachingMin/Max 的夹取范围一致。
+    /// 值为 300/500/1000/3000, 与 SettingsStore.NetworkCachingMin/Max 的夹取范围一致。
     /// </summary>
     private static readonly (string Label, int Ms)[] NetworkCachingChoices =
     {
@@ -2068,9 +2057,9 @@ public class SettingsViewModel : ObservableObject
 
     /// <summary>
     /// 线路策略下拉框的显示项。
-    /// ★ 2026-11-21: "自动测速"已删除(见 CdnService 顶注), 只剩这两项。
-    ///   取值与 <see cref="CdnSelectMode"/> 的数值**不再对应**, 所以下面用显式映射,
-    ///   不要再用 `(CdnSelectMode)idx` —— 那个下标玩法正是漏改一处就静默错位的地方。
+    /// "自动测速"已删除(见 CdnService 顶注), 只剩这两项。
+    /// 取值与 <see cref="CdnSelectMode"/> 的数值不再对应, 所以下面用显式映射,
+    /// 不要再用 `(CdnSelectMode)idx` —— 下标映射漏改一处就会静默错位。
     /// </summary>
     private static readonly (string Label, CdnSelectMode Mode)[] CdnModeChoices =
     {
@@ -2311,10 +2300,10 @@ public class SettingsViewModel : ObservableObject
 
     public string DanmakuAreaText => $"画面上方 {DanmakuAreaPercent}%";
 
-    // ---- 外观三项: 不透明度 / 字号 / 速度(2026-10-12 新增) ----
+    // ---- 外观三项: 不透明度 / 字号 / 速度 ----
     //
-    // ★ 三个属性写法与上面的 DanmakuAreaPercent 完全一致: 只把"自己这一项"作为可选覆盖
-    //   传给存储层, 其余传 null(= 不改)。这样加新字段时不需要回头改这些调用点。
+    // 三个属性写法与上面的 DanmakuAreaPercent 一致: 只把"自己这一项"作为可选覆盖
+    // 传给存储层, 其余传 null(= 不改)。这样加新字段时不需要回头改这些调用点。
 
     /// <summary>弹幕不透明度(20~100)。低于 100 时弹幕会半透明, 白字压亮画面不再晃眼。</summary>
     public int DanmakuOpacityPercent
@@ -2332,7 +2321,7 @@ public class SettingsViewModel : ObservableObject
 
     public string DanmakuOpacityText => $"{DanmakuOpacityPercent}%";
 
-    /// <summary>弹幕字号倍率(50~300)。★ 改了会连带泳道高一起变, 见 PlayerWindow.DanmakuLaneRatio</summary>
+    /// <summary>弹幕字号倍率(50~300)。改了会连带泳道高一起变, 见 PlayerWindow.DanmakuLaneRatio</summary>
     public int DanmakuFontScalePercent
     {
         get => Svc.Settings.DanmakuFontScalePercent;
@@ -2379,11 +2368,10 @@ public class SettingsViewModel : ObservableObject
     public string DanmakuSpeedText => BiliDesk.Helpers.DanmakuMotion.SpeedLabel(DanmakuSpeedLevel);
 
     /// <summary>
-    /// 弹幕是否带半透明圆角胶囊底衬(2026-11-05 新增)。
+    /// 弹幕是否带半透明圆角胶囊底衬。
     ///
-    /// ★ 2026-12-14 起默认**关**(用户定稿默认配置: 胶囊底衬关 + 重墨描边);
-    ///   打开就是 2026-11-05 加回来的半透明圆角底衬, 关掉是 2026-10-07 之后的纯文字观感。
-    /// ★ 走"只把自己这一项作为可选覆盖传下去"的写法, 与上面三个外观项完全一致。
+    /// 默认关(默认配置: 胶囊底衬关 + 重墨描边); 打开是半透明圆角底衬, 关掉是纯文字观感。
+    /// 走"只把自己这一项作为可选覆盖传下去"的写法, 与上面三个外观项一致。
     /// </summary>
     public bool DanmakuPillBackground
     {
@@ -2398,11 +2386,11 @@ public class SettingsViewModel : ObservableObject
         }
     }
 
-    // ---- 弹幕文字效果(2026-12-14): 重墨 / 描边 / 45°投影 / 关 ----
+    // ---- 弹幕文字效果: 重墨 / 描边 / 45°投影 / 关 ----
     //
-    // ★ 写法与下面的"速度五档"完全一致: RadioButton 的 IsChecked 是 bool, 枚举是四档,
-    //   中间没有现成转换器, 所以每个档位给一个"读枚举、判等号、转发 setter"的投影属性。
-    //   四条都走 SetDanmakuTextEffect, 落库与广播只有一处。
+    // 写法与下面的"速度五档"一致: RadioButton 的 IsChecked 是 bool, 枚举是四档,
+    // 中间没有现成转换器, 所以每个档位给一个"读枚举、判等号、转发 setter"的投影属性。
+    // 四条都走 SetDanmakuTextEffect, 落库与广播只有一处。
 
     /// <summary>是否选中「重墨」(默认档)</summary>
     public bool DanmakuTextEffectIsHeavyInk
@@ -2450,9 +2438,9 @@ public class SettingsViewModel : ObservableObject
 
     // ---- 五个档位各自的"选中态" ----
     //
-    // ★ 为什么是 5 个 bool 属性而不是把 int 档位绑进 RadioButtonGroup:
-    //   RadioButton 的 IsChecked 是 bool, 档位是 int, 中间隔着一个不存在的转换器。
-    //   那种写法(Slider→int 直绑)在这里会静默失灵, 而且失效时不报任何错。
+    // 为什么是 5 个 bool 属性而不是把 int 档位绑进 RadioButtonGroup:
+    // RadioButton 的 IsChecked 是 bool, 档位是 int, 中间隔着一个不存在的转换器。
+    // 那种写法(Slider→int 直绑)在这里会静默失灵, 而且失效时不报任何错。
     //   5 个属性各自"读档位、判等号、转发 setter", 选中逻辑一眼可读, 也好加档。
     //   命名末尾用数字而不是名字: 档位号与 DanmakuSpeedLevel 的值必须一一对应。
 
@@ -2494,16 +2482,6 @@ public class SettingsViewModel : ObservableObject
             OnPropertyChanged();
         }
     }
-
-    /// <summary>
-    /// 弹幕关键词屏蔽(用户手写黑名单)—— **2026-11-05 已删除这个功能**。
-    ///
-    /// ★ 为什么删: 关键词黑名单要用户自己手写词表, 命中率低、维护成本高, 而"智能屏蔽"
-    ///   (超长弹幕 + 刷屏弹幕)已经覆盖了绝大多数真实场景。列表侧的"标题/UP 屏蔽"
-    ///   仍在首页那套面板里(那是另一套东西, 见 Helpers/FilterService)。
-    /// ★ 删的时候是**整条链路**一起删的: 设置项 + 存储字段 + 解析器 + 播放器过滤分支,
-    ///   只删界面会让"老配置里的关键词"变成看不见却仍生效的幽灵设置。
-    /// </summary>
 
     // ---- 弹幕类型过滤(滚动/固定/彩色/高级) ----
     // 四个属性写法完全一致, 只是把"自己这一项"作为可选覆盖传给存储层 ——
@@ -2583,9 +2561,9 @@ public class SettingsViewModel : ObservableObject
     public ICommand ThemeSystemCommand { get; }
 
     /// <summary>
-    /// 「添加账号」(2026-12-13 多账号): 打开登录窗口的"添加"模式。
-    /// ★ 真正的账号切换列表在「我的」页(那里有头像与昵称), 这里只给一个"加一个账号"的入口 ——
-    ///   设置页这一格本来就窄, 塞一整个列表会把卡片撑爆。
+    /// 「添加账号」: 打开登录窗口的"添加"模式。
+    /// 真正的账号切换列表在「我的」页(那里有头像与昵称), 这里只给一个"加一个账号"的入口 ——
+    /// 设置页这一格本来就窄, 塞一整个列表会把卡片撑爆。
     /// </summary>
     public ICommand SwitchAccountCommand { get; }
 
@@ -2604,25 +2582,24 @@ public class SettingsViewModel : ObservableObject
 
     /// <summary>
     /// 保留"恢复默认"命令的强类型引用。
-    /// ★ 它的可用性取决于当前是不是自定义位置(见 RefreshCacheLocation) ——
-    ///   WPF 的 ICommand 不会自己重新询问 CanExecute, 必须在状态变化时显式喊一声
-    ///   (只声明 canExecute 而不 RaiseCanExecuteChanged 的典型症状: 按钮该亮/该灰时不动)。
+    /// 它的可用性取决于当前是不是自定义位置(见 RefreshCacheLocation) ——
+    /// WPF 的 ICommand 不会自己重新询问 CanExecute, 必须在状态变化时显式喊一声
+    /// (只声明 canExecute 而不 RaiseCanExecuteChanged 的典型症状: 按钮该亮/该灰时不动)。
     /// </summary>
     private RelayCommand? _resetCacheLocationCommand;
 
     /// <summary>关于页显示的真实地址(绑在副标题上, 让用户点之前就知道会去哪)。
-    /// ★ 必须是**实例属性**: WPF 绑定按实例属性描述符查找, static 属性绑不上。</summary>
+    /// 必须是实例属性: WPF 绑定按实例属性描述符查找, static 属性绑不上。</summary>
     public string GitHubRepoUrl => UpdateChecker.RepoPageUrl;
     public string FeedbackUrl => UpdateChecker.IssuesPageUrl;
 
-    /// <summary>打开 GitHub 仓库。2026-11-17 用户要求: 原来的「作者 B 站主页」栏
-    /// 改成开源仓库地址 + 反馈入口, 统一走**内置浏览器**(与正文链接同一入口,
-    /// 共用 WebView2 Profile, 不用切到系统浏览器)。</summary>
+    /// <summary>打开 GitHub 仓库(「关于」栏为开源仓库地址 + 反馈入口, 统一走内置浏览器,
+    /// 与正文链接同一入口, 共用 WebView2 Profile, 不用切到系统浏览器)。</summary>
     public ICommand OpenRepoCommand { get; }
     /// <summary>打开 GitHub Issues(反馈入口)。</summary>
     public ICommand OpenFeedbackCommand { get; }
 
-    // ----------------- 问题诊断(2026-11-28 新增) -----------------
+    // ----------------- 问题诊断 -----------------
 
     /// <summary>是否开启崩溃转储(见 <see cref="CrashDumpService"/>)。</summary>
     public bool CrashDumpEnabled
@@ -2634,7 +2611,7 @@ public class SettingsViewModel : ObservableObject
             var ok = Svc.Settings.SetCrashDumpEnabled(value);
             OnPropertyChanged();
             OnPropertyChanged(nameof(CrashDumpHint));
-            // ★ 能力没落地必须告诉用户 —— 否则界面显示"已开启"、崩了却没有转储。
+            // 能力没落地必须告诉用户 —— 否则界面显示"已开启"、崩了却没有转储。
             if (!ok)
                 Svc.Toast.Show(value
                     ? "崩溃转储没能开启(转储目录不可写), 详情已记入日志"
@@ -2668,8 +2645,8 @@ public class SettingsViewModel : ObservableObject
 
     /// <summary>
     /// 最近一次导出的报告路径(空 = 还没导过)。
-    /// ★ 只给「打开目录」用: 没导过时它落到下载目录, 导过之后落到报告所在的目录 ——
-    ///   用户点完"导出"紧接着去"打开目录", 期望看到的就是刚生成的那个文件。
+    /// 只给「打开目录」用: 没导过时它落到下载目录, 导过之后落到报告所在的目录 ——
+    /// 点完"导出"紧接着去"打开目录", 期望看到的就是刚生成的那个文件。
     /// </summary>
     private string _lastReportPath = "";
 
@@ -2681,9 +2658,9 @@ public class SettingsViewModel : ObservableObject
     /// <summary>
     /// 本次运行的"界面卡住"统计。
     ///
-    /// ★ 为什么把它显示给用户看: 用户报"卡住了"时, 最难的是分不清"真卡了"还是"我以为卡了"。
-    ///   看门狗是**客观**测出来的(从另一个线程问 UI 线程), 显示出来用户就能自己确认 ——
-    ///   顺便也让人知道"这功能一直在跑, 卡了会被记下来"。
+    /// 为什么把它显示出来: 界面卡住时最难的是分清"真卡了"还是"以为卡了"。
+    /// 看门狗是客观测出来的(从另一个线程问 UI 线程), 显示出来就能自己确认 ——
+    /// 顺便也让人知道"这功能一直在跑, 卡了会被记下来"。
     /// </summary>
     public string FreezeStatsText
     {
@@ -2701,10 +2678,10 @@ public class SettingsViewModel : ObservableObject
     /// <summary>
     /// 导出诊断报告。
     ///
-    /// ★ 打包要读几个日志文件 + 事件日志, 都是磁盘 IO ⇒ 放后台线程,
-    ///   免得点了按钮界面卡住(日志动辄几百 KB, 事件日志还要解码)。
-    /// ★ 导出完**在资源管理器里选中那个文件** —— 用户下一步就是把它发出去,
-    ///   直接把文件摆在他眼前比只弹一句"导出成功"有用得多。
+    /// 打包要读几个日志文件 + 事件日志, 都是磁盘 IO ⇒ 放后台线程,
+    /// 免得点了按钮界面卡住(日志动辄几百 KB, 事件日志还要解码)。
+    /// 导出完在资源管理器里选中那个文件 —— 下一步就是把它发出去,
+    /// 直接把文件摆出来比只弹一句"导出成功"有用得多。
     /// </summary>
     private async Task ExportDiagnosticReportAsync()
     {
@@ -2777,11 +2754,11 @@ public class SettingsViewModel : ObservableObject
         // 恢复默认 = 落回空串(存"没自定义过", 而不是存 "#FB7299" —— 这样默认色以后调了会跟着变)
         ResetAccentCommand = new RelayCommand(() => AccentColor = "");
 
-        // 设置项搜索(2026-11-28): 结果卡片里每一行带自己的 entry 当 CommandParameter
+        // 设置项搜索: 结果卡片里每一行带自己的 entry 当 CommandParameter
         ActivateSearchHitCommand = new RelayCommand(
             p => ActivateSearchHit(p as SettingsSearchEntry));
 
-        // 界面字体(2026-11-14): 导入文件 / 恢复默认。下拉选择走 FontSelected(TwoWay)。
+        // 界面字体: 导入文件 / 恢复默认。下拉选择走 FontSelected(TwoWay)。
         ImportFontCommand = new RelayCommand(ImportFont);
         _resetFontCommand = new RelayCommand(ResetFont,
             // 已经是默认字体时按钮置灰(与"缓存位置恢复默认"同款)
@@ -2802,22 +2779,22 @@ public class SettingsViewModel : ObservableObject
         });
 
         LogoutCommand = new AsyncRelayCommand(LogoutAsync);
-        // 添加账号(2026-12-13): 设置页账户卡片上的入口; 完整的切换列表在主窗口的账号面板里。
+        // 添加账号: 设置页账户卡片上的入口; 完整的切换列表在主窗口的账号面板里。
         SwitchAccountCommand = new RelayCommand(() => App.MainVm.OpenLoginWindow(addAccount: true));
 
-        // GitHub 仓库 / 问题反馈(设置页「关于」Tab, 2026-11-17 取代原作者主页入口)
+        // GitHub 仓库 / 问题反馈(设置页「关于」Tab)
         OpenRepoCommand = new RelayCommand(() => OpenAboutLink(UpdateChecker.RepoPageUrl));
         OpenFeedbackCommand = new RelayCommand(() => OpenAboutLink(UpdateChecker.IssuesPageUrl));
 
-        // 问题诊断(2026-11-28 新增): 一键导出诊断报告 + 打开报告所在目录
+        // 问题诊断: 一键导出诊断报告 + 打开报告所在目录
         ExportDiagnosticReportCommand = new AsyncRelayCommand(ExportDiagnosticReportAsync);
         OpenReportFolderCommand = new RelayCommand(OpenReportFolder);
 
         // 立即收进托盘(按钮点一下就能验证"关闭到托盘"是什么效果, 不用真的去点关闭键)
         MinimizeToTrayCommand = new RelayCommand(() => TrayService.Instance.MinimizeToTray());
 
-        // 设置向导入口(2026-12-13): 用户主动打开, 模态没问题(与首次启动的非模态弹出不同)。
-        // 向导只有一套文案(2026-12-13 用户要求)，从设置页重开 = 把同一份引导再看一遍；
+        // 设置向导入口: 用户主动打开, 模态没问题(与首次启动的非模态弹出不同)。
+        // 向导只有一套文案，从设置页重开 = 把同一份引导再看一遍；
         // 版本号没变，所以关掉之后也不会因为这次重开又"待看"。
         ShowOnboardingCommand = new RelayCommand(() =>
         {
@@ -2861,7 +2838,7 @@ public class SettingsViewModel : ObservableObject
 
         // 下载位置: 改 / 恢复默认 / 打开目录。三个都只做很小的事 ——
         // 真正的写入在 SettingsStore.SetDownloadDir 里(它会过 AppPaths 的校验)。
-        // ★ 不搬文件: 已下载的视频是用户成品, 不该被程序自动挪走。
+        // 不搬文件: 已下载的视频是成品, 不该被程序自动挪走。
         ChangeCacheLocationCommand = new RelayCommand(PickCacheLocation);
         _resetCacheLocationCommand = new RelayCommand(ResetCacheLocation,
             // 已经是默认位置时按钮置灰: 点了没有任何效果, 留着反而让人怀疑"点了没反应"
@@ -2871,8 +2848,8 @@ public class SettingsViewModel : ObservableObject
 
         SessionManager.Instance.Changed += () => _ = RefreshUserAsync();
 
-        // ★ 缓存位置变化也可能来自别处(将来别的入口/多窗口), 统一在这里跟一次 ——
-        //   只靠"点了按钮自己刷", 换个入口就会看到界面上的路径是旧的。
+        // 缓存位置变化也可能来自别处(别的入口/多窗口), 统一在这里跟一次 ——
+        // 只靠"点了按钮自己刷", 换个入口就会看到界面上的路径是旧的。
         Svc.Settings.DownloadDirChanged += RefreshCacheLocation;
         _ = RefreshUserAsync();
         UpdateCacheSizeText();
@@ -2977,8 +2954,7 @@ public class SettingsViewModel : ObservableObject
         Svc.Session.Clear();
         try
         {
-            // ★ 2026-11-07 P4: 临时建一个隐藏 WebView2 去清 Profile 里的 Cookie, 用完 Dispose
-            //   (不再依赖主窗口里那个常驻的 1×1 控件 —— 它已经删掉了)。
+            // 临时建一个隐藏 WebView2 去清 Profile 里的 Cookie, 用完 Dispose。
             await Svc.WebView2.WithHiddenAsync(wv => Svc.WebView2.ClearProfileCookiesAsync(wv));
         }
         catch
@@ -3028,12 +3004,12 @@ public sealed class SponsorCategoryOption : ObservableObject
 }
 
 /// <summary>
-/// 字号 / 行距分段按钮的一项(2026-12-05)。
+/// 字号 / 行距分段按钮的一项。
 ///
 /// 只承载"百分比 + 文案"两个值, 选中态由 XAML 用 <c>IsChecked</c> 绑定比较得出
 /// (见 SettingsTabs.xaml 里那两个 ItemsControl 的 ItemTemplate)。
-/// ★ 不做成 ObservableObject: 它是**不可变的常量集合**, 选中态是每次读设置算出来的,
-///   自己存一份会与 SettingsStore 漂移。
+/// 不做成 ObservableObject: 它是不可变的常量集合, 选中态是每次读设置算出来的,
+/// 自己存一份会与 SettingsStore 漂移。
 /// </summary>
 public sealed class TextScalePresetOption
 {
@@ -3054,10 +3030,10 @@ public sealed class TextScalePresetOption
 }
 
 /// <summary>
-/// 界面字体下拉的一项(2026-11-14): 显示名 + 存储值 + 预览字体。
-/// ★ Preview 让每一项用自己的字体渲染(所见即所得); 「默认」项用默认字体栈。
-/// ★ 相等性只看 Stored: 下拉重建后新旧实例仍能匹配成同一项 ——
-///   否则 ComboBox.SelectedItem 在重建后找不到相等项, 选中显示会落空。
+/// 界面字体下拉的一项: 显示名 + 存储值 + 预览字体。
+/// Preview 让每一项用自己的字体渲染(所见即所得); 「默认」项用默认字体栈。
+/// 相等性只看 Stored: 下拉重建后新旧实例仍能匹配成同一项 ——
+/// 否则 ComboBox.SelectedItem 在重建后找不到相等项, 选中显示会落空。
 /// </summary>
 public sealed class FontOption : IEquatable<FontOption>
 {
@@ -3085,9 +3061,9 @@ public sealed class FontOption : IEquatable<FontOption>
     public override int GetHashCode() => Stored.GetHashCode();
 
     /// <summary>
-    /// ★ 必须重写: SettingsComboStyle 关闭态的选中框是 `Text="{Binding SelectionBoxItem}"`
-    ///   (为字符串数组写的模板), 对象项不重写就会显示成类名。下拉项本身仍走 ItemTemplate
-    ///   用各自字体渲染; 选中框显示字体名(用当前界面字体), 不改共享模板免得波及其它下拉。
+    /// 必须重写: SettingsComboStyle 关闭态的选中框是 `Text="{Binding SelectionBoxItem}"`
+    /// (为字符串数组写的模板), 对象项不重写就会显示成类名。下拉项本身仍走 ItemTemplate
+    /// 用各自字体渲染; 选中框显示字体名(用当前界面字体), 不改共享模板免得波及其它下拉。
     /// </summary>
     public override string ToString() => Label;
 }

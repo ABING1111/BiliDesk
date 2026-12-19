@@ -6,15 +6,15 @@ namespace BiliDesk.Models;
 /// <summary>
 /// B 站 <c>x/player/videoshot</c> 快照(雪碧图)的解析结果 —— 进度条悬停/拖动时的画面预览用。
 ///
-/// ★ 结构说明(实测 aid=80433022):
+/// 结构说明:
 ///   · <see cref="ImageUrls"/>: 雪碧图地址数组, 每张是一张 <c>XLen × YLen</c> 的网格拼版;
-///   · <see cref="IndexSeconds"/>: **与帧一一对应**的起始秒数组(第 i 项 = 第 i 帧的时间);
+///   · <see cref="IndexSeconds"/>: 与帧一一对应的起始秒数组(第 i 项 = 第 i 帧的时间);
 ///   · 帧 i 落在第 <c>i / (XLen*YLen)</c> 张图, 网格坐标由 <c>(i % (XLen*YLen))</c> 再拆 col/row。
 ///
-/// ★ 长视频会返回**多张**雪碧图(最多 11 张 = 1100 帧), 所以换帧必须跨图寻址 ——
-///   只取 <c>ImageUrls[0]</c> 会让长视频的预览只覆盖开头(见 <see cref="Helpers.VideoThumbnailMap"/> )。
-/// ★ 单帧尺寸不固定(实测 160×90 与 480×270 并存), 所以裁剪必须用接口返回的
-///   <see cref="XSize"/>/<see cref="YSize"/>, 不能硬编码。
+/// 长视频会返回多张雪碧图(最多 11 张 = 1100 帧), 所以换帧必须跨图寻址 ——
+/// 只取 <c>ImageUrls[0]</c> 会让长视频的预览只覆盖开头(见 <see cref="Helpers.VideoThumbnailMap"/> )。
+/// 单帧尺寸不固定(160×90 与 480×270 并存), 所以裁剪必须用接口返回的
+/// <see cref="XSize"/>/<see cref="YSize"/>, 不能硬编码。
 /// </summary>
 public sealed class VideoShotInfo
 {

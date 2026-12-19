@@ -46,9 +46,9 @@ public sealed class ArticleViewModel : ObservableObject
             OnPropertyChanged(nameof(ShowSkeleton));
             OnPropertyChanged(nameof(HasError));
             OnPropertyChanged(nameof(AuthorText));
-            // ★ 头像/作者 mid/评论目标/网页地址都必须一起通知(2026-12-12):
-            //   漏掉 AuthorFace 的表现就是"专栏正文正常, 但 UP 头像永远是占位人形" ——
-            //   绑定在 Document 赋值前就已建立, 不通知就再也不会重读。
+            // 头像/作者 mid/评论目标/网页地址都必须一起通知:
+            // 漏掉 AuthorFace 的表现就是"专栏正文正常, 但 UP 头像永远是占位人形" ——
+            // 绑定在 Document 赋值前就已建立, 不通知就再也不会重读。
             OnPropertyChanged(nameof(AuthorFace));
             OnPropertyChanged(nameof(AuthorMid));
             OnPropertyChanged(nameof(CommentOid));
@@ -92,9 +92,9 @@ public sealed class ArticleViewModel : ObservableObject
     public bool HasDocument => Document != null;
 
     /// <summary>
-    /// 正文骨架(2026-12-13): 正在拉专栏、而且还没有文档。
-    /// ★ 判据用 HasDocument 而不是"段落数为 0": 正文是解析出来的块列表,
-    ///   拉到文档但解析出 0 块时该显示的是空正文, 不是一屏假段落。
+    /// 正文骨架: 正在拉专栏、而且还没有文档。
+    /// 判据用 HasDocument 而不是"段落数为 0": 正文是解析出来的块列表,
+    /// 拉到文档但解析出 0 块时该显示的是空正文, 不是一屏假段落。
     /// </summary>
     public bool ShowSkeleton => Loading && !HasDocument;
     public bool HasError => !string.IsNullOrWhiteSpace(Error) && Document == null;
@@ -206,16 +206,15 @@ public sealed class ArticleViewModel : ObservableObject
         {
             var (ok, err, doc) = await Svc.Api.GetArticleAsync(_articleId);
 
-            // ★★★ 2026-12-12 修「该类型的 CollectionView 不支持从调度程序线程以外的线程
-            //   对其 SourceCollection 进行的更改」:
-            //   `GetArticleAsync` 内部有 ConfigureAwait(false)(见 ApiClient.Core 的
-            //   EnsureBuvidAsync), 于是这条 await 的续体**可能落在线程池上**。
-            //   下面的 Document 赋值、INPC 通知、以及 DocumentLoaded 事件(订阅方会
-            //   直接 SetTarget → Comments.Clear())全是碰 UI 的动作 —— 在非 UI 线程跑
-            //   就会抛跨线程异常, 用户看到的是"评论区一片红字、一条评论都没有"。
-            //   ⇒ 落地前统一切回 UI 线程。UiThread.Run 在 UI 线程上是直调, 顺序不变。
-            // ★ 同步派发: 紧接着的 finally 要把 Loading 置回 false, 异步排队会让
-            //   界面短暂停在"正在加载"状态上(用户看到转圈不走)。
+            // `GetArticleAsync` 内部有 ConfigureAwait(false)(见 ApiClient.Core 的
+            // EnsureBuvidAsync), 于是这条 await 的续体可能落在线程池上。
+            // 下面的 Document 赋值、INPC 通知、以及 DocumentLoaded 事件(订阅方会
+            // 直接 SetTarget → Comments.Clear())全是碰 UI 的动作 —— 在非 UI 线程跑
+            // 就会抛"该类型的 CollectionView 不支持从调度程序线程以外的线程对其 SourceCollection
+            // 进行的更改", 表现为"评论区一片红字、一条评论都没有"。
+            // ⇒ 落地前统一切回 UI 线程。UiThread.Run 在 UI 线程上是直调, 顺序不变。
+            // 同步派发: 紧接着的 finally 要把 Loading 置回 false, 异步排队会让
+            // 界面短暂停在"正在加载"状态上(转圈不走)。
             UiThread.Invoke(() => ApplyLoaded(ok, err, doc));
         }
         finally

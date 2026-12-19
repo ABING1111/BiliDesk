@@ -5,9 +5,7 @@ namespace BiliDesk.ViewModels;
 
 /// <summary>
 /// 页码栏的一项: 数字页或省略号。
-///
-/// ★ 2026-11-19 从 UserSpaceViewModel.cs 底部搬到这里: 收藏页也用同一套页码栏了,
-///   再留在某个具体 VM 的文件里会变成"另一个页面的模型藏在别人文件里"。
+/// 供各分页页面共用, 不隶属于某个具体 VM。
 /// </summary>
 public sealed class PageItem : ObservableObject
 {
@@ -28,15 +26,13 @@ public sealed class PageItem : ObservableObject
 }
 
 /// <summary>
-/// 「底部页码栏」宿主页面要提供的成员(2026-11-19)。
+/// 「底部页码栏」宿主页面要提供的成员。
 ///
-/// ★ 为什么要有这个接口: <c>Views/Controls/PagerBar</c> 是**一个**控件, 绑定的是它继承到的
-///   DataContext(也就是页面 VM)。WPF 的绑定是运行期按名字解析的, 写错一个属性名不会编译报错,
-///   只会安静地"页码栏不显示/按钮一直是灰的"。接口把这个契约写死, 加上一条单测,
-///   改属性名时至少能在测试里立刻发现。
+/// <c>Views/Controls/PagerBar</c> 是单个控件, 绑定的是它继承到的 DataContext(页面 VM)。
+/// WPF 绑定在运行期按名字解析, 写错属性名不会编译报错, 只会安静地"页码栏不显示/按钮一直是灰的"。
+/// 接口把契约写死并配单测, 改属性名时能在测试里立刻发现。
 ///
-/// ★ 现有实现: <see cref="UserSpaceViewModel"/>(UP 主主页投稿)与
-///   <see cref="FavoritesViewModel"/>(收藏夹)。后续给搜索/稍后再看接分页时同样实现它即可。
+/// 现有实现: <see cref="UserSpaceViewModel"/>(UP 主主页投稿)与 <see cref="FavoritesViewModel"/>(收藏夹)。
 /// </summary>
 public interface IPagedViewModel
 {

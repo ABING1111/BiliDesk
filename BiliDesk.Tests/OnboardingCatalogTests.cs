@@ -8,11 +8,11 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 设置向导的纯逻辑测试（2026-12-13）。
+/// 设置向导的纯逻辑测试。
 ///
-/// ★ 全程用 <see cref="FakeTarget"/>，**不碰 Svc / 不落盘**：
-///   OnboardingCatalog 的 Apply / IsSelected 都绑在 IOnboardingTarget 上，正是为了这个。
-/// ★ 测试工程不 UseWPF，所以这里只能测不碰 Brush/Window 的代码 —— 预览图元留在窗口层。
+/// 全程用 <see cref="FakeTarget"/>，不碰 Svc / 不落盘：
+/// OnboardingCatalog 的 Apply / IsSelected 都绑在 IOnboardingTarget 上，正是为了这个。
+/// 测试工程不 UseWPF，所以这里只能测不碰 Brush/Window 的代码 —— 预览图元留在窗口层。
 /// </summary>
 public class OnboardingCatalogTests
 {
@@ -49,8 +49,8 @@ public class OnboardingCatalogTests
 
     /// <summary>
     /// 每组恰好一个选中项。
-    /// ★ 这条能挡住两类错：默认值写错（零个选中，用户看不出现在是什么）、
-    ///   以及"两个都算选中"（例如强调色同时命中默认粉和跟随系统）。
+    /// 这条能挡住两类错：默认值写错（零个选中，看不出现在是什么）、
+    /// 以及"两个都算选中"（例如强调色同时命中默认粉和跟随系统）。
     /// </summary>
     [Fact]
     public void 每组恰好一个选中项()
@@ -70,8 +70,8 @@ public class OnboardingCatalogTests
 
     /// <summary>
     /// 每个选项 Apply 之后自己必须变成选中项。
-    /// ★ 这条同时钉住"选中态是现读设置、不是构建时缓存"：一旦有人把 IsSelected 改成缓存字段，
-    ///   这里就会立刻红（缓存的话 Apply 之后读到的还是旧值）。
+    /// 这条同时钉住"选中态是现读设置、不是构建时缓存"：一旦有人把 IsSelected 改成缓存字段，
+    /// 这里就会立刻红（缓存的话 Apply 之后读到的还是旧值）。
     /// </summary>
     [Fact]
     public void 每个选项Apply后IsSelected为真()
@@ -89,8 +89,8 @@ public class OnboardingCatalogTests
 
     /// <summary>
     /// 弹幕页五组互不覆盖：依次改五组，最后五个值都要对。
-    /// ★ 这是最容易写错的一页 —— UpdateDanmakuSettings 有"传 null = 不改"的语义，
-    ///   但如果某一项 Apply 时把别的项写成常量，用户就会被"调字号顺手关掉底衬"。
+    /// 这是最容易写错的一页 —— UpdateDanmakuSettings 有"传 null = 不改"的语义，
+    /// 但如果某一项 Apply 时把别的项写成常量，就会出现"调字号顺手关掉底衬"。
     /// </summary>
     [Fact]
     public void 弹幕页多项互不覆盖()
@@ -100,7 +100,7 @@ public class OnboardingCatalogTests
         Assert.Equal(5, page.Groups.Count);
 
         // 依次点：关弹幕 / 开底衬 / 不透明度 60 / 字号 120 / 重墨→45°投影
-        // （2026-12-14 定稿默认是「开 + 关 + 80% + 100% + 重墨」，所以这五步每一组都换了值）
+        // （默认是「开 + 关 + 80% + 100% + 重墨」，所以这五步每一组都换了值）
         OptionById(page, "danmaku:off").Apply();
         OptionById(page, "pill:on").Apply();
         OptionById(page, "opacity:60").Apply();
@@ -125,7 +125,7 @@ public class OnboardingCatalogTests
 
     /// <summary>
     /// 弹幕描边组：固定四档、文案/顺序与枚举值一一对应，默认落在「重墨」。
-    /// ★ 与 Helpers/DanmakuTextEffectTests 的存储契约对齐：向导里写的就是设置页存的那个值。
+    /// 与 Helpers/DanmakuTextEffectTests 的存储契约对齐：向导里写的就是设置页存的那个值。
     /// </summary>
     [Fact]
     public void 弹幕描边四档与设置枚举对应()
@@ -168,8 +168,8 @@ public class OnboardingCatalogTests
     // ------------------------------------------------------------ 弹窗判定
 
     /// <summary>
-    /// 只看"看过没有"，与版本号无关（2026-12-13 用户要求：任意版本都用同一个向导）。
-    /// ★ 谁把版本比较加回来，这条就会红。
+    /// 只看"看过没有"，与版本号无关（任意版本都用同一个向导）。
+    /// 谁把版本比较加回来，这条就会红。
     /// </summary>
     [Fact]
     public void 向导只看是否看过()
@@ -182,9 +182,9 @@ public class OnboardingCatalogTests
     }
 
     /// <summary>
-    /// 第 1 页**只有一套文案**（2026-12-13 用户要求：新装与老用户看到同一个界面）。
-    /// ★ 版本号只用来决定"弹不弹"（<see cref="OnboardingCatalog.IsDue"/>），不再参与首屏文案；
-    ///   一旦有人把岔路加回来，这条会红。
+    /// 第 1 页只有一套文案（新装与老用户看到同一个界面）。
+    /// 版本号只用来决定"弹不弹"（<see cref="OnboardingCatalog.IsDue"/>），不参与首屏文案；
+    /// 一旦有人把岔路加回来，这条会红。
     /// </summary>
     [Fact]
     public void 第一页只有一套文案()

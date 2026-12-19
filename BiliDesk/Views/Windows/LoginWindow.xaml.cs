@@ -63,7 +63,7 @@ public partial class LoginWindow : FluentWindow
     private bool _fillReported;      // 填表结果只上报一次(否则每秒都会把验证码的引导文字顶掉)
 
     /// <summary>
-    /// "添加账号"模式(多账号, 2026-12-13): 登录成功后把新账号存成**额外**一条并切过去,
+    /// "添加账号"模式(多账号): 登录成功后把新账号存成额外一条并切过去,
     /// 而不是覆盖当前账号。由 <see cref="MainViewModel.OpenLoginWindow(bool)"/> 设置。
     /// </summary>
     public bool AddAccountMode { get; set; }
@@ -332,8 +332,8 @@ public partial class LoginWindow : FluentWindow
                     ShowQrOverlay("\uE72C", "二维码已过期, 刷新后重新扫码", showButton: true);
                     break;
                 case QrLoginState.Success:
-                    // ★ 用户已经切走了就不再理会这一轮结果: 请求是切走之前发出去的,
-                    //   当场关窗会变成"正在输密码, 窗口自己没了"。
+                    // 已经切走了就不再理会这一轮结果: 请求是切走之前发出去的,
+                    // 当场关窗会变成"正在输密码, 窗口自己没了"。
                     if (cookies != null && QrPanel.Visibility == Visibility.Visible)
                         await FinishLoginAsync(cookies, syncToWebProfile: true);
                     break;
@@ -364,7 +364,7 @@ public partial class LoginWindow : FluentWindow
 
         int n = matrix.GetLength(0);
         int total = n + Quiet * 2;
-        int module = Math.Max(2, Target / total);   // ★ 取整: 非整数模块宽会在边界留下抗锯齿灰缝
+        int module = Math.Max(2, Target / total);   // 取整: 非整数模块宽会在边界留下抗锯齿灰缝
         double m = module;
 
         // 逐行把连续的深色模块并成一整条(而不是每格一个方块): 相邻矩形的接缝能少一大半。
@@ -492,9 +492,9 @@ public partial class LoginWindow : FluentWindow
     /// <summary>
     /// 看官方页面现在的样子: 填表成功没有 / 验证码浮层出现没有。
     ///
-    /// ★ 为什么要认得验证码: 验证码(极验的滑块 / 图片码)是官方页面里弹出来的浮层,
-    ///   用户说"看不清"的正是它 —— 认出来之后就能(1)把话说清楚让他知道该干什么,
-    ///   (2)必要时把缩放降回来, 保证整个验证码都在视野里, 而不是被窗口切掉一半。
+    /// 为什么要认得验证码: 验证码(极验的滑块 / 图片码)是官方页面里弹出来的浮层,
+    /// 认出来之后就能(1)把话说清楚让人知道该干什么,
+    /// (2)必要时把缩放降回来, 保证整个验证码都在视野里, 而不是被窗口切掉一半。
     /// </summary>
     private async Task PollPageStateAsync()
     {
@@ -510,7 +510,7 @@ public partial class LoginWindow : FluentWindow
             var root = doc.RootElement;
 
             // 1) 填表结果如实说: 选择器一旦失效, 这里会明说"请手动填写", 而不是假报"已填好"。
-            //    ★ 只报一次: 这段每秒都会跑, 每次都写就会把"请完成人机验证"那句反复顶掉。
+            //    只报一次: 这段每秒都会跑, 每次都写就会把"请完成人机验证"那句反复顶掉。
             if (!_fillReported
                 && root.TryGetProperty("fill", out var fill) && fill.ValueKind == JsonValueKind.String)
             {
@@ -578,7 +578,7 @@ public partial class LoginWindow : FluentWindow
             // 不清掉的话下面的 Cookie 轮询会立刻读到旧 SESSDATA, 变成"还没验证就登录成功"。
             // 用一个**临时**隐藏 WebView2 去清 —— 拿当前这个正在显示的控件去清, 助手收尾时
             // 会把它的 Visibility 置回 Collapsed, 页面就没了。
-            // ★ 2026-11-07 P4: 临时建、用完 Dispose, 不再常驻主窗口那个 1×1 控件。
+            // 临时建、用完 Dispose, 不常驻主窗口那个 1×1 控件。
             if (!Svc.Session.HasLogin)
             {
                 try
@@ -619,10 +619,10 @@ public partial class LoginWindow : FluentWindow
     /// <summary>
     /// 把账密替用户敲进官方表单并点登录。
     ///
-    /// ★ 直接 `el.value = x` 对 Vue 的 v-model 是无效的(框架状态不更新, 一提交就是空值),
-    ///   必须"用原生 value setter 赋值 + 派发 input 事件"。
-    /// ★ 表单是切到密码页签才渲染的, 所以脚本里带重试; 账密用 JSON 序列化塞进去,
-    ///   引号/反斜杠交给序列化器转义, 不手工拼字符串。
+    /// 直接 `el.value = x` 对 Vue 的 v-model 是无效的(框架状态不更新, 一提交就是空值),
+    /// 必须"用原生 value setter 赋值 + 派发 input 事件"。
+    /// 表单是切到密码页签才渲染的, 所以脚本里带重试; 账密用 JSON 序列化塞进去,
+    /// 引号/反斜杠交给序列化器转义, 不手工拼字符串。
     /// </summary>
     private async Task FillOfficialFormAsync(string user, string pass)
     {
@@ -631,7 +631,7 @@ public partial class LoginWindow : FluentWindow
         await Wv.CoreWebView2.ExecuteScriptAsync(FillFormScript.Replace("__PAYLOAD__", payload));
     }
 
-    /// <summary>轮询官方页面的 Cookie, 出现 SESSDATA 即登录成功(与旧的登录窗口同一套判定)</summary>
+    /// <summary>轮询官方页面的 Cookie, 出现 SESSDATA 即登录成功</summary>
     private async Task PollWebCookiesAsync()
     {
         if (_webPolling || _closing || Wv.CoreWebView2 == null) return;
@@ -678,28 +678,17 @@ public partial class LoginWindow : FluentWindow
         _pageTimer.Stop();
         Svc.Session.UpdateFromCookies(cookies);
 
-        // ★★ 扫码这条路拿不到 buvid3/buvid4(2026-10-12 用户对照实验定位):
-        //   旧版 WebView2 登录时浏览器自己访问 bilibili.com 会生成指纹并写进 Profile,
-        //   新版扫码走 passport 接口, 浏览器那侧的指纹与 session.json 里的不是同一个 ⇒
-        //   写接口被判"设备不一致"而报 -352。
-        //   这里补一次: 本地没有就现领一对, 让"接口侧"与"浏览器侧"用同一个设备身份。
+        // 扫码这条路拿不到 buvid3/buvid4: 浏览器侧指纹与 session.json 里的不是同一个
+        // ⇒ 写接口被判"设备不一致"而报 -352。这里补一次: 本地没有就现领一对,
+        // 让"接口侧"与"浏览器侧"用同一个设备身份。
         //
-        // ★★ 必须**等它做完**再往下走(2026-10-12 16:33 实测教训):
-        //   上一版这里是 `_ = Svc.Api.EnsureBuvidAsync();`(fire-and-forget),
-        //   而下面第 12 行就是 `Close()` —— 用户重新扫码登录后 session.json 里
-        //   buvid3/buvid4/b_nut **全是空的**, 点赞照旧报风控。
-        //   探针 bd-probe-ensure 单独验证过: `await` 时领得到、也落得了盘
-        //   ⇒ 不是逻辑错, 是窗口关闭把未完成的异步任务掐断了。
-        //   代价: 多等一次 SPI 往返(通常 <300ms), 发生在"登录成功"提示之后、关窗之前,
-        //   用户感知不到; 而它决定了下一次点赞会不会被风控。
+        // 必须等它做完再往下走: 不能 fire-and-forget —— 下面马上就是 Close(),
+        // 窗口关闭会把未完成的异步任务掐断, 导致 buvid3/buvid4/b_nut 全空、点赞照旧报风控。
         //
-        // ★★ 2026-11-07 修死锁: 上一版是 `EnsureBuvidAsync().GetAwaiter().GetResult()` ——
-        //   在 UI 线程上同步阻塞等待一个**续体要回 UI 线程**的任务(HttpClient.SendAsync
-        //   没有 ConfigureAwait(false)), 一旦本地没有现成指纹、真的要走网络,
-        //   续体永远排不进被阻塞的 Dispatcher ⇒ 死锁到 HttpClient 15s 超时。
-        //   之前没炸只是因为 OnLoaded 有一条 fire-and-forget 预热, 那条一失败就暴露。
-        //   改成 await: 调用点(PollQrAsync / PollWebCookiesAsync)本来就是 async,
-        //   "登录成功"的提示顺序不变, 轮询定时器已停不会有并发进来。
+        // 也不能在 UI 线程上同步阻塞等待(GetAwaiter().GetResult()):
+        // 任务续体要回 UI 线程(HttpClient.SendAsync 没有 ConfigureAwait(false)),
+        // 续体永远排不进被阻塞的 Dispatcher ⇒ 死锁到 HttpClient 15s 超时。
+        // 调用点(PollQrAsync / PollWebCookiesAsync)本来就是 async, 直接 await 即可。
         try
         {
             await Svc.Api.EnsureBuvidAsync();
@@ -712,17 +701,17 @@ public partial class LoginWindow : FluentWindow
 
         Svc.Toast.Show("登录成功");
 
-        // 多账号(2026-12-13): 添加账号模式要把新会话存成额外一条并切过去。
-        // ★ 必须在 UpdateFromCookies 之后(那时 _current 已经是新账号)。
+        // 多账号: 添加账号模式要把新会话存成额外一条并切过去。
+        // 必须在 UpdateFromCookies 之后(那时 _current 已经是新账号)。
         if (AddAccountMode)
         {
             var err = Svc.Session.CommitAccountAdd(commit: true);
             if (err != null) Svc.Toast.Show(err);
         }
 
-        // 多账号(2026-12-13): 登录成功后补上昵称/头像, 切号面板才能显示真实头像与昵称。
-        // ★ 放在 CommitAccountAdd 之后: 那时 _current 已是新登录的账号, nav 查到的就是它。
-        // ★ 失败不算登录失败 —— 面板打开时还会用该账号凭据再补一次。
+        // 多账号: 登录成功后补上昵称/头像, 切号面板才能显示真实头像与昵称。
+        // 放在 CommitAccountAdd 之后: 那时 _current 已是新登录的账号, nav 查到的就是它。
+        // 失败不算登录失败 —— 面板打开时还会用该账号凭据再补一次。
         try
         {
             var (navOk, _, navUser) = await Svc.Api.GetUserStateAsync();
@@ -736,7 +725,7 @@ public partial class LoginWindow : FluentWindow
         if (syncToWebProfile)
         {
             // 不 await: 要起一个 WebView2, 几百毫秒; 失败也只是内嵌网页需要重新登录, 不该拖住关窗。
-            // ★ 2026-11-07 P4: 临时建、用完 Dispose(不再依赖主窗口里那个常驻的隐藏控件)。
+            // 临时建、用完 Dispose(不依赖主窗口里那个常驻的隐藏控件)。
             var snapshot = new Dictionary<string, string>(cookies);
             Svc.WebView2.WithHiddenAsync(wv => Svc.WebView2.SyncSessionCookiesAsync(wv, snapshot))
                 .Forget();

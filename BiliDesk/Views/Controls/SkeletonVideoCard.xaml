@@ -5,20 +5,20 @@
              Width="{Binding (behaviors:CardWall.ItemWidth), RelativeSource={RelativeSource Self}}"
              Margin="10,12"
              Background="Transparent" Focusable="False" IsHitTestVisible="False">
-    <!-- ===== 横封面视频卡的骨架(2026-12-13) =====
-         与 VideoCard 的版式**逐块同构**: 16:9 封面 + 两行标题 + 一行 meta。
+    <!-- ===== 横封面视频卡的骨架 =====
+         与 VideoCard 的版式逐块同构: 16:9 封面 + 两行标题 + 一行 meta。
 
-         ★★★ 三个"必须与 VideoCard 一致"的地方, 改一处要改两处:
+         三个"必须与 VideoCard 一致"的地方, 改一处要改两处:
            ① 根元素 Margin="10,12" —— CardWall.Gap(20) 就是左右外边距之和,
               VideoCard 那边有同样的注释; 两边不一致时骨架与真实卡的槽宽对不上,
               骨架看起来会比内容"胖一圈"。
            ② Width 绑 (CardWall.ItemWidth) / Height 绑 (CardWall.CoverHeight):
-              这两个是卡片墙写在**继承**附加属性上的槽宽与封面高, 骨架卡作为卡片墙的孩子
-              天然继承到, 于是列数与槽宽**零重复实现**。
+              这两个是卡片墙写在继承附加属性上的槽宽与封面高, 骨架卡作为卡片墙的孩子
+              天然继承到, 于是列数与槽宽零重复实现。
            ③ 封面圆角 8 与下方文字区的 Margin="2,8,2,0"。
 
-         ★ 骨架里**不写任何文字**(连占位字符都没有): 灰块本身就是"内容还没来"的语义,
-           真塞一个"加载中"反而会在骨架消失时留下一次文字跳变。 -->
+         骨架里不写任何文字(连占位字符都没有): 灰块本身就是"内容还没来"的语义,
+         真塞一个"加载中"反而会在骨架消失时留下一次文字跳变。 -->
     <StackPanel>
         <!-- 封面占位 -->
         <Border CornerRadius="8"

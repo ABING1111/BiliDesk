@@ -4,9 +4,9 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 卡片墙"响应式网格"(2026-12-12 把视频卡片自动排列对齐参考客户端)。
+/// 卡片墙"响应式网格"(视频卡片自动排列, 对齐参考客户端)。
 /// 只覆盖纯逻辑 <see cref="CardWall.ColumnsForWidth"/> —— 拖窗口、滚动条出现等真实布局
-/// 由真机探针覆盖。
+/// 不在单测范围内。
 /// </summary>
 public class CardWallColumnsTests
 {

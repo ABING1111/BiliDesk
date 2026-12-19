@@ -11,19 +11,19 @@ using BiliDesk.Services.Playback;
 namespace BiliDesk.Views;
 
 /// <summary>
-/// 播放器 · **自动连播**(2026-11-19)。
+/// 播放器 · 自动连播。
 ///
 /// 分片职责: 「播完之后该播什么」的全部状态与动作。
 ///   · 队列(按优先级): 多P 视频的下一个分P → 合集/番剧的下一集 → 打开视频时固定的「相关视频」;
 ///   · 倒计时: 播完后 5 秒换片, 「取消连播」随时能拦下;
 ///   · 会话: 用户手动换片一律作废重开(旧队列不再成立)。
 ///
-/// ★ 为什么单独开一个分片: 它横跨 Playback(播完)/Season(合集与番剧选集)/Loading(加载与
+/// 为什么单独开一个分片: 它横跨 Playback(播完)/Season(合集与番剧选集)/Loading(加载与
 ///   相关视频)三个已有分片, 塞进任何一个都会让那个分片的职责变浑。判定部分是纯函数,
 ///   放在 <see cref="AutoPlayPolicy"/> 里可以单测。
 ///
-/// ★★★ 与 <see cref="ResetForNewMedia"/> 的关系(最容易写错的一点):
-///   本分片的状态**必须跨片保持** —— 一次连播会话本来就要跨好几条视频。所以这些字段
+/// 与 <see cref="ResetForNewMedia"/> 的关系(最容易写错的一点):
+///   本分片的状态必须跨片保持 —— 一次连播会话本来就要跨好几条视频。所以这些字段
 ///   登记在 <c>PersistentFields</c> 而不是 <c>PerMediaStateFields</c>, 由 <see cref="EnsureAutoPlaySession"/>
 ///   在每次加载开头显式决定"继续还是重开"。
 /// </summary>
@@ -43,8 +43,8 @@ public partial class PlayerWindow : FluentWindow
         public string Bvid { get; }
 
         /// <summary>
-        /// 分P 的 cid; **0 = 整条稿件**(合集/番剧/相关视频都是按 bvid 换整条)。
-        /// ★ 多P 视频的各个 P **bvid 完全相同**, 只有它能区分"下一段"是第几段,
+        /// 分P 的 cid; 0 = 整条稿件(合集/番剧/相关视频都是按 bvid 换整条)。
+        /// 多P 视频的各个 P bvid 完全相同, 只有它能区分"下一段"是第几段,
         ///   也是换片时传给 <c>LoadVideoAsync</c> 的那个参数(见 <see cref="SwitchToAutoPlayEntryAsync"/>)。
         /// </summary>
         public long Cid { get; }
@@ -64,7 +64,7 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 正在自动切过去的目标 bvid。
-    /// ★ 它是"会话继续"的第二个合法锚点: 自动换片之后 <c>_currentBvid</c> 等于它,
+    /// 它是"会话继续"的第二个合法锚点: 自动换片之后 <c>_currentBvid</c> 等于它,
     ///   所以那次换片不会被 <see cref="EnsureAutoPlaySession"/> 误判成"用户手动换片"。
     /// </summary>
     private string _autoPlayExpectedBvid = "";
@@ -81,10 +81,10 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>正在倒计时的那一项(已"看过"但**尚未提交**; 取消时它仍然留在队列里)。</summary>
     private AutoPlayEntry? _autoPlayPending;
 
-    /// <summary>倒计时表。★ DispatcherTimer 字段由 <c>StopAllTimers</c> 反射自动停, 不必登记。</summary>
+    /// <summary>倒计时表。DispatcherTimer 字段由 <c>StopAllTimers</c> 反射自动停, 不必登记。</summary>
     private DispatcherTimer? _autoPlayCountdownTimer;
 
-    /// <summary>多P 视频的「下一个 P」链(2026-11-22; 每次加载按当前 P 重建)。</summary>
+    /// <summary>多P 视频的「下一个 P」链(每次加载按当前 P 重建)。</summary>
     private readonly List<AutoPlayEntry> _autoPlayPageChain = new();
 
     /// <summary>合集 / 番剧的"下一集..."链(FIFO: 取走一条就出队)。</summary>
@@ -93,12 +93,12 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>相关视频链(起点视频打开时固定下来, 只建一次; 按 <c>_autoPlayVideoCursor</c> 消费)。</summary>
     private readonly List<AutoPlayEntry> _autoPlayVideoChain = new();
 
-    // ---------------------------------------------------------------- 「播放全部」(2026-12-06)
+    // ---------------------------------------------------------------- 「播放全部」
 
     /// <summary>
     /// 当前连播会话是否由页面的「播放全部」发起。
     ///
-    /// ★ 与普通自动连播的区别: 队列是**外部指定**的(稍后再看 / 收藏夹的整份清单), 不是
+    /// 与普通自动连播的区别: 队列是外部指定的(稍后再看 / 收藏夹的整份清单), 不是
     ///   起点视频的相关视频; 且它是用户的显式指令 —— 即使「自动连播」开关关着也要继续播。
     ///   所以这一位同时用于: ①允许在开关关闭时起倒计时; ②让 Peek/Commit 只认外部队列,
     ///   不再回落到分P/合集/相关视频链(否则播完清单会自己接上推荐, 与用户意图不符)。
@@ -107,7 +107,7 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 待装配的「播放全部」剩余项(不含正在起播的第一条)。
-    /// ★ 由 <see cref="PlayAll"/> 写入、<see cref="EnsureAutoPlaySession"/> 一次性消费。
+    /// 由 <see cref="PlayAll"/> 写入、<see cref="EnsureAutoPlaySession"/> 一次性消费。
     ///   空列表也有意义(清单只有一条): 表示这是强制队列会话, 播完即停、不回落推荐。
     /// </summary>
     private List<AutoPlayEntry>? _pendingExternalQueue;
@@ -123,7 +123,7 @@ public partial class PlayerWindow : FluentWindow
     {
         if (_closing) return;
 
-        // ★★ 「播放全部」新提交的队列(2026-12-06): 优先于一切, **且不受「自动连播」开关影响**。
+        // 「播放全部」新提交的队列: 优先于一切, 且不受「自动连播」开关影响。
         //   必须放在开关判断之前: 否则开关关着时, 第二条起每次 LoadVideoAsync 都会在下面
         //   被 ResetAutoPlaySession 清掉队列, 清单播一条就断。
         if (_pendingExternalQueue is { } pending)
@@ -180,7 +180,7 @@ public partial class PlayerWindow : FluentWindow
         _autoPlayPageChain.Clear();
         _autoPlaySeasonChain.Clear();
         _autoPlayVideoChain.Clear();
-        // 「播放全部」的外部队列会话级别状态: 一并作废(2026-12-06)。
+        // 「播放全部」的外部队列会话级别状态: 一并作废。
         _autoPlayForcedQueue = false;
         _pendingExternalQueue = null;
     }
@@ -188,9 +188,9 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 按"当前这一集"重建合集链(合集与番剧共用)。
     ///
-    /// ★ 每次 <see cref="ApplySeason"/> 都**替换**而不是追加: 换到第 2 集时剩下的就是
+    /// 每次 <see cref="ApplySeason"/> 都替换而不是追加: 换到第 2 集时剩下的就是
     ///   第 3..N 集, 与"第 1 集时记下的链已经出队一项"结果一致, 不会重复播。
-    /// ★ 番剧走的是同一条链 —— 播放器把 PGC 分集表合成了一份 SeasonInfo
+    /// 番剧走的是同一条链 —— 播放器把 PGC 分集表合成了一份 SeasonInfo
     ///   (见 <see cref="BuildBangumiSeason"/>), 所以"番剧播完自动下一集"零额外代码。
     /// </summary>
     private void ApplyAutoPlaySeasonChain(SeasonInfo? season)
@@ -212,16 +212,16 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
-    /// 按"当前这一 P"重建分P链(2026-11-22)。
+    /// 按"当前这一 P"重建分P链。
     ///
-    /// ★ 为什么需要它: 多P 稿件的 bvid 不变、只换 cid, 但它**同样只有一条 bvid** ——
+    /// 为什么需要它: 多P 稿件的 bvid 不变、只换 cid, 但它同样只有一条 bvid ——
     ///   既进不了合集链(合集链是"别的稿件"), 也进不了相关视频链(那是别的视频)。
-    ///   没有这条链时, 用户播完 P1 会直接跳到**相关视频**(用户报的问题)。
-    /// ★ 优先级最高(见 <see cref="PeekNextAutoPlay"/>): 多P 稿件的自然续播就是同一条
+    ///   没有这条链时, 播完 P1 会直接跳到相关视频。
+    /// 优先级最高(见 <see cref="PeekNextAutoPlay"/>): 多P 稿件的自然续播就是同一条
     ///   稿件的下一段; 它的最后一 P 播完才轮到合集下一集 / 相关视频。
-    /// ★ 与合集链同款: 每次 <see cref="ApplyPages"/> 都**替换**而不是追加 —— 换到 P2 时
+    /// 与合集链同款: 每次 <see cref="ApplyPages"/> 都替换而不是追加 —— 换到 P2 时
     ///   剩下的就是 P3..N, 与"P1 时记下的链已经出队一项"结果一致, 不会重复播。
-    /// ★ 定位不上当前 P 就不建(返回空): 与其猜"下一段是哪一段", 不如不接。
+    /// 定位不上当前 P 就不建(返回空): 与其猜"下一段是哪一段", 不如不接。
     /// </summary>
     private void ApplyAutoPlayPageChain()
     {
@@ -240,9 +240,9 @@ public partial class PlayerWindow : FluentWindow
         {
             var page = _pages[i];
             if (page.Cid <= 0) continue;
-            // ★ 标题带上 P 序号: 倒计时卡片只有一行, 光凭 part 名看不出是第几段
+            // 标题带上 P 序号: 倒计时卡片只有一行, 光凭 part 名看不出是第几段
             //   (part 为空时更不能留白, 退回 "P2")。
-            // ★ 封面用同一条稿件的封面: 分P 共用一张, 卡片不至于空着。
+            // 封面用同一条稿件的封面: 分P 共用一张, 卡片不至于空着。
             var title = string.IsNullOrWhiteSpace(page.Part)
                 ? $"P{page.Page}"
                 : $"P{page.Page} · {page.Part}";
@@ -263,14 +263,14 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 把「起点视频的相关视频列表」固定成连播队列。
     ///
-    /// ★ 只认会话**起点**那一条: 自动换到第 2 条之后, 它自己的相关列表与原队列无关,
+    /// 只认会话起点那一条: 自动换到第 2 条之后, 它自己的相关列表与原队列无关,
     ///   拿它覆盖会让"固定列表顺序播放"退化成"推荐的推荐"(越播越偏)。
-    /// ★ 每次都先判 <c>_autoPlayVideoChainBvid</c>: 同一个起点只建一次。
+    /// 每次都先判 <c>_autoPlayVideoChainBvid</c>: 同一个起点只建一次。
     /// </summary>
     private void ApplyAutoPlayVideoChain(string bvid, IReadOnlyList<VideoItem> items)
     {
         if (!_autoPlaySessionActive) return;
-        // 「播放全部」的队列由外部指定, 相关视频不得覆盖它(2026-12-06)。
+        // 「播放全部」的队列由外部指定, 相关视频不得覆盖它。
         if (_autoPlayForcedQueue) return;
         if (!string.Equals(_autoPlayOriginBvid, bvid, StringComparison.Ordinal)) return;
         if (string.Equals(_autoPlayVideoChainBvid, bvid, StringComparison.Ordinal)) return;
@@ -293,7 +293,7 @@ public partial class PlayerWindow : FluentWindow
 
         if (!Svc.Settings.AutoPlayNext)
         {
-            // 「播放全部」不受这个开关影响: 用户在播放全部过程中关掉开关, 队列照常继续(2026-12-06)。
+            // 「播放全部」不受这个开关影响: 播放全部过程中关掉开关, 队列照常继续。
             if (_autoPlayForcedQueue) return;
 
             // 关掉: 立刻收手 —— 不能让它在用户关掉开关之后还换片。
@@ -314,22 +314,22 @@ public partial class PlayerWindow : FluentWindow
             _ = LoadRelatedAsync(_currentBvid);
     }
 
-    // ---------------------------------------------------------------- 「播放全部」入口(2026-12-06)
+    // ---------------------------------------------------------------- 「播放全部」入口
 
     /// <summary>
     /// 按给定顺序播放整份清单(稍后再看 / 收藏夹的「播放全部」)。
     ///
-    /// ★ 第一条作为起播视频, 其余装进 <see cref="_pendingExternalQueue"/>, 由
+    /// 第一条作为起播视频, 其余装进 <see cref="_pendingExternalQueue"/>, 由
     ///   <see cref="EnsureAutoPlaySession"/> 在本次加载开头装配成强制连播队列。
-    /// ★ 若第一条**正是当前正在播放**的那条, 不重载(会把进度冲掉), 只把后续队列接上。
-    /// ★ 不调 <c>Svc.Player.PlayVideo</c>: 那条路在窗口不可复用时会新建播放器窗口,
+    /// 若第一条正是当前正在播放的那条, 不重载(会把进度冲掉), 只把后续队列接上。
+    /// 不调 <c>Svc.Player.PlayVideo</c>: 那条路在窗口不可复用时会新建播放器窗口,
     ///   而播放全部必须留在本窗口(与 SwitchToAutoPlayEntryAsync 同一个理由)。
     /// </summary>
     public void PlayAll(IReadOnlyList<VideoItem> videos)
     {
         if (_closing || videos == null || videos.Count == 0) return;
 
-        // ★ 先按与队列一致的规则(跳过直播 / 空 bvid)造一份展示清单, 序号即队列下标 ——
+        // 先按与队列一致的规则(跳过直播 / 空 bvid)造一份展示清单, 序号即队列下标 ——
         //   面板高亮(下标 = 游标)与跳转(游标 = 选中下标)都依赖两者严格对齐。
         var items = PlayAllQueue.BuildItems(videos);
         if (items.Count == 0) return;
@@ -338,7 +338,7 @@ public partial class PlayerWindow : FluentWindow
         var pending = new List<AutoPlayEntry>();
         for (var i = 1; i < items.Count; i++)
             pending.Add(new AutoPlayEntry(items[i].Bvid, items[i].Title, items[i].Cover));
-        // ★ 空列表也照设: 它表示"这是强制队列会话"(哪怕只有一条), 播完要停、不回落推荐。
+        // 空列表也照设: 它表示"这是强制队列会话"(哪怕只有一条), 播完要停、不回落推荐。
         _pendingExternalQueue = pending;
 
         // 本次播放全部的完整清单(面板数据源)。新会话一律先收起面板。
@@ -346,7 +346,7 @@ public partial class PlayerWindow : FluentWindow
         _playAllOpen = false;
 
         // 播放全部会话期间隐藏「合集」「分P」入口, 只显示「播放顺序」(三块浮层互斥)。
-        // ★ 两条起播路径(首条正在播 / 首条需重载)都要执行, 所以放在分叉之前。
+        // 两条起播路径(首条正在播 / 首条需重载)都要执行, 所以放在分叉之前。
         CloseSeasonPanel();
         ClosePagesPopup();
         if (BtnPages != null) BtnPages.Visibility = Visibility.Collapsed;
@@ -381,7 +381,7 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private bool PeekNextAutoPlay(out AutoPlayEntry? entry)
     {
-        // 「播放全部」: 只看外部队列, 播完即停, 不回落分P/合集/相关视频(2026-12-06)。
+        // 「播放全部」: 只看外部队列, 播完即停, 不回落分P/合集/相关视频。
         if (_autoPlayForcedQueue)
         {
             if (_autoPlayVideoCursor >= 0 && _autoPlayVideoCursor < _autoPlayVideoChain.Count)
@@ -414,14 +414,14 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 真正消费掉这一条。
-    /// ★ 只在"确实切过去了"时调用 —— 用户点了「取消连播」那一条必须还留在队列里,
+    /// 只在"确实切过去了"时调用 —— 用户点了「取消连播」那一条必须还留在队列里,
     ///   否则重播之后再播完就凭空少了一条。
-    /// ★ 判"是不是队头"必须走 <see cref="AutoPlayPolicy.SameEntry"/>(bvid + cid):
+    /// 判"是不是队头"必须走 <see cref="AutoPlayPolicy.SameEntry"/>(bvid + cid):
     ///   分P 链里每一项的 bvid 都一样, 只比 bvid 会删错位置。
     /// </summary>
     private void CommitAutoPlay(AutoPlayEntry entry)
     {
-        // 「播放全部」: 只推进外部队列游标(2026-12-06)。
+        // 「播放全部」: 只推进外部队列游标。
         if (_autoPlayForcedQueue)
         {
             if (_autoPlayVideoCursor >= 0 && _autoPlayVideoCursor < _autoPlayVideoChain.Count)
@@ -463,7 +463,7 @@ public partial class PlayerWindow : FluentWindow
     {
         if (_closing) return;
 
-        // 「播放全部」是用户的显式指令: 即使「自动连播」开关关着也要继续(2026-12-06)。
+        // 「播放全部」是用户的显式指令: 即使「自动连播」开关关着也要继续。
         if ((!_autoPlayForcedQueue && !Svc.Settings.AutoPlayNext)
             || _isLive || _isLocalPlayback || !_autoPlaySessionActive)
         {
@@ -505,9 +505,9 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 显示/收起右上角固定的连播卡片。
     ///
-    /// ★ 卡片是**覆盖层**(固定在右上角, 不参与内容流), 内容区始终保持固定居中。
-    /// ★ 收起卡片时同时恢复之前让位的互动按钮。
-    /// ★ 卡片宽度要等一帧布局后才更新(Visibility 改完 ActualWidth 还是旧值), 所以重算排在
+    /// 卡片是覆盖层(固定在右上角, 不参与内容流), 内容区始终保持固定居中。
+    /// 收起卡片时同时恢复之前让位的互动按钮。
+    /// 卡片宽度要等一帧布局后才更新(Visibility 改完 ActualWidth 还是旧值), 所以重算排在
     ///   Loaded 优先级之后 —— 直接同步调会读到上一轮的宽度, 等于没重算。
     /// </summary>
     private void SetEndAutoPanelVisible(bool visible)
@@ -521,7 +521,7 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 等这一轮布局跑完再重算头部宽度。
-    /// ★ 用 Dispatcher 而不是直接调: 改了 Visibility 之后 ActualWidth 还是**旧值**,
+    /// 用 Dispatcher 而不是直接调: 改了 Visibility 之后 ActualWidth 还是旧值,
     ///   此刻重算等于拿错数据算一遍(而且看起来"改对了"、下次才翻车)。
     ///   用 Background 优先级排在布局之后, 一次即可, 不需要节流计时器。
     /// </summary>
@@ -531,7 +531,7 @@ public partial class PlayerWindow : FluentWindow
         Dispatcher.BeginInvoke(new Action(() =>
         {
             if (_closing) return;
-            // ★ 留白也在这里重算: 倒计时路径走的是 ShowEndPage(refresh: false),
+            // 留白也在这里重算: 倒计时路径走的是 ShowEndPage(refresh: false),
             //   它不调 RefreshEndPage —— 只在 RefreshEndPage 里调 ApplyEndPagePadding 的话,
             //   "播完直接进倒计时"这条路上留白永远是 XAML 里的 48, 最小窗口下右侧照样被裁。
             ApplyEndPagePadding();
@@ -547,8 +547,8 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 给倒计时胶囊贴封面。
-    /// ★ 空封面**整张卡收掉**: 留一个灰底圆角块比不显示更像"加载坏了"。
-    /// ★ 走 <see cref="Cover"/> 附加属性(而不是自己 LoadAsync + ImageBrush):
+    /// 空封面整张卡收掉: 留一个灰底圆角块比不显示更像"加载坏了"。
+    /// 走 <see cref="Cover"/> 附加属性(而不是自己 LoadAsync + ImageBrush):
     ///   解码宽度按元素实时宽度算、缓存与离屏回收都由它统一管 ——
     ///   这里是一次性的浮层, 没必要另起一套。
     /// </summary>
@@ -571,9 +571,8 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 回到「没有倒计时」的普通态: 播完页保持可见, 只把右上角胶囊收掉。
     ///
-    /// ★ 语义与 2026-11-19 那版不同(那时是切两块互斥面板): 现在整页是**一块**内容,
-    ///   倒计时只是叠在上面的一条胶囊 —— 取消连播不该把推荐/UP 信息一起收走。
-    /// ★ 本地文件也走这里: ShowEndPage 会把完整态换成简易态。
+    /// 整页是一块内容, 倒计时只是叠在上面的一条胶囊 —— 取消连播不该把推荐/UP 信息一起收走。
+    /// 本地文件也走这里: ShowEndPage 会把完整态换成简易态。
     /// </summary>
     private void ShowEndNormalState()
     {
@@ -635,15 +634,15 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 真正切到下一条: 停流 → 换 bvid/cid → 重建每片状态 → 加载。
     ///
-    /// ★ 分P 项(<c>entry.Cid &gt; 0</c>)只换 cid: bvid 是同一个稿件的, 改它会把弹幕游标 /
+    /// 分P 项(<c>entry.Cid &gt; 0</c>)只换 cid: bvid 是同一个稿件的, 改它会把弹幕游标 /
     ///   历史进度 / 三连状态挂到别的稿件上(与 <see cref="SwitchToPageAsync"/> 同一条约束)。
     ///   cid 必须传给 <see cref="LoadVideoAsync"/>(传 0 会落回 pages[0] ⇒ "点下一段却播回 P1")。
-    /// ★ 复用 <c>_switchingSeasonEpisode</c> 闸门: 它与"点合集/选集里的一集"是同一件事
+    /// 复用 <c>_switchingSeasonEpisode</c> 闸门: 它与"点合集/选集里的一集"是同一件事
     ///   (换 bvid), 共用一个闸门才能挡住"倒计时刚响、用户又点了一集"导致两条
     ///   LoadVideoAsync 叠跑(后回来的覆盖前一个 ⇒ 点了 A 却播了 B)。
-    /// ★ `EngineStop()` 走 <see cref="StopPlayerAsync"/>: 它会阻塞约 1 秒(等解码/vout 线程退出),
+    /// `EngineStop()` 走 <see cref="StopPlayerAsync"/>: 它会阻塞约 1 秒(等解码/vout 线程退出),
     ///   放 UI 线程上就是"倒计时结束那一刻窗口定格一下"。
-    /// ★ 不调 <c>Svc.Player.PlayVideo</c>: 那条路在窗口不可复用时会**新建一个播放器窗口**,
+    /// 不调 <c>Svc.Player.PlayVideo</c>: 那条路在窗口不可复用时会新建一个播放器窗口,
     ///   而连播必须留在本窗口(与 SwitchToSeasonEpisodeAsync 同一个理由)。
     /// </summary>
     private async Task SwitchToAutoPlayEntryAsync(AutoPlayEntry entry)

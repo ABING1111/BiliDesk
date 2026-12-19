@@ -6,14 +6,14 @@ namespace BiliDesk.Helpers;
 /// <summary>
 /// HTTP Range 头的解析 / Content-Range 的格式化(纯函数, 便于单测)。
 ///
-/// ★ 只覆盖 libVLC 实际会用到的**单区间**写法(它从不发多区间):
+/// 只覆盖 libVLC 实际会用到的单区间写法(它从不发多区间):
 ///   · <c>bytes=0-</c>      从头到结尾(开区间)
 ///   · <c>bytes=100-199</c> 闭区间
 ///   · <c>bytes=-500</c>    末尾 500 字节(后缀区间)
-/// 多区间(FIXME 逗号)/语法不认识 → 返回 false, 调用方按"无 Range"整段处理。
+/// 多区间(含逗号)/语法不认识 → 返回 false, 调用方按"无 Range"整段处理。
 ///
-/// ★ total 传 0 表示"总长未知": 闭区间仍能解析; 开区间返回 endInclusive = -1
-///   (表示"到 EOF 为止"), 后缀区间因无法定位而返回 false。
+/// total 传 0 表示"总长未知": 闭区间仍能解析; 开区间返回 endInclusive = -1
+/// (表示"到 EOF 为止"), 后缀区间因无法定位而返回 false。
 /// </summary>
 public static class HttpRangeHeader
 {

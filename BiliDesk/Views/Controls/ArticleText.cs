@@ -10,24 +10,22 @@ using BiliDesk.Models;
 namespace BiliDesk.Views.Controls;
 
 /// <summary>
-/// 专栏正文里的**一段可自由选中复制**的富文本(段落 / 标题 / 引用 / 代码)。
+/// 专栏正文里的一段可自由选中复制的富文本(段落 / 标题 / 引用 / 代码)。
 ///
-/// ★══ 2026-12-15 新增: 用户要求「给专栏正文加上自由复制的能力」══
-///   原来正文用 <see cref="TextBlock"/> 画 —— 排版没问题, 但 TextBlock **不能选中**,
-///   整篇专栏除了「复制链接」之外一个字的文本都拷不出来。
-///   这里换成只读的 <see cref="RichTextBox"/>: 自带拖选 / Ctrl+C / 双击选词 / 右键复制,
+/// 用只读的 <see cref="RichTextBox"/> 而不是 <see cref="TextBlock"/>(后者不能选中,
+///   整篇专栏一个字的文本都拷不出来): 自带拖选 / Ctrl+C / 双击选词 / 右键复制,
 ///   同时又保留行内样式(加粗/斜体/删除线)与可点链接(用户名、B 站内链)。
 ///
-/// ★ 与 <see cref="LinkText"/> 的分工: 那个只吃**纯文字 + 自动识别 URL**;
-///   专栏正文的每段是**带样式的 Run 列表**(可能含显式链接), 所以单独做一个控件,
+/// 与 <see cref="LinkText"/> 的分工: 那个只吃纯文字 + 自动识别 URL;
+///   专栏正文的每段是带样式的 Run 列表(可能含显式链接), 所以单独做一个控件,
 ///   把 <see cref="ArticleBlock.Text"/> 逐段翻译成 Inline。
 ///
-/// ★ 高度自适应的三件事与 CommentText / LinkText 完全一致(少一件就会被裁行):
+/// 高度自适应的三件事与 CommentText / LinkText 完全一致(少一件就会被裁行):
 ///   ① VerticalScrollBarVisibility=Disabled —— 撑高而不是滚动;
 ///   ② Document.PagePadding 固定为文档视图排版用的 5,0,5,0, 绝不在排版阶段改它
 ///      (否则触发 WPF 文本引擎的 'Line length is out of sync' FailFast, 见 CommentText.DocumentPagePadding);
 ///   ③ 控件不设 Height, 由内容决定。
-/// ★ 滚轮交给外层页面(正文页本身就是一个 ScrollViewer), 见 <see cref="RichTextWheel"/>。
+/// 滚轮交给外层页面(正文页本身就是一个 ScrollViewer), 见 <see cref="RichTextWheel"/>。
 /// </summary>
 public sealed class ArticleText : RichTextBox
 {
@@ -46,7 +44,7 @@ public sealed class ArticleText : RichTextBox
     {
         IsReadOnly = true;
         IsReadOnlyCaretVisible = false;
-        // ★ 只读 RichTextBox 默认 IsDocumentEnabled=false, 里面的 Hyperlink 点不动
+        // 只读 RichTextBox 默认 IsDocumentEnabled=false, 里面的 Hyperlink 点不动
         IsDocumentEnabled = true;
         // 透明掉系统底色/边框, 才能像 TextBlock 一样融进正文(选中高亮仍由系统给)
         Background = Brushes.Transparent;
@@ -62,7 +60,7 @@ public sealed class ArticleText : RichTextBox
 
         Document = new FlowDocument
         {
-            // ★★ 从一开始就写成文档视图排版时用的值(见类注释 ②), 绝不在排版阶段改它。
+            // 从一开始就写成文档视图排版时用的值(见类注释 ②), 绝不在排版阶段改它。
             PagePadding = CommentText.DocumentPagePadding,
             // 别让 FlowDocument 自作主张加列宽(窄栏里的文字会提前换行)
             ColumnWidth = double.PositiveInfinity

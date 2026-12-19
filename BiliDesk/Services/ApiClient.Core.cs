@@ -12,11 +12,9 @@ using BiliDesk.Models;
 
 namespace BiliDesk.Services;
 
-// ★★★ 本类原有 4860 行单文件, 2026-11-07 拆成 17 个 partial 分片(**纯移动、零逻辑改动**)。
-//   动机: 单文件已经大到"方法列表都要靠工具翻"的程度, 按业务域切片后:
+// 本类按业务域拆成多个 partial 分片(纯移动、零逻辑改动):
 //     · 改某个功能只需要打开对应分片 —— 评论在 Comment.cs, 弹幕在 Danmaku.cs, 取流在 Playurl.cs;
-//     · partial 只是同一个类在编译期的拼接, 运行时行为与 private 互访能力和拆分前完全一致;
-//     · 每个分片保留原文件的分区注释与全部历史说明, git blame 用 --follow 或逐分片查。
+//     · partial 只是同一个类在编译期的拼接, 运行时行为与 private 互访能力和拆分前完全一致。
 //   分片清单(按业务域):
 //     Core        HttpClient / 基础请求(GetJsonAsync) / WBI 签名 / 设备指纹(buvid) / 风控预热
 //     Feed        热门 / 分区 / 推荐 / 关注列表 / 视频详情
@@ -35,7 +33,7 @@ namespace BiliDesk.Services;
 //     History     云端观看历史(视频 + 直播游标分页)
 //     FavAndLater 删除/清空历史 + 收藏夹操作 + 稍后再看(含列表缓存)
 //     Download    视频下载地址 / 观看进度上报 / 番剧追番(PGC) / 影视索引 / StripHtml 扩展
-//     Online      视频实时在线观看人数(信息栏「N 人正在看」, 2026-12-06)
+//     Online      视频实时在线观看人数(信息栏「N 人正在看」)
 
 /// <summary>
 /// 哔哩哔哩 API 客户端: 带浏览器 UA、Cookie、WBI 签名与风控降级逻辑。
@@ -45,7 +43,7 @@ public partial class ApiClient
     /// <summary>
     /// 请求头里的 UA。
     ///
-    /// **不要**在结尾加上 "Edg/126.0.0.0" 这类浏览器品牌后缀 —— 实测(2026-09-24, 冷启动单请求)
+    /// 不要在结尾加上 "Edg/126.0.0.0" 这类浏览器品牌后缀 —— 实测(冷启动单请求)
     /// 同一个评论接口: 纯 Chrome UA 返回 20 条, 带 Edg 后缀直接 `-352`(风控)。
     /// 这类后缀会被 B 站的风控当成"非真实浏览器会话", 表现是接口时好时坏、返回被降级的短列表。
     /// 字符串本体收敛在 HttpDefaults 一份, 全项目所有出站请求共用同一份。
@@ -60,9 +58,9 @@ public partial class ApiClient
     private string? _buvid4;
 
     /// <summary>
-    /// 设备指纹领取的串行闸(2026-11-17)。
+    /// 设备指纹领取的串行闸。
     ///
-    /// ★ 为什么需要: 进直播间时**取流**和**直播弹幕**现在是并行发起的(见 LoadLiveAsync),
+    /// 为什么需要: 进直播间时取流和直播弹幕是并行发起的(见 LoadLiveAsync),
     ///   两边都会 await <see cref="EnsureBuvidAsync"/>。冷启动时这一对是空的, 于是两条路
     ///   同时去打 spi 接口、各拿一对**全新**的 buvid 回来 —— 后写的那一对覆盖先写的,
     ///   内存与磁盘分叉, 等于这一台设备又换了一次身份(与 EnsureBuvidAsync 里那段
@@ -124,8 +122,8 @@ public partial class ApiClient
             req.Headers.TryAddWithoutValidation("Referer", referer ?? "https://www.bilibili.com/");
 
             using var resp = await _http.SendAsync(req);
-            // ★ 直接按 UTF-8 字节解析(2026-12-10): 以前先 ReadAsStringAsync 解成 UTF-16
-            //   字符串再 JsonDocument.Parse, 每个响应都白付一份字符缓冲(信息流单页常 100KB+)。
+            // 直接按 UTF-8 字节解析: 不必先 ReadAsStringAsync 解成字符串再 JsonDocument.Parse,
+            //   每个响应都白付一份字符缓冲(信息流单页常 100KB+)。
             //   System.Text.Json 原生就是按 UTF-8 解析, 成功路径不需要那个字符串。
             bodyBytes = await resp.Content.ReadAsByteArrayAsync();
             // 防御性剥掉 UTF-8 BOM(有则从第 3 字节开始解析; 错误体还原用同一段偏移)
@@ -143,10 +141,9 @@ public partial class ApiClient
                     ? m.GetString() : null;
                 // Clone: 脱离 JsonDocument 生命周期, 否则返回的是悬空引用
                 //
-                // ★ payloadKey: 绝大多数接口把载荷放在根级 "data" 下, 但 **PGC 那套不是** ——
+                // payloadKey: 绝大多数接口把载荷放在根级 "data" 下, 但 PGC 那套不是 ——
                 //   pgc/view/web/season 直接把内容放在根级 "result" 下, 压根没有 "data"。
-                //   对它照常取 "data" 会拿到 null, 而接口明明返回 code=0 / message=success,
-                //   表现就是"明明调通了却说什么都没拿到", 极难往接口本身头上想。
+                //   对它照常取 "data" 会拿到 null, 而接口明明返回 code=0 / message=success。
                 //   调用方按接口的形状传 "result" 即可(见 GetBangumiDetailAsync)。
                 data = root.TryGetProperty(payloadKey, out var d) &&
                        d.ValueKind != JsonValueKind.Null ? d.Clone() : null;
@@ -156,30 +153,27 @@ public partial class ApiClient
             if (sign && allowRetry && code == -403)
             {
                 _wbiKeys = null;
-                // ★ fingerprint 必须原样透传(以前漏了, 会退回默认 true):
+                // fingerprint 必须原样透传(漏传会退回默认 true):
                 //   故意不带指纹的调用方只有一个 —— 未登录评论(GetCommentsAsync, 匿名读评论
-                //   不该留下设备痕迹)。它一旦撞上 -403, 重试就会突然**带上**指纹, 把"匿名访问"
+                //   不该留下设备痕迹)。它一旦撞上 -403, 重试就会突然带上指纹, 把"匿名访问"
                 //   变成"带设备指纹访问", 正好与该调用点的用意相反。参数原样传下去才不会走样。
                 return await GetJsonAsync(url, ps, sign: true, allowRetry: false,
                     referer: referer, fingerprint: fingerprint, payloadKey: payloadKey,
                     cookieOverride: cookieOverride);
             }
 
-            // ★★★ -412「request was banned」= **IP 级限流**, 等一下重试即可(2026-10-17 修)
+            // -412「request was banned」= IP 级限流, 等一下重试即可
             //
-            //   实测结论(探针 bd-probe-412 / cookie / cookie2 / conn, 四轮对照互相印证):
-            //   ① 同一个 URL, 上一秒 code=0、这一秒 -412, **完全不带 cookie 也一样**;
+            //   实测结论:
+            //   ① 同一个 URL, 上一秒 code=0、这一秒 -412, 完全不带 cookie 也一样;
             //   ② 换一组全新 buvid 仍被拦, 而同一时刻另一组又能过;
-            //   ③ 完全相同的请求连打 12 次, **code=0 与 -412 交替出现**;
+            //   ③ 完全相同的请求连打 12 次, code=0 与 -412 交替出现;
             //   ④ 等 45~180 秒后完全恢复(10 次连打全 code=0)。
-            //   ⇒ 它既不是"免登录 1080P"那组参数的问题(playurl 根本还没走到,
-            //     未登录取**详情**就已经被拦), 也不是本地指纹被标记 —— **是 IP 被限流**。
-            //   ⇒ 唯一有效的处理是**退避后重试**; 换指纹只会白白多打一次请求。
+            //   它既不是"免登录 1080P"那组参数的问题, 也不是本地指纹被标记 —— 是 IP 被限流。
+            //   唯一有效的处理是退避后重试; 换指纹只会白白多打一次请求。
             //
-            //   重试策略: **退避重试两次**(1.5s → 3s)。实测(探针 bd-probe-conn)这个限流是
-            //   "隔一阵就随机过、隔一阵又随机不过": 同一 IP、同一个 URL、完全不带 cookie,
-            //   连打 12 次里出现过 code=0 与 -412 **交替**。⇒ 一次退避不一定够,
-            //   而多试几次也不会把请求堆上去(总共只多 2 次, 且都带等待)。
+            //   重试策略: 退避重试两次(1.5s → 3s)。这种限流是"隔一阵随机过、隔一阵随机不过",
+            //   一次退避不一定够; 多试几次也不会把请求堆上去(总共只多 2 次, 且都带等待)。
             if (riskRetries > 0 && code == RiskRateLimitedCode)
             {
                 System.Diagnostics.Debug.WriteLine(
@@ -204,7 +198,7 @@ public partial class ApiClient
         }
         catch (JsonException)
         {
-            // ★ 留下原始 body: 偶尔服务端回的不是 JSON 而是 HTML 风控页(HTTP 200),
+            // 留下原始 body: 偶尔服务端回的不是 JSON 而是 HTML 风控页(HTTP 200),
             //   调用方需要看它长什么样才能区分"接口坏了"和"被风控了"(见 IsHtmlRiskPage)。
             //   只留前 4KB: 判断只看开头, 没必要把整页(可能 1MB)长期挂在静态字段上。
             _lastNonJsonBody = DecodeBodyHead(bodyBytes, bodyOffset);
@@ -228,13 +222,10 @@ public partial class ApiClient
 
         var (img, sub) = _wbiKeys!.Value;
 
-        // ★★★ 2026-11-13 修正: mixin 只取置换后的**前 32 位**(算法本体见 Helpers/Wbi)。
-        //
-        //   原实现返回了全部 64 位, 而官方 JS 是 "按表取 64 个字符, 再截前 32"。
-        //   为什么之前一直没暴露: 大多数 wbi 接口对 w_rid 只是**软校验**(签错也返回数据),
-        //   所以 64 位签名"看起来一切正常"; 直到直播弹幕的 getDanmuInfo 才严格校验 ——
-        //   实测(探针 bd-probe-livedm) 同一份参数: 64 位 mixin → code -352, 32 位 → code 0。
-        //   ⇒ 别改回不截断的版本; 其它接口用 32 位同样能过(它们校验的就是这个官方值)。
+        // mixin 只取置换后的前 32 位(算法本体见 Helpers/Wbi): 官方 JS 是"按表取 64 个字符,
+        //   再截前 32"。大多数 wbi 接口对 w_rid 只是软校验(签错也返回数据), 只有直播弹幕的
+        //   getDanmuInfo 才严格校验 —— 实测同一份参数: 64 位 mixin → code -352, 32 位 → code 0。
+        //   别改回不截断的版本; 其它接口用 32 位同样能过(它们校验的就是这个官方值)。
         return Wbi.MixinKey(img, sub);
     }
 
@@ -301,7 +292,7 @@ public partial class ApiClient
     /// <summary>
     /// 获取设备指纹 Cookie(buvid3/buvid4, 降低风控 -352 触发概率的关键)。
     ///
-    /// ★★ 这里有一个**直接影响推荐准确度**的要点: 优先复用已有那一对, 别每次都要新的。
+    /// 这里有一个直接影响推荐准确度的要点: 优先复用已有那一对, 别每次都要新的。
     ///
     /// 为什么: 推荐系统靠 (buvid3 + buvid4) 认"这是同一台设备"。而
     /// `x/frontend/finger/spi` **每次调用都发一对全新的** —— 实测把已有的 buvid3/buvid4
@@ -318,7 +309,7 @@ public partial class ApiClient
         // 内存里这一对齐全, 直接用
         if (!string.IsNullOrEmpty(_buvid3) && !string.IsNullOrEmpty(_buvid4)) return;
 
-        // ★ 冷启动时取流与直播弹幕会并行进来(见 _buvidGate 的说明): 串行化, 只领一次。
+        // 冷启动时取流与直播弹幕会并行进来(见 _buvidGate 的说明): 串行化, 只领一次。
         await _buvidGate.WaitAsync().ConfigureAwait(false);
         try
         {
@@ -339,7 +330,7 @@ public partial class ApiClient
                     "https://api.bilibili.com/x/frontend/finger/spi", null);
                 if (code == 0 && data != null)
                 {
-                    // ★ 只补**缺的那一半**, 已有的绝不覆盖。
+                    // 只补缺的那一半, 已有的绝不覆盖。
                     //   spi 一次给两个, 但已有的那个往往比它给的这个更"旧"、更被服务端认过 ——
                     //   假如本地只缺 buvid4(老版本升上来的用户就是这样), 无条件把 b_3 也收下,
                     //   就会出现"内存用新 buvid3、磁盘留旧 buvid3"的分叉:
@@ -356,7 +347,7 @@ public partial class ApiClient
                         b4.ValueKind == JsonValueKind.String)
                     {
                         _buvid4 = b4.GetString();
-                        // ★ 必须落盘: 不存的话下次启动又变成一台新设备(见上面那段说明)
+                        // 必须落盘: 不存的话下次启动又变成一台新设备(见上面那段说明)
                         if (!string.IsNullOrEmpty(_buvid4)) SessionManager.Instance.SetBuvid4(_buvid4);
                     }
                 }
@@ -402,10 +393,10 @@ public partial class ApiClient
     private bool _writeReady;
 
     /// <summary>
-    /// B 站的 IP 级限流码: <c>-412 request was banned</c>(2026-10-17 实测钉死)
+    /// B 站的 IP 级限流码: <c>-412 request was banned</c>
     ///
-    /// ★ 它**不是**账号/设备被封: 实测同一 IP 上"这一秒 -412、下一秒 code=0",
-    ///   且**完全不带 cookie** 也照样被拦 ⇒ 与 buvid、登录态、参数都无关。
+    /// 它不是账号/设备被封: 实测同一 IP 上"这一秒 -412、下一秒 code=0",
+    ///   且完全不带 cookie 也照样被拦 ⇒ 与 buvid、登录态、参数都无关。
     ///   表现形式是短时间内请求过密, 退避一下就好(见 GetJsonAsync 里那处重试)。
     /// </summary>
     private const int RiskRateLimitedCode = -412;
@@ -419,10 +410,10 @@ public partial class ApiClient
     /// <summary>
     /// 清掉内存里的设备指纹缓存(下次 <see cref="EnsureBuvidAsync"/> 会重新领并落盘)。
     ///
-    /// ★★ 为什么需要它(2026-10-12 16:33 实测, 用户报"退出登录再登进去风控又出现"):
+    /// 为什么需要它(退出登录再登录后风控又出现):
     ///   <see cref="EnsureBuvidAsync"/> 第一句是"内存里这一对齐全就直接返回" ——
     ///   这是为了"一台设备的身份稳定"(见该方法注释)。但退出登录会删掉 session.json,
-    ///   而这个单例的 `_buvid3/_buvid4` **不会**跟着清 ⇒ 重新登录后它直接短路,
+    ///   而这个单例的 `_buvid3/_buvid4` 不会跟着清 ⇒ 重新登录后它直接短路,
     ///   既不重新领也不落盘 ⇒ 磁盘上 buvid 是空的, 写接口报风控。
     ///   由 <see cref="SessionManager.Clear"/> 调用。
     /// </summary>
@@ -435,7 +426,7 @@ public partial class ApiClient
     /// <summary>
     /// 供启动时调用的写操作预热(见 <see cref="EnsureWriteReadyAsync"/>)。
     ///
-    /// ★ 为什么要单独暴露: 预热放在"用户第一次点赞"那一刻的话, 那一次点击要多等
+    /// 为什么要单独暴露: 预热放在"第一次点赞"那一刻的话, 那一次点击要多等
     ///   一个网络往返, 体感就是"点了没反应"。启动 1.5 秒后静默做掉, 用户无感。
     /// </summary>
     public Task WarmUpWriteAsync() => EnsureWriteReadyAsync();
@@ -460,37 +451,23 @@ public partial class ApiClient
     /// <summary>
     /// 写操作(点赞/投币/收藏/三连)发出前的最后一道风控预热。
     ///
-    /// ★★ 为什么需要它(2026-10-12 用户报"冷门视频点赞报 -352 风控现在依然存在"):
-    ///   B 站的写接口有**三层**设备身份校验, 缺任何一层都可能 -352:
+    /// 为什么需要它(冷门视频点赞报 -352 风控):
+    ///   B 站的写接口有三层设备身份校验, 缺任何一层都可能 -352:
     ///     1) buvid3/buvid4 —— 光"有"不够, 还必须 POST 一次
     ///        `/x/internal/gaia-gateway/ExClimbWuzhi` 才算"激活";
     ///        未激活的指纹服务端视为无效, 读接口照过、写接口判风控。
-    ///     2) b_nut / sid / buvid_fp / b_lsid —— 登录会话特征(2026-11-12 已补到 Cookie 头)。
+    ///     2) b_nut / sid / buvid_fp / b_lsid —— 登录会话特征(已补到 Cookie 头)。
     ///     3) Origin 头 —— web 端 POST 都带, 缺了会被判成非浏览器客户端。
     ///
-    /// ★ 实测基线(探针 bd-probe-like2/3/4/5, 全程未改用户点赞状态):
-    ///   · 对本人冷门投稿(播放 7762、赞 0)打 like=1 → **成功**(65006/0),
-    ///     说明"当前账号 + 当前 Cookie + 当前代码路径"本身是通的;
-    ///   · 补 b_nut/b_lsid/buvid_fp/dm_img/Origin 与不补, 返回码完全一样
-    ///     ⇒ 这几项在**探针环境**下不是必要条件;
-    ///   · 评论点赞 /x/v2/reply/action 同样全放行(不存在的 rpid 也返 0)。
+    /// 注意: "退出登录 → 重新扫码登录"这条路上 `EnsureBuvidAsync` 的内存短路曾导致
+    ///   buvid 从未落盘(session.json 里是空的), 见 <see cref="ResetBuvidCache"/> 与
+    ///   SessionManager.Clear —— 这才是冷启动后写接口报风控的真根因, 别再归咎于未激活指纹。
     ///
-    /// ★★ 当时据此推断"根因是冷启动未激活指纹"——**那个推断是错的**, 别沿用。
-    ///   真根因(2026-10-12 用户对照实验定位): "退出登录 → 重新扫码登录"这条路上
-    ///   `EnsureBuvidAsync` 的内存短路导致 buvid 从未落盘(session.json 里是空的),
-    ///   见 <see cref="ResetBuvidCache"/> 与 SessionManager.Clear。
-    ///   ⇒ 探针查不出问题**不等于**代码没问题: 探针的 ApiClient 是全新实例(内存为空),
-    ///     而用户跑的是长驻进程(退出登录不清内存)。**"探针复现不了"本身就是一条线索** ——
-    ///     要找"探针与真实进程的差异", 而不是回头怀疑用户或账号。
-    ///   预热本身仍有价值(激活未激活的指纹是已知风控面), 保留。
+    /// 这个接口返回 `{"code":130212,"message":"130212","data":null}` 不是错误:
+    ///   它是"已收到但不需要响应"的意思(bilibili-api issue #691), 之后写接口仍可正常放行,
+    ///   不要因为看到非 0 码就以为激活失败而反复重试。
     ///
-    /// ★ 实测(2026-10-12, 探针 bd-probe-wuzhi, 只读):
-    ///   这个接口返回 `{"code":130212,"message":"130212","data":null}` —— **不是错误**。
-    ///   社区里同样如此(bilibili-api issue #691 有人专门问过这个码),
-    ///   它是"已收到但不需要响应"的意思, 之后写接口仍可正常放行。
-    ///   所以**不要**因为看到非 0 码就以为激活失败而反复重试。
-    ///
-    /// ★ 每进程只做一次且不阻塞失败: 预热失败就照常发写请求(退回预热前的行为),
+    /// 每进程只做一次且不阻塞失败: 预热失败就照常发写请求(退回预热前的行为),
     ///   绝不让"防风控"本身变成"不能点赞"。
     /// </summary>
     private async Task EnsureWriteReadyAsync()
@@ -505,13 +482,13 @@ public partial class ApiClient
         //   `/x/internal/gaia-gateway/ExClimbWuzhi` 把设备指纹上报, 服务端才认这个设备。
         //   未激活的指纹: 读接口照过、写接口判风控(这正是"能看不能赞"的根因之一)。
         //
-        // ★ 请求形态按社区实测文档(SocialSisterYi/bilibili-API-collect issue #933):
+        // 请求形态按社区实测文档(SocialSisterYi/bilibili-API-collect issue #933):
         //     POST https://api.bilibili.com/x/internal/gaia-gateway/ExClimbWuzhi
         //     Content-Type: application/x-www-form-urlencoded
         //     表单字段 payload = 一串 JSON(里面是 WebGL/分辨率/时间戳等设备特征)
         //     Cookie 需要 buvid3 / buvid4 / b_nut
         //   payload 里的编号字段服务端只校验存在性, 用公开常量即可。
-        // ★ 不需要登录态, 失败/无响应都不影响主流程。
+        // 不需要登录态, 失败/无响应都不影响主流程。
         try
         {
             if (string.IsNullOrEmpty(_buvid3)) return;
@@ -522,8 +499,8 @@ public partial class ApiClient
             if (!string.IsNullOrEmpty(bNut)) cookie += "; b_nut=" + bNut;
 
             // payload: 设备特征。分辨率用真实屏幕, 其余用公开常量(服务端只验存在性)。
-            //   ★ 用 WinForms 的 Screen 而不是 WPF 的 SystemParameters: ApiClient 不依赖 WPF,
-            //     而这是一个可能在非 UI 线程上跑的 Service(探针/后台任务都直接调它)。
+            //   用 WinForms 的 Screen 而不是 WPF 的 SystemParameters: ApiClient 不依赖 WPF,
+            //     而这是一个可能在非 UI 线程上跑的 Service(后台任务也直接调它)。
             var res = ScreenRes();
             var payload = "{\"3064\":1,\"5062\":\"" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
                 + "\",\"03bf\":\"https%3A%2F%2Fwww.bilibili.com%2F\",\"39c8\":\"333.1007.fp.risk\""

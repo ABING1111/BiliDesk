@@ -4,7 +4,7 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 「本片曾有过音频、之后 aout/音轨消失」的兜底判定(2026-12-05, issue #150)。
+/// 「本片曾有过音频、之后 aout/音轨消失」的兜底判定(issue #150)。
 ///
 /// 锁住的行为契约: 纯静音视频绝不误伤、短暂的起播/seek 抖动不算、持续掉线才动作、
 /// 廉价重建(重选音轨)优先于重建 input、预算用完收手、长期健康后能重新获得预算。
@@ -19,7 +19,7 @@ public class AudioOutagePolicyTests
     [Fact]
     public void 音轨被丢回负一且重选失败时直接重建_input()
     {
-        // 2026-12-05 现场实测的指纹: trackCount 仍=2、Volume 仍可读到值(100),
+        // 现场实测的指纹: trackCount 仍=2、Volume 仍可读到值(100),
         // 但 AudioTrack 被丢回 -1, 且 HealAudioIfDead 反复 SetAudioTrack(0) 返回 False。
         // 这种"aout 还在、只是没选中音轨"的掉线, 光看 Volume/轨道数发现不了, 必须靠 AudioTrack==-1 判;
         // 而且既然重选已被证明失败, 就该直接重建 input(唯一实测能恢复的手段)。
@@ -268,7 +268,7 @@ public class AudioOutagePolicyTests
     [Fact]
     public void 起播即掉轨_从未采样到选中音轨也能判掉线()
     {
-        // 2026-12-16: 旧实现要求先采样到一次 _sawTrack=true 才认 trackDeselected;
+        // 不能要求先采样到一次 _sawTrack=true 才认 trackDeselected:
         // 若音轨在第一拍每秒采样前就被丢成 -1, 会永久漏报。AudioTrackCount>1(含 Disable)
         // 本身即可证明存在真实音频 ES。
         var p = new AudioOutagePolicy();

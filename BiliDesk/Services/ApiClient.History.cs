@@ -14,23 +14,22 @@ namespace BiliDesk.Services;
 
 /// <summary>
 /// 哔哩哔哩 API 客户端: 带浏览器 UA、Cookie、WBI 签名与风控降级逻辑。
-/// ★ 2026-11-07 由单文件拆成 17 个 partial 分片(纯移动、零逻辑改动),
-///   分片清单与动机见 ApiClient.Core.cs 头部说明。
+/// 分片清单与动机见 ApiClient.Core.cs 头部说明。
 /// </summary>
 public partial class ApiClient
 {
     /// <summary>
     /// 获取登录用户的**直播**观看历史。
     ///
-    /// ★★★ 接口选型(2026-10-03 实测定的, 别换回 /x/v2/history):
-    ///   旧的那条 `/x/v2/history` **只给视频稿件**, 直播条目它根本不返回; 而且 `type=live`
-    ///   作为参数传过去会直接 -400(实测)。
-    ///   真正管用的是**新游标接口** `/x/web-interface/history/cursor`, 它自带一个 `tab` 数组:
+    /// 接口选型(别换回 /x/v2/history):
+    ///   `/x/v2/history` 只给视频稿件, 直播条目它根本不返回; 而且 `type=live`
+    ///   作为参数传过去会直接 -400。
+    ///   真正管用的是游标接口 `/x/web-interface/history/cursor`, 它自带一个 `tab` 数组:
     ///       [{type:"archive",name:"视频"}, {type:"live",name:"直播"}, {type:"article",name:"专栏"}]
     ///   —— 这正是官方历史页那三个标签, 说明官方自己就是靠 `type` 分流的。传 `type=live`
-    ///   返回的就是真实直播记录(实测拿到 kid=22603245 / uri=https://live.bilibili.com/22603245)。
-    ///   ★ 参数名必须是 **type**。`business=live` / `tab=live` / `business_type=live` 都会被忽略、
-    ///     静默返回视频记录(实测), 那种"看起来成功但内容不对"的错最难查。
+    ///   返回的就是真实直播记录(如 kid=22603245 / uri=https://live.bilibili.com/22603245)。
+    ///   参数名必须是 type。`business=live` / `tab=live` / `business_type=live` 都会被忽略、
+    ///     静默返回视频记录, 那种"看起来成功但内容不对"的错最难查。
     ///
     /// 分页: 游标式 —— 用上一页返回的 `cursor.view_at` 与 `cursor.max` 当下一页的
     /// `view_at` / `max`。这里对外仍保持"页码"形状(pn), 内部用保存下来的游标推进,
@@ -244,7 +243,7 @@ public partial class ApiClient
     /// 每条会带上历史页专属的三个显示字段(其它列表接口都没有):
     /// <c>progress</c>/<c>duration</c> → 封面进度条与"已看 / 总长"角标;
     /// <c>view_at</c> → 第二行右端的"今天 14:30"式观看时间。
-    /// 播放量则**故意不填**(用户要求历史卡片去掉), 见下面的字段注释。</summary>
+    /// 播放量则故意不填(历史卡片不显示播放量), 见下面的字段注释。</summary>
     public async Task<(bool ok, string? err, List<VideoItem>? items)> GetCloudHistoryAsync(int pn = 1, int ps = 30)
     {
         try
@@ -298,11 +297,11 @@ public partial class ApiClient
                         OwnerMid = ownerMid,
                         Duration = VideoItem.FormatSeconds(durationSec),
                         // 观看进度(进度条 + 右下角"已看 / 总长"角标): duration 是总长, progress 是已看位置。
-                        // ★ progress = -1 是接口的"已看完", 原样存下 —— VideoItem 那边把 <=0 一律当
+                        // progress = -1 是接口的"已看完", 原样存下 —— VideoItem 那边把 <=0 一律当
                         //   "不知道", 既不长出满格进度条, 也不显示"已看"(详见 VideoItem.ProgressSec)。
                         DurationSec = durationSec,
                         ProgressSec = GetInt(h, "progress"),
-                        // ★ 播放量**故意不填**(2026-11-28 用户要求历史卡片去掉播放量)。
+                        // 播放量故意不填(历史卡片不显示播放量)。
                         //   字段本身在 stat.view 里(顶层没有 view 字段), 要恢复显示就换回:
                         //   Math.Max(0, GetNestedLong(h, "stat", "view")) —— stat.view = -1 表示"被屏蔽"。
                         ViewCount = 0,

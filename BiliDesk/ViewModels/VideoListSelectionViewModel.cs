@@ -39,22 +39,20 @@ public abstract class VideoListSelectionViewModel : ObservableObject
     /// <summary>
     /// 当前屏蔽条件下真正可见的条目 —— 全选 / 删除所选一律以它为准。
     ///
-    /// 走 <see cref="FilterService.Visible{T}"/> 而不是原集合: 被屏蔽掉的条目用户
-    /// 根本看不见, 却因为"全选"被一起选中/删除, 是最典型的"我明明没选它"。
+    /// 走 <see cref="FilterService.Visible{T}"/> 而不是原集合: 被屏蔽掉的条目
+    /// 根本看不见, 却因为"全选"被一起选中/删除。
     ///
-    /// ★★ 同一轮通知里只枚举一次(2026-10-07 探针 bd-probe-histfilter):
-    ///   一次 <see cref="RaiseSelection"/> 要报 6 个派生属性, 而它们各自都调
-    ///   <see cref="VisibleItems"/> —— <see cref="AllSelected"/> 内部还要再取
-    ///   TotalCount 与 SelectedCount, 于是**一轮下来会枚举七八次**, 每次都是一遍
-    ///   过滤视图 + 一个新 List。历史页搜索是高频路径(每敲一个字防抖到点就来一次),
-    ///   这点重复乘上去不小。缓存成"每轮一份", 值与原来逐个算出来的完全一致。
+    /// 同一轮通知里只枚举一次: 一次 <see cref="RaiseSelection"/> 要报 6 个派生属性,
+    /// 而它们各自都调 <see cref="VisibleItems"/> —— <see cref="AllSelected"/> 内部还要再取
+    /// TotalCount 与 SelectedCount, 一轮下来会枚举七八次, 每次都是一遍过滤视图 + 一个新 List。
+    /// 历史页搜索是高频路径, 所以缓存成"每轮一份", 值与逐个算出来的完全一致。
     /// </summary>
     /// <summary>
     /// 页面自己的可见性条件(除全局屏蔽之外的第二种筛选)。默认全部可见。
     ///
-    /// ★ 历史页的搜索走这条: 未命中的条目被收成 Collapsed, 但它们**仍在集合里** ——
-    ///   "全选 / 删除所选"必须跟着一起排除, 否则用户会删掉屏幕上看不见的记录
-    ///   (见 HistoryViewModel.IsSearchMatch / VideoItem.IsSearchMatch)。
+    /// 历史页的搜索走这条: 未命中的条目被收成 Collapsed, 但它们仍在集合里 ——
+    /// "全选 / 删除所选"必须跟着一起排除, 否则会删掉屏幕上看不见的记录
+    /// (见 HistoryViewModel.IsSearchMatch / VideoItem.IsSearchMatch)。
     /// </summary>
     protected virtual bool IsItemVisible(VideoItem item) => true;
 
@@ -80,10 +78,10 @@ public abstract class VideoListSelectionViewModel : ObservableObject
     /// <summary>
     /// 是否已经全选。
     ///
-    /// ★ 基数必须是**可见项**(TotalCount), 不能是 SelectionSource.Count: 一旦有条目
-    ///   被全局屏蔽或被本页搜索筛掉, SelectedCount 就永远追不平原集合的条数, 于是
-    ///   AllSelected 恒为 false —— 按钮一直显示"全选"、点它只是把可见项**再选一遍**,
-    ///   用户根本取消不掉(2026-09-30 在历史页踩过并修掉, 当时收藏页用的是同一个写法)。
+    /// 基数必须是可见项(TotalCount), 不能是 SelectionSource.Count: 一旦有条目
+    /// 被全局屏蔽或被本页搜索筛掉, SelectedCount 就永远追不平原集合的条数, 于是
+    /// AllSelected 恒为 false —— 按钮一直显示"全选"、点它只是把可见项再选一遍,
+    /// 根本取消不掉。
     /// </summary>
     public bool AllSelected => TotalCount > 0 && SelectedCount == TotalCount;
 
@@ -92,9 +90,9 @@ public abstract class VideoListSelectionViewModel : ObservableObject
     /// <summary>
     /// 全选按钮的文案。已全选时点它就是取消, 所以文案要跟着变。
     ///
-    /// ★ virtual: 收藏页改成页码分页之后,"全选"的基数只有**当前页**,
-    ///   文案必须说成"全选本页"(见 FavoritesViewModel.SelectAllText), 否则用户会以为
-    ///   选了整个收藏夹。历史/稍后再看仍是无限滚动, 沿用这里的默认文案。
+    /// virtual: 收藏页改成页码分页之后,"全选"的基数只有当前页,
+    /// 文案必须说成"全选本页"(见 FavoritesViewModel.SelectAllText), 否则会以为
+    /// 选了整个收藏夹。历史/稍后再看仍是无限滚动, 沿用这里的默认文案。
     /// </summary>
     public virtual string SelectAllText => AllSelected ? "取消全选" : "全选";
 
@@ -130,11 +128,11 @@ public abstract class VideoListSelectionViewModel : ObservableObject
     /// <summary>
     /// 批量增删集合期间**压住逐条的选择态刷新**, 整批结束后统一报一次。
     ///
-    /// ★ 为什么需要(2026-11-28 历史页搜索卡顿): 分页追加是一次一条 Add,
-    ///   每次都会走 <see cref="OnSourceChanged"/> → <see cref="RaiseSelection"/>,
-    ///   而 RaiseSelection 要枚举可见项、发 6 个派生属性 + 子类的搜索计数 ——
-    ///   一页 30 条就是 30 遍全表扫描; 深翻 10 页叠加起来就是肉眼可见的卡顿。
-    ///   压成"整页一次"之后, 结果与逐条通知完全一致, 只是少了中间态。
+    /// 为什么需要: 分页追加是一次一条 Add,
+    /// 每次都会走 <see cref="OnSourceChanged"/> → <see cref="RaiseSelection"/>,
+    /// 而 RaiseSelection 要枚举可见项、发 6 个派生属性 + 子类的搜索计数 ——
+    /// 一页 30 条就是 30 遍全表扫描, 深翻多页叠加起来就是肉眼可见的卡顿。
+    /// 压成"整页一次"之后, 结果与逐条通知完全一致, 只是少了中间态。
     /// </summary>
     protected void RunBulkSourceEdit(Action action)
     {

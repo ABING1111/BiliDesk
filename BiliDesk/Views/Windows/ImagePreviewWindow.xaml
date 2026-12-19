@@ -13,30 +13,25 @@
         TextOptions.TextFormattingMode="Display">
 
     <!--
-        图片查看器(2026-12-12 重写)。
+        图片查看器。
 
         窗口形态: WindowStyle=None + WindowChrome。顶栏 44px 既能拖动/双击还原, 又不占一行
-        系统标题栏; 关闭键是自绘的(系统按钮全关掉了)。仍保持"独立非模态窗"——
-        调用方(MediaActions.ShowImage)一行都不用改。
+        系统标题栏; 关闭键是自绘的(系统按钮全关掉了)。仍保持"独立非模态窗"。
+        没有 WindowChrome 时 FluentWindow 会补回 WS_CAPTION, 顶上就多一条系统标题栏,
+        与浮在画面上的关闭键叠成两个 ✕。WindowChrome 把非客户区压成 0, 自绘顶栏接管拖动与双击最大化。
 
-        ★★★ 窗口大小/位置记忆(2026-12-13, 用户报"每次打开都是全屏, 不记忆大小"):
-          这里**不再写** WindowState="Maximized"。窗口默认以 1120×760 常规尺寸居中打开,
-          之后按关闭时的几何与最大化状态恢复 —— 规则与播放器/主界面同一套
-          (见 ImagePreviewWindow.xaml.cs 的"窗口几何记忆"一节与 Helpers/PlayerWindowPlacement)。
-          ★ 别再把 WindowState 写回来: 那会让"记住的大小"永远被最大化覆盖。
+        窗口大小/位置记忆: 不写 WindowState="Maximized"。窗口默认以 1120×760 常规尺寸居中打开,
+        之后按关闭时的几何与最大化状态恢复 —— 规则与播放器/主界面同一套
+        (见 ImagePreviewWindow.xaml.cs 的"窗口几何记忆"一节与 Helpers/PlayerWindowPlacement)。
+        别再把 WindowState 写回来: 那会让"记住的大小"永远被最大化覆盖。
 
-        ★ 为什么用 WindowChrome 而不是保留系统标题栏: 查看器要的是"画面占满窗口"。
-          没有 WindowChrome 时 FluentWindow 会补回 WS_CAPTION, 顶上就多一条系统标题栏,
-          与浮在画面上的关闭键叠成两个 ✕(旧版踩过一次)。WindowChrome 把非客户区压成 0,
-          自绘顶栏接管拖动与双击最大化。
+        画面外的深色底与"当前图的模糊铺底"都在 ImageHost 里: 仅当有图时显示, 不额外下载,
+        由代码把当前位图缩到 ~96px 再套 BlurEffect(与动态单图的模糊铺底同一个套路)。
 
-        ★ 画面外的深色底与"当前图的模糊铺底"都在 ImageHost 里: 仅当有图时显示, 不额外下载,
-          由代码把当前位图缩到 ~96px 再套 BlurEffect(与动态单图的模糊铺底同一个套路)。
-
-        ★★★ 浅色模式(2026-12-19): 整窗配色全部走 `ImageViewer*` 色板键(见 Themes/Colors.*.xaml),
-          由 ThemeService 的覆盖字典按「图片查看器主题」(跟随应用主题/深色/浅色)切换。
-          别再写死深色字面量 —— 浅色下会变成浅底上的浅字。顶栏渐变是渐变笔刷不参与换色,
-          由代码在 ApplyViewerTheme 里按当前查看器配色选用 ViewerTopBarDark/LightBrush。
+        浅色模式: 整窗配色全部走 `ImageViewer*` 色板键(见 Themes/Colors.*.xaml),
+        由 ThemeService 的覆盖字典按「图片查看器主题」(跟随应用主题/深色/浅色)切换。
+        不写死深色字面量 —— 浅色下会变成浅底上的浅字。顶栏渐变是渐变笔刷不参与换色,
+        由代码在 ApplyViewerTheme 里按当前查看器配色选用 ViewerTopBarDark/LightBrush。
     -->
 
     <shell:WindowChrome.WindowChrome>
@@ -49,7 +44,7 @@
         <!--
             顶栏渐变: 压在任意亮度照片上都能托住标题与窗口按钮。
             渐变不参与 ThemeService 的换色(只收纯色), 由代码按当前查看器配色选用其中一支。
-            深色档 = 原来的黑色渐隐; 浅色档 = 从画布色 #F3F3F3 渐隐到透明。
+            深色档 = 黑色渐隐; 浅色档 = 从画布色 #F3F3F3 渐隐到透明。
         -->
         <LinearGradientBrush x:Key="ViewerTopBarDarkBrush" StartPoint="0,0" EndPoint="0,1">
             <GradientStop Color="#B3000000" Offset="0" />
@@ -62,11 +57,10 @@
 
         <!--
             查看器专用按钮: 前景/悬停底全部走 ImageViewer* 色板键, 跟随查看器主题(深色=白字, 浅色=深字)。
-            ★ Focusable=False: 点完按钮之后 ←→ 仍要落到窗口的 OnKey 上,
-              否则按钮会抢走方向键做焦点导航。
-            ★ ContentPresenter.Resources 里那段 Style 补丁**必须保留**: 全局隐式 TextBlock 样式
-              带 Foreground setter, 会压过 TextElement.Foreground 的继承, 字符串内容会变成深色
-              (项目里 IconButtonStyle 的同款坑)。这里把它按 BasedOn=Null 摘掉, 内容只继承按钮前景色。
+            Focusable=False: 点完按钮之后 ←→ 仍要落到窗口的 OnKey 上, 否则按钮会抢走方向键做焦点导航。
+            ContentPresenter.Resources 里那段 Style 补丁必须保留: 全局隐式 TextBlock 样式
+            带 Foreground setter, 会压过 TextElement.Foreground 的继承, 字符串内容会变成深色
+            (项目里 IconButtonStyle 的同款坑)。这里把它按 BasedOn=Null 摘掉, 内容只继承按钮前景色。
         -->
         <Style x:Key="ViewerButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
@@ -124,7 +118,7 @@
         </Style>
 
         <!-- 工具条分组: 胶囊底跟随查看器主题(深色 #CC1B1B1B 不透明底 / 浅色白底 + 细描边)。
-             ★ Padding 2,0 + 1px 描边 = 原来的 3,1 外尺寸, 深色档观感与尺寸都不变。 -->
+             Padding 2,0 + 1px 描边 = 3,1 的外尺寸, 深色档观感与尺寸不变。 -->
         <Style x:Key="ViewerGroupStyle" TargetType="Border">
             <Setter Property="Background" Value="{DynamicResource ImageViewerGroupBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource ImageViewerGroupBorderBrush}" />
@@ -237,11 +231,11 @@
                        FontSize="{DynamicResource Fs130}"
                        TextTrimming="CharacterEllipsis" />
 
-            <!-- 最小化 / 最大化(还原) / 关闭(2026-12-15 用户要求补上最小化和最大化)。
+            <!-- 最小化 / 最大化(还原) / 关闭。
                  三颗都是 44×44 的方形悬停块, 与顶栏同高; 每个都要显式
                  IsHitTestVisibleInChrome —— 顶栏被 WindowChrome 当成拖动条, 漏了就是"点了没反应"。
                  图标用 Segoe Fluent 的窗口控制字形(与系统按钮同一套观感), 颜色跟查看器主题走。
-                 ★ 查看器主题切换按钮不在这里, 在底部工具条最后一组(2026-12-19 用户要求挪到地下控制栏)。 -->
+                 查看器主题切换按钮在底部工具条最后一组。 -->
             <StackPanel Orientation="Horizontal"
                         HorizontalAlignment="Right" VerticalAlignment="Top">
                 <Button x:Name="MinimizeButton"
@@ -279,11 +273,9 @@
 
         <!--
             底部工具条: 四组; 窄窗自动折行。
-            ★★★ 2026-12-13 用户要求"去掉下方功能组件背后的黑色阴影背景":
-              这里原来还有一层 `Background="#A6000000"` 的通栏半透明黑带, 横贯整个窗口底部,
-              在图片下方压出一条明显的深色横条。**已删除**, 底部现在只剩每组自己的深色胶囊块。
-              可读性由 ViewerGroupStyle 的 #CC1B1B1B 圆角底保证 —— 压在浅色照片上照样读得出来。
-            ★ 别把 Background 加回来: 那正是用户要求去掉的那条黑带。
+            底部不再有通栏半透明黑带(`Background="#A6000000"`), 只剩每组自己的深色胶囊块;
+            可读性由 ViewerGroupStyle 的 #CC1B1B1B 圆角底保证 —— 压在浅色照片上照样读得出来。
+            别把通栏 Background 加回来。
         -->
         <Border VerticalAlignment="Bottom" Padding="10,8,10,10">
             <WrapPanel HorizontalAlignment="Center" Orientation="Horizontal">
@@ -385,11 +377,11 @@
                     </StackPanel>
                 </Border>
 
-                <!-- 查看器主题切换(2026-12-19): 太阳/月亮, 与播放器顶栏同款(字形实测: E706 太阳 / E708 月亮,
-                     E70B 是一页折角纸别用)。点击写显式 Light/Dark 并落盘; 图标画**当前状态**。
-                     ★ 位置: 底部工具条最后一组(用户要求从顶栏挪到"地下控制栏"), 窄窗随整条自动折行。
-                     ★ 图标前景走 ImageViewerIconBrush 且写在显式 TextBlock 上 —— 全局隐式 TextBlock 样式带
-                       Foreground setter, 改 Button.Foreground 对字形无效(项目里反复踩的坑)。 -->
+                <!-- 查看器主题切换: 太阳/月亮, 与播放器顶栏同款(字形: E706 太阳 / E708 月亮,
+                     E70B 是一页折角纸别用)。点击写显式 Light/Dark 并落盘; 图标画当前状态。
+                     位置: 底部工具条最后一组, 窄窗随整条自动折行。
+                     图标前景走 ImageViewerIconBrush 且写在显式 TextBlock 上 —— 全局隐式 TextBlock 样式带
+                     Foreground setter, 改 Button.Foreground 对字形无效(项目里反复踩的坑)。 -->
                 <Border Style="{StaticResource ViewerGroupStyle}">
                     <Button x:Name="BtnViewerTheme"
                             Style="{StaticResource ViewerIconButtonStyle}"

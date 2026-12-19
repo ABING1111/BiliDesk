@@ -40,7 +40,7 @@ public class InverseBoolConverter : IValueConverter
 }
 
 /// <summary>
-/// bool → 折叠箭头角度(2026-10-31 关注直播看板用): true=0°(向下), false=180°(向上)。
+/// bool → 折叠箭头角度(关注直播看板用): true=0°(向下), false=180°(向上)。
 /// 不直接绑 RotateTransform 的双向转换, 单向就够 —— 折叠态只由 ViewModel 一个地方写。
 /// </summary>
 public class BoolToAngleConverter : IValueConverter
@@ -95,11 +95,11 @@ public class InverseBoolToCollapsedConverter : IValueConverter
 /// <summary>
 /// 十六进制颜色字符串 => SolidColorBrush(番剧角标: 大会员粉 #FB7299 / 出品蓝 #00C0FF …)。
 ///
-/// ★ 为什么不用 XAML 里的 <c>{Binding BadgeColor}</c> 直接喂给 Background:
-///   Brush 可以用类型转换器从 "#FB7299" 这样的字符串构造, 但**转换失败时抛的是
-///   运行时异常而不是绑定错误**, 而且是空值时才炸 —— 角标底色恰好经常是空的
-///   (接口有时只给 badge 文字不给 badge_info), 于是整个列表渲染直接崩掉。
-///   转换器把"解析不了"降级成 fallback 颜色, 比让绑定去抛异常稳得多。
+/// 为什么不用 XAML 里的 <c>{Binding BadgeColor}</c> 直接喂给 Background:
+/// Brush 可以用类型转换器从 "#FB7299" 这样的字符串构造, 但转换失败时抛的是
+/// 运行时异常而不是绑定错误, 而且空值时才炸 —— 角标底色恰好经常是空的
+/// (接口有时只给 badge 文字不给 badge_info), 于是整个列表渲染直接崩掉。
+/// 转换器把"解析不了"降级成 fallback 颜色, 比让绑定去抛异常稳得多。
 ///
 /// 参数写法: <c>"#FB7299"</c> 作为参数给回退色; 解析不了就用它, 也不给就用参数里的默认值。
 /// </summary>
@@ -141,12 +141,12 @@ public class HexToBrushConverter : IValueConverter
 /// 参数写法：<c>"Compact=2|4"</c> —— 前半段是"当值等于 Compact 时用 2"，`|` 后面是其余档位的值。
 /// 反过来写（"其它档位=4，Compact=2"）也能用，只要把 <c>Compact=2</c> 放前半段。
 ///
-/// ★ 为什么不能改用 <c>ObjectAnimationUsingKeyFrames</c> 去动 <c>Columns</c>：
-///   <c>DiscreteObjectKeyFrame.Value</c> 的声明类型是 **object**，XAML 里的字面量 <c>2</c> 会被解析成
-///   **字符串 "2"**（没有目标类型可供转换）。动画算出的当前值因此是 string，而
-///   <c>UniformGrid.Columns</c> 带 ValidateValueCallback，直接拒收 ⇒ 运行时
-///   AnimationException「应用于"Columns"属性的动画计算"2"的当前值，而该值不是此属性的有效值」，
-///   整个窗口被拖崩（2026-09-30 实测）。绑定走的是正常的类型转换，没有这个问题。
+/// 为什么不能改用 <c>ObjectAnimationUsingKeyFrames</c> 去动 <c>Columns</c>：
+/// <c>DiscreteObjectKeyFrame.Value</c> 的声明类型是 object，XAML 里的字面量 <c>2</c> 会被解析成
+/// 字符串 "2"（没有目标类型可供转换）。动画算出的当前值因此是 string，而
+/// <c>UniformGrid.Columns</c> 带 ValidateValueCallback，直接拒收 ⇒ 运行时
+/// AnimationException「应用于"Columns"属性的动画计算"2"的当前值，而该值不是此属性的有效值」，
+/// 整个窗口被拖崩。绑定走的是正常的类型转换，没有这个问题。
 /// </summary>
 public class WidthClassToValueConverter : IValueConverter
 {

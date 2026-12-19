@@ -11,7 +11,7 @@ namespace BiliDesk.Helpers;
 /// 惯用法(SettingsStore.WriteAtomic / SessionManager.Save / PlaybackProgressService),
 /// 临时文件名还各不相同(固定 .tmp 会并发互踩), 收敛到一个入口。
 ///
-/// ★ 临时名带唯一后缀: 两个线程同时写同一个目标(如 SettingsStore 的后台写与退出 Flush)
+/// 临时名带唯一后缀: 两个线程同时写同一个目标(如 SettingsStore 的后台写与退出 Flush)
 ///   用同一个 .tmp 名会互相覆盖; 唯一后缀 + finally 清残留, 互踩与垃圾文件都不会有。
 /// </summary>
 public static class AtomicFile

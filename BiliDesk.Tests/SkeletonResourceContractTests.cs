@@ -9,7 +9,7 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 骨架屏(2026-12-13)的 **XAML 文本契约**测试。
+/// 骨架屏的 XAML 文本契约测试。
 ///
 /// 这套功能里有一批约束是"写错了不会报错、只会静默失效"的:
 ///   · 笔刷键只加在浅色里, 深色主题下 DynamicResource 查不到键 → **不报错**, 回落成透明,
@@ -64,9 +64,9 @@ public class SkeletonResourceContractTests
     [Fact]
     public void 三个骨架笔刷在浅色与深色里都定义了()
     {
-        // ★ 这是本套最容易漏的一处: 只往 Colors.Light.xaml 里加键, 深色主题下
-        //   {DynamicResource SkeletonBaseBrush} 查不到 → WPF 静默回落成透明,
-        //   骨架在深色模式下**整个消失**, 而且没有任何警告。
+        // 这是本套最容易漏的一处: 只往 Colors.Light.xaml 里加键, 深色主题下
+        // {DynamicResource SkeletonBaseBrush} 查不到 → WPF 静默回落成透明,
+        // 骨架在深色模式下整个消失, 而且没有任何警告。
         var light = ReadTheme("Colors.Light.xaml");
         var dark = ReadTheme("Colors.Dark.xaml");
 
@@ -80,8 +80,8 @@ public class SkeletonResourceContractTests
     [Fact]
     public void 骨架笔刷不参与材质覆盖()
     {
-        // ★ 理由同 PlaceholderBrush: 骨架块是"内容还没来"的占位, 它必须保持一个中性的灰度。
-        //   一旦被亚克力/云母的覆盖色染上, 它就会和底下的真实卡片糊成一片, 反而看不出在加载。
+        // 理由同 PlaceholderBrush: 骨架块是"内容还没来"的占位, 它必须保持一个中性的灰度。
+        // 一旦被亚克力/云母的覆盖色染上, 它就会和底下的真实卡片糊成一片, 反而看不出在加载。
         var theme = File.ReadAllText(Path.Combine(RepoRoot, "BiliDesk", "Helpers", "ThemeService.cs"));
         var surfaceKeys = ExtractSurfaceKeys(theme);
         Assert.NotEmpty(surfaceKeys);
@@ -120,8 +120,8 @@ public class SkeletonResourceContractTests
     [Fact]
     public void 骨架XAML里不写字号字面量()
     {
-        // ★ 项目约定: 字号一律走 {DynamicResource FsN}, 由 UiTextScale 在运行时写值。
-        //   骨架里其实不该有文字, 但一旦有人往里加"加载中…", 写死的 FontSize 就不会跟着缩放。
+        // 项目约定: 字号一律走 {DynamicResource FsN}, 由 UiTextScale 在运行时写值。
+        // 骨架里其实不该有文字, 但一旦有人往里加"加载中…", 写死的 FontSize 就不会跟着缩放。
         foreach (var (_, name, text) in SkeletonXaml())
             Assert.False(Regex.IsMatch(text, @"\bFontSize\s*=\s*"""), $"{name} 里出现了 FontSize 字面量");
     }
@@ -129,8 +129,8 @@ public class SkeletonResourceContractTests
     [Fact]
     public void 骨架XAML里不含文字节点()
     {
-        // ★ 骨架屏的意义是"还没有内容", 往占位块里写"加载中…"会把灰度版式变成一块真的提示条,
-        //   既挡住了它本来要模拟的布局, 又和页面自己的文案重复。
+        // 骨架屏的意义是"还没有内容", 往占位块里写"加载中…"会把灰度版式变成一块真的提示条,
+        // 既挡住了它本来要模拟的布局, 又和页面自己的文案重复。
         foreach (var (_, name, text) in SkeletonXaml())
             Assert.False(Regex.IsMatch(text, @"<TextBlock\b"), $"{name} 里出现了 TextBlock");
     }
@@ -144,11 +144,10 @@ public class SkeletonResourceContractTests
     }
 
     /// <summary>
-    /// ★★★ 回归(2026-12-13): 页面里**不能**直接给 SkeletonHost 写 Height。
+    /// 回归: 页面里不能直接给 SkeletonHost 写 Height。
     ///
     /// 显隐开关是内层 RootLayer(见 SkeletonHost.xaml 的说明), 外层的 Height 与显隐无关 ——
-    /// 于是骨架收起后那块高度仍然占着。踩到的具体症状: 我的页「收藏夹」在标题与卡片之间
-    /// 空出近 300px, 卡片被顶到窗口最底下。
+    /// 于是骨架收起后那块高度仍然占着, 会在标题与卡片之间空出一大块。
     /// 流内要定高请用 FillHeight(它落在 RootLayer 上)。
     /// </summary>
     [Fact]
@@ -182,9 +181,9 @@ public class SkeletonResourceContractTests
     }
 
     /// <summary>
-    /// ★★★ 回归(2026-12-14): 动态页必须同时保留**整页骨架**与**内容区局部骨架**两层。
+    /// 回归: 动态页必须同时保留整页骨架与内容区局部骨架两层。
     ///
-    /// 用户报"选 UP 主时画面突然空白一下再刷新"的根因是这两件事被合并成了一个判据:
+    /// 两者被合并成一个判据时, 选 UP 主会画面突然空白一下再刷新:
     /// 切选择的 reset 分支先清空集合再请求, 于是"内容为 0"同时成立 ⇒ 整页骨架 + 主体整块
     /// Collapsed。修法是把两者拆开(ShowSkeleton 只管首屏 / ShowFeedSwitching 管换内容),
     /// 所以这里钉住: 两个绑定都要在, 谁被删掉或合并回去, 这条立刻红。
@@ -204,15 +203,14 @@ public class SkeletonResourceContractTests
     }
 
     /// <summary>
-    /// ★★★ 回归(2026-12-14): 动态卡的骨架必须与 DynamicCard **同构**。
+    /// 回归: 动态卡的骨架必须与 DynamicCard 同构。
     ///
-    /// 用户报"骨架屏与动态卡的实际位置不符, 加载出来很割裂": 上一轮的局部骨架借的是通用
-    /// SkeletonKind.ListRow(头像 + 三条线, 高 84), 而真实动态卡是"卡片外壳 + 整宽 16:9 封面"
-    /// 的高卡(300~500)。两者一屏能铺的数量差五六倍, 骨架消失瞬间高度骤变。
+    /// 通用 SkeletonKind.ListRow(头像 + 三条线, 高 84)与真实动态卡(卡片外壳 + 整宽 16:9 封面,
+    /// 高 300~500)一屏能铺的数量差五六倍, 骨架消失瞬间高度骤变。
     ///
-    /// ★ 这里做**双向**断言(真实卡与骨架卡各自都要有那几条度量): 任何一边改了度量,
-    ///   这条立刻红, 逼着两边一起改 —— 只查一边的话, 改 DynamicCard 的 Padding 时
-    ///   骨架会静默偏几个像素, 那种偏差没人会在代码评审里发现, 只会在真机上"看着别扭"。
+    /// 这里做双向断言(真实卡与骨架卡各自都要有那几条度量): 任何一边改了度量,
+    /// 这条立刻红, 逼着两边一起改 —— 只查一边的话, 改 DynamicCard 的 Padding 时
+    /// 骨架会静默偏几个像素, 很难在代码评审里发现。
     /// </summary>
     [Fact]
     public void 动态卡骨架与真实动态卡度量一致()
@@ -248,7 +246,7 @@ public class SkeletonResourceContractTests
     }
 
     /// <summary>
-    /// ★★★ 回归(2026-12-14): 动态页的局部骨架**不许**退回通用的列表行版式。
+    /// 回归: 动态页的局部骨架不许退回通用的列表行版式。
     ///
     /// FollowViewModel 依赖一堆 Svc.* 静态单例, 没法直接 new 出来断言属性值,
     /// 所以这里对源码做文本断言 —— 与上面几条"把 XAML 当文本对一遍"是同一个思路。
@@ -259,8 +257,8 @@ public class SkeletonResourceContractTests
         var vm = File.ReadAllText(Path.Combine(
             RepoRoot, "BiliDesk", "ViewModels", "FollowViewModel.cs"));
 
-        // ★ 只抓 FeedSkeletonKind 那一行: 文件里的注释会提到 ListRow(讲历史原因),
-        //   整文件 Contains 会被自己的注释绊倒。
+        // 只抓 FeedSkeletonKind 那一行: 文件里的注释会提到 ListRow(讲历史原因),
+        // 整文件 Contains 会被自己的注释绊倒。
         var kindLine = Regex.Match(vm, @"FeedSkeletonKind\s*=>[^;]+;");
         Assert.True(kindLine.Success, "FollowViewModel 里找不到 FeedSkeletonKind 的表达式");
         Assert.Contains("SkeletonKind.DynamicCard", kindLine.Value);

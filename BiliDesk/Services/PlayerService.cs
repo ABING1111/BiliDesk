@@ -18,7 +18,7 @@ public class PlayerService
     /// <summary>
     /// 播放器窗口的"存在/播放状态/标题"发生了变化。
     /// 主窗口右下角的「播放页」按钮订阅它来显示/隐藏自己、启停声波律动。
-    /// ★ 事件只在 UI 线程发: 值来自 PlayerWindow 的 UI 派发体, 订阅方可以直接摸控件。
+    /// 事件只在 UI 线程发: 值来自 PlayerWindow 的 UI 派发体, 订阅方可以直接摸控件。
     /// </summary>
     public event Action? StateChanged;
 
@@ -58,22 +58,22 @@ public class PlayerService
     /// <summary>
     /// 播放视频(复用窗口)。
     ///
-    /// ★ <paramref name="bangumi"/>: 番剧选集页把整季分集表带进来(2026-11-19)。
-    ///   播放器据此在信息栏里给出「选集」入口与"播完自动下一集"。
-    ///   普通视频传 null ⇒ 自动清掉上一个番剧的选集上下文。
-    /// ★ <paramref name="page"/>: 链接里带 <c>?p=N</c> 时指定分P 序号(2026-12-13)。
-    ///   0 = 默认第一个 P。
+    /// <paramref name="bangumi"/>: 番剧选集页把整季分集表带进来。
+    /// 播放器据此在信息栏里给出「选集」入口与"播完自动下一集"。
+    /// 普通视频传 null ⇒ 自动清掉上一个番剧的选集上下文。
+    /// <paramref name="page"/>: 链接里带 <c>?p=N</c> 时指定分P 序号。
+    /// 0 = 默认第一个 P。
     /// </summary>
     public void PlayVideo(string bvid, string? title = null, BiliDesk.Models.BangumiPlaylist? bangumi = null,
         int page = 0)
         => Play(title, win => win.PlayVideo(bvid, bangumi, page));
 
     /// <summary>
-    /// 「播放全部」(2026-12-06): 按给定顺序连续播放整份清单。
+    /// 「播放全部」: 按给定顺序连续播放整份清单。
     ///
-    /// ★ 视频列表由页面构造(见 <see cref="Helpers.PlayAllQueue"/>), 这里只负责
-    ///   复用播放器窗口并把整份队列递进去。起播第一条, 之后由播放器内部的强制连播队列
-    ///   依次接上(不受「自动连播」开关影响, 见 PlayerWindow.Autoplay.cs)。
+    /// 视频列表由页面构造(见 <see cref="Helpers.PlayAllQueue"/>), 这里只负责
+    /// 复用播放器窗口并把整份队列递进去。起播第一条, 之后由播放器内部的强制连播队列
+    /// 依次接上(不受「自动连播」开关影响, 见 PlayerWindow.Autoplay.cs)。
     /// </summary>
     public void PlayAll(IReadOnlyList<VideoItem> videos)
     {
@@ -83,7 +83,7 @@ public class PlayerService
     }
 
     /// <summary>
-    /// 播放视频并**定位到某条评论**(消息页卡片里点「回复」时用, 2026-12-04)。
+    /// 播放视频并定位到某条评论(消息页卡片里点「回复」时用)。
     /// 播放器起播后会自动切到评论页、找到这条评论并弹出回复输入框。
     /// </summary>
     /// <param name="commentRpid">要定位/回复的那条评论 rpid</param>
@@ -100,7 +100,7 @@ public class PlayerService
 
     /// <summary>
     /// 播放本地文件(离线缓存页用)。同样复用播放器窗口, 只是走"本地文件"分支:
-    /// 不查接口、不上报历史; 若下载时保存了弹幕/字幕/分轨音轨, 会一并加载(2026-12-13)。
+    /// 不查接口、不上报历史; 若下载时保存了弹幕/字幕/分轨音轨, 会一并加载。
     /// </summary>
     public void PlayLocalFile(string path, string? title = null)
         => Play(title, win => win.PlayLocalFile(path));
@@ -115,7 +115,7 @@ public class PlayerService
     /// <summary>
     /// 把已有播放器叫回前台(「播放页」按钮的唯一动作)。
     /// 最小化 → 还原; 被别的窗口盖住 → Activate + SetForegroundWindow。
-    /// ★ 只在用户点击这类前台手势里调用, 不做任何轮询/抢焦点。
+    /// 只在用户点击这类前台手势里调用, 不做任何轮询/抢焦点。
     /// </summary>
     public void ActivateCurrent()
     {
@@ -141,13 +141,11 @@ public class PlayerService
     /// <summary>
     /// 三种播放入口的共同外壳: 取(或新建)播放器窗口 → 交给具体分支起播 → 设标题。
     ///
-    /// 差别只在"起播那一行", 以前三个方法把取窗口、判空、设标题各连同它抄了一遍。
-    /// 复用闸门(<see cref="GetOrCreateWindow"/>)是这里最要紧的部分, 抄三份意味着
-    /// 改它要同步改三处, 漏一处的表现是"某个入口不走复用逻辑"(点了视频又立刻退出)。
+    /// 复用闸门(<see cref="GetOrCreateWindow"/>)是这里最要紧的部分, 集中在这一处,
+    /// 避免某个入口漏掉复用逻辑(点了视频又立刻退出)。
     ///
-    /// 注: 三个入口以前都带一个 <c>coverUrl</c> 参数并由 4 处调用点传进来, 但**从来没用过**
-    /// —— 窗口标题只用到 title。已删除, 别再加回来: 一个从不参与行为的参数会让人以为
-    /// 播放器拿得到封面(比如想据此设置窗口图标), 而实际什么也没发生。
+    /// 入口不再带 <c>coverUrl</c> 参数: 窗口标题只用到 title, 那个参数从不参与行为,
+    /// 会让人误以为播放器拿得到封面。别再加回来。
     /// </summary>
     private void Play(string? title, Action<PlayerWindow> start)
     {
@@ -189,7 +187,7 @@ public class PlayerService
         }
 
         // 播放/暂停变化 → 转发给主窗口的「播放页」按钮。
-        // ★ 旧窗口晚到的事件不能影响新窗口: 所有出口都再确认一次引用。
+        // 旧窗口晚到的事件不能影响新窗口: 所有出口都再确认一次引用。
         win.PlaybackStateChanged += () =>
         {
             if (ReferenceEquals(_window, win)) StateChanged?.Invoke();

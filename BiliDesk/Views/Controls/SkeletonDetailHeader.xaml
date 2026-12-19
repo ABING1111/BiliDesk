@@ -3,10 +3,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Focusable="False" IsHitTestVisible="False"
              HorizontalAlignment="Stretch">
-    <!-- ===== 详情页头的骨架(2026-12-13): 番剧详情 =====
+    <!-- ===== 详情页头的骨架: 番剧详情 =====
          与 BangumiPage 顶部同构: 180×240 竖版海报 + 右侧标题两行 + 三枚信息 chip。
-         ★ 海报尺寸 180×240 是硬编码的, 与 BangumiPage.xaml 里那个 Border 完全一致 ——
-           详情页头不是卡片墙, 没有 ItemWidth/CoverHeight 可继承。改那边要改这边。 -->
+         海报尺寸 180×240 是硬编码的, 与 BangumiPage.xaml 里那个 Border 完全一致 ——
+         详情页头不是卡片墙, 没有 ItemWidth/CoverHeight 可继承。改那边要改这边。 -->
     <Grid Margin="36,28,36,0">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />

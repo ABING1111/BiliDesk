@@ -8,11 +8,11 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 「并发试多条路径, 取最先成功的一条」(2026-11-20)。
+/// 「并发试多条路径, 取最先成功的一条」。
 ///
-/// ★ 这里锁住的是**并发收尾**的契约, 它才是这段代码真正的坑:
-///   胜出者之外那些"也连上了"的结果必须被释放, 否则每进一次直播间漏一个 WebSocket。
-///   用假委托 + 计数验, 比真连 B 站可靠得多。
+/// 这里锁住的是并发收尾的契约, 它才是这段代码真正的坑:
+/// 胜出者之外那些"也连上了"的结果必须被释放, 否则每进一次直播间漏一个 WebSocket。
+/// 用假委托 + 计数验, 比真连 B 站可靠得多。
 /// </summary>
 public class FirstSuccessRaceTests
 {
@@ -120,8 +120,8 @@ public class FirstSuccessRaceTests
     [Fact]
     public async Task 两个几乎同时成功_只留一个_另一个被释放()
     {
-        // ★ 这是最容易漏的一条: 两次握手都在取消信号到达前完成了。
-        //   不释放的话, 那个多余的 WebSocket 就永远悬着了。
+        // 这是最容易漏的一条: 两次握手都在取消信号到达前完成了。
+        // 不释放的话, 那个多余的 WebSocket 就永远悬着了。
         var created = new List<Conn>();
         var discarded = new List<Conn>();
 

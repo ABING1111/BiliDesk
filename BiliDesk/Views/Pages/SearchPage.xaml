@@ -7,36 +7,29 @@
              PreviewMouseDown="OnPagePreviewMouseDown">
     <Grid>
         <!-- ===== 左上角筛选行(与搜索框同一行): 可折叠类别胶囊 + 可折叠排序圆 =====
-             2026-12-04 用户要求: 放回左上角与搜索框同行, 「综合排序 / 最新发布」默认收起成一颗圆钮
-             (参考设置页那颗可折叠搜索, 见 controls:TabSortBox)。
-
-             ★ 排序默认收起的直接原因也是横向空间: 两枚排序 tab 展开有 166px 宽, 常驻的话
-               在 Medium 档必然压到搜索框上; 收起态只是一颗圆, 与类别胶囊并排刚好放得下。
-             ★ Panel.ZIndex=40(高于搜索卡的 31): 排序胶囊展开时**左缘不动、向右长**(与设置页那颗
-               搜索同一套约定, 类别胶囊不会被推歪)。展开后若右缘会撞到搜索框, 由 code-behind 把
-               搜索框整个藏起来(2026-12-04 用户要求"位置不够就隐藏搜索框"), 收起后原样放回;
-               只要展开后**不重叠**就不藏 —— 窗口足够宽(约 ≥1532)时搜索框保持显示。
-             ★ 类别仍然**不在搜索卡里**: 搜索卡要聚焦才展开, 类别必须常驻可见(2026-10-03 的要求)。
-             ★★ 2026-12-13 用户要求: "位置不够时, 把搜索分类也做成一个按钮而不是直接隐藏, 点击后展开。
-                展开位置不够就隐藏搜索框"。所以类别胶囊不再被 Visibility=Collapsed 直接藏掉, 而是由
-                controls:KindTabsBox 收成一颗圆钮(IsCompact=True, 分类图标), 点击后宽度动画展开;
-                展开后若压到居中的搜索框, 同样由 code-behind 把搜索框藏起来
-                (见 UpdateSearchCardForExpandedCapsules)。窄档 / 较窄 Medium 都走这条路。
-             ★ 四类内容来自**完全不同的接口**(search_type=video / live_room / bangumi / bili_user),
-               切换时必须重搜一次 —— 由 VM 的 Kind setter 负责。
-               番剧这一档是 2026-10-11 用户要求加的; UP主 是 2026-11-06 修 issue #47 加的。
-             ★ 底色用 FrostedPanelBrush(磨砂浮层), 与历史 / 收藏 / 设置页的胶囊条同一形态。 -->
+             「综合排序 / 最新发布」默认收起成一颗圆钮(同设置页可折叠搜索, 见 controls:TabSortBox):
+             两枚排序 tab 展开有 166px 宽, 常驻会在 Medium 档压到搜索框上; 收起态只是一颗圆。
+             Panel.ZIndex=40(高于搜索卡的 31): 排序胶囊展开时左缘不动、向右长(类别胶囊不会被推歪)。
+             展开后若右缘会撞到搜索框, 由 code-behind 把搜索框整个藏起来, 收起后原样放回;
+             不重叠时不藏 —— 窗口足够宽(约 ≥1532)时搜索框保持显示。
+             类别不在搜索卡里(搜索卡要聚焦才展开, 类别必须常驻可见)。窄档/较窄 Medium 下
+             controls:KindTabsBox 把类别胶囊收成一颗圆钮(IsCompact=True, 分类图标), 点击后宽度动画展开,
+             而不是直接 Visibility=Collapsed 隐藏; 展开后压到居中的搜索框时同样由 code-behind 隐藏搜索框
+             (见 UpdateSearchCardForExpandedCapsules)。
+             各类内容来自完全不同的接口(search_type=video / live_room / bangumi / bili_user),
+             切换时必须重搜一次 —— 由 VM 的 Kind setter 负责; UP主 一档见 issue #47。
+             底色用 FrostedPanelBrush(磨砂浮层), 与历史 / 收藏 / 设置页的胶囊条同一形态。 -->
         <Grid HorizontalAlignment="Left" VerticalAlignment="Top" Margin="36,24,0,0" Panel.ZIndex="40">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <!-- ★ 与排序圆之间的 8px 写在胶囊自己的右外边距上(不写在排序圆左边): 窄档胶囊收起后
+            <!-- 与排序圆之间的 8px 写在胶囊自己的右外边距上(不写在排序圆左边): 窄档胶囊收起后
                  它的外边距不占位, 排序圆就贴到 x=36, 不会在左边凭空多出 8px。 -->
-            <!-- 类别胶囊(2026-12-13 起是控件 KindTabsBox): 全宽时就是原来那颗常驻胶囊,
-                 放不下时收成一颗圆钮、点击展开。磨砂底 + 投影 + 描边都在控件内部,
-                 与排序圆同一套(CapsuleShadowLayerStyle / CapsuleShadowEffect / TabCapsuleBorderBrush)。 -->
+            <!-- 类别胶囊(控件 KindTabsBox): 全宽时是常驻胶囊, 放不下时收成一颗圆钮、点击展开。
+                 磨砂底 + 投影 + 描边都在控件内部, 与排序圆同一套
+                 (CapsuleShadowLayerStyle / CapsuleShadowEffect / TabCapsuleBorderBrush)。 -->
             <controls:KindTabsBox x:Name="KindTabs" Grid.Column="0"
                                   VerticalAlignment="Center" Margin="0,0,8,0">
                 <controls:KindTabsBox.Tabs>
@@ -52,9 +45,8 @@
                                      Content="番剧" Margin="2,0,0,0"
                                      IsChecked="{Binding IsBangumiKind, Mode=TwoWay}"
                                      Click="OnKindTabClick" />
-                        <!-- 用户 / UP 主(2026-11-06 新增, issue #47):
-                             B 站网页版把"用户"单列一档, 程序里以前完全没有这一类 —— 按 UP 主名字搜索
-                             只能搜到 TA 的视频、搜不到账号本身。走 search_type=bili_user。 -->
+                        <!-- 用户 / UP 主(issue #47): 按 UP 主名字搜索需要能搜到账号本身,
+                             而不只是 TA 的视频。走 search_type=bili_user。 -->
                         <RadioButton GroupName="SearchKind" Style="{StaticResource SettingsTabStyle}"
                                      Content="UP主" Margin="2,0,0,0"
                                      IsChecked="{Binding IsUserKind, Mode=TwoWay}"
@@ -69,14 +61,12 @@
 
             <!-- 排序圆: 只在"已提交关键词的视频搜索"里出现(VM.ShowVideoSort) ——
                  直播间 / 番剧 / UP主 的接口没有排序参数, 没搜过关键词时也没有可排的结果。
-                 ★ 直径**由 code-behind 设成类别胶囊的实际高度**(见 SyncSortPillHeight), 与胶囊等高;
-                   不要在 XAML 里写死 / 用 MinHeight: 之前写死 46, 而胶囊实际只有 44.5,
-                   圆比胶囊大一圈, 用户一眼就看出来了(2026-12-04 反馈)。
-                 ★ 2026-11-29 曾按用户要求改成圆角 8 的矩形 chip, 2026-12-04 改成可折叠圆钮。
-                 ★ 外面这层 SortHost 是给"横向让位"用的: 极窄窗口里分类圆钮 + 排序圆也挤,
-                   这时把整颗圆让掉(排序优先级低于分类, 见 UpdateFilterRowVisibility)。
-                   ★★ 让位必须改**宿主**的 Visibility, 不能改 SortPill 自己的 —— 它的 Visibility
-                      绑着 VM.ShowVideoSort, 直接赋值会把绑定顶掉, 之后切类别就再也不变了。 -->
+                 直径由 code-behind 设成类别胶囊的实际高度(见 SyncSortPillHeight), 与胶囊等高;
+                 不要在 XAML 里写死 / 用 MinHeight, 否则圆会比胶囊(约 44.5)大一圈, 一眼就看出来。
+                 外面这层 SortHost 是给"横向让位"用的: 极窄窗口里分类圆钮 + 排序圆也挤,
+                 这时把整颗圆让掉(排序优先级低于分类, 见 UpdateFilterRowVisibility)。
+                 让位必须改宿主的 Visibility, 不能改 SortPill 自己的 —— 它的 Visibility
+                 绑着 VM.ShowVideoSort, 直接赋值会把绑定顶掉, 之后切类别就再也不变了。 -->
             <Grid x:Name="SortHost" Grid.Column="1" VerticalAlignment="Center">
                 <controls:TabSortBox x:Name="SortPill"
                                      Visibility="{Binding ShowVideoSort, Converter={StaticResource BoolToVis}}"
@@ -100,12 +90,12 @@
                            Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource Fs130}" />
             </StackPanel>
 
-            <!-- ===== 首屏骨架(2026-12-13) =====
-                 取代原来的居中转圈。三种结果版式各不相同, 所以按类别各铺一套:
+            <!-- ===== 首屏骨架 =====
+                 三种结果版式各不相同, 所以按类别各铺一套:
                  视频/直播 = 横封面卡墙, 番剧 = 竖封面海报墙, UP主 = 单行列表。
-                 ★ 外层 Visibility 复用 VM 里那三个**互斥**投影(IsVideoSearch / IsBangumiSearch /
-                   IsUserSearch) —— 与真实结果列表用的是同一组开关, 骨架与内容的版式天然对齐。
-                 ★ ShowSkeleton 自己已经包含 Searching, 这里不再叠一层。 -->
+                 外层 Visibility 复用 VM 里那三个互斥投影(IsVideoSearch / IsBangumiSearch /
+                 IsUserSearch) —— 与真实结果列表用的是同一组开关, 骨架与内容的版式天然对齐。
+                 ShowSkeleton 自己已经包含 Searching, 这里不再叠一层。 -->
             <controls:SkeletonHost Kind="Video" IsActive="{Binding ShowSkeleton}"
                                    Visibility="{Binding IsVideoSearch, Converter={StaticResource BoolToVis}}" />
             <controls:SkeletonHost Kind="Poster" IsActive="{Binding ShowSkeleton}"
@@ -165,11 +155,11 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
-                        <!-- 番剧结果(2026-10-11 新增)。
-                             ★ 用**海报卡 + Aspect=0.75**: 番剧封面是竖版, 套 16:9 的视频卡会被压扁。
-                             ★ 与上面那个列表是**两个 ItemsControl** 而不是靠模板切换 ——
-                               两者的 DataContext 类型就不同(BangumiItem vs VideoItem),
-                               一个 ItemTemplate 没法同时伺候两种。 -->
+                        <!-- 番剧结果。
+                             用海报卡 + Aspect=0.75: 番剧封面是竖版, 套 16:9 的视频卡会被压扁。
+                             与上面那个列表是两个 ItemsControl 而不是靠模板切换 ——
+                             两者的 DataContext 类型就不同(BangumiItem vs VideoItem),
+                             一个 ItemTemplate 没法同时伺候两种。 -->
                         <ItemsControl x:Name="BangumiResultsList"
                                       Visibility="{Binding IsBangumiSearch, Converter={StaticResource BoolToVis}}">
                             <ItemsControl.ItemsPanel>
@@ -185,10 +175,10 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
-                        <!-- ===== 用户 / UP 主结果(2026-11-06 新增, issue #47) =====
-                             ★ 单列列表而不是卡片墙: 搜索用户时是在"按名字找账号", 头像 + 名字 + 签名
-                               逐行扫比网格快; 与网页版「用户」分区也一致。
-                             ★ 每行自带点击 → 打开 UP 主主页(见 UserCard)。 -->
+                        <!-- ===== 用户 / UP 主结果(issue #47) =====
+                             单列列表而不是卡片墙: 搜索用户时是在"按名字找账号", 头像 + 名字 + 签名
+                             逐行扫比网格快; 与网页版「用户」分区也一致。
+                             每行自带点击 → 打开 UP 主主页(见 UserCard)。 -->
                         <ItemsControl ItemsSource="{Binding UserResults}"
                                       Visibility="{Binding IsUserSearch, Converter={StaticResource BoolToVis}}">
                             <ItemsControl.ItemsPanel>
@@ -230,21 +220,16 @@
         <controls:BottomLoadingCard IsActive="{Binding LoadingMore}" />
 
         <!-- ===== 搜索卡 =====
-             2026-09-26 用户要求: "搜索页的搜索改成主页那种样式, 但固定在正上方中间位置,
-             不会平移, 但有展开动画"。于是它和首页那张卡是**同一套视觉与同一套展开动作**, 差别只有两点:
-
+             与首页搜索卡同一套视觉与展开动作, 差别只有两点:
                ① 位置固定 —— HorizontalAlignment=Center + 上边距 16, 收起态就在正上方中间。
-                  **横向没有任何位移补偿**: 宽度 440→520 时布局自己会把它继续摆在正中
-                  (首页那张卡要从右上角"飞"过来, 才需要算平移量、才有关键帧那一堆推导)。
-                  ★ 2026-11-07: 窄档重叠问题不走"移动搜索框", 而是由根 Grid 的 Compact 状态
-                    直接收起左上角的分类标签栏(见文件开头), 搜索框位置在所有档位都不变。
-               ② 触发方式 —— 这里是**聚焦输入框**才展开(用户定), 首页是点一下那条灰框。
-
-             展开后露出的内容只有「搜索历史」(用户定): 页面原先那条独立的搜索历史条已经挪进来了,
-             所以整页只剩这一个搜索入口的样子, 不再有一排散在外面的词条。
-
-             结构上和首页一致 —— 外面这层 Border 只负责动画/布局(自己不画底色), 里面是两个分开的方框:
-               ① 搜索框(自带圆角底 + 聚焦粉色光晕); ② 内容框(白底细描边, 与搜索框隔开 10px)。 -->
+                  横向没有位移补偿: 宽度 440→520 时布局自己会把它继续摆在正中
+                  (首页那张卡要从右上角飞过来, 才需要算平移量)。
+                  窄档重叠不走"移动搜索框", 而是由根 Grid 的 Compact 状态收起左上角的分类标签栏
+                  (见文件开头), 搜索框位置在所有档位都不变。
+               ② 触发方式 —— 这里是聚焦输入框才展开, 首页是点一下那条灰框。
+             展开后露出的内容只有「搜索历史」与热搜, 整页只剩这一个搜索入口。
+             外面这层 Border 只负责动画/布局(自己不画底色), 里面是两个分开的方框:
+               ① 搜索框(自带圆角底); ② 内容框(白底细描边, 与搜索框隔开 10px)。 -->
         <Border x:Name="SearchCard" Panel.ZIndex="31"
                 HorizontalAlignment="Center" VerticalAlignment="Top"
                 Margin="0,16,0,0" Width="440" Height="48"
@@ -260,7 +245,7 @@
 
                 <!-- ===== ① 搜索框 ===== -->
                 <Grid Grid.Row="0">
-                    <!-- 聚焦提示 = 一圈粉色描边(2026-09-26 用户要求"去除光晕、增加粉色描边", 与首页一致)。
+                    <!-- 聚焦提示 = 一圈粉色描边(与首页一致)。
                          描边放在独立的 SearchInputRing 上, 不遮文字, 聚焦淡入、失焦淡出。 -->
                     <Border x:Name="SearchBoxBg" CornerRadius="10"
                             Background="{DynamicResource ControlFillDefaultBrush}" />
@@ -308,9 +293,8 @@
                 <!-- ===== ② 内容框(与搜索框分开的另一个方框, 隔开 10px) ===== -->
                 <!-- 默认 Hidden 而不是 Auto: 展开动画期间高度在变, Auto 会中途闪一下滚动条。
                      动画结束由代码切回 Auto(那时内容已按最终高度排好, 需要才出现)。 -->
-                <!-- ★ 底色用 FlyoutBackgroundBrush(恒不透明): 展开面板里是历史词条**正文**,
-                     亚克力下半透明底会把底下结果墙透上来糊字, 所以保持实色
-                     (2026-11-14 用户要求改回实色; 磨砂半透明档只给胶囊用)。 -->
+                <!-- 底色用 FlyoutBackgroundBrush(恒不透明): 展开面板里是历史词条正文,
+                     亚克力下半透明底会把底下结果墙透上来糊字, 所以保持实色(磨砂半透明档只给胶囊用)。 -->
                 <Border x:Name="SearchContentBox" Grid.Row="1" Margin="0,10,0,0" Opacity="0"
                         CornerRadius="10"
                         Background="{DynamicResource FlyoutBackgroundBrush}"
@@ -319,9 +303,9 @@
                                   VerticalScrollBarVisibility="Hidden"
                                   HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Margin="20,14,20,16">
-                            <!-- ===== 搜索类别已挪到页面左上角(2026-10-03), 卡内只留历史与热搜 ===== -->
+                            <!-- ===== 搜索类别已挪到页面左上角, 卡内只留历史与热搜 ===== -->
 
-                            <!-- ===== 搜索联想(2026-12-13) =====
+                            <!-- ===== 搜索联想 =====
                                  输入框有词时把「搜索历史」整段换掉: 两块都在容易让人不知道该点哪一块。
                                  条数/加载态/错误态都来自共享的 Svc.SearchSuggestions, 与首页搜索卡一致。 -->
                             <StackPanel x:Name="SuggestionPanel"
@@ -407,8 +391,7 @@
                             </Grid>
 
                             <!-- 词条: 用与首页搜索卡同款的 TagChipStyle(常态浅底 + 悬停加深一档),
-                                 右侧那个 ✕ 保持无底图标按钮 —— 原来是 SubtleButtonStyle + 一块矩形灰底,
-                                 一排看过去像一排小按钮(用户 2026-09-26 要求去掉)。 -->
+                                 右侧那个 ✕ 保持无底图标按钮, 避免一排看过去像一排小按钮。 -->
                             <ItemsControl ItemsSource="{Binding History}" Margin="0,10,0,0">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -449,7 +432,7 @@
             </Grid>
         </Border>
 
-        <!-- ============ 右下角浮动工具列(2026-11-29) ============
+        <!-- ============ 右下角浮动工具列 ============
              与历史 / 收藏 / 稍后再看同一套: 播放页入口 + 「回到顶部 / 刷新」二合一。
              · 顶部 = 刷新(重跑当前搜索), 往下滑 > 32px = 回到顶部(见 TopRefreshButton / OnTopRefreshClick);
              · 浮层(Panel.ZIndex 浮在结果墙之上、不占独立列, 右边留 16 避让滚动条);

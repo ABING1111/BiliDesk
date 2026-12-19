@@ -9,12 +9,10 @@ namespace BiliDesk.Services;
 
 /// <summary>
 /// 哔哩哔哩 API 客户端: 带浏览器 UA、Cookie、WBI 签名与风控降级逻辑。
-/// ★ 2026-11-07 由单文件拆成 17 个 partial 分片(纯移动、零逻辑改动),
-///   分片清单与动机见 ApiClient.Core.cs 头部说明。
-///
-/// ★ 2026-11-14 新增本分片: 消息页「回复我的 / @我的 / 收到的赞」三个 Tab、
+/// 本分片: 消息页「回复我的 / @我的 / 收到的赞」三个 Tab、
 ///   未读数角标、私信表情面板。与 Message.cs(私信会话/历史/发送)分开是因为
 ///   它们走的是 api.bilibili.com 的 msgfeed 一套, 与 vc.bilibili.com 的私信不是同一族。
+///   分片清单与动机见 ApiClient.Core.cs 头部说明。
 /// </summary>
 public partial class ApiClient
 {
@@ -134,10 +132,10 @@ public partial class ApiClient
     /// <summary>
     /// 表情面板(私信输入框的「表情」按钮展开的内容)。
     ///
-    /// ★ business 的取值: 官方文档只写了 reply(评论区) 与 dynamic(动态), 私信没有独立值。
-    ///   实测 `reply` 返回的就是**该账号可用的全套表情**(含大会员表情包), 私信发过去也能识别,
+    /// business 的取值: 官方文档只写了 reply(评论区) 与 dynamic(动态), 私信没有独立值。
+    ///   实测 `reply` 返回的就是该账号可用的全套表情(含大会员表情包), 私信发过去也能识别,
     ///   所以这里就用 reply —— 换别的值反而可能拿到空列表。
-    /// ★ 评论区输入框的表情面板走同一个接口, 解析完全一样, 因此共用 <see cref="FetchEmotePanelAsync"/>
+    /// 评论区输入框的表情面板走同一个接口, 解析完全一样, 因此共用 <see cref="FetchEmotePanelAsync"/>
     ///   (见 ApiClient.Comment.cs 的 GetCommentEmotePanelAsync)。
     /// </summary>
     public Task<(bool ok, string? err, List<MsgEmotePackage>? packages)> GetMsgEmotePanelAsync()

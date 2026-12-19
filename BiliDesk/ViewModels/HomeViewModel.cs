@@ -41,8 +41,8 @@ public class HomeViewModel : ObservableObject
         private set
         {
             if (!SetProperty(ref _loading, value)) return;
-            // 骨架屏(2026-12-13): 五个 tab 的 ShowXxxSkeleton 全是"Loading × 该列表为空"的投影,
-            // 而列表本身的增删不经过 setter —— 所以每处往集合里加/清内容的地方也要调
+            // 五个 tab 的 ShowXxxSkeleton 都是"Loading × 该列表为空"的投影,
+            // 而列表增删不经过 setter —— 所以每处往集合里加/清内容的地方也要调
             // RaiseSkeletonChanged()(见 LoadPopularAsync / LoadRecommendAsync / LoadLiveAsync …)。
             RaiseSkeletonChanged();
         }
@@ -50,14 +50,13 @@ public class HomeViewModel : ObservableObject
 
     public bool LoadingMore { get => _loadingMore; private set => SetProperty(ref _loadingMore, value); }
 
-    // ----------------- 骨架屏(2026-12-13) -----------------
+    // ----------------- 骨架屏 -----------------
     //
     // 每个 tab 一个: 该 tab 正在加载、而且一条内容都没有时, 用骨架铺一屏。
-    //
-    // ★ 为什么"列表为空"这一项不能省: 首页是无限流, 滚到底加载更多时 Loading 也会置位,
-    //   那时列表里有几十张卡 —— 骨架一出来就把它们整块遮成灰, 用户还以为页面重置了。
+    // "列表为空"不能省: 首页是无限流, 滚到底加载更多时 Loading 也会置位,
+    //   那时列表里有几十张卡 —— 骨架一出来就把它们整块遮成灰, 像页面被重置。
     //   判据与 FollowViewModel.ShowFullLoading / FavoritesViewModel.ShowLoadingOverlay 同一套思路。
-    // ★ 为什么要按 tab 分开: 五个列表常驻(见 HomePage._fills 的说明), 共用同一个 Loading 字段;
+    // 按 tab 分开: 五个列表常驻(见 HomePage._fills 的说明), 共用同一个 Loading 字段;
     //   只用一个全局 ShowSkeleton 的话, 切到"热门"而推荐在后台加载时, 热门页会闪一片骨架。
 
     public bool ShowRecommendSkeleton => IsRecommendTab && SkeletonPolicy.ShouldShow(Loading, RecommendItems.Count);
@@ -90,7 +89,7 @@ public class HomeViewModel : ObservableObject
     private bool _liveHasMore = true;
     private int _livePage = 1;
 
-    // ---------------- 直播分区(2026-11-08) ----------------
+    // ---------------- 直播分区 ----------------
     private int _liveParentAreaId;      // 选中的父分区胶囊(0 = 推荐)
     private int _liveAreaId;            // 选中的子分区(0 = 全部)
     private int _liveSubParentId;       // 子分区自带的父分区(推荐行里的热门标签跨分区)
@@ -127,8 +126,8 @@ public class HomeViewModel : ObservableObject
     public string LiveSubToggleGlyph => _liveSubExpanded ? "\uE70E" : "\uE70D";
 
     /// <summary>收起状态下最多显示几个子分区(含「全部」)。
-    /// ★ 2026-11-08 从 16 降到 10: 16 个在常见宽度下已经换到第二行, 「展开更多」看起来
-    ///   只是"多了半行", 失去意义; 10 个 + 右侧按钮正好一行, 展开后才铺开。</summary>
+    /// 取 10: 16 个在常见宽度下已经换到第二行, 「展开更多」只剩半行失去意义;
+    /// 10 个 + 右侧按钮正好一行, 展开后才铺开。</summary>
     private const int LiveSubCollapsedCount = 10;
 
     public ICommand RefreshCommand { get; }
@@ -138,19 +137,12 @@ public class HomeViewModel : ObservableObject
     public ICommand ToggleLiveSubExpandCommand { get; }
     public ICommand PlayLiveCommand { get; }
 
-    // ★ 原先这里有 OpenMyBangumiWebCommand / OpenBangumiWebCommand(跳 B 站网页版的
-    //   「我的追番」「番剧分区」「国创分区」), 已按用户要求删除(2026-10-11):
-    //   把用户从原生体验里拽出去, 影响观感。追番页三个区块改为纯标题 + 滚动加载,
-    //   不再需要"查看全部"这种出口。
-    // ★ 排行榜的「打开网页版排行榜」回退也已随排行榜一起删除(2026-11-28) ——
-    //   影视页用的是公开的 PGC 索引接口, 不需要网页兜底。
-
     public HomeViewModel()
     {
         RefreshCommand = new AsyncRelayCommand(RefreshAsync);
         LoadMoreCommand = new AsyncRelayCommand(LoadMoreAsync);
 
-        // ---------------- 直播分区 / 关注主播(2026-11-08) ----------------
+        // ---------------- 直播分区 / 关注主播 ----------------
         SelectLiveGroupCommand = new RelayCommand(p =>
         {
             if (p is LiveAreaGroup g) SelectLiveGroup(g);
@@ -185,11 +177,11 @@ public class HomeViewModel : ObservableObject
         Svc.SearchHistory.Changed += RebuildHistoryShown;
         RebuildHistoryShown();
 
-        // 骨架屏(2026-12-13): 五个列表的增删都要重算 ShowXxxSkeleton。
-        // ★ 挂在集合上而不是逐个"Add 之后手动通知": 首页有 13 处往这五个集合里写内容
+        // 五个列表的增删都要重算 ShowXxxSkeleton。
+        // 挂在集合上而不是逐个"Add 之后手动通知": 首页有 13 处往这五个集合里写内容
         //   (加载、补页、屏蔽对账、切 tab 清空…), 逐点补通知必漏, 漏掉的表现是
         //   "数据已经到了骨架还在"或"骨架该消失却一直挂着"。
-        // ★ 集合的生命周期与 VM 一致(都是只读属性 + 内联初始化), 订阅一次即可, 无需退订。
+        // 集合的生命周期与 VM 一致(都是只读属性 + 内联初始化), 订阅一次即可, 无需退订。
         RecommendItems.CollectionChanged += OnSkeletonListChanged;
         PopularItems.CollectionChanged += OnSkeletonListChanged;
         LiveItems.CollectionChanged += OnSkeletonListChanged;
@@ -206,11 +198,10 @@ public class HomeViewModel : ObservableObject
 
         // 登录状态变了, 「我的追番」那一栏的可用性也跟着变 —— 已经拉到的列表要清掉,
         // 否则退出登录后首页还挂着上一个账号的追番。切回追番页时会重新拉。
-        // ★ 推荐流也挂在同一个事件上(2026-11-08): 登录/退出后要清空重拉, 见 OnSessionChanged。
-        //   初值取当前登录态: 否则启动时第一次 Session.Changed(补设备指纹那种)会被误判成"刚登录"。
-        // ★★ 2026-12-13 多账号: 判据从"登录布尔"改成"当前 mid" —— 两个**已登录**账号之间切换时
-        //   登录态都是 true, 旧判据会当成"没变", 推荐流不重拉、游标也不重置,
-        //   新账号看到的是上一个账号的推荐。
+        // 推荐流也挂在同一个事件上: 登录/退出后要清空重拉, 见 OnSessionChanged。
+        // 判据用当前 mid 而不是"是否登录": 两个已登录账号之间切换时登录态都是 true,
+        // 旧判据会当成"没变", 推荐流不重拉、游标也不重置, 新账号看到的是上一个账号的推荐。
+        // 初值取当前 mid: 否则启动时第一次 Session.Changed(补设备指纹那种)会被误判成"刚登录"。
         _lastRecommendMid = Svc.Session.CurrentMid;
         Svc.Session.Changed += OnSessionChanged;
     }
@@ -218,7 +209,7 @@ public class HomeViewModel : ObservableObject
     private void OnSessionChanged()
     {
         // 登录状态变了, 消息未读也要立刻换一份: 退出登录清零, 登录后重新拉。
-        // ★ 放在最前面: 下面的未登录分支会提前 return, 放后面就永远走不到。
+        // 放在最前面: 下面的未登录分支会提前 return, 放后面就永远走不到。
         _ = RefreshMessageUnreadAsync();
 
         MyBangumi.Clear();
@@ -231,27 +222,20 @@ public class HomeViewModel : ObservableObject
         OnPropertyChanged(nameof(HasMyBangumi));
         OnPropertyChanged(nameof(MyBangumiHint));
 
-        // ---------------- 推荐流跟着账号走(2026-11-08) ----------------
+        // ---------------- 推荐流跟着账号走 ----------------
         //
-        // ★ 为什么必须在这里动推荐: 推荐是**唯一强依赖登录身份**的列表 —— 未登录看到的是
-        //   游客池(播放量高的通用内容), 登录后才是"你的"推荐。旧实现登录成功后首页还是
-        //   那份游客列表, 用户得手动刷新或重启才能看到个性化内容。
-        //
-        // ★ 三件事要一起做, 缺一件都会留下"上一个账号的痕迹":
-        //   ① 清空已展示记录 —— "看过什么"不该跨账号继承;
-        //   ② 重置翻页游标 —— 否则新账号接着旧账号的阅读进度往下翻;
-        //   ③ 清空列表并重新拉 —— 让个性化内容立刻出现。
-        //
-        // ★ 只在**账号真的变了**时才重拉: Session.Changed 也会被"补设备指纹/风控 Cookie"
+        // 推荐是唯一强依赖登录身份的列表 —— 未登录看到的是游客池(播放量高的通用内容),
+        //   登录后才是"你的"推荐。三件事要一起做(见 ResetRecommendAndReload):
+        //   清空已展示记录、重置翻页游标、清空列表并重新拉。
+        // 只在账号真的变了时才重拉: Session.Changed 也会被"补设备指纹/风控 Cookie"
         //   这类写入触发(见 SessionManager.BackfillRiskCookies), 那时账号没变, 重拉推荐
-        //   等于白白打一次接口、还会把用户正在看的列表清空。
-        // ★★ 2026-12-13: 判据是 mid 而不是"是否登录" —— 见构造里的说明(多账号切换)。
+        //   等于白白打一次接口、还会把用户正在看的列表清空。判据是 mid 而不是"是否登录"。
         var mid = Svc.Session.CurrentMid;
         if (mid == _lastRecommendMid) return;
         _lastRecommendMid = mid;
 
         // 「我的追剧」也是账号数据: 换账号/退出后不能还挂着上一个账号的列表。
-        // ★ 只清我的追剧, 公开的影视栏目(热播)不用重拉。
+        // 只清我的追剧, 公开的影视栏目(热播)不用重拉。
         MyTeleplay.Clear();
         _myTeleplayHint = "";
         _movieLoaded = false;
@@ -270,8 +254,8 @@ public class HomeViewModel : ObservableObject
 
     /// <summary>
     /// 首页可见期间多久刷一次未读数。
-    /// ★ 2 分钟: 气泡只是"有新消息"的提示, 不需要秒级; 而 GetMsgUnreadAsync 一次要打
-    ///   两个接口(msgfeed/unread + single_unread), 比动态页那套 60 秒轮询更该省一点。
+    /// 2 分钟: 气泡只是"有新消息"的提示, 不需要秒级; 而 GetMsgUnreadAsync 一次要打
+    /// 两个接口(msgfeed/unread + single_unread), 比动态页那套 60 秒轮询更该省一点。
     /// </summary>
     private static readonly TimeSpan MessageUnreadPollInterval = TimeSpan.FromMinutes(2);
 
@@ -288,8 +272,8 @@ public class HomeViewModel : ObservableObject
     /// <summary>
     /// 首页变为可见: 开始轮询并立刻刷新一次。
     ///
-    /// ★ 轮询只在首页可见时跑(HomePage.IsVisibleChanged 启停): 气泡只挂在首页,
-    ///   人不在首页时保持后台打接口没有意义。
+    /// 轮询只在首页可见时跑(HomePage.IsVisibleChanged 启停): 气泡只挂在首页,
+    /// 人不在首页时保持后台打接口没有意义。
     /// </summary>
     public void StartMessageUnreadPolling()
     {
@@ -310,9 +294,9 @@ public class HomeViewModel : ObservableObject
 
     /// <summary>
     /// 拉一次未读数并同步到气泡。
-    /// ★ 失败静默并保留上一轮数字: 气泡是后台提示, 网络抖动/风控不该在首页弹错误;
-    ///   下一拍(或用户切回首页)会再试。
-    /// ★ _messageUnreadLoading 挡住并发: 启动时 InitAsync 与页面可见事件会几乎同时触发。
+    /// 失败静默并保留上一轮数字: 气泡是后台提示, 网络抖动/风控不该在首页弹错误;
+    /// 下一拍(或切回首页)会再试。
+    /// _messageUnreadLoading 挡住并发: 启动时 InitAsync 与页面可见事件会几乎同时触发。
     /// </summary>
     public async Task RefreshMessageUnreadAsync()
     {
@@ -374,13 +358,11 @@ public class HomeViewModel : ObservableObject
     /// <summary>
     /// 清空推荐并重新加载(账号变化 / 推荐来源切换共用)。
     ///
-    /// ★ 三件事要一起做, 缺一件都会留下"上一套推荐"的痕迹:
-    ///   ① 清空已展示记录 —— 看过什么不该跨账号/跨算法继承;
-    ///   ② 重置翻页游标 —— App 和 Web 是两套游标, 都要归零;
-    ///   ③ 清空列表并重新拉 —— 让新来源的内容立刻出现。
-    ///
-    /// ★ 切换来源时可能正好有旧请求在跑: 代次 +1 让它回来时作废, 并记录
-    ///   "结束后还要再拉一次"; 否则新来源的请求会被 _recommendLoading 闸门挡掉。
+    /// 三件事要一起做, 缺一件都会留下"上一套推荐"的痕迹:
+    /// 清空已展示记录(看过什么不该跨账号/跨算法继承)、重置翻页游标(App 和 Web 两套都要归零)、
+    /// 清空列表并重新拉。
+    /// 切换来源时可能正好有旧请求在跑: 代次 +1 让它回来时作废, 并记录
+    /// "结束后还要再拉一次"; 否则新来源的请求会被 _recommendLoading 闸门挡掉。
     /// </summary>
     private void ResetRecommendAndReload()
     {
@@ -519,7 +501,7 @@ public class HomeViewModel : ObservableObject
 
     /// <summary>
     /// 影视页的「正在热播 / 电影热播 / 电视剧热播 / 纪录片热播 / 综艺热播」栏目。
-    /// ★ 用栏目对象而不是五份 ObservableCollection: 版式完全一样, 一份模板就够。
+    /// 用栏目对象而不是五份 ObservableCollection: 版式完全一样, 一份模板就够。
     /// </summary>
     public ObservableCollection<MediaSection> MovieSections { get; } = new();
 
@@ -596,11 +578,11 @@ public class HomeViewModel : ObservableObject
     /// <summary>
     /// 拉影视页的全部内容: 我的追剧 + 正在热播 + 四个热播栏目。
     ///
-    /// ★ 九个请求并发发出(PGC 索引接口很轻, 不需要 WBI):
-    ///   我的追剧 1 + 正在热播 4(每类按"最近更新") + 热播栏目 4(按播放数)。
-    /// ★ 代次 <see cref="_movieGen"/> 丢弃过期结果: 连点刷新 / 加载途中切走再回来,
-    ///   旧响应不能贴到新列表上。
-    /// ★ 某一类失败只少一个栏目, 不拖垮整页; 四栏全空才算整页失败。
+    /// 九个请求并发发出(PGC 索引接口很轻, 不需要 WBI):
+    /// 我的追剧 1 + 正在热播 4(每类按"最近更新") + 热播栏目 4(按播放数)。
+    /// 代次 <see cref="_movieGen"/> 丢弃过期结果: 连点刷新 / 加载途中切走再回来,
+    /// 旧响应不能贴到新列表上。
+    /// 某一类失败只少一个栏目, 不拖垮整页; 四栏全空才算整页失败。
     /// </summary>
     private async Task LoadMovieAsync()
     {
@@ -698,8 +680,8 @@ public class HomeViewModel : ObservableObject
 
     /// <summary>
     /// 只重拉「我的追剧」, 不动公开的影视栏目。
-    /// ★ 追剧/取消追剧发生在内嵌详情页, 关掉详情页时影视页不会重新进入 ——
-    ///   靠 <see cref="RefreshBangumiIfFollowChanged"/> 的版本号比对补这一栏。
+    /// 追剧/取消追剧发生在内嵌详情页, 关掉详情页时影视页不会重新进入 ——
+    /// 靠 <see cref="RefreshBangumiIfFollowChanged"/> 的版本号比对补这一栏。
     /// </summary>
     private async Task ReloadMyTeleplayAsync()
     {
@@ -759,14 +741,10 @@ public class HomeViewModel : ObservableObject
     public ObservableCollection<BangumiItem> MyBangumi { get; } = new();
 
     /// <summary>
-    /// 番剧推荐(2026-11-12 起**合并原「国创推荐」**)。
+    /// 番剧推荐(番剧与国创合并为一个连续推荐流)。
     ///
-    /// ★ 为什么合并(用户要求"删除国番推荐, 保留番剧推荐, 番剧的范围更广包括日番和国番"):
-    ///   国创(season_type=4)本身就是番剧的一个子类, 分成两栏只是历史遗留。
-    ///   合并后接口一页里返回的**两类都收进这一个集合**, 用户看到的是一个连续的推荐流。
-    /// ★ 合并顺带消掉了老代码里最绕的一块: 原先两栏并列, 翻页时"只往当前看得见的那栏追加"
-    ///   (那是修"往下滑只能刷新国番"的办法, 见下方 BangumiSection 的说明) ——
-    ///   现在只有一栏, 追加位置天然在视口下方, 那套判段逻辑不再需要。
+    /// 国创(season_type=4)本身就是番剧的一个子类, 分成两栏只是历史遗留;
+    /// 合并后接口一页里返回的两类都收进这一个集合, 翻页时追加位置天然在视口下方。
     /// </summary>
     public ObservableCollection<BangumiItem> BangumiRecommend { get; } = new();
 
@@ -790,7 +768,7 @@ public class HomeViewModel : ObservableObject
 
     /// <summary>
     /// 上一次同步「我的追番」时对应的追番版本号(见 Helpers/BangumiFollowSignal)。
-    /// ★ 切回追番 tab 时与当前版本号比对: 不等 ⇒ 期间在详情页追过/取消过 ⇒ 只重拉这一栏。
+    /// 切回追番 tab 时与当前版本号比对: 不等 ⇒ 期间在详情页追过/取消过 ⇒ 只重拉这一栏。
     /// </summary>
     private int _bangumiFollowVersion;
 
@@ -799,18 +777,13 @@ public class HomeViewModel : ObservableObject
     {
         SetTab(PageTab.Bangumi);
         Error = "";
-        // ★★ 不再"每次切回来都从头重拉"(2026-10-11 用户报"一直往下滑都在重复"后改的)。
-        //
-        //   原策略照搬了直播的"实时内容每次重拉", 但推荐番剧不是实时内容, 而且重拉会
-        //   **Clear 掉已经翻到的页**, 用户滚了半天再切一下回来又看到最开头那 25 部 ——
-        //   观感就是"一直在重复同样的几部"。
-        //
-        //   现在: 首次进来才拉; 之后切回来直接用已加载的内容。真正要更新内容用工具栏的
-        //   「刷新」(那条路仍然走 reset:true)。
+        // 推荐番剧不是实时内容: 重拉会 Clear 掉已经翻到的页, 滚了半天再切回来又看到最开头
+        // 那 25 部, 观感就是一直在重复。所以首次进来才拉, 之后切回来直接用已加载的内容;
+        // 要更新内容走工具栏的「刷新」(reset:true)。
         if (BangumiRecommend.Count > 0)
         {
-            // ★ 追番/取消追番只影响「我的追番」那一栏(2026-11-19): 补拉它即可,
-            //   推荐绝不重拉 —— 重拉会把用户翻到的页清回第一页。
+            // 追番/取消追番只影响「我的追番」那一栏: 补拉它即可,
+            // 推荐绝不重拉 —— 重拉会把翻到的页清回第一页。
             if (_bangumiFollowVersion != Helpers.BangumiFollowSignal.Version)
             {
                 _bangumiFollowVersion = Helpers.BangumiFollowSignal.Version;
@@ -825,13 +798,10 @@ public class HomeViewModel : ObservableObject
     }
 
     /// <summary>
-    /// <summary>
-    /// 追番页当前**用户看得见的那一段**(由 HomePage 在滚动时写入)。
+    /// 追番页当前用户看得见的那一段(由 HomePage 在滚动时写入)。
     ///
-    /// ★ 2026-11-12 合并国创之后这里只剩两段: 「我的追番」(固定) 与「番剧推荐」(翻页)。
-    ///   原先那个 Guochuang 段、以及"只往当前栏追加、另一栏冻结"的规则**已随之删除** ——
-    ///   那套规则是为解决"两栏并列时新增内容被插到视口上方"而设, 现在只有一栏,
-    ///   追加位置天然在视口下方, 判段不再必要(留着反而是维护负担)。
+    /// 合并国创之后这里只剩两段: 「我的追番」(固定) 与「番剧推荐」(翻页),
+    /// 追加位置天然在视口下方, 不再需要按栏冻结的判段规则。
     /// </summary>
     public enum BangumiSection
     {
@@ -855,7 +825,6 @@ public class HomeViewModel : ObservableObject
         set => SetProperty(ref _bangumiActiveSection, value);
     }
 
-    /// <summary>
     /// <summary>追番页是否还有下一页可加载(供自动加载与「显示更多」按钮判断)</summary>
     public bool BangumiHasMore => _bangumiHasMore;
 
@@ -867,13 +836,11 @@ public class HomeViewModel : ObservableObject
 
 
     /// <summary>
-    /// 拉追番页的三块内容。
+    /// 拉追番页的内容(我的追番 + 番剧推荐)。
     ///
-    /// ★ 三块是**两次请求**: 「我的追番」要 vmid(登录才知道), 番剧/国创推荐是一个不筛分类的
-    ///   混合接口。推荐那一次拉回来后按 season_type 就地分进两个集合。
-    ///
-    /// ★ 分栏**必须**在客户端做: 推荐接口的 season_type 参数实测不生效(传 1 和传 4
-    ///   返回同一批), 真正的分类在每一项自己的 season_type 里。见 ApiClient.GetBangumiRecommendAsync。
+    /// 两次请求: 「我的追番」要 vmid(登录才知道), 番剧推荐是一个不筛分类的混合接口。
+    /// 不按 season_type 在客户端分栏: 推荐接口的 season_type 参数实测不生效(传 1 和传 4
+    /// 返回同一批), 真正的分类在每一项自己的 season_type 里。见 ApiClient.GetBangumiRecommendAsync。
     /// </summary>
     private async Task LoadBangumiAsync(bool reset = false)
     {
@@ -891,7 +858,6 @@ public class HomeViewModel : ObservableObject
                 await ReloadMyBangumiAsync();
             }
 
-            // ---- 番剧 / 国创推荐(一次请求, 就地分流) ----
             // ---- 番剧推荐(一次请求; 番剧 + 国创合并收进同一个集合) ----
             var (ok, err, items, hasNext) =
                 await Svc.Api.GetBangumiRecommendAsync(_bangumiPage);
@@ -906,9 +872,8 @@ public class HomeViewModel : ObservableObject
                 }
 
                 if (reset) BangumiRecommend.Clear();
-                // ★ 不再按 season_type 分栏(2026-11-12 合并国创): 接口一页返回的
-                //   番剧与国创**全部收进这一栏**, 用户看到的是一个连续的推荐流。
-                //   去重照旧: 翻页时同一季可能重复出现(接口不保证唯一)。
+                // 接口一页返回的番剧与国创全部收进这一栏, 形成连续的推荐流。
+                // 去重照旧: 翻页时同一季可能重复出现(接口不保证唯一)。
                 AddDistinct(BangumiRecommend, items);
                 _bangumiHasMore = hasNext;
 
@@ -936,10 +901,10 @@ public class HomeViewModel : ObservableObject
     /// <summary>
     /// 内嵌页(番剧详情)关掉、本页重新可见时调: 期间追过/取消过番/剧就补拉对应列表。
     ///
-    /// ★ 必须走这条: 内嵌页是盖在 PageLayer 上的, 关掉时**不会**触发追番/影视 tab 的
-    ///   Checked 事件 —— SwitchToBangumiAsync / SwitchToMovieAsync 根本不会被调用,
-    ///   只靠它们的话列表永远不刷新(用户报的"追了番但我的追番里没有")。
-    /// ★ 2026-11-28: 追剧(type=2)走的是同一份信号, 但落在影视页的「我的追剧」上。
+    /// 必须走这条: 内嵌页是盖在 PageLayer 上的, 关掉时不会触发追番/影视 tab 的
+    /// Checked 事件 —— SwitchToBangumiAsync / SwitchToMovieAsync 根本不会被调用,
+    /// 只靠它们的话追了番「我的追番」里也不会出现。
+    /// 追剧(type=2)走的是同一份信号, 但落在影视页的「我的追剧」上。
     /// </summary>
     public void RefreshBangumiIfFollowChanged()
     {
@@ -961,12 +926,10 @@ public class HomeViewModel : ObservableObject
     /// <summary>
     /// 只重拉「我的追番」那一栏(不动推荐)。
     ///
-    /// ★ 追番/取消追番之后必须靠它: 番剧详情页是内嵌页, 关掉时本页并不会重新拉数据 ——
-    ///   用户在详情页追了一部番、退回来却在「我的追番」里找不到, 会以为功能坏了
-    ///   (信号见 Helpers/BangumiFollowSignal)。
-    /// ★ 为什么不连带重拉推荐: 推荐栏是"滚了很久才翻到的"分页列表, 重拉会把它清回第一页
-    ///   (见 SwitchToBangumiAsync 的说明)。追番只影响这一栏。
-    /// ★ 失败只在该栏给一句提示, 不设全局 Error —— 推荐是好的, 不该被登录态问题拖掉。
+    /// 追番/取消追番之后必须靠它: 番剧详情页是内嵌页, 关掉时本页并不会重新拉数据,
+    /// 退回来时「我的追番」里就会缺刚追的那部(信号见 Helpers/BangumiFollowSignal)。
+    /// 推荐栏是"滚了很久才翻到的"分页列表, 重拉会把它清回第一页, 所以追番只影响这一栏。
+    /// 失败只在该栏给一句提示, 不设全局 Error —— 推荐是好的, 不该被登录态问题拖掉。
     /// </summary>
     private async Task ReloadMyBangumiAsync()
     {
@@ -1004,8 +967,7 @@ public class HomeViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 按季 ID 去重后整批追加。
-    /// ★ 原来逐条扫整个集合, 翻到几百条时是 O(n²); 用 HashSet 后是 O(n)。
+    /// 按季 ID 去重后整批追加。用 HashSet 做到 O(n), 避免翻到几百条时 O(n²)。
     /// </summary>
     private static void AddDistinct(ObservableCollection<BangumiItem> target, IReadOnlyList<BangumiItem> items)
     {
@@ -1043,8 +1005,8 @@ public class HomeViewModel : ObservableObject
 
     private async Task LoadLiveAsync(bool reset = false)
     {
-        // ★ 2026-11-08 分区切换: 用代次而不是"正在加载就直接 return"。
-        //   否则用户从一个分区快速切到另一个时, 第二次点击会被直接丢掉, 界面停在上一个分区。
+        // 分区切换用代次而不是"正在加载就直接 return":
+        // 否则从一个分区快速切到另一个时, 第二次点击会被直接丢掉, 界面停在上一个分区。
         var gen = ++_liveGen;
         // 「推荐」行里的热门子分区自带父分区 id, 选中它时要按它的父分区去筛
         var parentArea = _liveAreaId > 0 && _liveSubParentId > 0 ? _liveSubParentId : _liveParentAreaId;
@@ -1093,7 +1055,7 @@ public class HomeViewModel : ObservableObject
         }
     }
 
-    // ----------------- 直播分区(2026-11-08) -----------------
+    // ----------------- 直播分区 -----------------
 
     /// <summary>拉一次分区数据(父分区 + 推荐行热门子分区); 已加载过就直接返回。</summary>
     private async Task EnsureLiveAreasAsync()
@@ -1279,10 +1241,10 @@ public class HomeViewModel : ObservableObject
     /// <summary>
     /// 推荐流已经"没有更多新内容"了(服务端翻来覆去都是看过的)。
     ///
-    /// ★ 为什么要有这个闸(2026-11-08): 推荐是**无限流**, 旧实现里滚到底就无条件再拉一页。
-    ///   一旦服务端开始重复下发, 拉回来的批次会被去重全部挡掉 ⇒ 列表高度不增长 ⇒
-    ///   ScrollChanged 立刻又判"到底了" ⇒ 再拉…… 一个用户完全看不见的**请求死循环**,
-    ///   既费流量又加速风控。置位后 <see cref="LoadMoreAsync"/> 直接返回, 直到用户手动刷新。
+    /// 为什么要有这个闸: 推荐是无限流, 一旦服务端开始重复下发, 拉回来的批次会被去重
+    /// 全部挡掉 ⇒ 列表高度不增长 ⇒ ScrollChanged 立刻又判"到底了" ⇒ 再拉, 形成
+    /// 用户看不见的请求死循环, 既费流量又加速风控。
+    /// 置位后 <see cref="LoadMoreAsync"/> 直接返回, 直到手动刷新。
     /// </summary>
     private bool _recommendExhausted;
 
@@ -1293,11 +1255,11 @@ public class HomeViewModel : ObservableObject
     private bool _recommendFallback;
 
     /// <summary>
-    /// 上一次推荐流所属账号的 mid(2026-12-13 多账号, 取代原来的 <c>_lastRecommendLoggedIn</c>)。
+    /// 上一次推荐流所属账号的 mid。
     ///
-    /// ★ 为什么不能再用"是否登录"这个布尔: 两个**已登录**账号之间切换时它恒为 true,
-    ///   推荐流会被判成"没变"而不重拉 —— 新账号看到的是上一个账号的推荐。
-    ///   用 mid 才能分辨"同一个账号的会话刷新"(补指纹) 与"真的换了人"。
+    /// 不能用"是否登录"这个布尔: 两个已登录账号之间切换时它恒为 true,
+    /// 推荐流会被判成"没变"而不重拉 —— 新账号看到的是上一个账号的推荐。
+    /// 用 mid 才能分辨"同一个账号的会话刷新"(补指纹) 与"真的换了人"。
     /// </summary>
     private long _lastRecommendMid;
 
@@ -1331,8 +1293,7 @@ public class HomeViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 按 Bvid 去重追加(实现搬到了 <see cref="VideoList.AppendDistinct"/> —— 搜索结果那边也要用;
-    /// 原来是外层遍历 + 内层线性查找的 O(n²) 写法, 推荐流滚动几十页后每追加一批都要全表扫描)。
+    /// 按 Bvid 去重追加(实现在 <see cref="VideoList.AppendDistinct"/>, 搜索结果那边也用)。
     /// </summary>
     private static void AppendDistinct(ObservableCollection<VideoItem> target, IEnumerable<VideoItem> items)
         => VideoList.AppendDistinct(target, items);
@@ -1340,20 +1301,14 @@ public class HomeViewModel : ObservableObject
     /// <summary>
     /// 拉取推荐流。
     ///
-    /// ★ <paramref name="reset"/> 一路传到 ApiClient(见 GetRecommendAsync 的同名参数):
-    ///   reset=true 是"刷新换一批"(游标 brush+1), reset=false 是"带着游标继续往下翻"。
-    ///   <paramref name="more"/> 只是"用哪个转圈标志"的区别: 加载更多用 LoadingMore(列表底部那个),
-    ///   刷新用 Loading(整页)。两条路共用同一套去重/补页/枯竭逻辑, 不再各写一份。
-    ///
-    /// ★★ 2026-11-08 起多了两层本地过滤(见 <see cref="RecommendSeenStore"/>):
-    ///   1) **跨刷新**的已展示集合: 服务端重复下发的稿件直接丢掉, 刷新也不会把刚看过的又贴一遍;
-    ///   2) **新鲜度不足就自动补页**: 一批里新增不到"半批"时, 再拉一页(最多 3 次),
-    ///      否则用户点「加载更多」只多出两三张卡, 体感像坏了。
-    ///      Web 一批 30 条(门槛 12), App 一批 10 条(门槛 6) —— 门槛跟着来源走。
-    ///   补满 3 次仍不足 ⇒ <see cref="RecommendExhausted"/>, 停止自动翻页, 等用户刷新。
-    ///   ★ 注意: 实测服务端的重复率是 0(见 RecommendCursor 的说明), 所以第 1 条平时**不会**
-    ///     命中什么 —— 它是防御性的(服务端策略随时可能变), 不是"修复一个正在发生的 bug"。
-    ///     真正每天起作用的是第 2 条与枯竭判定: 它们保证"一次加载更多真的能多出内容"。
+    /// <paramref name="reset"/> 一路传到 ApiClient(见 GetRecommendAsync 的同名参数):
+    /// reset=true 是"刷新换一批"(游标 brush+1), reset=false 是"带着游标继续往下翻"。
+    /// <paramref name="more"/> 只决定用哪个转圈标志: 加载更多用 LoadingMore, 刷新用 Loading。
+    /// 两条路共用同一套去重/补页/枯竭逻辑。
+    /// 两层本地过滤(见 <see cref="RecommendSeenStore"/>): 跨刷新已展示集合丢弃服务端重复下发的稿件;
+    /// 一批里新增不到"半批"时自动补页(最多 3 次), 门槛跟着来源走(Web 30 条/12, App 10 条/6),
+    /// 补满仍不足则置 <see cref="RecommendExhausted"/>。服务端重复率实测为 0,
+    /// 已展示集合是防御性的(服务端策略随时可能变), 真正日常起作用的是补页与枯竭判定。
     /// </summary>
     private async Task LoadRecommendAsync(bool reset = false, bool more = false)
     {
@@ -1371,8 +1326,8 @@ public class HomeViewModel : ObservableObject
             // 用它兜底，避免把页面刷成空白（见下面的兜底分支）。
             List<VideoItem>? lastRaw = null;
 
-            // ★ 新鲜度门槛要跟着来源的每批条数走: Web 一批 30 条, 12 条新内容算够;
-            //   App 一批只有 10 条, 沿用 12 会让每次「加载更多」都补满 3 次(白打两次接口)。
+            // 新鲜度门槛要跟着来源的每批条数走: Web 一批 30 条, 12 条新内容算够;
+            // App 一批只有 10 条, 沿用 12 会让每次「加载更多」都补满 3 次(白打两次接口)。
             var minFresh = Svc.Settings.RecommendSource == RecommendSource.App
                 ? RecommendMinFreshApp
                 : RecommendMinFresh;
@@ -1392,7 +1347,7 @@ public class HomeViewModel : ObservableObject
 
             for (var attempt = 0; attempt < RecommendMaxRefill; attempt++)
             {
-                // ★ 只有第一次带 reset: 补页是"继续往下翻", 不能每次补页都换一批。
+                // 只有第一次带 reset: 补页是"继续往下翻", 不能每次补页都换一批。
                 var (ok, err, items, fb) = await Svc.Api.GetRecommendAsync(reset && attempt == 0);
                 if (gen != _recommendGen) return;       // 来源已切换, 不再继续补页
                 if (fb) fallback = true;
@@ -1414,10 +1369,10 @@ public class HomeViewModel : ObservableObject
                 if (added.Count >= minFresh) break;
             }
 
-            // ★ 刷新时的兜底: 服务端这一轮给的**全是看过的**。
-            //   这时宁可把重复内容贴回去(用户点刷新是想看到东西, 不是想看空页面),
-            //   也不能把首页刷成一片空白。加载更多则不同 —— 那种情况应该收敛(见 RecommendExhausted)。
-            //   降级热门不适用这条: 热门页是固定的, 贴回去就是重复, 而且它没有"刷新换一批"的语义。
+            // 刷新时的兜底: 服务端这一轮给的全是看过的。
+            // 这时宁可把重复内容贴回去(刷新是想看到东西, 不是想看空页面), 也不能把首页刷成一片空白。
+            // 加载更多则不同 —— 那种情况应该收敛(见 RecommendExhausted)。
+            // 降级热门不适用这条: 热门页是固定的, 贴回去就是重复, 且没有"刷新换一批"的语义。
             if (reset && !fallback && fresh.Count == 0 && lastRaw != null && lastRaw.Count > 0)
                 fresh = CollectAll(lastRaw);
 
@@ -1427,8 +1382,8 @@ public class HomeViewModel : ObservableObject
                 Loading = false;
                 LoadingMore = false;
 
-                // ★ 降级热门的条目不写进"已展示"记录: 热门是一个固定列表, 把它们记成
-                //   "看过"会让恢复个性化推荐后这些稿子被永久滤掉 —— 而用户其实没在推荐流里见过它们。
+                // 降级热门的条目不写进"已展示"记录: 热门是一个固定列表, 把它们记成
+                // "看过"会让恢复个性化推荐后这些稿子被永久滤掉 —— 而用户其实没在推荐流里见过它们。
                 if (!fallback)
                 {
                     foreach (var it in fresh) RecommendSeenStore.Mark(it.Bvid);
@@ -1459,8 +1414,8 @@ public class HomeViewModel : ObservableObject
         {
             _recommendLoading = false;
 
-            // ★ 来源在请求途中被切换: 旧请求作废, 等它结束后再拉新来源。
-            //   不能在切换那一刻并发再打一次接口 —— 两套游标会互相踩, 且白费一次请求。
+            // 来源在请求途中被切换: 旧请求作废, 等它结束后再拉新来源。
+            // 不能在切换那一刻并发再打一次接口 —— 两套游标会互相踩, 且白费一次请求。
             if (gen != _recommendGen)
             {
                 var reload = false;
@@ -1566,22 +1521,20 @@ public class HomeViewModel : ObservableObject
             }
             else if (IsRecommendTab)
             {
-                // ★ 内容池干涸: 直接返回, 不再发请求。
-                //   没有这道闸的话, 拉回来的批次会被去重全部挡掉 → 列表高度不增长 →
-                //   ScrollChanged 立刻又判"到底了" → 再拉, 形成用户看不见的请求死循环。
+                // 内容池干涸: 直接返回, 不再发请求。
+                // 没有这道闸的话, 拉回来的批次会被去重全部挡掉 → 列表高度不增长 →
+                // ScrollChanged 立刻又判"到底了" → 再拉, 形成用户看不见的请求死循环。
                 if (RecommendExhausted)
                 {
                     LoadingMore = false;
                     return;
                 }
 
-                // ★ 加载更多是"带着游标继续往下翻"(reset: false)。
-                //   去重 / 补页 / 枯竭判定全部复用 LoadRecommendAsync 那一套, 不在这里重复实现 ——
-                //   以前这里另写了一份"只 AppendDistinct"的逻辑, 于是它没有跨刷新去重,
-                //   两条路的语义悄悄分叉。
-                //
-                // ★★ 还要和 LoadRecommendAsync 抢**同一个**在途哨兵: 两条路并发跑会让游标
-                //   "谁后完成谁写", 下一次翻页可能跳回去重取一段。
+                // 加载更多是"带着游标继续往下翻"(reset: false)。
+                // 去重 / 补页 / 枯竭判定全部复用 LoadRecommendAsync 那一套, 不在这里重复实现,
+                // 否则两条路的语义会分叉。
+                // 还要和 LoadRecommendAsync 抢同一个在途哨兵: 两条路并发跑会让游标
+                // "谁后完成谁写", 下一次翻页可能跳回去重取一段。
                 LoadingMore = false;   // 交给 LoadRecommendAsync 自己置位
                 await LoadRecommendAsync(reset: false, more: true);
             }
@@ -1627,8 +1580,8 @@ public class HomeViewModel : ObservableObject
     /// <summary>
     /// 搜索卡重新展开时补一次联想词。
     ///
-    /// ★ 选中词条后列表会被清空(见 RequestSearch), 而关键词还留在输入框里;
-    ///   只靠 SearchKeyword setter 不会再触发(值没变), 卡片再打开就会误显示"暂无联想词"。
+    /// 选中词条后列表会被清空(见 RequestSearch), 而关键词还留在输入框里;
+    /// 只靠 SearchKeyword setter 不会再触发(值没变), 卡片再打开就会误显示"暂无联想词"。
     /// </summary>
     public void RefreshSuggestions() => Svc.SearchSuggestions.Update(_searchKeyword);
 

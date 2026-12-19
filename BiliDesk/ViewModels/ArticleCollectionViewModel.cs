@@ -19,13 +19,13 @@ public sealed class ArticleCollectionViewModel : ObservableObject
     {
         _id = id;
 
-        // 骨架屏(2026-12-13): 条目增删都要重算 ShowSkeleton
+        // 骨架屏: 条目增删都要重算 ShowSkeleton
         Entries.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowSkeleton));
 
         RetryCommand = new AsyncRelayCommand(() => LoadAsync());
     }
 
-    /// <summary>首屏骨架(2026-12-13): 正在拉文集、而且一条专栏都没有。</summary>
+    /// <summary>首屏骨架: 正在拉文集、而且一条专栏都没有。</summary>
     public bool ShowSkeleton => SkeletonPolicy.ShouldShow(Loading, Entries.Count);
 
     public ObservableCollection<ArticleCollectionEntry> Entries { get; } = new();

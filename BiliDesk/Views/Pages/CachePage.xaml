@@ -6,9 +6,9 @@
              Background="{DynamicResource AppBackgroundBrush}">
     <UserControl.Resources>
         <!--
-            已下载卡片(2026-12-04 改版): 从"图标 + 文字行"换成 B 站式的"封面 + 标题 + 元信息"。
-            ★ 封面用 16:9 圆角, 右下角叠时长角标; 没有封面的旧文件显示占位图标, 不发网络请求。
-            ★ 悬停只改边框色, 不做位移动画 —— 列表里几十行同时动会显得吵。
+            已下载卡片: B 站式的"封面 + 标题 + 元信息"。
+            封面用 16:9 圆角, 右下角叠时长角标; 没有封面的旧文件显示占位图标, 不发网络请求。
+            悬停只改边框色, 不做位移动画 —— 列表里几十行同时动会显得吵。
         -->
         <Style x:Key="CacheRowStyle" TargetType="Border">
             <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
@@ -44,14 +44,12 @@
         </Grid.RowDefinitions>
 
         <!-- 返回 + 标题 + 摘要。
-             这一页不在左侧导航栏上(入口在「我的」页), 所以必须自带一个明确的返回入口;
-             2026-11-27 起返回/刷新/打开文件夹都收进**右下角浮动工具列**, 头部只留标题。
-             (操作按钮搬走后头部不再需要为躲开窗口按钮而撑到 62 高, 收到 40。) -->
+             这一页不在左侧导航栏上(入口在「我的」页), 必须自带返回入口;
+             返回/刷新/打开文件夹都收进右下角浮动工具列, 头部只留标题, 高 40。 -->
         <Grid Grid.Row="0" Margin="36,20,36,0" MinHeight="40">
             <!-- VerticalAlignment="Top" 不能省(和消息页同一个坑): 这一行被 MinHeight 撑高,
                  若让它拉伸, 标题与后面那句"摘要"小字(VerticalAlignment=Bottom)会被拉开 30 多像素。 -->
             <StackPanel Orientation="Horizontal" VerticalAlignment="Top">
-                <!-- 旧的左上角"返回首页"按钮已删(2026-09-26): 返回入口统一收在右下角工具列 -->
                 <TextBlock Text="&#xE896;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                            FontSize="20" VerticalAlignment="Center"
                            Foreground="{DynamicResource AccentTextBrush}" />
@@ -69,11 +67,10 @@
         <!-- 内容 -->
         <Grid Grid.Row="2" Margin="0,14,0,0">
 
-            <!-- ===== 首屏骨架(2026-12-13) =====
-                 取代原来那只居中转圈 + 「正在扫描缓存…」。
-                 ★ 已下载列表是"左 112×63 封面 + 右标题/元信息"的行式版式, 用 ListRow 才同构。
-                 ★ 这里不需要显式 Height: 父级是 Grid(内容行), 骨架作为叠加浮层铺满该行、
-                   不进滚动流 —— 进流会让 ScrollViewer 的 extent 塌一次再长回来。 -->
+            <!-- ===== 首屏骨架 =====
+                 已下载列表是"左 112×63 封面 + 右标题/元信息"的行式版式, 用 ListRow 才同构。
+                 不需要显式 Height: 父级是 Grid(内容行), 骨架作为叠加浮层铺满该行、
+                 不进滚动流 —— 进流会让 ScrollViewer 的 extent 塌一次再长回来。 -->
             <controls:SkeletonHost Kind="ListRow" IsActive="{Binding ShowSkeleton}" />
 
             <!-- 空状态 / 错误 -->
@@ -87,16 +84,15 @@
             </StackPanel>
 
             <!-- 列表 -->
-            <!-- ★ 横向边距挂在**内容**上而不是 ScrollViewer 上(2026-11-19):
-                 挂在 ScrollViewer 上会把滚动条一起往里推(这里是 36px), 于是各页滚动条
-                 有的贴窗口右缘、有的内缩 —— 就是用户报的"长度不一"。
-                 按全应用约定: 滚动条贴滚动区右缘, 留白一律交给内容。 -->
+            <!-- 横向边距挂在内容上而不是 ScrollViewer 上:
+                 挂在 ScrollViewer 上会把滚动条一起往里推(这里是 36px), 各页滚动条位置就不一致了。
+                 全应用约定: 滚动条贴滚动区右缘, 留白一律交给内容。 -->
             <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" Margin="0,4,0,0"
                           ScrollChanged="OnScrollChanged"
                           Visibility="{Binding Error, Converter={StaticResource InvStrToVis}}">
                 <StackPanel Margin="36,0,36,220">
 
-                    <!-- ============ 正在下载(2026-12-04) ============
+                    <!-- ============ 正在下载 ============
                          数据来自 DownloadProgressService, 每一条都能「中断下载」。
                          没有任务时整块 Collapsed, 不占位、不留空白。 -->
                     <StackPanel Visibility="{Binding HasActiveDownloads, Converter={StaticResource BoolToVis}}"
@@ -218,7 +214,7 @@
                         </ItemsControl>
                     </StackPanel>
 
-                    <!-- ============ 未完成任务(2026-12-13) ============
+                    <!-- ============ 未完成任务 ============
                          暂停/失败的下载只有断点文件, 不在已完成列表里; 这里单独一块,
                          每一条都能「继续」(从断点续传)或「放弃」(删断点)。 -->
                     <StackPanel Visibility="{Binding HasPausedDownloads, Converter={StaticResource BoolToVis}}"
@@ -374,7 +370,7 @@
                                                                Foreground="{DynamicResource AccentTextBrush}" />
                                                 </Border>
 
-                                                <!-- 音质小标签(2026-12-13) -->
+                                                <!-- 音质小标签 -->
                                                 <Border Margin="6,0,0,0" Padding="6,1" CornerRadius="4"
                                                         Background="{DynamicResource ControlFillDefaultBrush}"
                                                         Visibility="{Binding AudioText, Converter={StaticResource StrToVis}}">
@@ -431,13 +427,12 @@
             </ScrollViewer>
         </Grid>
 
-        <!-- ============ 右下角浮动工具列(2026-11-27) ============
-             用户要求"订阅和下载界面右上角的按钮做进右下角的工具列"。
+        <!-- ============ 右下角浮动工具列 ============
              与历史/收藏/稍后再看/首页同一套: FloatingIconButtonStyle 三种状态都不透明,
              浮在列表上不会糊进底色; 外面不加底板, 投影在样式模板里。
-             ★ Panel.ZIndex 浮在内容之上、不占独立列 —— 占列会把滚动条挤到按钮左边。
-                右边留 16 正好避让滚动条; 列表底部留了 220px(播放页入口也亮着时 4 颗按钮
-                约占 214px), 最后一行不会被压住。 -->
+             Panel.ZIndex 浮在内容之上、不占独立列 —— 占列会把滚动条挤到按钮左边。
+             右边留 16 正好避让滚动条; 列表底部留了 220px(播放页入口也亮着时 4 颗按钮
+             约占 214px), 最后一行不会被压住。 -->
         <StackPanel x:Name="ToolBar" Grid.Row="0" Grid.RowSpan="3" Panel.ZIndex="20"
                     HorizontalAlignment="Right" VerticalAlignment="Bottom"
                     Margin="0,0,16,20">
@@ -448,7 +443,7 @@
             <!-- 顶部 = 刷新 / 下滑 = 回到顶部(见 OnTopRefreshClick) -->
             <controls:TopRefreshButton x:Name="BtnTopRefresh" Click="OnTopRefreshClick" />
 
-            <!-- 打开下载目录(原右上角的"打开文件夹") -->
+            <!-- 打开下载目录 -->
             <Button Style="{StaticResource FloatingIconButtonStyle}" Margin="0,6,0,0"
                     Command="{Binding OpenFolderCommand}" ToolTip="打开文件夹">
                 <Path Data="{StaticResource FolderIconGeometry}"

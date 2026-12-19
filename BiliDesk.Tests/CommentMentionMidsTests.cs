@@ -7,11 +7,11 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 评论 <c>content.members</c> → <see cref="CommentItem.MentionMids"/> 的解析(2026-12-06)。
+/// 评论 <c>content.members</c> → <see cref="CommentItem.MentionMids"/> 的解析。
 ///
-/// ★ 实测依据: /x/v2/reply/main 与 /x/v2/reply/reply 的 content 都带 members[],
-///   元素形如 { mid, uname, avatar, ... }; mid 可能以**字符串**下发("45845312")。
-/// ★ 沿用 CommentUpLikeTests 的做法: 用反射直接打到 private 的 ApiClient.ParseComment,
+/// /x/v2/reply/main 与 /x/v2/reply/reply 的 content 都带 members[],
+///   元素形如 { mid, uname, avatar, ... }; mid 可能以字符串下发("45845312")。
+/// 沿用 CommentUpLikeTests 的做法: 用反射直接打到 private 的 ApiClient.ParseComment,
 ///   防止后续重构把这条解析悄悄挪走(UI 上就表现为"@ 的人点不进主页")。
 /// </summary>
 public class CommentMentionMidsTests

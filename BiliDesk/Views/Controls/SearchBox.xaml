@@ -4,23 +4,23 @@
              Height="34" Focusable="False"
              Background="Transparent">
     <!--
-        ============ 统一的搜索框(2026-11-20; 2026-11-28 起形状可配) ============
+        ============ 统一的搜索框(形状可配) ============
 
         用在: 历史记录 / 收藏夹 / 动态左栏「搜索已关注的 UP」/ 动态右栏「搜索动态里的视频」
               / UP 主页「搜索 TA 的视频·图文」。
 
-        ★ 为什么是自绘底 + 透明 TextBox, 而不是套 FluentTextBoxStyle:
+        为什么是自绘底 + 透明 TextBox, 而不是套 FluentTextBoxStyle:
           搜索框要放放大镜、占位符、清除按钮三层覆盖, 而 TextBox 的模板自带 Padding / 内容宿主;
           用透明 TextBox 叠在底层 Border 上, 三层的摆放最直接, 也不会和输入框的光标区域打架。
-        ★ 占位符/清除按钮的显隐在 code-behind 的 TextChanged 里直接置 Visibility ——
-          与首页 / 动态页那两处踩过坑的做法一致(绑定时会静默失效, 尤其是 IME 组字期间)。
-        ★ 悬停/聚焦的底色、描边在 code-behind 里用 SetResourceReference 切换,
+        占位符/清除按钮的显隐在 code-behind 的 TextChanged 里直接置 Visibility ——
+          绑定时会静默失效, 尤其是 IME 组字期间。
+        悬停/聚焦的底色、描边在 code-behind 里用 SetResourceReference 切换,
           这样切换深浅色主题时仍然跟着 DynamicResource 走(不会把颜色钉死)。
 
-        ★★ 2026-11-28(用户要求"胶囊改成圆角矩形"): 圆角改由 ShapeRadius 驱动。
-           默认 17 = 高 34 的一半 = 胶囊(历史/收藏页保持原样);
-           设 8 = 与设置页输入类控件(SettingsComboStyle)同一个圆角基准, 得到圆角矩形。
-           收起态(仅 Collapsible)是"34×34 的圆", 半径一改就变成"34×34 的圆角方块"。
+        圆角由 ShapeRadius 驱动:
+          默认 17 = 高 34 的一半 = 胶囊(历史/收藏页保持原样);
+          设 8 = 与设置页输入类控件(SettingsComboStyle)同一个圆角基准, 得到圆角矩形。
+          收起态(仅 Collapsible)是"34×34 的圆", 半径一改就变成"34×34 的圆角方块"。
     -->
     <Grid x:Name="Host">
         <Border x:Name="Bd"

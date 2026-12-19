@@ -6,7 +6,7 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 章节刻度落点(2026-12-19): 控制栏进度条与"收起时的底部进度线"共用这一份规则。
+/// 章节刻度落点: 控制栏进度条与"收起时的底部进度线"共用这一份规则。
 /// 这里锁定三件事: 不画 0 点章节、按同一 total 换算、靠得太近的刻度跳过。
 /// </summary>
 public class ProgressMarkLayoutTests

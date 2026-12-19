@@ -53,25 +53,24 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 合集面板是否展开。
     ///
-    /// ★ 登记在 <see cref="PersistentFields"/> 里(跨片保持): 用户开着面板连看几集是常态;
-    ///   每换一集都把面板收起来, 想接着点下一集还得再展开一次, 很烦。
-    ///   代价是换到普通视频时面板会空着 —— 那种情况由 ClearSeasonUi 把面板**整个收起**,
-    ///   不留一个空壳面板(见 LoadVideoAsync 里没有合集的分支)。
+    /// 登记在 <see cref="PersistentFields"/> 里(跨片保持): 开着面板连看几集是常态,
+    /// 每换一集都收起会打断连看。换到普通视频时由 ClearSeasonUi 把面板整个收起, 不留空壳面板
+    /// (见 LoadVideoAsync 里没有合集的分支)。
     /// </summary>
     private bool _seasonOpen;
 
-    // ------------------------------------------------------------ 番剧选集(2026-11-19)
+    // ------------------------------------------------------------ 番剧选集
 
     /// <summary>
     /// 番剧选集页带进来的整季分集表(普通视频为 null)。
-    /// ★ 登记在 <c>PersistentFields</c>: 同一季连播几集都要用它, 换片不能清。
+    /// 登记在 <c>PersistentFields</c>: 同一季连播几集都要用它, 换片不能清。
     ///   清它的唯一入口是 <see cref="SetBangumiPlaylist"/>(public PlayVideo 传 null 时)。
     /// </summary>
     private BangumiPlaylist? _bangumi;
 
     /// <summary>
     /// 由 <see cref="_bangumi"/> **合成**的合集数据(缓存, 避免每集重建 300 多个对象)。
-    /// ★ 引用类型, 不在自检清单里; 换番剧时由 <see cref="SetBangumiPlaylist"/> 置空。
+    /// 引用类型, 不在自检清单里; 换番剧时由 <see cref="SetBangumiPlaylist"/> 置空。
     /// </summary>
     private SeasonInfo? _bangumiSeasonCache;
 
@@ -85,20 +84,20 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 决定这一片用哪份"合集"数据喂给面板。
     ///
-    /// ★ 番剧优先: PGC 的分集表只存在于 /pgc/view/web/season, 播放器加载单集走的
-    ///   /x/web-interface/view 只会给 ugc_season(UGC 合集) —— 番剧根本拿不到分集表。
-    ///   所以选集页把表带进来后, 这里换上一份合成的 SeasonInfo, 复用合集面板的全部能力:
-    ///   高亮当前集 / 打开时滚到当前 / 点击换集 / 连播链。
+    /// 番剧优先: PGC 的分集表只存在于 /pgc/view/web/season, 播放器加载单集走的
+    /// /x/web-interface/view 只会给 ugc_season(UGC 合集) —— 番剧拿不到分集表。
+    /// 所以选集页把表带进来后, 这里换上一份合成的 SeasonInfo, 复用合集面板的全部能力:
+    /// 高亮当前集 / 打开时滚到当前 / 点击换集 / 连播链。
     /// </summary>
     private SeasonInfo? ResolveSeasonForCurrentVideo(SeasonInfo? ugcSeason)
         => BuildBangumiSeason() ?? ugcSeason;
 
     /// <summary>
     /// 把番剧分集表映射成 <see cref="SeasonInfo"/>。
-    /// ★ 只映射面板真正用到的字段: bvid / aid / cid / 标题 / 封面 / 时长 / 序号。
-    ///   `Index` 用 1 起的序号 —— 面板左上角那枚角标显示的就是它。
-    /// ★ `Title` 用 <see cref="BangumiEpisode.DisplayTitle"/>("第12话 凡人风起天南"),
-    ///   因为番剧的 Title 只是"12", LongTitle 才是本集标题, 分开显示会丢信息。
+    /// 只映射面板真正用到的字段: bvid / aid / cid / 标题 / 封面 / 时长 / 序号。
+    /// `Index` 用 1 起的序号 —— 面板左上角那枚角标显示的就是它。
+    /// `Title` 用 <see cref="BangumiEpisode.DisplayTitle"/>("第12话 凡人风起天南"),
+    /// 因为番剧的 Title 只是"12", LongTitle 才是本集标题, 分开显示会丢信息。
     /// </summary>
     private SeasonInfo? BuildBangumiSeason()
     {
@@ -156,14 +155,11 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 把合集列表滚到"正在播的那一集"并**居中**。100 多集的合集里不滚, 用户得自己找半天。
     ///
-    /// ★ 必须派发到 Loaded 优先级之后: 面板刚由 Collapsed 变 Visible 时布局还没跑完,
-    ///   此时 ScrollIntoView 会因为没有可视区域高度而无效(静默不滚, 不报错)。
-    ///
-    /// ★★ 2026-11-28 用户报"自动跳下一集后右边列表回到最开始": 本方法原先**只在手动点开
-    ///   面板时**被调用(OpenSeasonPanel)。而换片会把 ItemsSource 清空重灌(见 ClearSeasonUi),
-    ///   WPF 于是把偏移夹回 0; 面板的展开态却是跨片保持的(_seasonOpen 在 PersistentFields 里)
-    ///   ⇒ 自动连播跳集后面板开着、列表却停在顶部, 用户要一路往下划。现在 ApplySeason 末尾
-    ///   在面板开着时也调一次。
+    /// 必须派发到 Loaded 优先级之后: 面板刚由 Collapsed 变 Visible 时布局还没跑完,
+    /// 此时 ScrollIntoView 会因为没有可视区域高度而无效(静默不滚, 不报错)。
+    /// 换片会清空重灌 ItemsSource(见 ClearSeasonUi), WPF 把偏移夹回 0; 而面板展开态跨片保持
+    /// (_seasonOpen 在 PersistentFields 里), 所以 ApplySeason 末尾在面板开着时也必须调一次,
+    /// 否则自动连播跳下一集后列表停在顶部。
     /// </summary>
     private void ScrollSeasonToCurrent()
     {
@@ -177,17 +173,16 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 把任意 ListBox 滚到某一项并让它落在视口**正中间**。
     ///
-    /// ★ 为什么不用 ListBox.ScrollIntoView 收工: 它只保证条目"进了视口", 往下走时贴在
-    ///   视口最底边 —— 当前集下面全是空的, 连播时下一集仍在屏幕外(用户还得划)。
+    /// 为什么不用 ListBox.ScrollIntoView 收工: 它只保证条目"进了视口", 往下走时贴在
+    /// 视口最底边 —— 当前集下面全是空的, 连播时下一集仍在屏幕外。
     ///
-    /// ★★ 为什么仍要**先**调一次 ScrollIntoView: 列表是虚拟化的(Pixel 滚动), 条目在视口外时
-    ///   **压根没有容器**, <c>ContainerFromItem</c> 恒为 null, 量不到它的几何。ScrollIntoView
-    ///   是唯一能让虚拟化面板把它"实现"出来的手段 —— 生成容器、顺带滚进视口, 然后第二拍
-    ///   才按真实几何把它挪到正中。★ 别把这一步当成冗余删掉: 删了之后 100 多集的合集里
-    ///   第 60 集永远拿不到容器, 重试几拍后静默放弃, 列表就还是停在顶部(等于没修)。
+    /// 为什么仍要先调一次 ScrollIntoView: 列表是虚拟化的(Pixel 滚动), 条目在视口外时
+    /// 压根没有容器, <c>ContainerFromItem</c> 恒为 null, 量不到它的几何。ScrollIntoView
+    /// 是唯一能让虚拟化面板把它"实现"出来的手段 —— 生成容器、顺带滚进视口, 然后第二拍
+    /// 才按真实几何把它挪到正中。别把这一步当成冗余删掉, 否则视口外的条目永远拿不到容器。
     ///
-    /// ★ 重试拍数有上限(<see cref="ScrollRetryCount"/>): 别做成无限轮询,
-    ///   那会在面板关闭后还一直占着 Dispatcher。
+    /// 重试拍数有上限(<see cref="ScrollRetryCount"/>): 别做成无限轮询,
+    /// 那会在面板关闭后还一直占着 Dispatcher。
     /// </summary>
     private void ScrollListToItemCentered(ListBox list, object item, int attempt = 0)
     {
@@ -207,16 +202,15 @@ public partial class PlayerWindow : FluentWindow
                 return;
             }
 
-            // ★★ 面板刚由 Collapsed 变 Visible 时, 布局还没跑: ViewportHeight 是 0。
-            //   此时算出来的"居中"是原地不动 —— 必须等下一拍, 否则"点开面板滚到当前集"
-            //   这条会静默失效(探针实测)。
+            // 面板刚由 Collapsed 变 Visible 时, 布局还没跑: ViewportHeight 是 0。
+            // 此时算出来的"居中"是原地不动 —— 必须等下一拍, 否则"点开面板滚到当前集"会静默失效。
             if (sv.ViewportHeight <= 0)
             {
                 RetryScrollToItemCentered(list, item, attempt);
                 return;
             }
 
-            // 内容不满一屏: 没有可滚的地方, 收工。★ 别在这里重试 —— 面板被收起时
+            // 内容不满一屏: 没有可滚的地方, 收工。别在这里重试 —— 面板被收起时
             // ScrollableHeight 恒为 0, 重试只会白占四拍 Dispatcher。
             if (sv.ScrollableHeight <= 0) return;
 
@@ -253,18 +247,17 @@ public partial class PlayerWindow : FluentWindow
 
             sv.ScrollToVerticalOffset(target);
 
-            // ★★ 必须再校验一次(探针实测出来的竞态): ListBox 在 SelectedItem 变化后会**自己**
-            //   发一次 RequestBringIntoView, 它的处理排在我们的 Loaded 回调之后 —— 于是刚居中
-            //   就被它改回"贴视口底边"(实测偏移从 4112 掉回 3896, 条目底边正好压住视口底边)。
-            //   这里补一拍校验: 下一拍若发现又没居中, 再纠一次; 已居中就直接收工(收敛)。
+            // 必须再校验一次: ListBox 在 SelectedItem 变化后会自己发一次 RequestBringIntoView,
+            // 它的处理排在我们的 Loaded 回调之后 —— 刚居中就会被它改回"贴视口底边"。
+            // 这里补一拍校验: 下一拍若发现又没居中, 再纠一次; 已居中就直接收工(收敛)。
             RetryScrollToItemCentered(list, item, attempt);
         }));
     }
 
     /// <summary>
     /// 让虚拟化列表把某一项"实现"出来(生成容器)。
-    /// ★ ScrollIntoView 在容器尚未布局时可能抛异常(与 FollowPage 里踩过的是同一个坑), 吞掉即可 ——
-    ///   下一拍还会再走一遍。
+    /// ScrollIntoView 在容器尚未布局时可能抛异常(与 FollowPage 里踩过的是同一个坑), 吞掉即可 ——
+    /// 下一拍还会再走一遍。
     /// </summary>
     private static void ScrollItemIntoView(ListBox list, object item)
     {
@@ -274,8 +267,8 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 滚到当前项的重试拍数上限。见 <see cref="ScrollListToItemCentered"/> 的说明。
-    /// ★ 4 拍 ≈ 换片后 2~4 帧: 足够等虚拟化面板把容器实现出来并排版, 又不会在
-    ///   面板被用户关掉之后还继续空转。
+    /// 4 拍 ≈ 换片后 2~4 帧: 足够等虚拟化面板把容器实现出来并排版, 又不会在
+    /// 面板被用户关掉之后还继续空转。
     /// </summary>
     private const int ScrollRetryCount = 4;
 
@@ -299,11 +292,10 @@ public partial class PlayerWindow : FluentWindow
     /// 没有合集的视频**隐藏**按钮(而不是禁用): 右侧信息栏只有 400px, 一个常年灰着的按钮
     /// 既占位又像是坏了; 官方在没有合集时也不给入口。
     ///
-    /// ★ 2026-10-03 起高亮改由 `Tag="on"/"off"` 驱动(样式里的 DataTrigger), 不再直接写
-    ///   `Foreground`: 与 简介/评论 统一风格后, 点亮要连带那根 2px 下划线一起 ——
-    ///   只设 Foreground 的话下划线不会亮, 看着像个半吊子的选中态。
-    ///   文字颜色仍由 XAML 里那个 TextBlock 绑 Button.Foreground 拿到(全局隐式 TextBlock
-    ///   样式带 Foreground setter, 优先级高于继承, 光设 Button.Foreground 是改不动它的)。
+    /// 高亮由 `Tag="on"/"off"` 驱动(样式里的 DataTrigger), 不直接写 `Foreground`:
+    /// 与 简介/评论 统一风格后, 点亮要连带那根 2px 下划线一起, 只设 Foreground 的话下划线不会亮。
+    /// 文字颜色仍由 XAML 里那个 TextBlock 绑 Button.Foreground 拿到(全局隐式 TextBlock
+    /// 样式带 Foreground setter, 优先级高于继承, 光设 Button.Foreground 是改不动它的)。
     /// </summary>
     private void UpdateSeasonButtonState()
     {
@@ -311,8 +303,8 @@ public partial class PlayerWindow : FluentWindow
         // 「播放全部」会话期间隐藏合集入口(与「播放顺序」互斥, 见 PlayerWindow.PlayOrder.cs)。
         BtnSeason.Visibility = (_hasSeason && !IsPlayOrderSession) ? Visibility.Visible : Visibility.Collapsed;
         BtnSeason.Tag = _seasonOpen ? "on" : "off";
-        // ★ 番剧走同一块面板, 但用户心智里那是「选集」而不是「合集」
-        //   (番剧没有 UGC 合集这个概念)。文案跟着当前上下文切换。
+        // 番剧走同一块面板, 但那里叫「选集」而不是「合集」(番剧没有 UGC 合集这个概念)。
+        // 文案跟着当前上下文切换。
         var bangumi = _bangumi != null;
         if (BtnSeasonText != null) BtnSeasonText.Text = bangumi ? "选集" : "合集";
         BtnSeason.ToolTip = bangumi ? "查看/收起番剧选集" : "查看/收起视频合集";
@@ -346,7 +338,7 @@ public partial class PlayerWindow : FluentWindow
         if (SeasonList != null)
         {
             SeasonList.ItemsSource = season.Episodes;
-            // 选中 = 高亮。★ 必须走 SelectedItem, 而不是"给每条算一个 IsPlaying 字段":
+            // 选中 = 高亮。必须走 SelectedItem, 而不是"给每条算一个 IsPlaying 字段":
             // 那些条目是普通 POCO, 没有 INPC, 改了字段界面不会刷新。
             // 赋值会触发 OnSeasonEpisodeSelected —— 那一次的目标就是当前集, 会被自己短路掉。
             SeasonList.SelectedItem = _currentSeasonEpisode;
@@ -356,24 +348,24 @@ public partial class PlayerWindow : FluentWindow
         SeasonMetaText.Text = season.Sections.Count > 1
             ? $"共 {season.Episodes.Count} 集 · {season.Sections.Count} 个分组"
             : $"共 {season.Episodes.Count} 集";
-        // 合集订阅按钮(2026-12-13): 只有 UGC 合集 + 已登录才查/显示, 见 UpdateSeasonSubscribeState。
+        // 合集订阅按钮: 只有 UGC 合集 + 已登录才查/显示, 见 UpdateSeasonSubscribeState。
         UpdateSeasonSubscribeState();
         // 定位不上当前集时给一句明确说明: 好过列表里一个高亮都没有, 用户会以为坏了
         SeasonHint.Text = _currentSeasonEpisode == null ? "没能在合集里定位到当前这一集" : "";
         SeasonLoadingRing.Visibility = Visibility.Collapsed;
         SeasonSkeleton.IsActive = false;
         UpdateSeasonButtonState();
-        // 面板本来开着(用户连看几集)就保持开着 —— 换片不该把面板收起来。
-        // ★ 播放全部会话期间合集面板一律收起(与「播放顺序」互斥, 2026-12-06)。
+        // 面板本来开着(连看几集)就保持开着 —— 换片不该把面板收起来。
+        // 播放全部会话期间合集面板一律收起(与「播放顺序」互斥)。
         if (IsPlayOrderSession) SeasonPanel.Visibility = Visibility.Collapsed;
         else if (_seasonOpen) SeasonPanel.Visibility = Visibility.Visible;
         // 连播链: 合集与番剧共用(番剧的分集表已经被合成成同一份 SeasonInfo)。
-        // ★ 必须放在 `_currentSeasonEpisode` 定下来之后 —— 它算的是"当前集之后的那些"。
+        // 必须放在 `_currentSeasonEpisode` 定下来之后 —— 它算的是"当前集之后的那些"。
         ApplyAutoPlaySeasonChain(season);
-        // ★★ 2026-11-28: 面板开着(连看几集是常态)就必须把列表滚回当前集。
-        //   ResetForNewMedia 清空过 ItemsSource, 偏移已被 WPF 夹回 0; 不补这一下,
-        //   自动连播跳到下一集后列表就停在最顶上(用户报的正是这个)。
-        //   面板关着时不滚: 那样打开面板时 OpenSeasonPanel 会再滚一次, 白跑一遍布局。
+        // 面板开着(连看几集是常态)就必须把列表滚回当前集:
+        // ResetForNewMedia 清空过 ItemsSource, 偏移已被 WPF 夹回 0; 不补这一下,
+        // 自动连播跳到下一集后列表就停在最顶上。
+        // 面板关着时不滚: 那样打开面板时 OpenSeasonPanel 会再滚一次, 白跑一遍布局。
         if (_seasonOpen && !IsPlayOrderSession) ScrollSeasonToCurrent();
     }
 
@@ -408,14 +400,14 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 点了合集里的某一集 → **在本窗口**换片(不新开窗口)。
     ///
-    /// ★ 这里刻意**不调 Svc.Player.PlayVideo**: 那条路会走 PlayerService 的"复用闸门",
-    ///   而闸门在窗口不可复用的场景下会**新建一个 PlayerWindow** —— 用户点下一集却弹出一个
-    ///   新窗口, 正是任务里明确禁止的。换片的动作直接落在本窗口上, 与「切换清晰度」同款:
-    ///   Stop 掉当前流 → ResetForNewMedia 清掉上一片的全部残留 → 重新走 LoadVideoAsync。
+    /// 这里刻意不调 Svc.Player.PlayVideo: 那条路会走 PlayerService 的"复用闸门",
+    /// 而闸门在窗口不可复用的场景下会新建一个 PlayerWindow —— 切集绝不能弹出新窗口。
+    /// 换片的动作直接落在本窗口上, 与「切换清晰度」同款:
+    /// Stop 掉当前流 → ResetForNewMedia 清掉上一片的全部残留 → 重新走 LoadVideoAsync。
     ///
-    /// ★ 不在这里手工挪 SelectedItem: ResetForNewMedia 会把列表清空, 换片完成后
-    ///   ApplySeason 会重新定位并设好选中项 —— 那才是唯一的高亮来源。手工补一次反而会在
-    ///   "换片失败"时留下一个高亮但没在播的条目。
+    /// 不在这里手工挪 SelectedItem: ResetForNewMedia 会把列表清空, 换片完成后
+    /// ApplySeason 会重新定位并设好选中项 —— 那才是唯一的高亮来源。手工补一次反而会在
+    /// "换片失败"时留下一个高亮但没在播的条目。
     /// </summary>
     private void OnSeasonEpisodeSelected(object sender, SelectionChangedEventArgs e)
     {
@@ -438,9 +430,9 @@ public partial class PlayerWindow : FluentWindow
         {
             try { EngineStop(); } catch { }
             _currentBvid = ep.Bvid;
-            // ★ 关键: 合集里的集是**在线稿件**, 不是本地文件/直播 —— 从离线缓存/直播那类入口
-            //   切过来时这两个标志还是 true, 不清掉新片会被当成"没有在线上下文",
-            //   弹幕 / 三连 / 历史 / 评论全都不会加载。
+            // 关键: 合集里的集是在线稿件, 不是本地文件/直播 —— 从离线缓存/直播那类入口
+            // 切过来时这两个标志还是 true, 不清掉新片会被当成"没有在线上下文",
+            // 弹幕 / 三连 / 历史 / 评论全都不会加载。
             _isLocalPlayback = false;
             _isLive = false;
             _liveRoomId = 0;
@@ -458,8 +450,8 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 当前视频的全部分P(单P 视频也会有一项)。分P 弹层的唯一数据源。
     ///
-    /// ★ 与合集严格分开存: 两者能同时存在(一个分P 稿件被收进合集), 混在一份列表里
-    ///   用户根本分不清"点这条是换稿件还是换段落"。
+    /// 与合集严格分开存: 两者能同时存在(一个分P 稿件被收进合集), 混在一份列表里
+    /// 分不清"点这条是换稿件还是换段落"。
     /// </summary>
     private List<VideoPage> _pages = new();
 
@@ -475,8 +467,8 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 详情加载完之后灌分P 数据。
     ///
-    /// ★ 入口的显隐只认"有没有多于一个 P": 单P 视频给一个「分P」按钮纯属噪音
-    ///   (对照: B 站自己在单P 视频上也不给选集)。
+    /// 入口的显隐只认"有没有多于一个 P": 单P 视频给一个「分P」按钮纯属噪音
+    /// (对照: B 站自己在单P 视频上也不给选集)。
     /// </summary>
     private void ApplyPages(List<VideoPage> pages)
     {
@@ -485,13 +477,13 @@ public partial class PlayerWindow : FluentWindow
         _pages = pages ?? new List<VideoPage>();
         _hasPages = _pages.Count > 1;
 
-        // 自动连播: 多P 视频的"下一段"也进连播队列(2026-11-22)。
-        // ★ 必须在这里而不是只在 ApplySeason: 分P 与合集/番剧是互不排斥的两份数据,
-        //   没有合集的多P 视频全靠这条链, 否则播完 P1 会直接跳相关视频。
+        // 自动连播: 多P 视频的"下一段"也进连播队列。
+        // 必须在这里而不是只在 ApplySeason: 分P 与合集/番剧是互不排斥的两份数据,
+        // 没有合集的多P 视频全靠这条链, 否则播完 P1 会直接跳相关视频。
         ApplyAutoPlayPageChain();
 
         if (BtnPages == null) return;
-        // ★ 播放全部会话期间隐藏分P 入口(与「播放顺序」互斥, 2026-12-06)。
+        // 播放全部会话期间隐藏分P 入口(与「播放顺序」互斥)。
         BtnPages.Visibility = (_hasPages && !IsPlayOrderSession) ? Visibility.Visible : Visibility.Collapsed;
         if (!_hasPages || IsPlayOrderSession) ClosePagesPopup();
         else UpdatePagesTitle();
@@ -530,9 +522,9 @@ public partial class PlayerWindow : FluentWindow
     private void OnPagesToggleClick(object sender, RoutedEventArgs e)
     {
         if (_closing || !_hasPages || PagesPopup == null) return;
-        // ★ 不能直接取反 IsOpen(2026-11-14 修"点击一律是打开"): StaysOpen=False 的弹层
-        //   在"再点按钮"那一下的 MouseDown 阶段就被 WPF 自动收起了, Click 到达时 IsOpen
-        //   恒为 false, 取反永远走"展开"。统一走 TogglePlayerPopup 的收起时刻判定。
+        // 不能直接取反 IsOpen: StaysOpen=False 的弹层在"再点按钮"那一下的 MouseDown 阶段
+        // 就被 WPF 自动收起了, Click 到达时 IsOpen 恒为 false, 取反永远走"展开"。
+        // 统一走 TogglePlayerPopup 的收起时刻判定。
         TogglePlayerPopup(PagesPopup, onOpen: () =>
         {
             if (PagesList != null)
@@ -541,9 +533,9 @@ public partial class PlayerWindow : FluentWindow
                 PagesList.SelectedItem = _pages.FirstOrDefault(p => p.Cid == _currentCid);
             }
             PagesMetaText.Text = $"共 {_pages.Count} 个分P";
-            // ★ 2026-11-28: 40 段的纪录片里, 打开弹层只给高亮不滚 = 用户看到的永远是 P1,
-            //   得自己往下翻找"现在播到第几段"。与合集列表共用同一套居中滚动。
-            //   拿不到当前段(定位不上)就滚到第一项, 至少列表停在顶部而不是随机位置。
+            // 40 段的纪录片里, 打开弹层只给高亮不滚 = 看到的永远是 P1,
+            // 得自己往下翻找"现在播到第几段"。与合集列表共用同一套居中滚动。
+            // 拿不到当前段(定位不上)就滚到第一项, 至少列表停在顶部而不是随机位置。
             var target = PagesList?.SelectedItem ?? PagesList?.Items.Cast<object>().FirstOrDefault();
             if (PagesList != null && target != null) ScrollListToItemCentered(PagesList, target);
         });
@@ -558,24 +550,20 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
-    /// 把分P 弹层摆到「分P」入口按钮下方(2026-11-22)。
+    /// 把分P 弹层摆到「分P」入口按钮下方。
     ///
-    /// ★ 为什么不再让 WPF 自己摆(<c>Placement=Bottom</c>): 按钮在信息栏的 ScrollViewer 里,
-    ///   Popup 会跟踪 PlacementTarget 的布局变化 —— 滚轮一滚按钮下移, 弹层跟着下移
-    ///   (用户报"分P 面板随滚轮一起向下移动")。现在 PlacementTarget 换成**不滚动**的
-    ///   InfoContentHost(Ctor 里设), 每次打开按按钮的当前屏幕坐标算一次偏移。
-    ///   页面滚动本身则直接**收起**弹层(见 OnInfoScrollChanged) —— 否则滚动之后弹层会
-    ///   悬在完全不相干的内容上(用户截图: 滚到相关视频, 分P 面板还浮在那儿)。
-    /// ★ 顺带修"整体偏右、超出窗口"(上一轮): 入口在右侧 400px 信息栏里、又排在
-    ///   简介/评论/合集之后, 300px 宽的弹层左缘对齐按钮时右缘必然顶出窗口。水平/竖直
-    ///   的夹取判定都是纯函数, 见 <see cref="Helpers.PopupPlacement"/>。
-    /// ★ 为什么全用屏幕物理像素量: 信息栏套着 UiScale 的 LayoutTransform(见 Fields.ScaleRoot),
-    ///   而弹层在独立可视树里**不参与**软件缩放 —— 两边的 DIP 不是同一个坐标系。
-    ///   PointToScreen 会把 LayoutTransform 一起算进去, 也正是 WPF 摆弹层用的基准。
-    /// ★★★ 为什么偏移要除以 pxPerDip 而不是 DPI: 实测(100%/125%/150% 三档探针)
-    ///   HorizontalOffset/VerticalOffset 是**锚点本地 DIP** —— 锚点在带 LayoutTransform 的
-    ///   子树里时, WPF 会把它再乘一次软件缩放倍数。按"100 本地 DIP = 多少屏幕像素"折算
-    ///   后才是一对一的物理位移。
+    /// 不让 WPF 自己摆(<c>Placement=Bottom</c>): 按钮在信息栏的 ScrollViewer 里,
+    /// Popup 会跟踪 PlacementTarget 的布局变化 —— 滚轮一滚按钮下移, 弹层跟着下移。
+    /// PlacementTarget 换成不滚动的 InfoContentHost(Ctor 里设), 每次打开按按钮的当前屏幕坐标算一次偏移;
+    /// 页面滚动本身则直接收起弹层(见 OnInfoScrollChanged), 否则滚动后弹层会悬在不相干的内容上。
+    /// 入口在右侧 400px 信息栏里, 300px 宽的弹层左缘对齐按钮时右缘必然顶出窗口,
+    /// 水平/竖直的夹取判定都是纯函数, 见 <see cref="Helpers.PopupPlacement"/>。
+    /// 全用屏幕物理像素量: 信息栏套着 UiScale 的 LayoutTransform(见 Fields.ScaleRoot),
+    /// 而弹层在独立可视树里不参与软件缩放 —— 两边的 DIP 不是同一个坐标系。
+    /// PointToScreen 会把 LayoutTransform 一起算进去, 也正是 WPF 摆弹层用的基准。
+    /// 偏移要除以 pxPerDip 而不是 DPI: HorizontalOffset/VerticalOffset 是锚点本地 DIP ——
+    /// 锚点在带 LayoutTransform 的子树里时, WPF 会把它再乘一次软件缩放倍数。
+    /// 按"100 本地 DIP = 多少屏幕像素"折算后才是一对一的物理位移。
     /// </summary>
     private void PositionPagesPopupAtButton()
     {
@@ -596,7 +584,7 @@ public partial class PlayerWindow : FluentWindow
 
         // 锚点(信息栏外层, 不随 ScrollViewer 滚动)左上角的屏幕坐标,
         // 以及"1 锚点本地 DIP = 多少屏幕像素"(含 DPI 与信息栏软件缩放)。
-        // ★ 必须用大跨度量: PointToScreen 会把单个 DIP 的跨度取整, 1.25px 量成 1px。
+        // 必须用大跨度量: PointToScreen 会把单个 DIP 的跨度取整, 1.25px 量成 1px。
         var origin = InfoContentHost.PointToScreen(new Point(0, 0));
         var pxPerDipX = (InfoContentHost.PointToScreen(new Point(100, 0)).X - origin.X) / 100.0;
         var pxPerDipY = (InfoContentHost.PointToScreen(new Point(0, 100)).Y - origin.Y) / 100.0;
@@ -625,8 +613,8 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 选中某个分P → 换段播放。
     ///
-    /// ★ 判据是 cid 不是 bvid: 分P 之间 **bvid 完全相同**, 用 bvid 判会永远短路成"没点"。
-    ///   (这正是合集那条判据 `ep.Bvid != _currentBvid` 在分P 上不成立的原因。)
+    /// 判据是 cid 不是 bvid: 分P 之间 bvid 完全相同, 用 bvid 判会永远短路成"没点"。
+    /// (这正是合集那条判据 `ep.Bvid != _currentBvid` 在分P 上不成立的原因。)
     /// </summary>
     private void OnPageSelected(object sender, SelectionChangedEventArgs e)
     {
@@ -645,10 +633,10 @@ public partial class PlayerWindow : FluentWindow
         try
         {
             try { EngineStop(); } catch { }
-            // ★ _currentBvid 一个字都不改: 分P 是同一个稿件的分段。改 bvid 会让
-            //   弹幕游标 / 历史进度 / 三连状态全部挂到别的稿件上。
-            //   ResetForNewMedia 照旧要调: cid 变了就是另一段内容, 进度、弹幕游标、
-            //   视频总长、评论都得重来(它内部会把 _indexInLib 归零)。
+            // _currentBvid 一个字都不改: 分P 是同一个稿件的分段。改 bvid 会让
+            // 弹幕游标 / 历史进度 / 三连状态全部挂到别的稿件上。
+            // ResetForNewMedia 照旧要调: cid 变了就是另一段内容, 进度、弹幕游标、
+            // 视频总长、评论都得重来(它内部会把 _indexInLib 归零)。
             _isLocalPlayback = false;
             _isLive = false;
             _liveRoomId = 0;

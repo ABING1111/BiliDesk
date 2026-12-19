@@ -9,34 +9,32 @@ using BiliDesk.Models;
 namespace BiliDesk.Services;
 
 /// <summary>
-/// 视频快照(进度条悬停预览)接口。2026-11-29 新增。
+/// 视频快照(进度条悬停预览)接口。
 /// </summary>
 public partial class ApiClient
 {
     /// <summary>
     /// 已成功取到的快照信息缓存, 键 = (aid, cid)。
     ///
-    /// ★ 为什么要缓存: <c>x/player/videoshot</c> 会随机命中 B 站 IP 限流(-412, 见
-    ///   <see cref="GetJsonAsync"/> 的说明)。若某次没取到, 用户"退出重进/换视频再进"时
-    ///   重新请求——重新请求本身就是在赌下一次不再是 -412。缓存下来后, 一条视频只要成功
-    ///   取到过一次, 之后在同一进程里换回/重进都是秒开, 不再受 -412 抖动影响。
-    /// ★ <see cref="VideoShotInfo"/> 是 init-only 不可变对象, 可安全跨窗口/跨调用复用。
+    /// 为什么要缓存: <c>x/player/videoshot</c> 会随机命中 B 站 IP 限流(-412, 见
+    /// <see cref="GetJsonAsync"/> 的说明)。缓存后一条视频只要成功取到过一次,
+    /// 之后在同一进程里换回/重进都是秒开, 不再受 -412 抖动影响。
+    /// <see cref="VideoShotInfo"/> 是 init-only 不可变对象, 可安全跨窗口/跨调用复用。
     /// </summary>
     private static readonly ConcurrentDictionary<(long aid, long cid), VideoShotInfo> _videoShotCache = new();
 
     /// <summary>
     /// 取某条视频/某个分P 的进度条预览快照(雪碧图)。
     ///
-    /// ★ 接口: <c>GET https://api.bilibili.com/x/player/videoshot?aid=&amp;cid=&amp;index=1</c>
+    /// 接口: <c>GET https://api.bilibili.com/x/player/videoshot?aid=&amp;cid=&amp;index=1</c>
     ///   · <c>index=1</c> 才会返回时间戳数组 <c>data.index</c>(没有它就算不出每帧时间);
-    ///   · 实测**无需 cookie / WBI 签名**, 但沿用统一的 UA/Referer 更稳。
-    /// ★ 这是**可选增强**: 失败一律静默返回 (false, ...), 调用方绝不弹提示、不挡起播。
-    /// ★ 命中缓存直接返回(见 <see cref="_videoShotCache"/>)。
-    /// ★ **退回默认的 -412 退避重试**(不再用 riskRetries:0): 这条请求是"后台拉、不 await、
-    ///   不挡起播"的(见 PlayerWindow.LoadVideoAsync 的调用点), 退避 1.5s→3s 只在后台等,
-    ///   不会让视频晚一秒起播; 而 -412 是随机抖动, 一次就放弃正是"有时打开新视频没有预览、
-    ///   重进又好了"的根因。等它重试两次远好过整条视频都没预览。
-    /// ★ 返回的地址已用 <see cref="VideoThumbnailMap.NormalizeSpriteUrl"/> 补成 https。
+    ///   · 无需 cookie / WBI 签名, 但沿用统一的 UA/Referer 更稳。
+    /// 这是可选增强: 失败一律静默返回 (false, ...), 调用方绝不弹提示、不挡起播。
+    /// 命中缓存直接返回(见 <see cref="_videoShotCache"/>)。
+    /// 用默认的 -412 退避重试(riskRetries 默认值): 这条请求在后台拉、不 await、不挡起播
+    /// (见 PlayerWindow.LoadVideoAsync 的调用点), 退避 1.5s→3s 只在后台等; -412 是随机抖动,
+    /// 一次就放弃会导致有时打开新视频没有预览。
+    /// 返回的地址已用 <see cref="VideoThumbnailMap.NormalizeSpriteUrl"/> 补成 https。
     /// </summary>
     public async Task<(bool ok, string? err, VideoShotInfo? info)> GetVideoShotAsync(long aid, long cid)
     {
@@ -85,8 +83,8 @@ public partial class ApiClient
             var info = new VideoShotInfo
             {
                 ImageUrls = urls,
-                // ★ index[0] 是哨兵(恒为0, 不对应帧); 去哨兵后第 k 项才对应第 k 格。
-                //   不去掉会导致帧号整体错位、末尾越界到黑空格(见 VideoThumbnailMap.FrameTimestamps)。
+                // index[0] 是哨兵(恒为0, 不对应帧); 去哨兵后第 k 项才对应第 k 格。
+                // 不去掉会导致帧号整体错位、末尾越界到黑空格(见 VideoThumbnailMap.FrameTimestamps)。
                 IndexSeconds = VideoThumbnailMap.FrameTimestamps(index),
                 XLen = xLen,
                 YLen = yLen,

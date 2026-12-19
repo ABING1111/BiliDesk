@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace BiliDesk.Models;
 
-// ★ 2026-11-07 由 Models.cs 拆分而来(纯移动、零逻辑改动)。本文件: 搜索: 内容种类 / 结果聚合 / 用户结果 / 动态导航条目 / 热搜
+// 本文件: 搜索: 内容种类 / 结果聚合 / 用户结果 / 动态导航条目 / 热搜
 
 public enum ContentKind
 {
@@ -17,20 +17,20 @@ public enum ContentKind
     Live,
 
     /// <summary>
-    /// 番剧(搜索 search_type=bangumi, 2026-10-11 新增)。
+    /// 番剧(搜索 search_type=bangumi)。
     ///
-    /// ★ 它**不是**"视频的一个子类": 番剧按 season_id 寻址、封面竖版、点开是选集页,
-    ///   既没有 bvid 也播不了 —— 塞进 VideoItem 会让点击走错路。
-    ///   所以搜索结果单独走 <see cref="SearchData.BangumiItems"/>, 页面用海报卡渲染。
+    /// 它不是"视频的一个子类": 番剧按 season_id 寻址、封面竖版、点开是选集页,
+    /// 既没有 bvid 也播不了 —— 塞进 VideoItem 会让点击走错路。
+    /// 所以搜索结果单独走 <see cref="SearchData.BangumiItems"/>, 页面用海报卡渲染。
     /// </summary>
     Bangumi,
 
     /// <summary>
-    /// 用户 / UP 主(搜索 search_type=bili_user, 2026-11-06 新增, issue #47)。
+    /// 用户 / UP 主(搜索 search_type=bili_user, issue #47)。
     ///
-    /// ★ 只用于**搜索页**: 历史页只有视频/直播两种记录, 永远不会出现这个值。
-    /// ★ 必须追加在枚举**末尾**: 用户配置里的 LastSearchKind 存的是 int,
-    ///   插到 Bangumi 前面会把老配置的 2(番剧)读成 User。
+    /// 只用于搜索页: 历史页只有视频/直播两种记录, 永远不会出现这个值。
+    /// 必须追加在枚举末尾: 用户配置里的 LastSearchKind 存的是 int,
+    /// 插到 Bangumi 前面会把老配置的 2(番剧)读成 User。
     /// </summary>
     User,
 
@@ -50,14 +50,14 @@ public class SearchData
     public System.Collections.Generic.List<VideoItem> Items { get; set; } = new();
 
     /// <summary>
-    /// 番剧结果(2026-10-11 新增)。与 <see cref="Items"/> **并存但互斥**:
+    /// 番剧结果。与 <see cref="Items"/> 并存但互斥:
     /// 搜番剧时 <see cref="Items"/> 为空、结果全在这里; 搜视频/直播时反之。
     /// 分开而不是塞进 Items, 是因为两者点开的去向完全不同(见 <see cref="ContentKind.Bangumi"/>)。
     /// </summary>
     public System.Collections.Generic.List<BangumiItem> BangumiItems { get; set; } = new();
 
     /// <summary>
-    /// 用户 / UP 主结果(2026-11-06 新增, issue #47)。
+    /// 用户 / UP 主结果(issue #47)。
     /// 与 <see cref="Items"/> / <see cref="BangumiItems"/> 互斥: 只有搜「UP主」分类时才有内容。
     /// </summary>
     public System.Collections.Generic.List<SearchUserItem> UserItems { get; set; } = new();
@@ -69,11 +69,11 @@ public class SearchData
 /// <summary>
 /// 搜索接口(search_type=bili_user)返回的一条用户 / UP 主。
 ///
-/// ★ 字段按实测响应取(2026-11-06, 关键词「极客湾」):
-///   mid / uname / upic / usign / fans / videos / level / is_upuser / official_verify。
-/// ★ upic 可能以 `//` 开头, 展示前必须过 UrlUtil.Normalize(与直播封面同款)。
-/// ★ 与关注列表的 FollowUser 分开: 那个模型带动态页的选中/未读状态, 搜索行不需要,
-///   而且这里多了粉丝数/投稿数; 硬复用会把两边的字段越绑越乱。
+/// 字段按实测响应取:
+/// mid / uname / upic / usign / fans / videos / level / is_upuser / official_verify。
+/// upic 可能以 `//` 开头, 展示前必须过 UrlUtil.Normalize(与直播封面同款)。
+/// 与关注列表的 FollowUser 分开: 那个模型带动态页的选中/未读状态, 搜索行不需要,
+/// 而且这里多了粉丝数/投稿数; 硬复用会把两边的字段越绑越乱。
 /// </summary>
 public sealed class SearchUserItem
 {
@@ -87,8 +87,8 @@ public sealed class SearchUserItem
 
     /// <summary>
     /// -1 = 未认证(统一值); 0 = 个人认证; 1 = 机构认证。
-    /// ★ 接口对"没认证"的用户返回的 official_verify.type 是 **127**, 不是 -1;
-    ///   解析时统一归一成 -1, 界面只认 0/1, 否则每个普通用户名字旁边都会多一个认证勾。
+    /// 接口对"没认证"的用户返回的 official_verify.type 是 127, 不是 -1;
+    /// 解析时统一归一成 -1, 界面只认 0/1, 否则每个普通用户名字旁边都会多一个认证勾。
     /// </summary>
     public int VerifyType { get; set; } = -1;
     public string VerifyDesc { get; set; } = "";
@@ -106,8 +106,8 @@ public sealed class SearchUserItem
 
     /// <summary>
     /// 第二行的统计串("567万 粉丝 · 643 投稿 · Lv6")。
-    /// ★ 在模型里拼而不是在 XAML 里摆三个 TextBlock + 三个分隔点:
-    ///   粉丝/投稿为 0 时那一段要整段省略, 分开摆一定会留下"· ·"这种悬空分隔。
+    /// 在模型里拼而不是在 XAML 里摆三个 TextBlock + 三个分隔点:
+    /// 粉丝/投稿为 0 时那一段要整段省略, 分开摆一定会留下"· ·"这种悬空分隔。
     /// </summary>
     public string MetaText
     {
@@ -140,13 +140,12 @@ public sealed class DynamicNavEntry
     public string AuthorName { get; set; } = "";
 
     /// <summary>
-    /// 发布者头像地址(feed/nav 的 author.face, 2026-11-07)。
+    /// 发布者头像地址(feed/nav 的 author.face)。
     ///
-    /// ★ 为什么必须有(用户报"动态页刚更新的 UP 显示默认头像"):
-    ///   左栏未读占位行的头像取自 <c>UpNotifyState.Face</c>; 之前 feed/nav 这条解析路径
-    ///   只读 mid/name 不读 face, 于是"刚被动态流抓到的那个 UP"头像一直是空串,
-    ///   那一格就露出了模板里的默认人形图标 —— 只有 portal 的 up_list 恰好也收录
-    ///   它时才偶尔补上, 表现为"时好时坏"。
+    /// 为什么必须有: 左栏未读占位行的头像取自 <c>UpNotifyState.Face</c>; feed/nav
+    /// 这条解析路径必须读出 face, 只读 mid/name 会让"刚被动态流抓到的那个 UP"
+    /// 头像一直是空串, 那一格就露出模板里的默认人形图标 —— 只有 portal 的 up_list
+    /// 恰好也收录它时才偶尔补上, 表现为"时好时坏"。
     /// </summary>
     public string AuthorFace { get; set; } = "";
 

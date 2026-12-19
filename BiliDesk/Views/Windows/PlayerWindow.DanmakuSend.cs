@@ -12,25 +12,25 @@ using BiliDesk.Services.Playback;
 namespace BiliDesk.Views;
 
 /// <summary>
-/// 点播视频的发送弹幕(2026-12-12 新增)。
+/// 点播视频的发送弹幕。
 ///
-/// ★ 与直播发送(见 PlayerWindow.LiveDanmaku.cs 里的那套)的关系:
-///   · 直播走 WS 回推, 成功后**不**本地插假消息(会重复);
-///   · 视频弹幕没有回推通道, 成功后必须由这里**本地补一条**进时间轴, 并立刻上屏。
-///   两条通道的输入整理/错误码文案也各自独立(20 字 vs 100 字), 见 VideoDanmakuSendPolicy。
+/// 与直播发送(见 PlayerWindow.LiveDanmaku.cs 里的那套)的关系:
+///   · 直播走 WS 回推, 成功后不在本地插假消息(会重复);
+///   · 视频弹幕没有回推通道, 成功后必须由这里本地补一条进时间轴, 并立刻上屏。
+/// 两条通道的输入整理/错误码文案也各自独立(20 字 vs 100 字), 见 VideoDanmakuSendPolicy。
 ///
-/// ★ 自己的弹幕为什么也要进 _danmaku 而不是只"闪一下":
-///   用户回退/重播时会再次经过这个时间点, 那条弹幕应该照常出现并保持高亮,
-///   而不是"只在上屏那一次存在"。
+/// 自己的弹幕也要进 _danmaku 而不是只"闪一下":
+/// 回退/重播时会再次经过这个时间点, 那条弹幕应该照常出现并保持高亮,
+/// 而不是"只在上屏那一次存在"。
 /// </summary>
 public partial class PlayerWindow : FluentWindow
 {
     /// <summary>
     /// 本机发送成功、已经补进时间轴的弹幕(按发送顺序)。
     ///
-    /// ★ 为什么单独存一份: 弹幕列表会被"重新加载"(_danmakuRaw 替换)和
-    ///   "改过滤设置重算"(RefilterDanmaku)整体重建, 服务端返回里没有我们刚发的那条,
-    ///   不存这一份的话它会凭空消失。重建后由 <see cref="MergeMyDanmaku"/> 并回去。
+    /// 为什么单独存一份: 弹幕列表会被"重新加载"(_danmakuRaw 替换)和
+    /// "改过滤设置重算"(RefilterDanmaku)整体重建, 服务端返回里没有我们刚发的那条,
+    /// 不存这一份的话它会凭空消失。重建后由 <see cref="MergeMyDanmaku"/> 并回去。
     /// </summary>
     private readonly List<RawDanmaku> _myDanmaku = new();
 
@@ -42,7 +42,7 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 发送请求在途闸: 防止 Enter 连按 / 发送按钮连点把同一条弹幕发多次。
-    /// ★ 属于"这一路片源"的瞬时态: 换片必须复位, 已登记在 PerMediaStateFields 里。
+    /// 属于"这一路片源"的瞬时态: 换片必须复位, 已登记在 PerMediaStateFields 里。
     /// </summary>
     private bool _sendingVideoDanmaku;
 
@@ -61,8 +61,8 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 打开输入面板。
-    /// ★ 面板就在视频浮层里(不是 Popup): 输入法和光标在同一个 HwndSource, 组字窗口
-    ///   才能跟着输入框走(Popup HWND 里 IME 会把拼音显示到屏幕左上角)。
+    /// 面板就在视频浮层里(不是 Popup): 输入法和光标在同一个 HwndSource, 组字窗口
+    /// 才能跟着输入框走(Popup HWND 里 IME 会把拼音显示到屏幕左上角)。
     /// </summary>
     private void OpenDanmakuSendPanel()
     {
@@ -70,13 +70,13 @@ public partial class PlayerWindow : FluentWindow
         ShowControls();   // 入口/面板都在控制栏附近, 保证这回别被自动收起
         DanmakuSendPanel.Visibility = Visibility.Visible;
         UpdateDanmakuSendComposer();
-        // ★ 先把原生焦点交给视频浮层(HwndSource), 再把 WPF 焦点放进输入框 ——
-        //   输入法的组字/候选窗口跟着"当前焦点 HWND"的光标走, 这一步不能省。
+        // 先把原生焦点交给视频浮层(HwndSource), 再把 WPF 焦点放进输入框 ——
+        // 输入法的组字/候选窗口跟着"当前焦点 HWND"的光标走, 这一步不能省。
         try { _overlayKeyboardWindow?.Focus(); } catch { /* 浮层未就绪 */ }
         DanmakuDraft?.Focus();
     }
 
-    /// <summary>收起输入面板。★ 焦点还留在输入框里时要交还给浮层窗口, 否则快捷键会停在已折叠元素上。</summary>
+    /// <summary>收起输入面板。焦点还留在输入框里时要交还给浮层窗口, 否则快捷键会停在已折叠元素上。</summary>
     private void CloseDanmakuSendPanel()
     {
         if (DanmakuSendPanel == null || DanmakuSendPanel.Visibility != Visibility.Visible) return;
@@ -91,9 +91,9 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 发送区(入口图标 / 输入框 / 发送按钮)的可用状态。
     ///
-    /// ★ 只在**在线点播**里出现: 直播的发送区在右侧聊天面板里(避免两个入口各说各话),
-    ///   本地缓存没有 cid, 也没有可发送的弹幕池。
-    /// ★ 未登录时禁用输入, 比让用户敲完再点发送报错要好(与直播发送区同一套前提)。
+    /// 只在在线点播里出现: 直播的发送区在右侧聊天面板里(避免两个入口各说各话),
+    /// 本地缓存没有 cid, 也没有可发送的弹幕池。
+    /// 未登录时禁用输入, 比让用户敲完再点发送报错要好(与直播发送区同一套前提)。
     /// </summary>
     private void UpdateDanmakuSendComposer()
     {
@@ -138,14 +138,14 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
-    /// 输入框的鼠标按下(2026-12-12)。
+    /// 输入框的鼠标按下。
     ///
-    /// ★★★ 不能交给 TextBoxBase 的默认处理: 它在按下时会 <c>CaptureMouse()</c> 做文本选择。
-    ///   播放器的视频浮层是 LibVLC 体系里的子 HWND, 实测点击输入框后配对的 MouseUp
-    ///   不一定送得回来 —— 捕获永久卡在 TextBox 上, 整个软件点哪里都没反应(视频还在播),
-    ///   最小化再恢复才正常。
-    ///   ⇒ 这里直接吃掉按下, 手动聚焦并按点击位置放光标; 代价是拖选/双击选词不可用,
-    ///     对一条最多 100 字的弹幕输入来说可以接受。
+    /// 不能交给 TextBoxBase 的默认处理: 它在按下时会 <c>CaptureMouse()</c> 做文本选择。
+    /// 播放器的视频浮层是 LibVLC 体系里的子 HWND, 点击输入框后配对的 MouseUp
+    /// 不一定送得回来 —— 捕获永久卡在 TextBox 上, 整个软件点哪里都没反应(视频还在播),
+    /// 最小化再恢复才正常。
+    /// 这里直接吃掉按下, 手动聚焦并按点击位置放光标; 代价是拖选/双击选词不可用,
+    /// 对一条最多 100 字的弹幕输入来说可以接受。
     /// </summary>
     private void OnDanmakuDraftPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
@@ -173,8 +173,8 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// Enter 发送 / Esc 收起弹层。
-    /// ★ 用 Preview 阶段拦: 视频弹幕是单行, 不需要 Shift+Enter 换行;
-    ///   把 Enter 直接吃掉可以避免 TextBox 自己插入换行/发出提示音。
+    /// 用 Preview 阶段拦: 视频弹幕是单行, 不需要 Shift+Enter 换行;
+    /// 把 Enter 直接吃掉可以避免 TextBox 自己插入换行/发出提示音。
     /// </summary>
     private void OnDanmakuDraftPreviewKeyDown(object sender, KeyEventArgs e)
     {
@@ -191,10 +191,9 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 「发送」按钮。
-    /// ★ 入口是 Border 的 PreviewMouseLeftButtonDown, 不是 Button.Click ——
-    ///   ButtonBase 按下时会抢鼠标捕获, 在播放器这套视频浮层输入链里 Click 永远不触发
-    ///   (实测: 只有 Enter 能发), 捕获还可能卡住整个窗口。Border 不捕获鼠标,
-    ///   发送也只需要"按下"这一个动作。
+    /// 入口是 Border 的 PreviewMouseLeftButtonDown, 不是 Button.Click ——
+    /// ButtonBase 按下时会抢鼠标捕获, 在播放器这套视频浮层输入链里 Click 永远不触发,
+    /// 捕获还可能卡住整个窗口。Border 不捕获鼠标, 发送也只需要"按下"这一个动作。
     /// </summary>
     private void OnSendDanmakuPostPressed(object sender, MouseButtonEventArgs e)
     {
@@ -204,7 +203,7 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 这次按下是否落在发弹幕输入面板里 —— 给"点空白收起面板"做判据。
-    /// ★ 面板现在就在视频浮层的可视树里(不再跨 Popup HwndSource), 祖先链判据是可靠的。
+    /// 面板就在视频浮层的可视树里(不跨 Popup HwndSource), 祖先链判据是可靠的。
     /// </summary>
     private bool IsInsideDanmakuSendPanel(DependencyObject? source)
     {
@@ -218,11 +217,11 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 发送一条视频弹幕。
     ///
-    /// ★ 成功后: 清空输入 → 本地补一条进时间轴并立即上屏(见 <see cref="PublishOwnDanmaku"/>)。
-    ///   服务端不会回推视频弹幕, 不补的话用户会以为没发出去。
-    /// ★ 失败**不清空**输入: 网络抖一下就把用户写的字抹掉是最让人恼火的行为。
-    /// ★ 请求返回时视频可能已经换了: 用 bvid + cid 做代次校验, 避免旧请求的
-    ///   Toast/弹幕落到新视频里。
+    /// 成功后: 清空输入 → 本地补一条进时间轴并立即上屏(见 <see cref="PublishOwnDanmaku"/>)。
+    /// 服务端不会回推视频弹幕, 不补的话会以为没发出去。
+    /// 失败不清空输入: 网络抖一下就把刚写的字抹掉体验很差。
+    /// 请求返回时视频可能已经换了: 用 bvid + cid 做代次校验, 避免旧请求的
+    /// Toast/弹幕落到新视频里。
     /// </summary>
     private async Task SendVideoDanmakuAsync()
     {
@@ -254,7 +253,7 @@ public partial class PlayerWindow : FluentWindow
             }
 
             DanmakuDraft?.Clear();
-            // 发完就收起面板(用户明确要求): 自己的弹幕已经在画面上高亮滚过, 不需要留着面板。
+            // 发完就收起面板: 自己的弹幕已经在画面上高亮滚过, 不需要留着面板。
             CloseDanmakuSendPanel();
             PublishOwnDanmaku(text, seconds);
         }
@@ -277,11 +276,11 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 把刚发送成功的弹幕补进时间轴, 并立即上屏一份(带"我"高亮)。
     ///
-    /// ★ 插入点取 <c>min(按时间的位置, 当前游标)</c>:
+    /// 插入点取 <c>min(按时间的位置, 当前游标)</c>:
     ///   · 正常播放时游标后面可能还压着一两条"已到点、下一拍才发"的弹幕; 插在游标处并
     ///     把游标 +1, 这些待发项不会被我这条挤掉;
     ///   · 跳转后游标尚未收敛时(按时间的位置在游标之前), 按时间插入才是有序的。
-    ///   ★ 两种情况下游标都 +1, 因为本条已经**立即上屏**过, 不能再被下一拍派发一次。
+    /// 两种情况下游标都 +1, 因为本条已经立即上屏过, 不能再被下一拍派发一次。
     /// </summary>
     private void PublishOwnDanmaku(string text, double seconds)
     {
@@ -301,10 +300,10 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 把本机发送的弹幕并回重建后的 <see cref="_danmaku"/>(按时间有序插入)。
-    /// ★ 与服务端条目判重: 重新加载后服务端可能已经包含我们发的这条,
-    ///   只比较**非本机**条目 + 文本相近时间, 避免同一句话出现两次。
-    /// ★ 命中判重时**用本地这条替换服务端那条**: 服务端条目没有 IsMine,
-    ///   留着它等于"重新加载后自己的弹幕不再高亮" —— 替换后外观与发送时一致。
+    /// 与服务端条目判重: 重新加载后服务端可能已经包含我们发的这条,
+    /// 只比较非本机条目 + 文本相近时间, 避免同一句话出现两次。
+    /// 命中判重时用本地这条替换服务端那条: 服务端条目没有 IsMine,
+    /// 留着它等于"重新加载后自己的弹幕不再高亮" —— 替换后外观与发送时一致。
     /// </summary>
     private void MergeMyDanmaku()
     {

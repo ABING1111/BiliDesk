@@ -3,22 +3,19 @@ using System;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// 视频区子浮层(VideoView 的 ForegroundWindow)的**落点换算**: 从 WPF 布局坐标算出
+/// 视频区子浮层(VideoView 的 ForegroundWindow)的落点换算: 从 WPF 布局坐标算出
 /// 子 HWND 在父窗口客户区里的物理像素矩形。
 ///
-/// ★ 为什么单独抽成纯函数(2026-12-13 修"听视频面板越拖越偏"):
-///   这个矩形一旦算错, 表现就是"面板跑到播放器外面去了", 而且**只在拖动/缩放时**出现 ——
-///   真机上很难复现, 更难判断是"算错了"还是"被别的东西又挪了一次"。
-///   把换算抽出来, 边界(负原点 / 端点反向 / 0 尺寸 / NaN / 缩放为 0)就能被穷举验证,
-///   窗口里只留事件接线与 <c>SetWindowPos</c>。
+/// 单独抽成纯函数: 这个矩形一旦算错, 表现就是"面板跑到播放器外面去了", 而且只在拖动/缩放时
+/// 出现, 很难判断是算错了还是被别的东西又挪了一次。抽出来后边界(负原点 / 端点反向 / 0 尺寸 /
+/// NaN / 缩放为 0)能被穷举验证, 窗口里只留事件接线与 <c>SetWindowPos</c>。
 ///
-/// ★★ 为什么必须用**布局坐标**而不是 <c>PointToScreen</c>:
-///   子 HWND 的 <c>SetWindowPos</c> 坐标是**相对父窗口客户区**的, 而
-///   <c>PointToScreen</c> 给的是**屏幕**坐标, 中间差着父窗口自己的位置。
-///   模态拖动(WM_ENTERSIZEMOVE 的循环)期间, 窗口的屏幕位置由 Windows 直接改,
-///   而 WPF 的 <c>Left/Top</c> 还没跟上 —— 两个读数一个旧一个新, 相减就混进了
-///   这段位移量, 再写回子窗口等于把位移**又加了一次**(实测 x 变成窗口左边界的两倍)。
-///   <c>TransformToAncestor</c> 只读排版结果, 与窗口在屏幕上的位置无关, 天然免疫。
+/// 必须用布局坐标而不是 <c>PointToScreen</c>:
+/// 子 HWND 的 <c>SetWindowPos</c> 坐标相对父窗口客户区, 而 <c>PointToScreen</c> 给的是屏幕坐标,
+/// 中间差着父窗口自己的位置。模态拖动(WM_ENTERSIZEMOVE 的循环)期间, 窗口的屏幕位置由 Windows
+/// 直接改, 而 WPF 的 <c>Left/Top</c> 还没跟上 —— 两个读数一旧一新, 相减就混进这段位移量,
+/// 再写回子窗口等于把位移又加了一次(实测 x 变成窗口左边界的两倍)。
+/// <c>TransformToAncestor</c> 只读排版结果, 与窗口在屏幕上的位置无关, 天然免疫。
 /// </summary>
 public static class VideoOverlayGeometry
 {
@@ -47,8 +44,8 @@ public static class VideoOverlayGeometry
         width = 0;
         height = 0;
 
-        // ★ 非有限值一律判"量不出来": 布局未完成时 ActualWidth 可能是 NaN,
-        //   直接 Math.Round 会抛 OverflowException(在 UI 线程上就是一次闪退)。
+        // 非有限值一律判"量不出来": 布局未完成时 ActualWidth 可能是 NaN,
+        // 直接 Math.Round 会抛 OverflowException(在 UI 线程上就是一次闪退)。
         if (!double.IsFinite(originX) || !double.IsFinite(originY) ||
             !double.IsFinite(endX) || !double.IsFinite(endY)) return false;
         // 缩放读到 NaN/无穷(可视树正在拆解)同样不可信 —— 宁可这一拍不动。
@@ -65,8 +62,8 @@ public static class VideoOverlayGeometry
 
         if (!(w >= 1) || !(h >= 1)) return false;
 
-        // ★ 用 AwayFromZero 而不是 Math.Round 的默认(银行家舍入): 后者把 600.5 舍成 600、
-        //   601.5 舍成 602, 相邻两帧可能一进一退, 拖动时看着像"轻微抖动"。
+        // 用 AwayFromZero 而不是 Math.Round 的默认(银行家舍入): 后者把 600.5 舍成 600、
+        // 601.5 舍成 602, 相邻两帧可能一进一退, 拖动时看着像"轻微抖动"。
         x = (int)Math.Round(left, MidpointRounding.AwayFromZero);
         y = (int)Math.Round(top, MidpointRounding.AwayFromZero);
         width = (int)Math.Round(w, MidpointRounding.AwayFromZero);

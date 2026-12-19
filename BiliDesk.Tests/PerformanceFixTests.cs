@@ -10,7 +10,7 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 性能修复的契约测试(2026-11-22, 性能审查 #1/#4/#5)。
+/// 性能修复的契约测试(性能审查 #1/#4/#5)。
 /// 只钉住"去重语义不变""通知批次数不变"这类肉眼点不出来的回归。
 /// </summary>
 public class PerformanceFixTests

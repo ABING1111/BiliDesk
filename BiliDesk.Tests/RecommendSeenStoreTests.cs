@@ -14,10 +14,10 @@ public class RecommendSeenStoreCollection
 }
 
 /// <summary>
-/// 推荐流「已展示」记录(2026-11-08)。
+/// 推荐流「已展示」记录。
 ///
-/// ★ 它挡的是"刷新一次，刚看过的 30 条又原样回来"——服务端的推荐池会滚动,
-///   相邻批次重叠是常态, 而 VideoList.AppendDistinct 只管当前列表, 刷新清空后就失效了。
+/// 它挡的是"刷新一次, 刚看过的 30 条又原样回来"——服务端的推荐池会滚动,
+/// 相邻批次重叠是常态, 而 VideoList.AppendDistinct 只管当前列表, 刷新清空后就失效了。
 /// 注意: 这是**静态类**, 用例之间会共享状态, 所以每个用例开头都要 Clear。
 /// </summary>
 [Collection(nameof(RecommendSeenStoreTests))]

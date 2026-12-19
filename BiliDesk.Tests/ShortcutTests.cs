@@ -6,9 +6,9 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 快捷键自定义(2026-11-28): 组合键解析 / 生效映射 / 冲突回落。
-/// ★ 这一层刻意不碰 WPF, 所以能直接穷举"手改配置 + 改绑"的各种边角;
-///   与真实 Key 的换算在 Services/ShortcutService 里, 只做一次 Enum 转换。
+/// 快捷键自定义: 组合键解析 / 生效映射 / 冲突回落。
+/// 这一层刻意不碰 WPF, 所以能直接穷举"手改配置 + 改绑"的各种边角;
+/// 与真实 Key 的换算在 Services/ShortcutService 里, 只做一次 Enum 转换。
 /// </summary>
 public class ShortcutGestureTests
 {
@@ -126,7 +126,7 @@ public class ShortcutMapTests
         Assert.Equal(Parse("Alt+Left"), map.GestureOf(ShortcutAction.PreviousVideo));
         Assert.Equal(Parse("Escape"), map.GestureOf(ShortcutAction.Back));
         Assert.Equal(Parse("F5"), map.GestureOf(ShortcutAction.Refresh));
-        // 窗口置顶(2026-12-05): 默认 T, 且 T 在目录里没有被别的动作占用。
+        // 窗口置顶: 默认 T, 且 T 在目录里没有被别的动作占用。
         Assert.Equal(Parse("T"), map.GestureOf(ShortcutAction.AlwaysOnTop));
         Assert.Equal(ShortcutAction.AlwaysOnTop, map.Match(Parse("T")));
 

@@ -67,7 +67,7 @@ public partial class ColorPalette : UserControl
     {
         InitializeComponent();
         Loaded += (_, _) => SyncMarkers();
-        // 圆角裁剪(2026-10-03 用户要求"为画盘添加圆角"):
+        // 圆角裁剪:
         // 内层 Border 的 CornerRadius 只圆它自己的底, **不会裁剪子元素** ——
         // 里面的渐变 Rectangle 实际渲染出来是直角, 圆角框被四个直角盖住等于没有。
         // 在 SizeChanged 时按最新尺寸生成圆角 RectangleGeometry 裁到内容上。

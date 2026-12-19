@@ -4,10 +4,10 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 卡片墙「分帧追加」批量策略的纯函数测试(2026-11-29)。
+/// 卡片墙「分帧追加」批量策略的纯函数测试。
 ///
-/// ★ 从 DeferredFill 的自适应逻辑里抽出来就是为了能单测: 这段策略决定了滚动加载时
-///   每帧补几张卡, 调错(比如永远不降批)会让弱机器/Debug 构建下滑时卡顿。
+/// 从 DeferredFill 的自适应逻辑里抽出来就是为了能单测: 这段策略决定了滚动加载时
+/// 每帧补几张卡, 调错(比如永远不降批)会让弱机器/Debug 构建下滑时卡顿。
 /// </summary>
 public class DeferredFillBatchTests
 {

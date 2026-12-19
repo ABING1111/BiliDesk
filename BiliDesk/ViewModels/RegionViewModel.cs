@@ -12,16 +12,12 @@ namespace BiliDesk.ViewModels;
 /// <summary>
 /// 分区页 ViewModel: 一个分区 = 一条可翻页的内容流。
 ///
-/// ★★★ 2026-10-17 整体重做(用户报"分区视频数据有问题, 重新做该功能")。
+/// 数据源用 B站网页版分区页(/c/food/)的 <c>region/feed/rcmd</c> + v2 tid(美食=1020),
+/// 不用 <c>ranking/v2?rid=旧tid</c>(美食=211) —— 后者返回约 564 天前的陈旧榜单。
+/// 接口细节见 <see cref="ApiClient.GetRegionFeedAsync"/>。
 ///
-///   旧实现走 <c>ranking/v2?rid=旧tid</c>(美食=211), 实测返回的是**约 564 天前**的陈旧榜单 ——
-///   这就是"数据有问题"的根因。现在换成 B站网页版分区页(/c/food/)真正的数据源
-///   <c>region/feed/rcmd</c> + **v2 tid**(美食=1020), 实测中位年龄 3~9 天。
-///   接口细节与实测数据见 <see cref="ApiClient.GetRegionFeedAsync"/>。
-///
-/// ★ 翻页是真的翻页(旧实现做不到): <c>display_id</c> 是游标, 从 1 递增即可持续取新内容
-///   (实测美食 25 页 = 500 条不重复)。所以这里接"滚动到底自动加载更多",
-///   和首页/搜索/稍后再看同一套写法。
+/// <c>display_id</c> 是游标, 从 1 递增即可持续取新内容(美食 25 页 = 500 条不重复),
+/// 所以这里接"滚动到底自动加载更多", 和首页/搜索/稍后再看同一套写法。
 /// </summary>
 public class RegionViewModel : ObservableObject
 {
@@ -34,8 +30,8 @@ public class RegionViewModel : ObservableObject
 
     /// <summary>
     /// 当前错误文本(空 = 无错误)。
-    /// ★ 用自定义 setter 而不是自动属性: 两个派生属性(ShowFirstError / ShowMoreError)
-    ///   要跟着变, 页面绑的是它们而不是 Error 本身。
+    /// 用自定义 setter 而不是自动属性: 两个派生属性(ShowFirstError / ShowMoreError)
+    /// 要跟着变, 页面绑的是它们而不是 Error 本身。
     /// </summary>
     public string Error
     {
@@ -68,9 +64,9 @@ public class RegionViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 首屏骨架(2026-12-13): 正在拉分区首屏、而且一条都没有。
-    /// ★ 换分区时会先清空再加载(见 RegionPage 的说明), 于是骨架正好接住"清空 → 数据到"这段空窗,
-    ///   用户不会看到一片白。
+    /// 首屏骨架: 正在拉分区首屏、而且一条都没有。
+    /// 换分区时会先清空再加载(见 RegionPage 的说明), 于是骨架正好接住"清空 → 数据到"这段空窗,
+    /// 不会看到一片白。
     /// </summary>
     public bool ShowSkeleton => SkeletonPolicy.ShouldShow(Loading, Items.Count);
 
@@ -79,11 +75,9 @@ public class RegionViewModel : ObservableObject
 
     /// <summary>
     /// 错误条该以"整页居中"还是"列表底部一行"呈现。
-    /// ★ 为什么必须分开(2026-10-17, 探针 bd-probe-zone-shot 抓到的): 卡片墙与错误块是
-    ///   同一个 Grid 的兄弟节点, 居中那个会**盖在已有卡片上**。首屏失败时这是对的
-    ///   (本来就没内容, 屏幕上就该只有一句话 + 重试); 但"补下一页"失败时,
-    ///   用户手里已经有 20~200 条内容, 在上面糊一层居中的报错既挡内容又像整页崩了。
-    ///   ⇒ 有内容时只在底部补一行小字。
+    /// 为什么必须分开: 卡片墙与错误块是同一个 Grid 的兄弟节点, 居中那个会盖在已有卡片上。
+    /// 首屏失败时这是对的(本来就没内容); 但"补下一页"失败时手里已经有 20~200 条内容,
+    /// 在上面糊一层居中的报错既挡内容又像整页崩了 ⇒ 有内容时只在底部补一行小字。
     /// </summary>
     public bool ShowFirstError => Items.Count == 0 && !string.IsNullOrEmpty(Error);
 
@@ -101,10 +95,10 @@ public class RegionViewModel : ObservableObject
     public ICommand RetryCommand { get; }
 
     /// <summary>
-    /// 补页失败后的重试: 重拉**同一页**。
-    /// ★ 与 RetryCommand 的区别很重要 —— 那个错在首屏(列表本来就是空的), 刷新即重来;
-    ///   而补页失败时用户手里已经有内容, 走 RefreshCommand 会把列表清空从头拉,
-    ///   用户翻到的位置全丢。这里只补下一页。
+    /// 补页失败后的重试: 重拉同一页。
+    /// 与 RetryCommand 的区别: 那个错在首屏(列表本来就是空的), 刷新即重来;
+    /// 而补页失败时手里已经有内容, 走 RefreshCommand 会把列表清空从头拉、翻到的位置全丢。
+    /// 这里只补下一页。
     /// </summary>
     public ICommand RetryMoreCommand { get; }
 
@@ -113,7 +107,7 @@ public class RegionViewModel : ObservableObject
 
     public RegionViewModel()
     {
-        // 骨架屏(2026-12-13): 条目增删都要重算 ShowSkeleton
+        // 骨架屏: 条目增删都要重算 ShowSkeleton
         Items.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowSkeleton));
 
         RetryCommand = new RelayCommand(() => _ = RefreshAsync());
@@ -154,8 +148,8 @@ public class RegionViewModel : ObservableObject
     /// <summary>
     /// 滚到底部时补下一页。
     ///
-    /// ★ 与首页/搜索同款的多道闸: 请求在飞 / 已到头 / 尚未加载出首屏 都直接返回。
-    ///   没有它们, 内容不足一屏时会"补了还是短"→ 立刻再来一次, 表现是页面自己在不停加载。
+    /// 与首页/搜索同款的多道闸: 请求在飞 / 已到头 / 尚未加载出首屏 都直接返回。
+    /// 没有它们, 内容不足一屏时会"补了还是短"→ 立刻再来一次, 表现是页面自己在不停加载。
     /// </summary>
     public async Task LoadMoreAsync()
     {
@@ -193,8 +187,8 @@ public class RegionViewModel : ObservableObject
             Error = "";
 
             // 到头的两个判据: 不足一页(池子见底), 或整页全是重复(池子已经滚回原处)。
-            // ★ 后一条是必需的: 实测深页会变成"每页 20 条里只有 2 条新的",
-            //   没有它就会一直拉下去 —— 用户滚到底看到的是"页面自己在不停加载"。
+            // 后一条是必需的: 深页会变成"每页 20 条里只有 2 条新的",
+            // 没有它就会一直拉下去 —— 滚到底看到的是"页面自己在不停加载"。
             if (items.Count < ApiClient.RegionPageSize || added == 0) _noMore = true;
 
             OnPropertyChanged(nameof(HasMore));
@@ -220,8 +214,8 @@ public class RegionViewModel : ObservableObject
             var (ok, err, items) = await Svc.Api.GetRegionFeedAsync(_tid, 1);
             if (items == null || items.Count == 0)
             {
-                // ★ 两种"空"要分开说: ok=true 而 0 条 = 服务端这个分区此刻就是空的;
-                //   ok=false = 请求失败(风控/网络)。混成一句会让人查错方向。
+                // 两种"空"要分开说: ok=true 而 0 条 = 服务端这个分区此刻就是空的;
+                // ok=false = 请求失败(风控/网络)。混成一句会让人查错方向。
                 Error = ok ? "这个分区暂时没有内容" : (err ?? "加载失败");
             }
             else

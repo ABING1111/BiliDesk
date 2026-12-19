@@ -14,18 +14,17 @@ using BiliDesk.Views.Windows;
 namespace BiliDesk.ViewModels;
 
 /// <summary>
-/// 「稍后再看」页 ViewModel(2026-09-28 新增)。
+/// 「稍后再看」页 ViewModel。
 ///
 /// 数据全部来自 B 站账号的云端「稍后再看」(`Svc.Api.GetWatchLaterAsync`), 本地不存一份 ——
 /// 和历史/收藏一样, 跟着账号走才不会两头对不上。
 ///
-/// ★ **展示是分页 + 分帧的**, 不是一口气全铺出来(2026-09-28 改):
-///   这个清单可以有两三百条(实测某账号 249 条), 而列表是 ItemsControl + WrapPanel、
-///   **没有任何虚拟化** —— 249 张 VideoCard 在一次布局里同步生成, 表现就是"进页面卡死一下";
-///   更糟的是每张卡片还攥着一张解码后的封面位图, 内存直接上百 MB。
-///   于是: 服务端一次拿全(避免多次请求), 但**每页只放 60 张**(`PageSize`), 滚到底部再补下一页。
-///   ★ 2026-11-29: 每页内部的"生成容器 + 解码封面"改由**视图层 <c>DeferredFill</c>** 按帧
-///     小批完成(与首页同一套), 本类只负责往 Items 里放数据, 不再自己排补帧回调。
+/// 展示是分页 + 分帧的, 不是一口气全铺出来:
+/// 清单可以有两三百条, 而列表是 ItemsControl + WrapPanel、没有任何虚拟化 ——
+/// 一次布局里同步生成 249 张 VideoCard 会卡顿, 每张卡片还攥着一张解码后的封面位图, 内存上百 MB。
+/// 所以服务端一次拿全(避免多次请求), 但每页只放 60 张(`PageSize`), 滚到底部再补下一页。
+/// 每页内部的"生成容器 + 解码封面"由视图层 <c>DeferredFill</c> 按帧小批完成(与首页同一套),
+/// 本类只负责往 Items 里放数据。
 /// </summary>
 public class WatchLaterViewModel : VideoListSelectionViewModel
 {
@@ -44,8 +43,8 @@ public class WatchLaterViewModel : VideoListSelectionViewModel
 
     /// <summary>每页展示多少张。60 张 ≈ 十几 MB 封面位图, 再多单次布局的容器生成就开始可感知。</summary>
     /// <remarks>
-    /// ★ 2026-11-29: 容器生成改由视图层的 <c>DeferredFill</c> 分帧完成(每帧小批),
-    ///   本类只负责"往 Items 里放多少条"(即数据游标), 不再自己做补帧泵。
+    /// 容器生成由视图层的 <c>DeferredFill</c> 分帧完成(每帧小批),
+    /// 本类只负责"往 Items 里放多少条"(即数据游标)。
     /// </remarks>
     private const int PageSize = 60;
 
@@ -65,8 +64,8 @@ public class WatchLaterViewModel : VideoListSelectionViewModel
     }
 
     /// <summary>
-    /// 首屏骨架(2026-12-13): 正在拉清单、而且一条都没有。
-    /// ★ 本页是本地分页(见 ShowNextPage): 翻页不置 Loading, 所以骨架不会在翻页时冒出来。
+    /// 首屏骨架: 正在拉清单、而且一条都没有。
+    /// 本页是本地分页(见 ShowNextPage): 翻页不置 Loading, 所以骨架不会在翻页时冒出来。
     /// </summary>
     public bool ShowSkeleton => SkeletonPolicy.ShouldShow(Loading, Items.Count);
     public string Error { get => _error; private set => SetProperty(ref _error, value); }
@@ -105,10 +104,9 @@ public class WatchLaterViewModel : VideoListSelectionViewModel
     // 选中态派生属性与批量改选、集合增删时挂退 PropertyChanged 的逻辑来自基类
     // VideoListSelectionViewModel(与历史页/收藏页共用同一份)。
     //
-    // ★ 行为变化(修正): 原来这个页面的"全选"基数是**原集合**条数, 而历史/收藏是**可见条数**。
-    //   三处现在统一按可见条数算。本页目前没接 FilterService(视图上没有 Filter 谓词,
-    //   FilterService.Visible 会原样返回全部), 所以今天的实际表现完全一致;
-    //   但一旦这个页面也接上屏蔽, 旧写法就会把看不见的条目一起选中/删掉。
+    // 本页"全选"基数与历史/收藏统一按可见条数算, 而不是原集合条数。
+    // 本页目前没接 FilterService(视图上没有 Filter 谓词, FilterService.Visible 会原样返回全部),
+    // 一旦接上屏蔽, 按原集合算会把看不见的条目一起选中/删掉。
 
     protected override ObservableCollection<VideoItem> SelectionSource => Items;
 
@@ -117,9 +115,8 @@ public class WatchLaterViewModel : VideoListSelectionViewModel
     /// <summary>
     /// 再往 Items 里放一页(每页 PageSize 张)。滚动到底部时由页面调。
     ///
-    /// ★ 2026-11-29: 只负责"把数据游标往前推、放进 Items"; 容器生成由视图层的
-    ///   <c>DeferredFill</c> 按帧小批完成 —— 本类不再自己排补帧回调(旧实现固定 24 张/帧,
-    ///   且翻页追加也照播入场动画, 是"下滑加载那一下卡"的来源)。
+    /// 只负责"把数据游标往前推、放进 Items"; 容器生成由视图层的
+    /// <c>DeferredFill</c> 按帧小批完成。
     /// </summary>
     public void ShowNextPage()
     {
@@ -152,7 +149,7 @@ public class WatchLaterViewModel : VideoListSelectionViewModel
     public ICommand RemoveSelectedCommand { get; }
     public ICommand ClearAllCommand { get; }
 
-    /// <summary>「播放全部」: 按服务端顺序连播整份稍后再看(2026-12-06)</summary>
+    /// <summary>「播放全部」: 按服务端顺序连播整份稍后再看</summary>
     public ICommand PlayAllCommand { get; }
 
     public WatchLaterViewModel()
@@ -164,7 +161,7 @@ public class WatchLaterViewModel : VideoListSelectionViewModel
             Command = new RelayCommand(p => { if (p is VideoItem v) _ = RemoveOneAsync(v); })
         });
 
-        // 骨架屏(2026-12-13): 清单增删都要重算 ShowSkeleton
+        // 清单增删都要重算 ShowSkeleton
         Items.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowSkeleton));
 
         ReloadCommand = new RelayCommand(() => _ = LoadAsync());
@@ -363,10 +360,10 @@ public class WatchLaterViewModel : VideoListSelectionViewModel
     }
 
     /// <summary>
-    /// 「播放全部」(2026-12-06): 按服务端顺序把整份稍后再看交给播放器连播。
-    /// ★ 用完整清单 <see cref="_all"/>(不是已展示的 <see cref="Items"/>)—— 稍后再看服务端一次
-    ///   返回整份, 用户点"播放全部"要的是**全部**, 不该只播当前滚出来的那几页。
-    /// ★ 尊重全局屏蔽: 被屏蔽掉的条目不进播放队列。
+    /// 「播放全部」: 按服务端顺序把整份稍后再看交给播放器连播。
+    /// 用完整清单 <see cref="_all"/>(不是已展示的 <see cref="Items"/>)—— 服务端一次返回整份,
+    /// "播放全部"要的是全部, 不该只播当前滚出来的那几页。
+    /// 尊重全局屏蔽: 被屏蔽掉的条目不进播放队列。
     /// </summary>
     public void PlayAll()
     {

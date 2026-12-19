@@ -12,10 +12,8 @@ namespace BiliDesk.Services;
 /// <summary>
 /// 哔哩哔哩 API 客户端: 综合动态(视频 + 图文 + 文字 + 专栏 + 转发)。
 ///
-/// ★ 2026-11-14 从 ApiClient.Playurl.cs 拆出并重做:
-///   旧实现只打 feed/nav 的扁平结构、只保留视频; 现在列表主路径换成 feed/all,
-///   能拿到正文/图片/统计/发布动作, 动态卡才能做成 B 站那种综合时间线。
-///   feed/nav 仍保留为兜底(风控/异常时退回"只有视频"的旧行为), 未读红点服务也继续用它。
+/// 列表主路径是 feed/all, 能拿到正文/图片/统计/发布动作, 动态卡才能做成 B 站那种综合时间线。
+/// feed/nav 是扁平结构、只保留视频, 仍保留为兜底(风控/异常时退回"只有视频"), 未读红点服务也继续用它。
 /// </summary>
 public partial class ApiClient
 {
@@ -27,9 +25,9 @@ public partial class ApiClient
     /// 关注 UP 的综合动态时间线(「动态」页的"全部动态")。
     /// 返回 DynamicItem 列表, 视频/图文/文字/专栏/转发都在里面。
     ///
-    /// ★ feed/all 会在关注动态之间插播"你可能感兴趣"的推荐条目(作者没关注),
-    ///   这些条目带 module_author.following=false, 在解析时统一滤掉(issue #99)。
-    ///   一页全被滤空时自动往后翻(最多 3 页), 免得动态流把"整页都是推荐"误判成到底。
+    /// feed/all 会在关注动态之间插播"你可能感兴趣"的推荐条目(作者没关注),
+    /// 这些条目带 module_author.following=false, 在解析时统一滤掉(issue #99)。
+    /// 一页全被滤空时自动往后翻(最多 3 页), 免得动态流把"整页都是推荐"误判成到底。
     /// </summary>
     public async Task<(bool ok, string? err, List<DynamicItem>? items, string? nextOffset, bool hasMore)>
         GetDynamicFeedAsync(string? offset = null)
@@ -155,8 +153,8 @@ public partial class ApiClient
 
     /// <summary>
     /// 从 feed/all / feed/nav 的 data 里读 items + 游标。
-    /// ★ onlyFollowed：关注时间线(feed/all)用 true, 把接口标了"未关注作者"的推荐条目丢掉
-    ///   (判据见 <see cref="DynamicParser.IsFromFollowedAuthor"/>); 单 UP 空间动态用 false。
+    /// onlyFollowed：关注时间线(feed/all)用 true, 把接口标了"未关注作者"的推荐条目丢掉
+    /// (判据见 <see cref="DynamicParser.IsFromFollowedAuthor"/>); 单 UP 空间动态用 false。
     /// </summary>
     private static (List<DynamicItem> items, string? nextOffset, bool hasMore) ReadDynamicPage(
         JsonElement d, bool onlyFollowed = false)
@@ -231,9 +229,9 @@ public partial class ApiClient
     /// 专栏正文(文字 + 正文里的全部图片)。
     /// 接口: GET /x/article/view?id=...
     ///
-    /// ★ 动态接口对专栏只给 `major.article.covers[0]`(1 张封面), 36 张正文图要到这里拿
-    ///   (`data.opus.content.paragraphs`)。详情窗打开专栏动态时调用。
-    /// ★ 结果按 article id 缓存: 接口有频率限制, 反复打开同一条不该重复请求。
+    /// 动态接口对专栏只给 `major.article.covers[0]`(1 张封面), 正文图要到这里拿
+    /// (`data.opus.content.paragraphs`)。详情窗打开专栏动态时调用。
+    /// 结果按 article id 缓存: 接口有频率限制, 反复打开同一条不该重复请求。
     /// </summary>
     public async Task<(bool ok, string? err, DynamicArticle? article)>
         GetArticleContentAsync(string articleId)
@@ -246,7 +244,7 @@ public partial class ApiClient
     /// <summary>
     /// 动态点赞 / 取消点赞。
     /// 接口: POST /x/dynamic/feed/dyn/thumb (JSON body: dyn_id_str + up 1/2)。
-    /// ★ 与视频点赞(/archive/like)、评论点赞(/reply/action)是三套接口, 别混。
+    /// 与视频点赞(/archive/like)、评论点赞(/reply/action)是三套接口, 别混。
     /// </summary>
     public async Task<(bool ok, string? err)> LikeDynamicAsync(string id, bool like)
     {

@@ -6,11 +6,11 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 崩溃转储配置的纯逻辑契约(2026-12-06 重做为 .NET 运行时 createdump)。
+/// 崩溃转储配置的纯逻辑契约(.NET 运行时 createdump)。
 ///
-/// 背景: 旧的进程内 VEH 方案会把 <c>Environment.FailFast</c> 变成
+/// 背景: 进程内 VEH 方案会把 <c>Environment.FailFast</c> 变成
 /// "Invalid Program: attempted to call a UnmanagedCallersOnly method from managed code"
-/// (退出码 0x80131506) 且一个转储都写不出来。现在改为在**子进程启动前**注入
+/// (退出码 0x80131506) 且一个转储都写不出来。所以改为在子进程启动前注入
 /// DOTNET_Dbg* 环境变量, 由运行时 createdump 落盘 —— 这组用例钉住变量名/文件名模板,
 /// 防止哪天有人"顺手改名"导致转储静默失效。
 /// </summary>

@@ -5,25 +5,21 @@
              PreviewKeyDown="OnPreviewKeyDown"
              LostKeyboardFocus="OnLostKeyboardFocus">
     <!--
-        ============ 搜索页左上角的可折叠「搜索分类」(2026-12-13 用户要求) ============
-
-        用户原话: "搜索页位置不够时, 把搜索分类也做成一个按钮而不是直接隐藏, 点击后展开。
-                  展开位置不够就隐藏搜索框"。
+        搜索页左上角的可折叠「搜索分类」。
 
         两种形态:
-          · 全宽(IsCompact=False): 就是原来那颗常驻胶囊, 五枚类别 tab 直接可点, 不折叠、不遮挡;
-          · 收成圆钮(IsCompact=True): 与右边的排序圆同款的一颗磨砂圆(分类图标), 点击后
+          · 全宽(IsCompact=False): 常驻胶囊, 五枚类别 tab 直接可点, 不折叠、不遮挡;
+          · 收成圆钮(IsCompact=True): 与右边的排序圆同款的磨砂圆(分类图标), 点击后
             宽度动画展开成胶囊露出五枚 tab; 点了一枚 / 点页面其它地方 / 失焦 / Esc 收回。
 
-        ★ 为什么不再"直接隐藏": 窄窗口下类别是整个消失的, 用户既看不到当前是哪个类别、
-          也切不了(2026-12-13 反馈)。收成一颗圆至少保留了入口, 与排序圆并排也只占 44.5。
-        ★ 展开时**左缘不动、向右长**(与 TabSortBox / TabSearchBox 同一套约定); 展开后右缘
-          若压到居中的搜索框, 由宿主页面把搜索框整个藏起来(见 SearchPage 的
-          UpdateSearchCardForExpandedCapsules)。
-        ★ 内容由宿主通过 <see cref="Tabs"/> 传进来(五枚 RadioButton), 所以本控件不认 VM。
-        ★ 底色 / 描边 / 投影与排序圆、类别胶囊同一套(FrostedPanelBrush + TabCapsuleBorderBrush +
-          CapsuleShadowEffect); Effect 只挂空的投影底层 Shell, 不要挂到装文字的那层, 否则文字
-          会被整棵子树栅格化而发糊(与 TabSearchBox / TabSortBox 同一个坑)。
+        窄窗口下不能直接隐藏类别(那样既看不到当前类别也切不了); 收成一颗圆保留入口, 与排序圆并排只占 44.5。
+        展开时左缘不动、向右长(与 TabSortBox / TabSearchBox 同一套约定); 展开后右缘
+        若压到居中的搜索框, 由宿主页面把搜索框整个藏起来(见 SearchPage 的
+        UpdateSearchCardForExpandedCapsules)。
+        内容由宿主通过 Tabs 传进来(五枚 RadioButton), 所以本控件不认 VM。
+        底色 / 描边 / 投影与排序圆、类别胶囊同一套(FrostedPanelBrush + TabCapsuleBorderBrush +
+        CapsuleShadowEffect); Effect 只挂空的投影底层 Shell, 不要挂到装文字的那层, 否则文字
+        会被整棵子树栅格化而发糊(与 TabSearchBox / TabSortBox 同一个坑)。
     -->
     <Grid>
         <!-- 投影底层: 空 Border, 只负责"有形状的磨砂底 + 投影" -->

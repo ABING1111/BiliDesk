@@ -7,17 +7,17 @@ using System.Text.RegularExpressions;
 
 namespace BiliDesk.Models;
 
-// ★ 2026-11-15 新增: 视频字幕(CC / AI)的模型与解析。
-//   解析逻辑全部是纯函数(只吃 JsonElement, 不做 IO), 单测直接喂 JSON 样本 ——
-//   与 DanmakuParser / DynamicParser 同一套做法。
-//   接口数据结构依据(2026-11 实测 + bilibili-API-collect):
-//     · /x/player/wbi/v2 的 data.subtitle.subtitles[] 每项:
-//       { id, id_str, lan, lan_doc, subtitle_url, subtitle_url_v2, type, ai_type, ai_status }
-//       subtitle_url 是 **协议相对** 地址("//aisubtitle.hdslb.com/..."), 要补 https:
-//     · data.need_login_subtitle = true 表示"有字幕但未登录拿不到" ——
-//       这时 subtitles 是空数组, 必须靠这个字段区分"真没有"与"有但看不到"
-//     · 字幕本体 JSON: { font_size, ..., body: [ { from, to, content, ... } ] }
-//       from/to 是**秒**(浮点), content 是纯文本
+// 视频字幕(CC / AI)的模型与解析。
+// 解析逻辑全部是纯函数(只吃 JsonElement, 不做 IO), 单测直接喂 JSON 样本 ——
+// 与 DanmakuParser / DynamicParser 同一套做法。
+// 接口数据结构(依据 bilibili-API-collect 与实测):
+//   · /x/player/wbi/v2 的 data.subtitle.subtitles[] 每项:
+//     { id, id_str, lan, lan_doc, subtitle_url, subtitle_url_v2, type, ai_type, ai_status }
+//     subtitle_url 是协议相对地址("//aisubtitle.hdslb.com/..."), 要补 https:
+//   · data.need_login_subtitle = true 表示"有字幕但未登录拿不到" ——
+//     这时 subtitles 是空数组, 必须靠这个字段区分"真没有"与"有但看不到"
+//   · 字幕本体 JSON: { font_size, ..., body: [ { from, to, content, ... } ] }
+//     from/to 是秒(浮点), content 是纯文本
 
 /// <summary>一条字幕轨(CC 人工 / AI 生成)。列表弹层与"自动选轨"都吃它。</summary>
 public sealed class SubtitleTrack
@@ -40,10 +40,10 @@ public sealed class SubtitleTrack
 
     /// <summary>
     /// 弹层里显示的名字: 优先服务端的 lan_doc, AI 轨追加标注。
-    /// ★ 名字"看不见"不等于"没有名字"(2026-11-25): 服务端偶尔下发零宽/纯空白的 lan_doc ——
-    ///   在弹层里就是一个空白选项。这里把"没有可见字符"一律当作空, 依次回落 lan, 再不行给一句
-    ///   「未知字幕」; AI 标注只在真有名字时追加, 绝不出现只有「 · AI」的条目。
-    ///   (字体缺字形导致"有宽度、无字形"是另一类, 由 UiFont.ScriptFallback 修。)
+    /// 名字"看不见"不等于"没有名字": 服务端偶尔下发零宽/纯空白的 lan_doc ——
+    /// 在弹层里就是一个空白选项。这里把"没有可见字符"一律当作空, 依次回落 lan, 再不行给一句
+    /// 「未知字幕」; AI 标注只在真有名字时追加, 绝不出现只有「 · AI」的条目。
+    /// (字体缺字形导致"有宽度、无字形"是另一类, 由 UiFont.ScriptFallback 修。)
     /// </summary>
     public string DisplayName
     {
@@ -155,12 +155,12 @@ public static class SubtitleParser
     /// <summary>
     /// 解析 player/wbi/v2 响应里的字幕轨列表。
     ///
-    /// ★★ 地址必须用 **subtitle_url(v1)**, 不能用 subtitle_url_v2(2026-11-15 用户实测
-    ///   "HTTP 400" 的根因): v2 是 B 站新的**混淆地址**, path 是一串 URL 编码的控制字符
-    ///   (%01%1B%5C=_%04…), 根本不是合法路径 —— 挂在 subtitle.bilibili.com 域上(DNS 在多数
-    ///   网络解析不到), 无论原域还是换域请求都必然失败。v1 是明文地址 + auth_key query,
-    ///   实测 HTTP 200 直接可下。v2 只在 v1 完全缺失时作为最后手段保留。
-    /// ★ 空 URL 的轨直接丢弃 —— B 站偶尔会下发一条没有地址的占位轨, 拿它去下载必然 404。
+    /// 地址必须用 subtitle_url(v1), 不能用 subtitle_url_v2(否则 HTTP 400):
+    /// v2 是 B 站新的混淆地址, path 是一串 URL 编码的控制字符(%01%1B%5C=_%04…),
+    /// 根本不是合法路径 —— 挂在 subtitle.bilibili.com 域上(DNS 在多数网络解析不到),
+    /// 无论原域还是换域请求都必然失败。v1 是明文地址 + auth_key query, 可直接下载。
+    /// v2 只在 v1 完全缺失时作为最后手段保留。
+    /// 空 URL 的轨直接丢弃 —— B 站偶尔会下发一条没有地址的占位轨, 拿它去下载必然 404。
     /// </summary>
     public static List<SubtitleTrack> ParseTracks(JsonElement data, out bool needLogin)
     {
@@ -213,8 +213,8 @@ public static class SubtitleParser
 
     /// <summary>
     /// 地址合法性粗检: host 可解析出、path 不含控制字符。
-    /// ★ 专为拦截 subtitle_url_v2 那种混淆地址(path 是 %01%1B%5C 这类控制字符) ——
-    ///   它请求必然 400, 还会把错误甩到用户脸上。
+    /// 专为拦截 subtitle_url_v2 那种混淆地址(path 是 %01%1B%5C 这类控制字符) ——
+    /// 它请求必然 400。
     /// </summary>
     private static bool IsPlausibleSubtitleUrl(string url)
     {
@@ -233,7 +233,7 @@ public static class SubtitleParser
 
     /// <summary>
     /// 解析字幕本体 JSON 的 body[] → 时间轴(毫秒、按开始时间排序、滤掉空文本)。
-    /// ★ from/to 是秒(浮点); 排序是硬要求 —— 二分查找的前提就是有序。
+    /// from/to 是秒(浮点); 排序是硬要求 —— 二分查找的前提就是有序。
     /// </summary>
     public static List<SubtitleCue> ParseBody(JsonElement root)
     {
@@ -263,9 +263,9 @@ public static class SubtitleParser
 
     /// <summary>
     /// 自动选轨: 用户上次选的语言 → 人工中文 → AI 中文 → 第一条。
-    /// ★ 上次语言排最前: 它是用户**显式选过**的偏好(比如选了英语), 必须压过"默认偏好中文"
-    ///   —— 否则选了英语的用户, 下条视频永远被 AI 中文顶掉, 选择等于没记住。
-    ///   从没选过(空串)时才走默认序。
+    /// 上次语言排最前: 它是用户显式选过的偏好(比如选了英语), 必须压过"默认偏好中文"
+    /// —— 否则选了英语的用户, 下条视频永远被 AI 中文顶掉, 选择等于没记住。
+    /// 从没选过(空串)时才走默认序。
     /// </summary>
     public static SubtitleTrack? PickPreferred(IReadOnlyList<SubtitleTrack> tracks, string? preferredLan)
     {
@@ -285,17 +285,17 @@ public static class SubtitleParser
         return tracks[0];
     }
 
-    /// <summary>语言代码是否像中文(zh / zh-Hans / zh-CN …)。★ ai-zh 也算: AI 识别出的中文轨
-    ///   的 lan 是 "ai-" + 语言, 中文部分在**后缀** —— 用 Contains 而不是 StartsWith。</summary>
+    /// <summary>语言代码是否像中文(zh / zh-Hans / zh-CN …)。ai-zh 也算: AI 识别出的中文轨
+    /// 的 lan 是 "ai-" + 语言, 中文部分在后缀 —— 用 Contains 而不是 StartsWith。</summary>
     private static bool IsChinese(SubtitleTrack t)
         => t.Lan.Contains("zh", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// 二分查找 timeMs 处应显示的第一条 cue(from &lt;= t &lt; to)。
     /// 返回满足条件的**第一条**的索引; 没有 = -1。
-    /// ★★ 只能对 FromMs(有序)二分, 绝不能对 ToMs 二分: 排序键是开始时间,
-    ///   重叠时结束时间无序 —— 一条 1~4s 的长 cue 夹着一条 2~3s 的短 cue,
-    ///   对 ToMs 二分会被那条短 cue 卡住, 长 cue 反而找不到(单测"重叠拼接"实测)。
+    /// 只能对 FromMs(有序)二分, 绝不能对 ToMs 二分: 排序键是开始时间,
+    /// 重叠时结束时间无序 —— 一条 1~4s 的长 cue 夹着一条 2~3s 的短 cue,
+    /// 对 ToMs 二分会被那条短 cue 卡住, 长 cue 反而找不到。
     /// </summary>
     public static int FindVisible(IReadOnlyList<SubtitleCue> cues, long timeMs)
     {
@@ -318,10 +318,10 @@ public static class SubtitleParser
 
     /// <summary>
     /// 收集 timeMs 处应显示的全部文本(重叠 cue 用换行拼接)。
-    /// ★ 重叠是真实存在的(AI 字幕在快速对话处常见), 全部显示比覆盖显示信息更全;
-    ///   换行而不是空格拼接: 中文字幕没有空格分词习惯, 连成一串反而难读。
-    /// ★ 性能: FromMs 有序, 循环在第一个"开始时间晚于当前"处提前收 ——
-    ///   字幕总量是几千条的量级, 100ms 心跳 × 几千次比较可以忽略; 正确性优先于微优化。
+    /// 重叠是真实存在的(AI 字幕在快速对话处常见), 全部显示比覆盖显示信息更全;
+    /// 换行而不是空格拼接: 中文字幕没有空格分词习惯, 连成一串反而难读。
+    /// 性能: FromMs 有序, 循环在第一个"开始时间晚于当前"处提前收 ——
+    /// 字幕总量是几千条的量级, 100ms 心跳 × 几千次比较可以忽略; 正确性优先于微优化。
     /// </summary>
     public static string VisibleText(IReadOnlyList<SubtitleCue> cues, long timeMs)
     {

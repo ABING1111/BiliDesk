@@ -8,10 +8,10 @@ namespace BiliDesk.Helpers;
 /// <summary>
 /// 围绕元素外框的一圈进度描边(顺时针)。
 ///
-/// ★ 为什么用 Adorner 而不是放在按钮 Content 里的 Rectangle(2026-11-12 用户实测):
-///   Adorner **不参与被装饰元素的布局** —— 环画在按钮边界上(甚至略微溢出), 但不会改变
-///   按钮的 DesiredSize。之前把 Rectangle 放进 Content 并按按钮尺寸撑开, 环的期望尺寸
-///   把 ContentPresenter 撑大, 按钮跟着变宽, 右侧按钮被挤到可视区外。
+/// 为什么用 Adorner 而不是放在按钮 Content 里的 Rectangle:
+/// Adorner 不参与被装饰元素的布局 —— 环画在按钮边界上(甚至略微溢出), 但不会改变
+/// 按钮的 DesiredSize。若把 Rectangle 放进 Content 并按按钮尺寸撑开, 环的期望尺寸
+/// 会把 ContentPresenter 撑大, 按钮跟着变宽, 右侧按钮被挤到可视区外。
 /// </summary>
 public sealed class PressRingAdorner : Adorner
 {

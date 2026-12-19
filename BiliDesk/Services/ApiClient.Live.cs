@@ -14,8 +14,7 @@ namespace BiliDesk.Services;
 
 /// <summary>
 /// 哔哩哔哩 API 客户端: 带浏览器 UA、Cookie、WBI 签名与风控降级逻辑。
-/// ★ 2026-11-07 由单文件拆成 17 个 partial 分片(纯移动、零逻辑改动),
-///   分片清单与动机见 ApiClient.Core.cs 头部说明。
+/// 拆成 17 个 partial 分片, 分片清单与动机见 ApiClient.Core.cs 头部说明。
 /// </summary>
 public partial class ApiClient
 {
@@ -36,13 +35,13 @@ public partial class ApiClient
     /// Origin/Referer、加 web_location 都一样, 属于接口本身不再对第三方开放;
     /// 这个老接口反而一直可用(实测 page_size=20 稳定给满 20 条, 且 online 严格降序)。
     ///
-    /// 它的 `data` 是**裸数组**(不是 second/getList 那种 { list: [...] }), 所以解析走两条路。
+    /// 它的 `data` 是裸数组(不是 second/getList 那种 { list: [...] }), 所以解析走两条路。
     ///
-    /// ★★ 2026-11-08 增加分区筛选(<paramref name="parentAreaId"/> / <paramref name="areaId"/>):
-    ///   实测 `parent_area_id=16` 返回的全是购物, `parent_area_id=2&area_id=86` 全是英雄联盟。
-    ///   ★ 选定具体分区后**不再走 0→1→2 的父分区兜底**: 否则「购物」没数据时会把「娱乐」
-    ///     的直播间端上来, 用户看到的明明是别的分区 —— 分区筛选等于没做。
-    ///     「推荐」(parent=0) 仍然保留兜底, 那是"整站没有就换个大户"的既有容错。
+    /// 分区筛选(<paramref name="parentAreaId"/> / <paramref name="areaId"/>):
+    /// 实测 `parent_area_id=16` 返回的全是购物, `parent_area_id=2&area_id=86` 全是英雄联盟。
+    /// 选定具体分区后不再走 0→1→2 的父分区兜底: 否则「购物」没数据时会把「娱乐」
+    /// 的直播间端上来, 看到的明明是别的分区 —— 分区筛选等于没做。
+    /// 「推荐」(parent=0) 仍然保留兜底, 那是"整站没有就换个大户"的既有容错。
     /// </summary>
     public async Task<(bool ok, string? err, List<VideoItem>? items)>
         GetLiveListAsync(int page = 1, int parentAreaId = 0, int areaId = 0)
@@ -124,7 +123,7 @@ public partial class ApiClient
         }
     }
 
-    // ------------------------------------------------------------ 直播分区(2026-11-08)
+    // ------------------------------------------------------------ 直播分区
 
     /// <summary>
     /// 参考图里父分区胶囊的固定顺序。接口返回的顺序与网页版不一致(而且偶尔会少/多一个),
@@ -139,8 +138,8 @@ public partial class ApiClient
     /// <summary>
     /// 取全部直播分区(父分区 + 子分区)。
     /// 接口: <c>/room/v1/Area/getList?show_pinyin=1</c>(公开, 无需签名)。
-    /// ★ 分区数据几乎不变, 进程内缓存一份; 每次返回**深拷贝** —— 界面会把 IsSelected
-    ///   写在对象上, 直接共享缓存会让下一次打开直播页还带着上一次的选中态。
+    /// 分区数据几乎不变, 进程内缓存一份; 每次返回深拷贝 —— 界面会把 IsSelected
+    /// 写在对象上, 直接共享缓存会让下一次打开直播页还带着上一次的选中态。
     /// </summary>
     public async Task<(bool ok, string? err, List<LiveAreaGroup>? groups)> GetLiveAreasAsync()
     {
@@ -298,24 +297,19 @@ public partial class ApiClient
     }
 
     /// <summary>
-    /// 取「我关注的主播」里正在直播的列表(动态页右栏"关注直播"看板的数据源, 2026-10-31 新增)。
+    /// 取「我关注的主播」里正在直播的列表(动态页右栏"关注直播"看板的数据源)。
     ///
-    /// ★★★ 接口(2026-11-03 修): 直接用官方 PC 直播页左栏「关注」面板的接口
-    ///   GET /xlive/web-ucenter/v1/xfetter/GetWebList?hit_ab=true
-    ///     → data.rooms[]{room_id, uid, uname, face, title, live_status, …}
+    /// 直接用官方 PC 直播页左栏「关注」面板的接口
+    /// GET /xlive/web-ucenter/v1/xfetter/GetWebList?hit_ab=true
+    ///   → data.rooms[]{room_id, uid, uname, face, title, live_status, …}
+    /// 不用"先 /x/relation/followings 再 POST /room/v1/Room/get_status_info_by_uids"的两段式:
+    /// 状态接口只认 form 编码(发 application/json 会返回 code=1 "invalid params"),
+    /// 且只查关注列表第一页 30 个, 关注数 >30 时后面开播的人永远看不到。
     ///
-    ///   ★ 之前那套"两段式"(先 /x/relation/followings 再 POST
-    ///     /room/v1/Room/get_status_info_by_uids)有两个致命问题:
-    ///       ① 状态接口**只认 form 编码**, 发 application/json 会返回
-    ///          code=1 "invalid params"; 旧代码偏偏只发 JSON, 于是看板永远是空的;
-    ///       ② 只查关注列表的**第一页 30 个**, 关注数 >30 时后面的人开播永远看不到
-    ///          (实测关注 200+ 人时, 正在播的人里有相当一部分排在第 30 名之后)。
-    ///     现在一次请求就能拿到"全部关注里正在直播的", 与关注总数无关。
-    ///
-    ///   · hit_ab=true 时 data.rooms 是**全部**正在直播的(不是前 10 个);
-    ///     代价是 online/live_time/cover_from_user 被置 0/空。看板只用
-    ///     uname/face/title/room_id, 不受影响(头像用 face, 比房间封面更像"人")。
-    ///   · live_status: 0=未开播, 1=直播中, 2=轮播。看板只收 **1**。
+    /// · hit_ab=true 时 data.rooms 是全部正在直播的(不是前 10 个);
+    ///   代价是 online/live_time/cover_from_user 被置 0/空。看板只用
+    ///   uname/face/title/room_id, 不受影响(头像用 face, 比房间封面更像"人")。
+    /// · live_status: 0=未开播, 1=直播中, 2=轮播。看板只收 1。
     /// </summary>
     public async Task<(bool ok, string? err, List<VideoItem>? items)> GetFollowingLiveAsync()
     {
@@ -411,9 +405,9 @@ public partial class ApiClient
     ///             └ url_info[]  → host + base_url 拼出完整地址
     /// 优先选 http_stream + flv: 延迟最低, LibVLC 也最稳; 拿不到再退回列表里第一个。
     ///
-    /// ★ 直播清晰度与点播**不是同一套 qn**(直播: 80/150/250/400/10000/20000…,
-    ///   点播: 16/32/64/80/112/116/120…), 所以档位名一律以接口的 g_qn_desc 为准,
-    ///   不能套 <see cref="QnToLabel"/>。
+    /// 直播清晰度与点播不是同一套 qn(直播: 80/150/250/400/10000/20000…,
+    /// 点播: 16/32/64/80/112/116/120…), 所以档位名一律以接口的 g_qn_desc 为准,
+    /// 不能套 <see cref="QnToLabel"/>。
     /// </summary>
     /// <param name="qn">0 = 让服务端给默认档位; &gt;0 = 请求该档, 实际可能被降级</param>
     /// <returns>
@@ -464,18 +458,18 @@ public partial class ApiClient
         }
     }
 
-    // ------------------------------------------------------------ 直播弹幕(2026-11-13)
+    // ------------------------------------------------------------ 直播弹幕
 
     /// <summary>
     /// 取直播弹幕的连接参数: 真实房间号 + 鉴权 token + 候选弹幕服务器。
     ///
     /// 两段接口:
     ///   ① <c>room/v1/Room/room_init?id=</c> —— 短号换真实长号。
-    ///      ★ 必须换: 弹幕服务器只认长号, 短号会连到错误的房间(或直接鉴权失败)。
+    ///      必须换: 弹幕服务器只认长号, 短号会连到错误的房间(或直接鉴权失败)。
     ///   ② <c>xlive/web-room/v1/index/getDanmuInfo?id=</c> —— token + host_list。
-    ///      ★ 这一步必须带**登录 Cookie**: 拿到的 token 与请求时的登录态绑定,
-    ///        未登录时虽然也能拿到 token, 但连上后会被服务端踢掉(见 LiveDanmakuService)。
-    ///      ★ 还必须带 WBI 签名 + web_location(2026-11-13 实测, 否则稳定 -352)。
+    ///      这一步必须带登录 Cookie: 拿到的 token 与请求时的登录态绑定,
+    ///      未登录时虽然也能拿到 token, 但连上后会被服务端踢掉(见 LiveDanmakuService)。
+    ///      还必须带 WBI 签名 + web_location(否则稳定 -352)。
     ///
     /// 失败不抛异常: 直播弹幕是附加功能, 调用方(播放器)只需要"没有弹幕"而不是崩溃。
     /// </summary>
@@ -504,10 +498,10 @@ public partial class ApiClient
                 return (false, "主播还没有开播", null);
 
             // ② 弹幕服务器与密钥
-            // ★★ 2026-11-13 实测: 这个接口现在**必须带 WBI 签名 + web_location**,
-            //   否则稳定返回 -352(风控)。只带 id/type 时同一 IP 也一样被拦 ——
-            //   不是"偶尔抽风", 是接口本身收紧了(见探针 bd-probe-livedm)。
-            //   仍然保留一次不带签名的兜底: WBI 密钥有时取不到(-400), 那时签名路直接不可用。
+            // 这个接口必须带 WBI 签名 + web_location,
+            // 否则稳定返回 -352(风控)。只带 id/type 时同一 IP 也一样被拦 ——
+            // 不是"偶尔抽风", 是接口本身收紧了。
+            // 仍然保留一次不带签名的兜底: WBI 密钥有时取不到(-400), 那时签名路直接不可用。
             var ps = new Dictionary<string, string>
             {
                 ["id"] = realRoomId.ToString(),
@@ -546,7 +540,7 @@ public partial class ApiClient
                     if (h.ValueKind != JsonValueKind.Object) continue;
                     var host = GetStr(h, "host");
                     if (host.Length == 0) continue;
-                    // ★ 只用 wss_port: 明文 ws 在现在的服务端上基本连不通, 也没必要降级。
+                    // 只用 wss_port: 明文 ws 在现在的服务端上基本连不通, 也没必要降级。
                     var port = GetIntSafe(h, "wss_port");
                     endpoint.Hosts.Add(new LiveDanmakuHost(host, port > 0 ? port : 2245));
                 }
@@ -568,7 +562,7 @@ public partial class ApiClient
         }
     }
 
-    // ------------------------------------------------------------ 发送直播弹幕(2026-11-28)
+    // ------------------------------------------------------------ 发送直播弹幕
 
     /// <summary>
     /// 发送一条直播间文本弹幕。
@@ -581,10 +575,10 @@ public partial class ApiClient
     ///   · <c>csrf</c> 由 <see cref="PostFormCodeAsync"/> 自动加; 这里再带一份
     ///     <c>csrf_token</c> —— 直播这套接口新老校验都在用, 双写最稳(私信发送已有先例)。
     ///
-    /// ★ 为什么走 HTTP 而不是现有的弹幕 WebSocket:
-    ///   WS 在 B 站直播里是**服务端推送**通道, 客户端只发鉴权/心跳; 发送弹幕一直走这个 HTTP 接口。
-    /// ★ 成功后不本地插假消息: 服务端会把这条弹幕原样推回 WS(带真实昵称/勋章/房管身份),
-    ///   播放器现有的聊天列表与滚动弹幕会自然显示, 本地再插一条只会重复。
+    /// 为什么走 HTTP 而不是现有的弹幕 WebSocket:
+    /// WS 在 B 站直播里是服务端推送通道, 客户端只发鉴权/心跳; 发送弹幕一直走这个 HTTP 接口。
+    /// 成功后不本地插假消息: 服务端会把这条弹幕原样推回 WS(带真实昵称/勋章/房管身份),
+    /// 播放器现有的聊天列表与滚动弹幕会自然显示, 本地再插一条只会重复。
     ///
     /// 失败不抛异常: 调用方(播放器)只需要一句能看懂的提示。
     /// </summary>
@@ -630,14 +624,14 @@ public partial class ApiClient
     }
 
     /// <summary>
-    /// 取直播间概览(2026-11-13 新增): 主播昵称/头像、开播时间、看过人数/人气、分区、标题。
+    /// 取直播间概览: 主播昵称/头像、开播时间、看过人数/人气、分区、标题。
     ///
     /// 接口: <c>xlive/web-room/v1/index/getInfoByRoom?room_id=</c>(公开, 无需 WBI)。
     ///   · room_info: title / uid / live_status / live_start_time / online / area_name
     ///   · anchor_info.base_info: uname / face
     ///   · watched_show: num / text_large(服务端已按房间类型给出"人看过"或"人气"文案)
     ///
-    /// ★ 失败不抛异常、也不影响播放: 播放器只是少一块"主播信息", 视频该播还得播。
+    /// 失败不抛异常、也不影响播放: 播放器只是少一块"主播信息", 视频该播还得播。
     /// </summary>
     public async Task<(bool ok, string? err, LiveRoomInfo? info)> GetLiveRoomInfoAsync(long roomId)
     {
@@ -698,11 +692,11 @@ public partial class ApiClient
 
     /// <summary>
     /// 从 getRoomPlayInfo 的响应里挑一个播放地址, 同时带出**实际档位**、**可选档位列表**
-    /// 与**同一档位下的全部候选线路**(2026-12-05)。
+    /// 与同一档位下的全部候选线路。
     ///
-    /// ★ 以前只取 <c>url_info[0]</c>: 一条线路劣化时只能整条重连, 而重连后**还是取同一条**,
-    ///   于是"反复断流"变成死循环。现在把该 codec 下的所有 url_info 都拼出来,
-    ///   交给播放器在重连时轮换 host(见 <see cref="Helpers.LiveUrlRotation"/>)。
+    /// 不能只取 <c>url_info[0]</c>: 一条线路劣化时只能整条重连, 而重连后还是取同一条,
+    /// 于是"反复断流"变成死循环。这里把该 codec 下的所有 url_info 都拼出来,
+    /// 交给播放器在重连时轮换 host(见 <see cref="Helpers.LiveUrlRotation"/>)。
     /// </summary>
     private static (string? url, int actualQn, List<(int qn, string label)> qualities, List<string> urls)
         PickLiveUrl(JsonElement data)
@@ -726,9 +720,9 @@ public partial class ApiClient
             }
         }
 
-        // ★ 先收集**全部** codec 的 accept_qn: 下面挑 URL 会在第一个 http_stream/flv 处提前返回,
-        //   边挑边收集会漏掉后面 codec 的档位。accept_qn 才是"这个房间真正能给的档位",
-        //   g_qn_desc 只是全站档位表 —— 原样列出来就会出现"每个直播间都是全部画质"(2026-11-13 修)。
+        // 先收集全部 codec 的 accept_qn: 下面挑 URL 会在第一个 http_stream/flv 处提前返回,
+        // 边挑边收集会漏掉后面 codec 的档位。accept_qn 才是"这个房间真正能给的档位",
+        // g_qn_desc 只是全站档位表 —— 原样列出来就会出现"每个直播间都是全部画质"。
         var accepted = new HashSet<int>();
         if (pu.TryGetProperty("stream", out var allStreams) && allStreams.ValueKind == JsonValueKind.Array)
         {
@@ -784,7 +778,7 @@ public partial class ApiClient
                         if (q >= 0) path = path[..q];
                         if (path.Length == 0) continue;
 
-                        // ★ 拼出这个 codec 下的**全部**候选(主线路 + 备用 CDN), 保持接口顺序。
+                        // 拼出这个 codec 下的全部候选(主线路 + 备用 CDN), 保持接口顺序。
                         var candidates = new List<string>(infos.GetArrayLength());
                         foreach (var info in infos.EnumerateArray())
                         {
@@ -851,7 +845,7 @@ public partial class ApiClient
             .ToList();
     }
 
-    /// <summary>直播清晰度的中文名。★ 直播 qn 与点播不是同一套, 不能套 QnToLabel。</summary>
+    /// <summary>直播清晰度的中文名。直播 qn 与点播不是同一套, 不能套 QnToLabel。</summary>
     private static string LiveQnLabel(int qn) => qn switch
     {
         30000 => "杜比",

@@ -4,8 +4,8 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 弹幕逐帧"要不要写"的纯逻辑断言(2026-12-12 渲染压力优化)。
-/// ★ 被测对象是不依赖 WPF 的纯函数(Helpers/DanmakuFramePolicy)。
+/// 弹幕逐帧"要不要写"的纯逻辑断言。
+/// 被测对象是不依赖 WPF 的纯函数(Helpers/DanmakuFramePolicy)。
 /// </summary>
 public class DanmakuFramePolicyTests
 {
@@ -52,7 +52,7 @@ public class DanmakuFramePolicyTests
     [Fact]
     public void 固定弹幕的不透明度必须乘用户基线()
     {
-        // ★ 与"用户不透明度"设置叠加: 基线 0.8 时全不透明阶段就是 0.8, 不是 1.0。
+        // 与"用户不透明度"设置叠加: 基线 0.8 时全不透明阶段就是 0.8, 不是 1.0。
         Assert.Equal(0.8, DanmakuFramePolicy.FixedOpacity(1.0, 6.0, 0.8), 6);
     }
 

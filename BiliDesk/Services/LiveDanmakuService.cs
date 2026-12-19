@@ -11,16 +11,16 @@ using BiliDesk.Models;
 namespace BiliDesk.Services;
 
 /// <summary>
-/// 直播弹幕接收服务(2026-11-13 新增): 连接 B 站弹幕 WebSocket, 把普通聊天弹幕抛给播放器。
+/// 直播弹幕接收服务: 连接 B 站弹幕 WebSocket, 把普通聊天弹幕抛给播放器。
 ///
-/// ★ 生命周期: **每个播放器窗口一个实例**。不做全局单例 —— 弹幕连接与"当前在看哪个直播间"
+/// 生命周期: 每个播放器窗口一个实例。不做全局单例 —— 弹幕连接与"当前在看哪个直播间"
 ///   强绑定, 单例会在换窗口/换直播间时留下没人认领的连接, 而且拿不到窗口关闭信号。
 ///
-/// ★ 线程模型: 整个服务跑在后台 Task 上, <see cref="Received"/> / <see cref="StateChanged"/>
-///   都在**后台线程**触发。订阅方(PlayerWindow)只做两件事: 入队 / Dispatcher 切回 UI,
+/// 线程模型: 整个服务跑在后台 Task 上, <see cref="Received"/> / <see cref="StateChanged"/>
+///   都在后台线程触发。订阅方(PlayerWindow)只做两件事: 入队 / Dispatcher 切回 UI,
 ///   绝不能在事件里直接碰 WPF 对象。
 ///
-/// ★ 失败策略: 所有异常都在内部吞掉并转成状态事件。直播弹幕是**附加功能**,
+/// 失败策略: 所有异常都在内部吞掉并转成状态事件。直播弹幕是附加功能,
 ///   任何情况下都不允许影响视频播放。
 /// </summary>
 public sealed class LiveDanmakuService : IDisposable
@@ -28,17 +28,17 @@ public sealed class LiveDanmakuService : IDisposable
     private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// 接收侧活性超时: 这么久**一个包都没收到**就判连接已死, 主动走重连。
+    /// 接收侧活性超时: 这么久一个包都没收到就判连接已死, 主动走重连。
     ///
-    /// ★ 为什么必须有(2026-12-05): 原来 <c>ReceiveAsync</c> 直接挂在外部 token 上,
-    ///   TCP 半开(拔网线 / NAT 老化 / 中间设备静默丢包)时它会**永久挂起** ——
+    /// 为什么必须有: <c>ReceiveAsync</c> 若直接挂在外部 token 上, TCP 半开
+    ///   (拔网线 / NAT 老化 / 中间设备静默丢包)时它会永久挂起 ——
     ///   心跳照发(SendAsync 只写进本地缓冲, 不会报错), 于是既不重连也不报错,
-    ///   用户看到的就是"直播看着看着弹幕再也不动了"。
-    /// ★ 取 2.5 × 心跳间隔: 服务端每 30s 回一个 op=3 心跳回执, 允许连丢两次,
+    ///   弹幕看着看着再也不动了。
+    /// 取 2.5 × 心跳间隔: 服务端每 30s 回一个 op=3 心跳回执, 允许连丢两次,
     ///   第三次仍无任何包才判死 —— 宁可晚 15 秒重连, 也不要因为一次丢包就断线。
-    /// ★ 不设 <c>ClientWebSocketOptions.KeepAliveInterval</c>: 它发的是 WebSocket 层 PING,
-    ///   对端不回 PONG 时 .NET 会直接中止连接; B 站弹幕服务端是否回 PONG 未实测,
-    ///   拿一个没验证过的行为去赌"直播弹幕能不能用"不划算。应用层超时已经覆盖半开检测。
+    /// 不设 <c>ClientWebSocketOptions.KeepAliveInterval</c>: 它发的是 WebSocket 层 PING,
+    ///   对端不回 PONG 时 .NET 会直接中止连接; B 站弹幕服务端是否回 PONG 未实测。
+    ///   应用层超时已经覆盖半开检测。
     /// </summary>
     private static readonly TimeSpan ReceiveTimeout = TimeSpan.FromMilliseconds(75_000);
 
@@ -127,7 +127,7 @@ public sealed class LiveDanmakuService : IDisposable
         var needLoginReported = false;
         try
         {
-            // ★ attempt = 当前预算窗口内**已经重连过几次**。稳定连接够久会被清零
+            // attempt = 当前预算窗口内已经重连过几次。稳定连接够久会被清零
             //   (见 LiveDanmakuReconnectPolicy), 所以长时观看不会因为累计断线几次就永久没弹幕。
             var attempt = 0;
             while (!ct.IsCancellationRequested)
@@ -159,7 +159,7 @@ public sealed class LiveDanmakuService : IDisposable
                     break;
                 }
 
-                // ★ 预算回满: 刚才那条连接稳定存活够久 ⇒ 之前的断线是偶发, 不是"连不上"。
+                // 预算回满: 刚才那条连接稳定存活够久 ⇒ 之前的断线是偶发, 不是"连不上"。
                 if (LiveDanmakuReconnectPolicy.ShouldResetBudget(outcome.DurationMs)) attempt = 0;
 
                 if (LiveDanmakuReconnectPolicy.ShouldGiveUp(attempt))
@@ -201,7 +201,7 @@ public sealed class LiveDanmakuService : IDisposable
 
     /// <summary>
     /// 一次连接的结果 + 它存活了多久(毫秒)。
-    /// ★ 存活时长是重连预算的判据: 稳定够久就把预算回满(见 <see cref="LiveDanmakuReconnectPolicy"/>)。
+    /// 存活时长是重连预算的判据: 稳定够久就把预算回满(见 <see cref="LiveDanmakuReconnectPolicy"/>)。
     /// </summary>
     private readonly struct RunOutcome
     {
@@ -249,11 +249,11 @@ public sealed class LiveDanmakuService : IDisposable
             using var heartbeatCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             var heartbeat = HeartbeatLoopAsync(socket, heartbeatCts.Token);
 
-            // ★ 接收侧活性(2026-12-05): 每次收到包都续期; 超过 ReceiveTimeout 一个包都没来
+            // 接收侧活性: 每次收到包都续期; 超过 ReceiveTimeout 一个包都没来
             //   就让 ReceiveAsync 抛 OperationCanceledException ⇒ 落到下面的 catch, 按 Closed
             //   走重连。半开连接(拔网线/NAT 老化/静默丢包)从此不会永久挂起。
-            //   ★ 用同一个 CTS 反复 CancelAfter 续期, 而不是每包 new 一个 —— 热门房间每秒
-            //     几百个包, 每包一个 CTS 会变成新的 GC 压力。
+            //   用同一个 CTS 反复 CancelAfter 续期, 而不是每包 new 一个 —— 热门房间每秒
+            //   几百个包, 每包一个 CTS 会变成新的 GC 压力。
             using var recvCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             recvCts.CancelAfter(ReceiveTimeout);
             try
@@ -314,7 +314,7 @@ public sealed class LiveDanmakuService : IDisposable
                                 var json = Encoding.UTF8.GetString(packet.Body);
                                 if (LiveDanmakuProtocol.TryParseDanmaku(json, out var item))
                                 {
-                                    // ★ 只有"真收到聊天弹幕"才算连接可用: 房间状态/榜单
+                                    // 只有"真收到聊天弹幕"才算连接可用: 房间状态/榜单
                                     //   这类 op=5 消息在游客态也会推, 拿它们当判据会漏掉"没登录"。
                                     gotAnyDanmaku = true;
                                     Received?.Invoke(item);
@@ -322,8 +322,8 @@ public sealed class LiveDanmakuService : IDisposable
                                 break;
                             }
                             case LiveDanmakuProtocol.OpHeartbeatReply:
-                                // ★ 心跳回执(2026-12-05): 安静房间只有它会来 —— 接收超时靠
-                                //   "每次收包续期"判定, 所以这条**不需要**做任何事, 存在只是为了
+                                // 心跳回执: 安静房间只有它会来 —— 接收超时靠
+                                //   "每次收包续期"判定, 所以这条不需要做任何事, 存在只是为了
                                 //   明确"它不是被忽略的未知包"。
                                 break;
                         }
@@ -368,14 +368,11 @@ public sealed class LiveDanmakuService : IDisposable
     /// <summary>
     /// 尝试连接候选弹幕服务器, 返回最先握手成功的那一个。全部失败返回 null。
     ///
-    /// ★★★ 2026-11-20: 从"依次试"改成"并发试"。
-    ///   原来是一个 foreach 串行: 首选那台不通时要等满 <see cref="ConnectTimeoutMs"/>(8s)
-    ///   才开始试第二台, 两三台候选叠起来最坏十几秒 —— 用户看到的就是"进了直播间
-    ///   一直没弹幕, 过很久才突然开始动"。
-    ///   ⇒ 现在所有候选**同时**握手, 第一个成功的就是它; 正常情况(首选就通)耗时不变,
-    ///     最坏情况从"台数 × 8s"降到"一次握手"。
-    ///   ★ 收尾必须干净: 输掉的那些如果也握手成功了, 由 discard 释放, 否则每进一次
-    ///     直播间就漏一个 WebSocket(见 FirstSuccessRace 的说明)。
+    /// 所有候选同时握手, 第一个成功的就是它; 正常情况(首选就通)耗时不变,
+    ///   最坏情况从"台数 × <see cref="ConnectTimeoutMs"/>(8s)"降到"一次握手" ——
+    ///   串行试的话两三台候选叠起来最坏十几秒, 进了直播间要过很久才突然有弹幕。
+    /// 收尾必须干净: 输掉的那些如果也握手成功了, 由 discard 释放, 否则每进一次
+    ///   直播间就漏一个 WebSocket(见 FirstSuccessRace 的说明)。
     /// </summary>
     private static Task<ClientWebSocket?> ConnectAsync(LiveDanmakuEndpoint endpoint, CancellationToken ct)
     {
@@ -417,7 +414,7 @@ public sealed class LiveDanmakuService : IDisposable
             socket.Options.SetRequestHeader("User-Agent", HttpDefaults.UserAgent);
             socket.Options.SetRequestHeader("Origin", "https://live.bilibili.com");
 
-            // ★ Cookie 必须带: getDanmuInfo 拿到的 token 与请求时的登录态绑定,
+            // Cookie 必须带: getDanmuInfo 拿到的 token 与请求时的登录态绑定,
             //   不带 Cookie 的连接会在鉴权阶段被踢(未登录时至少也要有 buvid)。
             var cookie = Svc.Session.BuildCookieHeader();
             if (cookie.Length > 0)

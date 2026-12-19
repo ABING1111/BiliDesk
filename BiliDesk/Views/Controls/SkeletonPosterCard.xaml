@@ -5,11 +5,9 @@
              Width="{Binding (behaviors:CardWall.ItemWidth), RelativeSource={RelativeSource Self}}"
              Margin="10,12"
              Background="Transparent" Focusable="False" IsHitTestVisible="False">
-    <!-- ===== 竖封面海报卡的骨架(2026-12-13) =====
-         与 BangumiCard 同构: 3:4 海报 + 标题一行 + 副标题一行。
-         ★ 根元素 Margin / Width / CoverHeight 的绑定与 SkeletonVideoCard 完全同一套理由
-           (见那边的注释); 差别只有封面高 —— 海报墙挂 Aspect="0.75", 继承到的 CoverHeight
-           本来就是按 3:4 算出来的, 这里不需要再写比例。 -->
+    <!-- 竖封面海报卡的骨架, 与 BangumiCard 同构: 3:4 海报 + 标题一行 + 副标题一行。
+         根元素 Margin / Width / CoverHeight 的绑定与 SkeletonVideoCard 同一套理由(见那边的注释);
+         差别只有封面高: 海报墙挂 Aspect="0.75", 继承到的 CoverHeight 本来就按 3:4 算出, 这里不再写比例。 -->
     <StackPanel>
         <Border CornerRadius="8"
                 Background="{DynamicResource SkeletonBaseBrush}"

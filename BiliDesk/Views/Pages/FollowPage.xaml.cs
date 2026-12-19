@@ -17,32 +17,31 @@ namespace BiliDesk.Views.Pages;
 /// 「动态」页: 左栏 = 搜索 + 全部动态 + 关注 UP 列表(虚拟化 ListBox),
 /// 右栏 = 选中对象的内容(默认动态卡也是虚拟化 ListBox, 卡片墙带上限)。
 ///
-/// 2026-11-06 关注 2790+ 的性能重做:
-///   · 左栏不再用 ScrollViewer + StackPanel 一次性创建所有行;
-///   · 左右加载状态分开, 左栏翻页不再让右栏转圈;
+/// 性能要点:
+///   · 左栏用虚拟化 ListBox, 不一次性创建所有行;
+///   · 左右加载状态分开, 左栏翻页不让右栏转圈;
 ///   · 滚动到底的自动翻页统一用 ScrollChanged 的 Extent/Viewport 像素值。
 /// </summary>
 public partial class FollowPage : UserControl, IRefreshable
 {
     /// <summary>
-    /// 左栏 UP 列表的自动翻页阈值(单位 = **像素**)。
-    /// ★ 2026-11-16 起左栏也设了 ScrollUnit=Pixel(让全局平滑滚轮生效, 见 FollowPage.xaml 的
-    ///   FollowUserListStyle), 偏移单位从"条"变成像素。一行约 56px(头像 36 + 上下 Margin 16
-    ///   + 行底衬 4), 原来"还差 8 行"≈ 448px, 这里取 400px。
+    /// 左栏 UP 列表的自动翻页阈值(单位 = 像素)。
+    /// 左栏设了 ScrollUnit=Pixel(让全局平滑滚轮生效, 见 FollowPage.xaml 的
+    /// FollowUserListStyle), 偏移单位是像素。一行约 56px(头像 36 + 上下 Margin 16
+    /// + 行底衬 4), 约 8 行 ≈ 448px, 这里取 400px。
     /// </summary>
     private const double UserAutoLoadThreshold = 400;
 
     /// <summary>
-    /// 右栏动态流的自动翻页阈值(单位 = **像素**)。
-    /// ★ 2026-11-07 起两条分支都是像素滚: 动态卡列表设了 ScrollUnit=Pixel(为了让全局
-    ///   滚轮平滑生效), 卡片墙本来就是 CardWallPanel 的像素滚动 —— 统一用像素。
-    ///   800px 大致等于原来"还差三四张卡就开始预取"的时机。
+    /// 右栏动态流的自动翻页阈值(单位 = 像素)。
+    /// 两条分支都是像素滚: 动态卡列表设了 ScrollUnit=Pixel(为了让全局滚轮平滑生效),
+    /// 卡片墙本来就是 CardWallPanel 的像素滚动。800px 约等于还差三四张卡就开始预取的时机。
     /// </summary>
     private const double FeedAutoLoadThreshold = 800;
 
     /// <summary>
     /// "把最后一张卡按项对齐"的触发距离(像素): 只有真的触底才做。
-    /// ★ 预取可以提前(见上), 对齐不行 —— 提前做会把画面往下拽一下。
+    /// 预取可以提前(见上), 对齐不行 —— 提前做会把画面往下拽一下。
     /// </summary>
     private const double FeedBottomAlignThreshold = 4;
 
@@ -60,28 +59,26 @@ public partial class FollowPage : UserControl, IRefreshable
 
     /// <summary>
     /// 「全部动态」底衬与 UP 行对齐的同步回调。
-    /// ★ 必须是**命名方法**: OnLoaded 会在页面每次重新可见时触发(页面实例被 MainWindow
-    ///   缓存), 以前这里用 lambda 订阅、从不退订, 每进一次页面就叠一层处理器。
+    /// 必须是命名方法: OnLoaded 会在页面每次重新可见时触发(页面实例被 MainWindow
+    /// 缓存), 若每次用 lambda 订阅、从不退订, 每进一次页面就叠一层处理器。
     /// </summary>
     private void OnUsersListSizeChanged(object sender, SizeChangedEventArgs e) => SyncAllDynamicEntry();
 
     /// <summary>
     /// 「全部动态」入口是否已量准尺寸。量准前该入口保持透明 —— 它的宽度是
     /// code-behind 量出来才设置的, XAML 初始是"贴内容的窄条"(约为最终宽度的一半),
-    /// 若直接亮出来, 用户会看到"先半截、量完闪成全宽"的跳变(2026-11-07 用户实测仍复现)。
+    /// 若直接亮出来, 会看到"先半截、量完闪成全宽"的跳变。
     /// </summary>
     private bool _allEntrySized;
 
     /// <summary>
     /// 正在把最后一张卡完整滚进视口。
     ///
-    /// ★★ 为什么需要这道闸(2026-11-07 修"卡片墙连续下滑后崩溃"):
-    ///   <see cref="ScrollLastFeedItemIntoView"/> 调 ListBox.ScrollIntoView 会**同步**引发
-    ///   ScrollChanged; 而 ScrollChanged 的处理里, 只要"离底 ≤ 4px"又会再调一次对齐。
-    ///   在某几种布局状态下(容器刚生成/被重建, 或滚到底后 Extent 又变了一点),
-    ///   ScrollIntoView 不移动偏移但照样触发一次 ScrollChanged —— 于是自己调自己,
-    ///   一路递归到栈溢出。StackOverflowException 是**不可捕获**的, 表现就是进程直接消失,
-    ///   errors.txt 里一个字都没有。有了这个标记, 重入的那一次直接返回。
+    /// 为什么需要这道闸: <see cref="ScrollLastFeedItemIntoView"/> 调 ListBox.ScrollIntoView
+    /// 会同步引发 ScrollChanged; 而 ScrollChanged 的处理里, 只要"离底 ≤ 4px"又会再调一次对齐。
+    /// 在某几种布局状态下(容器刚生成/被重建, 或滚到底后 Extent 又变了一点),
+    /// ScrollIntoView 不移动偏移但照样触发一次 ScrollChanged —— 于是自己调自己,
+    /// 一路递归到 StackOverflowException(不可捕获, 进程直接消失)。重入的那一次直接返回。
     /// </summary>
     private bool _aligningFeedBottom;
 
@@ -101,8 +98,8 @@ public partial class FollowPage : UserControl, IRefreshable
 
     /// <summary>
     /// 连续"内容还不够一屏"的自动补页次数。
-    /// ★ 只在**用户没有滚动**时累积(见 FeedScroll_OnScrollChanged 里的 VerticalChange 判断),
-    ///   用户一滚动就清零。上限用于防止"接口一直回空页/被屏蔽筛空"时页面自己无限补页。
+    /// 只在用户没有滚动时累积(见 FeedScroll_OnScrollChanged 里的 VerticalChange 判断),
+    /// 一滚动就清零。上限用于防止"接口一直回空页/被屏蔽筛空"时页面自己无限补页。
     /// </summary>
     private int _shortContentFills;
 
@@ -112,8 +109,8 @@ public partial class FollowPage : UserControl, IRefreshable
     public FollowPage()
     {
         InitializeComponent();
-        // ★ 页面常驻 PageLayer 后, 导航不再触发 Unloaded/Loaded(只是 Visibility 切换),
-        //   所以"进入/离开页面"要挂在 IsVisibleChanged 上 —— 定时器才会在离开页面时停掉。
+        // 页面常驻 PageLayer 后, 导航不再触发 Unloaded/Loaded(只是 Visibility 切换),
+        // 所以"进入/离开页面"要挂在 IsVisibleChanged 上 —— 定时器才会在离开页面时停掉。
         IsVisibleChanged += OnPageVisibleChanged;
         // 屏蔽把动态流筛空后补下一页(否则会停在一片空白上)
         FilterService.Instance.Changed += OnFilterApplied;
@@ -154,19 +151,19 @@ public partial class FollowPage : UserControl, IRefreshable
     {
         if (DataContext is FollowViewModel vm)
         {
-            // ★ 先按**上一次的布局值**对齐一次(页面实例是缓存复用的, UsersList 的视口宽度
-            //   通常已经量过了): 不然要等 InitAsync(网络) 回来才对齐, 搜索框会先保持
-            //   XAML 里的拉伸宽度、过一会儿再缩到行宽, 看起来就是"时宽时窄"。
+            // 先按上一次的布局值对齐一次(页面实例是缓存复用的, UsersList 的视口宽度
+            // 通常已经量过了): 不然要等 InitAsync(网络) 回来才对齐, 搜索框会先保持
+            // XAML 里的拉伸宽度、过一会儿再缩到行宽, 看起来就是"时宽时窄"。
             SyncAllDynamicEntry();
 
             // 动态流与"关注的主播正在直播"都纳入全局屏蔽(与首页/收藏/历史同一套条件)
             // extra: 右栏搜索框的页内筛选(与屏蔽取"与", 见 FilterService.Attach 的说明)
             FilterService.Instance.Attach(vm.FeedItems, extra: vm.MatchesFeedSearch, isActive: () => IsVisible);
             FilterService.Instance.Attach(vm.LiveNow, isActive: () => IsVisible);
-            // ★ 卡片墙**不再挂 view.Filter**(2026-11-20)。它不虚拟化, view.Refresh 一发 Reset,
-            //   几百张 VideoCard 会在下一拍里全部销毁重建 —— 正是"屏蔽后卡 1 秒"的来源。
-            //   现在由 FollowViewModel.SyncWallItems 自己按 IsVisible 过滤, 并只对差异做
-            //   增量增删(挡掉一条就只摘掉那张卡); 规则变化由 OnFilterApplied 调 RefreshWallFilter 接住。
+            // 卡片墙不挂 view.Filter: 它不虚拟化, view.Refresh 一发 Reset,
+            // 几百张 VideoCard 会在下一拍里全部销毁重建(屏蔽后会卡顿)。
+            // 由 FollowViewModel.SyncWallItems 自己按 IsVisible 过滤, 只对差异做增量增删;
+            // 规则变化由 OnFilterApplied 调 RefreshWallFilter 接住。
 
             // 看板默认折叠: 页面实例会被 MainWindow 缓存, 每次进入都归位到收起。
             vm.LiveBoardOpen = false;
@@ -177,15 +174,15 @@ public partial class FollowPage : UserControl, IRefreshable
             UsersList.SizeChanged += OnUsersListSizeChanged;
             await vm.InitAsync();
             _shortContentFills = 0;
-            // ★ 延迟到 Loaded 优先级: InitAsync 返回时 Users 刚填充、虚拟化列表还没走完
-            //   布局, 容器尚未生成, 立刻量是空跑; 排一个布局完成后的事件再量才量得到。
+            // 延迟到 Loaded 优先级: InitAsync 返回时 Users 刚填充、虚拟化列表还没走完
+            // 布局, 容器尚未生成, 立刻量是空跑; 排一个布局完成后的事件再量才量得到。
             _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(SyncAllDynamicEntry));
-            // ★ 首屏/刷新后如果内容还不够一屏, 列表根本不会产生滚动, ScrollChanged
-            //   也就永远等不到 —— 这里主动补一次(有 MaxShortContentFills 上限)。
+            // 首屏/刷新后如果内容还不够一屏, 列表根本不会产生滚动, ScrollChanged
+            // 也就永远等不到 —— 这里主动补一次(有 MaxShortContentFills 上限)。
             _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(TryAutoFillShortContent));
-            // ★ 兜底: 列表为空(未登录/加载失败/一个关注都没有)时没有 UP 行可量,
-            //   入口会永远停在透明态 —— 排一个低优先级检查, 量不准就按 XAML 默认样子亮出来,
-            //   宁可显示窄条也不要什么都没有。
+            // 兜底: 列表为空(未登录/加载失败/一个关注都没有)时没有 UP 行可量,
+            // 入口会永远停在透明态 —— 排一个低优先级检查, 量不准就按 XAML 默认样子亮出来,
+            // 宁可显示窄条也不要什么都没有。
             _ = Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
             {
                 if (AllDynamicEntry == null || _allEntrySized) return;
@@ -268,7 +265,7 @@ public partial class FollowPage : UserControl, IRefreshable
     }
 
     /// <summary>
-    /// 同步两枚 chip 的选中态。★ 只在这里写 Tag(与播放页评论排序同一套约定: 字符串 "on"/"off")。
+    /// 同步两枚 chip 的选中态。只在这里写 Tag(与播放页评论排序同一套约定: 字符串 "on"/"off")。
     /// </summary>
     private void UpdateLayoutChips(FollowViewModel vm)
     {
@@ -328,19 +325,19 @@ public partial class FollowPage : UserControl, IRefreshable
     }
 
     /// <summary>
-    /// 让「全部动态」入口 + 搜索框与下面 UP 行**像素级等宽对齐**。
+    /// 让「全部动态」入口 + 搜索框与下面 UP 行像素级等宽对齐。
     ///
-    /// ★ 为什么需要代码来同步, 而不是写死一个 Margin:
-    ///   搜索框 /「全部动态」在 UsersList **外面**, UP 行在 UsersList **里面**。
-    ///   ListBox 的内容区宽度要扣掉垂直滚动条(18px 含右边距), 所以:
-    ///     · UP 行底衬的右缘 = 列表右缘 - 滚动条;
-    ///     · 外面的元素如果按列表外缘铺宽, 就会比行多出一条滚动条。
-    ///   而且滚动条出没出现会变(内容不足时没有), 写死的数值必然对不上。
+    /// 为什么需要代码来同步, 而不是写死一个 Margin:
+    /// 搜索框 /「全部动态」在 UsersList 外面, UP 行在 UsersList 里面。
+    /// ListBox 的内容区宽度要扣掉垂直滚动条(18px 含右边距), 所以:
+    ///   · UP 行底衬的右缘 = 列表右缘 - 滚动条;
+    ///   · 外面的元素如果按列表外缘铺宽, 就会比行多出一条滚动条。
+    /// 而且滚动条出没出现会变(内容不足时没有), 写死的数值必然对不上。
     ///
-    /// ★★ 2026-11-20: 宽度改为取 ListBox 内部 ScrollViewer 的 **ViewportWidth**。
-    ///   旧写法量第 0 行底衬, 而 UsersList 是虚拟化列表 —— 滚过一屏后第 0 项会被回收,
-    ///   量不到就退回 UsersList.ActualWidth(没扣滚动条), 搜索框于是"时长时短"。
-    ///   视口宽度是布局的权威值: 有没有行都能读到, 只在滚动条真正出现/消失时变化。
+    /// 宽度取 ListBox 内部 ScrollViewer 的 ViewportWidth, 而不是量第 0 行底衬:
+    /// UsersList 是虚拟化列表, 滚过一屏后第 0 项会被回收, 量不到就退回
+    /// UsersList.ActualWidth(没扣滚动条), 搜索框于是"时长时短"。
+    /// 视口宽度是布局的权威值: 有没有行都能读到, 只在滚动条真正出现/消失时变化。
     /// </summary>
     private void SyncAllDynamicEntry()
     {
@@ -446,9 +443,9 @@ public partial class FollowPage : UserControl, IRefreshable
         if (sv != null)
         {
             UpdateTopRefresh(sv);
-            // ★ 记录"用户当前是否停在列表底部"(2026-11-06):
-            //   「已经到底啦」只在真正滑到底时出现, 往上滚就消失 ——
-            //   它是"到底了"的瞬时反馈, 不该变成常驻横幅。
+            // 记录用户当前是否停在列表底部:
+            // 「已经到底啦」只在真正滑到底时出现, 往上滚就消失 ——
+            // 它是"到底了"的瞬时反馈, 不该变成常驻横幅。
             var atBottom = sv.ScrollableHeight <= 0 ||
                            sv.ScrollableHeight - sv.VerticalOffset <= 1;
             vm.SetAtFeedBottom(atBottom);
@@ -457,16 +454,16 @@ public partial class FollowPage : UserControl, IRefreshable
         // 用户自己滚动过 ⇒「内容不足一屏」的连续补页额度重新开始。
         if (Math.Abs(e.VerticalChange) > 0.5) _shortContentFills = 0;
 
-        // ★★★ 2026-11-09 修"改变窗口大小时页面自己下滑加载更多":
-        //   缩放/分帧填充会连续发 ScrollChanged, 其中 Extent/Viewport 是变的 ——
-        //   这一拍的高度不是用户看着的稳定版式, 立即判"离底很近"必然误触发。
-        //   稳定后的补页由 Fill/OnLoaded/OnFilterApplied 那些显式回调负责, 这里直接让路。
+        // 改变窗口大小时页面不能自己下滑加载更多:
+        // 缩放/分帧填充会连续发 ScrollChanged, 其中 Extent/Viewport 是变的 ——
+        // 这一拍的高度不是用户看着的稳定版式, 立即判"离底很近"必然误触发。
+        // 稳定后的补页由 Fill/OnLoaded/OnFilterApplied 那些显式回调负责, 这里直接让路。
         if (CardWall.IsResizing) return;
         if (e.ExtentHeightChange != 0 || e.ViewportHeightChange != 0) return;
 
-        // ★★ 触底对齐中的重入必须立刻返回(2026-11-07 修连续下滑崩溃):
-        //   ScrollIntoView 会同步引发 ScrollChanged; 若此时仍在"离底 ≤ 4px"，
-        //   下面又会调一次 ScrollIntoView —— 自己调自己, 栈溢出直接杀进程。
+        // 触底对齐中的重入必须立刻返回:
+        // ScrollIntoView 会同步引发 ScrollChanged; 若此时仍在"离底 ≤ 4px"，
+        // 下面又会调一次 ScrollIntoView —— 自己调自己, 栈溢出直接杀进程。
         if (_aligningFeedBottom) return;
 
         // 页面已经切走(实例仍被 MainWindow 缓存)时不要再翻页。
@@ -489,16 +486,15 @@ public partial class FollowPage : UserControl, IRefreshable
         var distanceToBottom = sv.ScrollableHeight - sv.VerticalOffset;
         if (distanceToBottom > FeedAutoLoadThreshold) return;
 
-        // ★★ 2026-11-06 用户报"右栏最下面被一个长方形画幅遮挡住了": 那是**被裁掉的半张卡** ——
-        //   ListBox 滚到底时按**像素**停, 最后一张动态卡只露出顶部一行(头像+标题),
-        //   而那张卡的白色卡片底色横贯整个右栏宽度, 看着就像"下面压着一个长方形画幅"。
-        //   这里在触底时把最后一项**完整滚进视口**(按项对齐), 半张卡的现象就没了。
-        // ★ 2026-11-07: 预取阈值改成 800px(见 FeedAutoLoadThreshold)后, 对齐必须单独
-        //   用更小的 FeedBottomAlignThreshold —— 否则离底还差 800px 就把画面拽到最后一张卡。
-        // ★★ 卡片墙**不需要**这一步: 它是多列网格, 最后一行卡片本身就不高, 滚到底时
-        //   整行都在视口里。而 ScrollIntoView 在非虚拟化面板 + 连续滚动下会同步引发
-        //   ScrollChanged, 是"自己调自己"的唯一入口 —— 这一档直接跳过, 从源头断掉。
-        //   动态卡(单列, 卡片可能比视口还高)才需要按项对齐, 并且带 300ms 冷却。
+        // 触底时把最后一项完整滚进视口(按项对齐): ListBox 滚到底时按像素停,
+        // 最后一张动态卡只露出顶部一行(头像+标题), 而那张卡的白色卡片底色横贯整个右栏宽度,
+        // 看着就像"下面压着一个长方形画幅"。
+        // 预取阈值是 800px(见 FeedAutoLoadThreshold), 对齐必须单独用更小的
+        // FeedBottomAlignThreshold —— 否则离底还差 800px 就把画面拽到最后一张卡。
+        // 卡片墙不需要这一步: 它是多列网格, 最后一行卡片本身就不高, 滚到底时整行都在视口里;
+        // 而 ScrollIntoView 在非虚拟化面板 + 连续滚动下会同步引发 ScrollChanged, 是
+        // "自己调自己"的唯一入口 —— 这一档直接跳过。动态卡(单列, 卡片可能比视口还高)
+        // 才需要按项对齐, 并且带 300ms 冷却。
         if (distanceToBottom <= FeedBottomAlignThreshold
             && !vm.UseCardWall
             && Environment.TickCount64 >= _nextFeedBottomAlignAt)
@@ -512,10 +508,10 @@ public partial class FollowPage : UserControl, IRefreshable
     /// <summary>
     /// 内容明显不足一屏时的主动补页。
     ///
-    /// ★ 只在"用户没有滚动"的时机调用(页面加载完 / 刷新后 / 切选择后 / 一批内容落地后):
-    ///   这些时候如果没有滚动条, ScrollChanged 不会再来, 不主动补就会永远停在一页上。
-    /// ★ 连补次数有上限(<see cref="MaxShortContentFills"/>), 用户一滚动就清零 ——
-    ///   既不无限自补, 也不会把用户手动滚出来的翻页额度耗掉。
+    /// 只在用户没有滚动的时机调用(页面加载完 / 刷新后 / 切选择后 / 一批内容落地后):
+    /// 这些时候如果没有滚动条, ScrollChanged 不会再来, 不主动补就会永远停在一页上。
+    /// 连补次数有上限(<see cref="MaxShortContentFills"/>), 一滚动就清零 ——
+    /// 既不无限自补, 也不会把手动滚出来的翻页额度耗掉。
     /// </summary>
     private void TryAutoFillShortContent()
     {
@@ -562,15 +558,15 @@ public partial class FollowPage : UserControl, IRefreshable
     /// <summary>
     /// 把列表最后一项完整滚进视口(按**项**对齐而不是按像素)。
     ///
-    /// ★ 为什么必须显式做: ListBox 的 ScrollViewer 滚到底是按像素停的, 最后一个
-    ///   容器的高度往往超过剩余空间, 于是它被裁掉一截 —— 动态卡被裁掉的那截正好是
-    ///   它的卡片底色, 横贯整宽, 看着像一块"长方形画幅"。
-    /// ★ 只在真的到底时做: 平时滚动不该被这个打断。
+    /// 为什么必须显式做: ListBox 的 ScrollViewer 滚到底是按像素停的, 最后一个
+    /// 容器的高度往往超过剩余空间, 于是它被裁掉一截 —— 动态卡被裁掉的那截正好是
+    /// 它的卡片底色, 横贯整宽, 看着像一块"长方形画幅"。
+    /// 只在真的到底时做: 平时滚动不该被这个打断。
     /// </summary>
     private void ScrollLastFeedItemIntoView(ScrollViewer sv)
     {
-        // ★ 重入保护(2026-11-07): ScrollIntoView 会同步发 ScrollChanged, 而 ScrollChanged
-        //   里"离底 ≤ 4px"又可能再调回来 —— 没有这道闸就是无限递归 → StackOverflow。
+        // 重入保护: ScrollIntoView 会同步发 ScrollChanged, 而 ScrollChanged
+        // 里"离底 ≤ 4px"又可能再调回来 —— 没有这道闸就是无限递归 → StackOverflow。
         if (_aligningFeedBottom) return;
 
         var list = (DataContext as FollowViewModel)?.UseCardWall == true
@@ -599,8 +595,8 @@ public partial class FollowPage : UserControl, IRefreshable
     /// <summary>左栏: UP 列表滚到底自动补(一页 50 个)。搜索结果显示时不平铺翻页。</summary>
     private void UpListScroll_OnScrollChanged(object sender, ScrollChangedEventArgs e)
     {
-        // ★ 垂直滚动条出现/消失会改变列表内容宽度(视口宽度变化) ——
-        //   搜索框与「全部动态」的宽度要跟着重新对齐, 否则滚动条一冒出来就错位。
+        // 垂直滚动条出现/消失会改变列表内容宽度(视口宽度变化) ——
+        // 搜索框与「全部动态」的宽度要跟着重新对齐, 否则滚动条一冒出来就错位。
         if (e.ViewportWidthChange != 0) SyncAllDynamicEntry();
 
         if (DataContext is not FollowViewModel vm) return;

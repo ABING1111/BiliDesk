@@ -4,9 +4,9 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 滚轮弹簧平滑的**纯逻辑**测试(2026-12-12 全面重构滚轮平滑)。
+/// 滚轮弹簧平滑的纯逻辑测试。
 /// 只覆盖不碰 WPF 的数学: 弹簧解析解(收敛/单调/无回弹/帧率无关)与一次输入的
-/// 目标/速度决策(累加/反向/边界夹取)。真实滚动区的接线由 UI 探针覆盖。
+/// 目标/速度决策(累加/反向/边界夹取)。真实滚动区的接线由 UI 层覆盖。
 /// </summary>
 public class WheelScrollPhysicsTests
 {

@@ -8,7 +8,7 @@ using BiliDesk.Services;
 namespace BiliDesk.Views.Controls;
 
 /// <summary>
-/// 设置页「快捷键」Tab 里的按键录制框(2026-11-28)。
+/// 设置页「快捷键」Tab 里的按键录制框。
 ///
 /// 交互:
 ///   · 点一下 / 聚焦后按 Space/Enter → 进入录制, 显示「请按下新的快捷键…」;
@@ -18,9 +18,9 @@ namespace BiliDesk.Views.Controls;
 ///   · 只按修饰键 → 继续等待主键;
 ///   · 系统/文本编辑保留组合(Ctrl+C 等) → 留在录制态并提示换一个, 不会静默失败。
 ///
-/// ★ 为什么做成控件而不是在 DataTemplate 里挂事件: SettingsTabs.xaml 是纯 ResourceDictionary,
+/// 为什么做成控件而不是在 DataTemplate 里挂事件: SettingsTabs.xaml 是纯 ResourceDictionary,
 ///   模板里挂不了 Click/KeyDown 处理器。把捕获逻辑收进控件后, 模板只写一行绑定。
-/// ★ 值通过 TwoWay 依赖属性回写 ViewModel; ViewModel 校验冲突失败时会显式 Raise
+/// 值通过 TwoWay 依赖属性回写 ViewModel; ViewModel 校验冲突失败时会显式 Raise
 ///   PropertyChanged, 绑定随即把这里的新值刷回旧值 —— 所以被拒绝的组合不会留在界面上。
 /// </summary>
 public class ShortcutBox : Button

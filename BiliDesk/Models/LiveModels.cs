@@ -6,8 +6,8 @@ namespace BiliDesk.Models;
 /// <summary>
 /// 直播父分区(网游 / 手游 / 单机游戏 / 娱乐 …)。
 ///
-/// ★ 带 <see cref="IsSelected"/> 的变更通知: 分区胶囊的选中态是**从代码侧**改的
-///   (点一个就把上一个的选中清掉), 没有 INPC 时界面不会跟着变 —— 表现就是"点哪个都不亮"。
+/// 带 <see cref="IsSelected"/> 的变更通知: 分区胶囊的选中态是从代码侧改的
+/// (点一个就把上一个的选中清掉), 没有 INPC 时界面不会跟着变 —— 表现就是"点哪个都不亮"。
 /// </summary>
 public class LiveAreaGroup : INotifyPropertyChanged
 {
@@ -53,9 +53,9 @@ public class LiveArea : INotifyPropertyChanged
 }
 
 /// <summary>
-/// 直播间概览(2026-11-13 新增): 播放器右侧"主播信息面板"的数据源。
+/// 直播间概览: 播放器右侧"主播信息面板"的数据源。
 ///
-/// ★ 来源是 <c>getInfoByRoom</c> 的 room_info / anchor_info.base_info / watched_show:
+/// 来源是 <c>getInfoByRoom</c> 的 room_info / anchor_info.base_info / watched_show:
 ///   · <see cref="LiveStartTime"/> 是开播时间(Unix 秒), 用来算"已开播多久";
 ///   · <see cref="WatchedText"/> 是服务端直接给的文案(如 "9.9万人看过" / "602.3万人气"),
 ///     比自己按 num 拼更稳 —— 两种口径服务端会按房间类型切换;

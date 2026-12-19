@@ -5,7 +5,7 @@ using BiliDesk.Helpers;
 namespace BiliDesk.Views.Windows;
 
 /// <summary>
-/// 新建收藏夹的输入窗(2026-11-19)。
+/// 新建收藏夹的输入窗。
 /// 只负责"名称 + 私密开关"的收集与前置校验, 请求由 <see cref="FavFolderActions.CreateAsync"/> 发。
 /// 用法: <c>if (dlg.ShowDialog() == true) { dlg.FolderTitle; dlg.IsPrivate; }</c>
 /// </summary>
@@ -26,8 +26,8 @@ public partial class FavFolderCreateWindow : FluentWindow
 
     /// <summary>
     /// 输入变化: 刷新计数与提示, 并据此开关「创建」按钮。
-    /// ★ 计数/禁用都走同一个 <see cref="FavFolderName.TryNormalize"/>, 不在两处各写一套判断 ——
-    ///   否则很容易出现"计数说 20/20 合法, 按钮却还是灰的"。
+    /// 计数/禁用都走同一个 <see cref="FavFolderName.TryNormalize"/>, 不在两处各写一套判断 ——
+    /// 否则很容易出现"计数说 20/20 合法, 按钮却还是灰的"。
     /// </summary>
     private void OnNameChanged(object sender, TextChangedEventArgs e)
     {

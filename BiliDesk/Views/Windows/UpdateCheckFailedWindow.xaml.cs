@@ -13,7 +13,7 @@ namespace BiliDesk.Views.Windows;
 ///   · MessageBox 是系统旧风格, 与本应用其它窗口观感割裂;
 ///   · 这里需要承载"重试"的进行中状态, 以及"以后不再自动检查"这个出口。
 ///
-/// ★ 只由自动检查的失败路径打开(手动检查在设置页里用状态行 + Toast, 不再叠一个窗)。
+/// 只由自动检查的失败路径打开(手动检查在设置页里用状态行 + Toast, 不再叠一个窗)。
 /// </summary>
 public partial class UpdateCheckFailedWindow : FluentWindow
 {

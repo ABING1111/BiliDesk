@@ -62,7 +62,7 @@ public class PlaybackCacheProxyTests
             Assert.Equal(HttpStatusCode.PartialContent, r2.Status);
             Assert.Equal(payload.AsSpan(50_000, 50_000).ToArray(), r2.Data);
             var afterSecond = Volatile.Read(ref origin.Requests);
-            Assert.Equal(afterFirst, afterSecond);   // ★ 回退没有回源
+            Assert.Equal(afterFirst, afterSecond);   // 回退没有回源
 
             // 3) 前向缺口: 300000..399999 → 回源拉缺口
             var r3 = await GetRangeAsync(http, proxyUrl, 300_000, 399_999);

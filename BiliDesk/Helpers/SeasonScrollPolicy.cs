@@ -3,18 +3,18 @@ using System;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// 「把列表滚到某一项并让它**居中**」的纯换算逻辑(不依赖 WPF, 可直接单测)。
+/// 「把列表滚到某一项并让它居中」的纯换算逻辑(不依赖 WPF, 可直接单测)。
 ///
-/// ★ 为什么需要(2026-11-28 用户报): 100 多集的合集里自动连播跳到下一集后, 右边合集列表
-///   会回到最顶上, 用户得一路往下划才能找到当前集。根因是换片时 ItemsSource 被清空重灌,
-///   WPF 把偏移夹回 0 —— 而"滚到当前集"只在用户**手动点开**面板时才做过一次。
+/// 为什么需要: 100 多集的合集里自动连播跳到下一集后, 右边合集列表会回到最顶上。
+/// 根因是换片时 ItemsSource 被清空重灌, WPF 把偏移夹回 0 —— 而"滚到当前集"只在
+/// 手动点开面板时才做过一次。
 ///
-/// ★ 为什么居中而不是"只保证可见": WPF 原生 ScrollIntoView 只把条目**贴进**视口,
-///   往下走时它会贴在视口最底边 —— 当前集下面是空的, 下一集全在屏幕外, 连播时每集都要
-///   再划一次。居中后上下各能看到几集, 连播的"下一集"就在眼皮底下。
+/// 为什么居中而不是"只保证可见": WPF 原生 ScrollIntoView 只把条目贴进视口,
+/// 往下走时它会贴在视口最底边, 当前集下面是空的, 连播时每集都要再划一次。
+/// 居中后上下各能看到几集, 连播的"下一集"就在眼皮底下。
 ///
-/// ★ 与 PopupPlacement / AutoPlayPolicy 同款拆法: 判定是纯函数, 量坐标、调
-///   ScrollToVerticalOffset 的接线留在 PlayerWindow(见 ScrollListToItemCentered)。
+/// 与 PopupPlacement / AutoPlayPolicy 同款拆法: 判定是纯函数, 量坐标、调
+/// ScrollToVerticalOffset 的接线留在 PlayerWindow(见 ScrollListToItemCentered)。
 /// </summary>
 public static class SeasonScrollPolicy
 {
@@ -23,7 +23,7 @@ public static class SeasonScrollPolicy
     /// 落在视口正中间"所需的纵向偏移。
     /// </summary>
     /// <param name="currentOffset">列表当前纵向偏移(条目顶边就是相对它量的)</param>
-    /// <param name="itemTop">条目顶边在**视口坐标系**里的位置(0 = 视口顶边)</param>
+    /// <param name="itemTop">条目顶边在视口坐标系里的位置(0 = 视口顶边)</param>
     /// <param name="itemHeight">条目高度</param>
     /// <param name="viewportHeight">列表视口高度</param>
     /// <param name="scrollableHeight">列表可滚动的总距离(ScrollViewer.ScrollableHeight)</param>

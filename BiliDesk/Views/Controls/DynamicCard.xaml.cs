@@ -35,9 +35,9 @@ public sealed class DynamicDetailRequestedEventArgs : EventArgs
 /// 版式参考 B 站动态页: 头部 [头像 + 昵称 + 时间 · 发布动作], 正文, 媒体区
 /// (视频大封面 / 图片网格 / 直播 / 转发原文), 底部 [转发 / 评论 / 点赞] 操作栏。
 ///
-/// ★ 与旧版"左封面右标题"的视频卡不同: 现在媒体区是整宽 16:9 / 图片网格,
-///   数据模型也从 VideoItem 换成 DynamicItem(见 Models/DynamicModels.cs)。
-/// ★ 卡片墙仍用 VideoCard + VideoItem, 由 FollowViewModel.SyncWallItems 转换, 不受这里影响。
+/// 与"左封面右标题"的视频卡不同: 媒体区是整宽 16:9 / 图片网格,
+/// 数据模型是 DynamicItem(见 Models/DynamicModels.cs)。
+/// 卡片墙仍用 VideoCard + VideoItem, 由 FollowViewModel.SyncWallItems 转换, 不受这里影响。
 /// </summary>
 public partial class DynamicCard : UserControl
 {
@@ -281,8 +281,8 @@ public partial class DynamicCard : UserControl
 
     private void UpdateCardWidth()
     {
-        // ★ 不能只写 MaxWidth + Center: WPF 会让 Border 按内容宽度收缩, 短文案卡变窄、
-        //   长文案卡变宽。这里按列宽显式给宽度, 所有动态卡才真正等宽。
+        // 不能只写 MaxWidth + Center: WPF 会让 Border 按内容宽度收缩, 短文案卡变窄、
+        // 长文案卡变宽。这里按列宽显式给宽度, 所有动态卡才真正等宽。
         var w = ActualWidth;
         if (w <= 0) return;
         CardBorder.Width = Math.Min(w, 720);
@@ -343,8 +343,8 @@ public partial class DynamicCard : UserControl
         if (w <= 0) return;
         var h = Math.Min(w * 9 / 16, maxHeight);
         // 高度被设过之后重排会再触发一次 SizeChanged, 差值判断让它在第二轮停下。
-        // ★ NaN 必须单独判: 没设过 Height 时 Height 是 NaN, 而 NaN > 0.5 是 false ——
-        //   只写差值判断会让首次设高被自己挡掉(探针实测: 高度一直停在角标那 20px)。
+        // NaN 必须单独判: 没设过 Height 时 Height 是 NaN, 而 NaN > 0.5 是 false ——
+        // 只写差值判断会让首次设高被自己挡掉(高度一直停在角标那 20px)。
         if (double.IsNaN(host.Height) || Math.Abs(host.Height - h) > 0.5) host.Height = h;
     }
 
@@ -386,9 +386,9 @@ public partial class DynamicCard : UserControl
 
     private void OnContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
-        // ★ 首次(或虚拟化复用后 _menu 被清掉)必须自己弹: 见 VideoCard 里同一处注释的完整时序说明。
-        //   WPF 的 ContextMenuService 是 class handler, 在本 handler 之前就取过菜单 —— 那时还是
-        //   null, 于是它这一趟不会弹; 不补这一下就是"右键两下才出现"。
+        // 首次(或虚拟化复用后 _menu 被清掉)必须自己弹: 见 VideoCard 里同一处注释的完整时序说明。
+        // WPF 的 ContextMenuService 是 class handler, 在本 handler 之前就取过菜单 —— 那时还是
+        // null, 于是它这一趟不会弹; 不补这一下就是"右键两下才出现"。
         var firstTime = _menu == null;
         _menu ??= BuildMenu();
         ContextMenu = _menu;
@@ -445,7 +445,7 @@ public partial class DynamicCard : UserControl
             {
                 if (Current is { Images.Count: > 0 } it)
                 {
-                    // ★ 传整组: 从第一张开始, 之后可在预览窗里左右翻
+                    // 传整组: 从第一张开始, 之后可在预览窗里左右翻
                     var urls = new System.Collections.Generic.List<string>(it.Images.Count);
                     foreach (var i in it.Images) urls.Add(i.Url);
                     MediaActions.ShowImage(urls, 0, "动态图片", Window.GetWindow(this));

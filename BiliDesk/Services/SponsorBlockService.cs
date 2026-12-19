@@ -13,10 +13,10 @@ namespace BiliDesk.Services;
 /// <summary>
 /// SponsorBlock 片段数据源 —— "B 站空降助手"背后那套社区服务端。
 ///
-/// 背景(2026-12-12):
-///   · 原上游 hanydd/BilibiliSponsorBlock 于 2026-12-04 因合规通知停服, 本应用曾整条移除该功能;
+/// 背景:
+///   · 原上游 hanydd/BilibiliSponsorBlock 因合规通知停服;
 ///   · 之后社区接手了该项目, 现以 BiliFlashDrop(BilibiliSponsorBlock/plugin + /server)维护,
-///     服务端恢复且仍是 SponsorBlock 兼容协议 —— 因此本功能回归。
+///     服务端恢复且仍是 SponsorBlock 兼容协议。
 ///
 /// 为什么自己实现、而不是把那个开源项目移植进来:
 ///   上游是浏览器扩展(TypeScript, 操作 DOM / video 元素), 而我们要的只是
@@ -32,9 +32,9 @@ namespace BiliDesk.Services;
 public sealed class SponsorBlockService
 {
     /// <summary>
-    /// 官方节点(2026-12-12 实测可用, 互为镜像)。上游的 OTA 配置在
+    /// 官方节点(实测可用, 互为镜像)。上游的 OTA 配置在
     /// <c>https://nkbe.top/bilisponsorblock/servers.v4.json</c>, 未来节点若变化, 改这里即可。
-    /// ★ 顺序 = 优先顺序: 第一个可用后会被记住, 失败才顺延到下一个。
+    /// 顺序 = 优先顺序: 第一个可用后会被记住, 失败才顺延到下一个。
     /// </summary>
     private static readonly string[] ApiBases =
     {
@@ -46,11 +46,11 @@ public sealed class SponsorBlockService
     /// 查询硬超时(单个节点)。慢网络也够用, 又不会让人干等;
     /// 起播时最多只会等它"已经返回"的结果, 不返回就走"先起播、心跳补跳"。
     ///
-    /// ★ **这一行必须排在 Instance 前面**: C# 的静态字段初始化按**声明顺序**执行, 而
+    /// 这一行必须排在 Instance 前面: C# 的静态字段初始化按声明顺序执行, 而
     /// Instance 的 `new()` 会在自己的构造函数里读这个值。声明在后面的话, 构造单例时它还是
     /// default(TimeSpan) = 0, `HttpClient.Timeout = 0` 抛 ArgumentOutOfRangeException,
     /// 整个类型初始化失败 —— 而本类所有静态方法(Select/SplitCsv)也会连带抛
-    /// TypeInitializationException, 也就是说"设置页一打开就崩"。
+    /// TypeInitializationException。
     /// </summary>
     private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(4);
 
@@ -267,7 +267,7 @@ public sealed class SponsorBlockService
     /// 从原始数据里挑出"这个分 P 现在该跳的那些片段"。
     ///
     /// 做成纯函数(不读设置、不碰 UI)是有意的: 过滤规则是这个功能唯一容易出错的地方,
-    /// 纯函数才能被探针反复验证。四条规则:
+    /// 纯函数便于单测穷举边界。四条规则:
     ///   1. **cid 必须相同** —— 多 P 视频的片段按分 P 标注, 用错分 P 会跳到不相干的位置;
     ///   2. **只认 actionType == "skip"** —— `full` 的 segment 是 [0,0](整条视频都是该类内容),
     ///      当区间处理会把用户直接送回开头; `mute`/`poi` 也不是"跳过"语义;

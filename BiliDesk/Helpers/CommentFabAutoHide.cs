@@ -3,17 +3,17 @@ namespace BiliDesk.Helpers;
 /// <summary>
 /// 播放器评论区右下角工具列「按滚动方向自动收起」的纯判定(不依赖 WPF, 可直接单测)。
 ///
-/// ★ 解决的问题(issue #89): 三颗 46px 的悬浮按钮贴在信息栏右下角,
-///   评论文字滚到那里时最右侧两三列字会被压住, 而按钮又一直挡着不挪开。
-///   规则很简单:
-///     · 向下滚过 <see cref="MinOffset"/> —— 收起(文字正往按钮底下走);
-///     · 向上滚 / 回到顶部附近 —— 放回(用户要找「回到顶部」「返回」时会先往上滚);
-///     · 输入面板展开时不收 —— 那时 FAB 是「收起输入框」按钮, 藏起来就没法关面板。
-/// ★ 只认视口位移(<c>verticalChange</c>), 不认内容被追加撑高(<c>extentChange</c>):
-///   翻页/图片加载让列表变长不是"用户在往下翻", 不该让按钮闪一下。
+/// 解决的问题(issue #89): 三颗 46px 的悬浮按钮贴在信息栏右下角,
+/// 评论文字滚到那里时最右侧两三列字会被压住, 而按钮又一直挡着不挪开。
+/// 规则很简单:
+///   · 向下滚过 <see cref="MinOffset"/> —— 收起(文字正往按钮底下走);
+///   · 向上滚 / 回到顶部附近 —— 放回(要找「回到顶部」「返回」时会先往上滚);
+///   · 输入面板展开时不收 —— 那时 FAB 是「收起输入框」按钮, 藏起来就没法关面板。
+/// 只认视口位移(<c>verticalChange</c>), 不认内容被追加撑高(<c>extentChange</c>):
+/// 翻页/图片加载让列表变长不是"在往下翻", 不该让按钮闪一下。
 ///
-/// ★ 与 DescFoldPolicy / PopupToggle 同款拆法: 判定是纯函数,
-///   动画与命中测试留在 PlayerWindow.SetCommentFabBarHidden 里。
+/// 与 DescFoldPolicy / PopupToggle 同款拆法: 判定是纯函数,
+/// 动画与命中测试留在 PlayerWindow.SetCommentFabBarHidden 里。
 /// </summary>
 public static class CommentFabAutoHide
 {

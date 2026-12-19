@@ -11,12 +11,12 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 图片查看器「浅色模式」(2026-12-19) 的契约。
+/// 图片查看器「浅色模式」的契约。
 ///
-/// 用户决定: 独立主题(跟随应用主题 / 深色 / 浅色, 默认跟随应用主题) + 顶栏太阳/月亮按钮 +
-/// 设置页「通用 → 外观」一行; 浅色是**整体浅色**(画布/顶栏/工具条胶囊/状态提示/文字图标一起变)。
+/// 独立主题(跟随应用主题 / 深色 / 浅色, 默认跟随应用主题) + 顶栏太阳/月亮按钮 +
+/// 设置页「通用 → 外观」一行; 浅色是整体浅色(画布/顶栏/工具条胶囊/状态提示/文字图标一起变)。
 ///
-/// ★ 断言只读源码文本(测试工程不引 WPF, 见 BiliDesk.Tests.csproj)。钉住的都是"改错了不报错"的点:
+/// 断言只读源码文本(测试工程不引 WPF, 见 BiliDesk.Tests.csproj)。钉住的都是"改错了不报错"的点:
 ///   · 色板少一个键 / 两套键名不一致 → 另一套主题下静默露底;
 ///   · 查看器 XAML 残留深色字面量 → 浅色下浅底浅字看不清;
 ///   · 顶栏按钮写成 FollowApp / 退订漏掉 / 设置页或搜索索引漏登记。
@@ -199,7 +199,7 @@ public class ImageViewerThemeTests
         Assert.Contains("Click=\"OnViewerThemeToggleClick\"", xaml);
         Assert.Contains("x:Name=\"ViewerThemeGlyph\"", xaml);
 
-        // 位置(2026-12-19 用户要求): 从顶栏挪到底部工具条最后一组, 不再在顶栏里
+        // 位置: 在底部工具条最后一组, 不在顶栏里
         var noComments = Regex.Replace(xaml, "<!--.*?-->", "", RegexOptions.Singleline);
         var topBarAt = noComments.IndexOf("VerticalAlignment=\"Top\" Height=\"44\"", StringComparison.Ordinal);
         var bottomAt = noComments.IndexOf("<Border VerticalAlignment=\"Bottom\" Padding=\"10,8,10,10\">", StringComparison.Ordinal);

@@ -5,10 +5,10 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 直播线路轮换(2026-12-05)。
+/// 直播线路轮换。
 ///
-/// 锁住的核心契约: 断流重连时**优先换一条 host 不同的线路** ——
-/// 原来每次都取 url_info[0], 线路劣化时重连还是撞回同一条, 于是反复断流。
+/// 锁住的核心契约: 断流重连时优先换一条 host 不同的线路 ——
+/// 若每次都取 url_info[0], 线路劣化时重连还是撞回同一条, 于是反复断流。
 /// </summary>
 public class LiveUrlRotationTests
 {

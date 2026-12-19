@@ -7,9 +7,9 @@
              Cursor="Hand" MouseLeftButtonUp="OnClick">
     <!--
         UP 主主页「合集和系列」卡片。
-        ★ 尺寸来源与 VideoCard 完全相同(CardWall.ItemWidth / CoverHeight),
+        尺寸来源与 VideoCard 完全相同(CardWall.ItemWidth / CoverHeight),
           这样同一面卡片墙里两种卡片的封面高度、左右间距一致。
-        ★ 背后的两层"纸片"只是视觉(参考 B 站空间页), 用负 Margin 露在封面上方;
+        背后的两层"纸片"只是视觉(参考 B 站空间页), 用负 Margin 露在封面上方;
           卡片墙行距 20px, 最多露出 6px, 不会压到上一行的文字。
     -->
     <StackPanel>
@@ -27,7 +27,7 @@
                     <!-- 圆角写在封面自己身上: 外层 Border 的圆角不裁子元素 -->
                     <Border CornerRadius="8" helpers:Cover.Source="{Binding Cover}" />
 
-                    <!-- 底部渐变: 给内容数和角标当衬底(2026-11-28 换成全站共用的
+                    <!-- 底部渐变: 给内容数和角标当衬底(全站共用的
                          CoverBottomScrimBrush, 与视频卡角标的阴影同一份; 下沿圆角跟着封面走) -->
                     <Border VerticalAlignment="Bottom" Height="56" IsHitTestVisible="False"
                             CornerRadius="0,0,8,8"

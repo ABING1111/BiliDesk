@@ -49,15 +49,13 @@
     </views:FluentWindow.Resources>
 
     <!--
-        ★★★ 版式必须是"标题(自动) + 正文(可滚动) + 按钮(固定)"三行, 不能是一整根 StackPanel。
-        原因(2026-11-14 用户报"下载窗位置不对、底部按钮看不见"):
-          SizeToContent=Height 的窗口在**内容变高**时只会向下长。而它是按"加载中"那一小段
-          高度居中的, 内容一多就整体顶出屏幕下沿 —— 表现是勾选框和"开始下载"被裁掉。
-          现在正文放进 ScrollViewer(占 * 行), 窗口高度由 MaxHeight 夹在工作区内,
-          超出的部分在正文里滚动, 底部按钮永远看得见。
-        ★ 2026-12-04: 头部改成"封面缩略图 + 标题 + 元信息"的横排。
-          竖着放一张 16:9 大图会吃掉近 200px 高度, 清晰度一多就得滚 —— 横排放进头部,
-          既让用户确认"下的是哪一条", 又不挤占正文。
+        版式必须是"标题(自动) + 正文(可滚动) + 按钮(固定)"三行, 不能是一整根 StackPanel。
+        SizeToContent=Height 的窗口在内容变高时只会向下长, 而它是按"加载中"那一小段
+        高度居中的, 内容一多就整体顶出屏幕下沿(勾选框和"开始下载"被裁掉)。
+        正文放进 ScrollViewer(占 * 行), 窗口高度由 MaxHeight 夹在工作区内,
+        超出的部分在正文里滚动, 底部按钮永远看得见。
+        头部用"封面缩略图 + 标题 + 元信息"的横排: 竖放 16:9 大图会吃掉近 200px 高度,
+        清晰度一多就得滚; 横排既确认"下的是哪一条", 又不挤占正文。
     -->
     <Grid Background="{DynamicResource AppBackgroundBrush}">
         <Grid.RowDefinitions>
@@ -96,8 +94,8 @@
         </Grid>
 
         <!-- 正文(内容多时在这里滚动, 不撑破窗口)
-             ★ 横向边距挂在内容上(2026-11-19): 挂在 ScrollViewer 上会把滚动条一起内缩 24px,
-               与其它窗口的滚动条位置不一致。留白交给内容, 滚动条贴窗口右缘。 -->
+             横向边距挂在内容上: 挂在 ScrollViewer 上会把滚动条一起内缩 24px,
+             与其它窗口的滚动条位置不一致。留白交给内容, 滚动条贴窗口右缘。 -->
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="24,0,24,0">
@@ -136,8 +134,8 @@
                                         Padding="10,2" Margin="6,0,0,0" Click="OnClearSelectionClick" />
                             </StackPanel>
                         </Grid>
-                        <!-- ★ 高度取"整行数": 单行约 28~30px, 120 正好 4 行 ——
-                             半行被切会显得像渲染坏了(探针实测 132 会露出半行)。 -->
+                        <!-- 高度取"整行数": 单行约 28~30px, 120 正好 4 行 ——
+                             半行被切会显得像渲染坏了(132 会露出半行)。 -->
                         <Border Margin="0,8,0,0" CornerRadius="8" Padding="4"
                                 Background="{DynamicResource ControlFillDefaultBrush}"
                                 BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
@@ -218,7 +216,7 @@
                                Visibility="Collapsed"
                                Foreground="{DynamicResource TextTertiaryBrush}" />
 
-                    <!-- 保存位置(用户要求: 明确提示下载到哪) -->
+                    <!-- 保存位置(明确提示下载到哪) -->
                     <Border Margin="0,16,0,0" Padding="14,11" CornerRadius="8"
                             Background="{DynamicResource ControlFillDefaultBrush}">
                         <StackPanel>

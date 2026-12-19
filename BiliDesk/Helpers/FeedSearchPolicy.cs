@@ -5,7 +5,7 @@ using BiliDesk.Models;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// 动态页「页内搜索」的匹配规则(纯函数, 2026-11-25, issue #127)。
+/// 动态页「页内搜索」的匹配规则(纯函数, issue #127)。
 ///
 /// 搜索范围 = 卡片上能看到的文字:
 ///   · <see cref="DynamicItem.Title"/>(视频 / 专栏 / 图文标题)、<see cref="DynamicItem.ContentText"/>(动态正文)、
@@ -13,11 +13,11 @@ namespace BiliDesk.Helpers;
 ///   · 转发的动态连**原动态**的标题与正文一起看 —— 转发卡上显示的就是原动态内容,
 ///     只匹配外层等于"看得见的字搜不到"。
 ///
-/// ★ 多个词(空格/逗号分隔, 与全局屏蔽同一套分词)要求**全部命中**: 搜索是缩小范围,
+/// 多个词(空格/逗号分隔, 与全局屏蔽同一套分词)要求全部命中: 搜索是缩小范围,
 ///   与屏蔽关键词的"命中任意一个就屏蔽"正好相反。
-/// ★ 大小写不敏感, 与 <see cref="FilterService"/> 的屏蔽匹配同一口径 —— 同一个词,
+/// 大小写不敏感, 与 <see cref="FilterService"/> 的屏蔽匹配同一口径 —— 同一个词,
 ///   在屏蔽里能命中, 在搜索里也该能命中。
-/// ★ 只做**已加载内容**的筛选: 动态流是游标分页, 应用没有"搜索关注动态"的服务端接口
+/// 只做已加载内容的筛选: 动态流是游标分页, 应用没有"搜索关注动态"的服务端接口
 ///   (那等于扫所有关注的动态)。没匹配到时会提示"可继续加载更多动态"。
 /// </summary>
 public static class FeedSearchPolicy
@@ -39,7 +39,7 @@ public static class FeedSearchPolicy
 
     /// <summary>
     /// 给 <see cref="FilterService.Attach"/> 的 extra 谓词用: 非动态/视频条目
-    /// (探针/别的列表误挂)一律放行, 不掺和别人的列表。
+    /// (别的列表误挂)一律放行, 不掺和别人的列表。
     /// </summary>
     public static bool Matches(object? item, IReadOnlyList<string> terms)
         => item switch

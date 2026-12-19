@@ -13,13 +13,13 @@ using BiliDesk.ViewModels;
 namespace BiliDesk.Views.Pages;
 
 /// <summary>
-/// 「我的订阅」页(2026-11-27 新增): 合集 / 追番 / 追剧 三个 Tab(合集是默认页)。
+/// 「我的订阅」页: 合集 / 追番 / 追剧 三个 Tab(合集是默认页)。
 ///
-/// ★ Tab 选中态**只在这里写 IsChecked**(与我的空间页同一条经验):
-///   分散着改必然出现“两个都亮”或“两个都不亮”; VM 的 Tab 变了也由这里回写。
-/// ★ 追番/追剧是页码分页, 合集是滚动加载 —— 由 VM 的 ShowPager / LoadMoreCollectionsAsync 分开处理。
-/// ★ 页面被 MainWindow 缓存: 首次 Loaded 才 InitAsync; 之后每次回来比对追番版本号,
-///   期间在内嵌番剧页追/退过番才重拉(与首页追番 tab 同一套判据)。
+/// Tab 选中态只在这里写 IsChecked(与我的空间页同一条经验):
+/// 分散着改必然出现"两个都亮"或"两个都不亮"; VM 的 Tab 变了也由这里回写。
+/// 追番/追剧是页码分页, 合集是滚动加载 —— 由 VM 的 ShowPager / LoadMoreCollectionsAsync 分开处理。
+/// 页面被 MainWindow 缓存: 首次 Loaded 才 InitAsync; 之后每次回来比对追番版本号,
+/// 期间在内嵌番剧页追/退过番才重拉(与首页追番 tab 同一套判据)。
 /// </summary>
 public partial class SubscriptionPage : UserControl, IRefreshable
 {
@@ -28,7 +28,7 @@ public partial class SubscriptionPage : UserControl, IRefreshable
 
     /// <summary>
     /// 合集第一屏不足一屏时的主动补页上限。
-    /// ★ 没有滚动条 ⇒ ScrollChanged 不会来, 不主动补就会停在第一页(与我的空间页同一道闸)。
+    /// 没有滚动条 ⇒ ScrollChanged 不会来, 不主动补就会停在第一页(与我的空间页同一道闸)。
     /// </summary>
     private const int MaxCollectionAutoFills = 3;
 
@@ -77,7 +77,7 @@ public partial class SubscriptionPage : UserControl, IRefreshable
         }
 
         // 期间在合集详情页订阅/取消订阅过 ⇒ 合集列表已经过期, 重拉一次。
-        // ★ 只在合集 tab 上重拉: 追番/追剧与订阅无关, 白白重拉会让页码跳回第一页。
+        // 只在合集 tab 上重拉: 追番/追剧与订阅无关, 白白重拉会让页码跳回第一页。
         if (_collectionVersion != CollectionSubscriptionState.Version)
         {
             _collectionVersion = CollectionSubscriptionState.Version;
@@ -123,9 +123,8 @@ public partial class SubscriptionPage : UserControl, IRefreshable
 
     // ------------------------------------------------------------ Tab 共享下划线
     //
-    // 2026-11-28 用户要求"tab 切换底下的横线加上动画"。
     // 做法与首页 / 播放器简介评论 Tab 一致: 整行只有一条共享横条, 切 Tab 时把它的
-    // X 与 Width 一起缓动到新标签 —— 不再让每个 Tab 模板各自瞬间点亮一条(那是硬切)。
+    // X 与 Width 一起缓动到新标签, 而不是让每个 Tab 模板各自瞬间点亮一条。
 
     /// <summary>下划线滑动时长: 与首页 / 播放器一致。</summary>
     private const int TabIndicatorMs = 220;
@@ -189,7 +188,7 @@ public partial class SubscriptionPage : UserControl, IRefreshable
             return;
         }
 
-        // 起点取横条**当前**值: 切到一半又点别的 Tab 时, 从半路接着滑, 不会先跳回旧位置。
+        // 起点取横条当前值: 切到一半又点别的 Tab 时, 从半路接着滑, 不会先跳回旧位置。
         var duration = new Duration(TimeSpan.FromMilliseconds(TabIndicatorMs));
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         TabIndicatorShift.BeginAnimation(TranslateTransform.XProperty,
@@ -301,7 +300,7 @@ public partial class SubscriptionPage : UserControl, IRefreshable
     /// <summary>
     /// 返回"上一级": 目标与鼠标侧键 / Esc 一致 —— 有来源页回来源页, 没有才回「我的」,
     /// 见 MainViewModel.ResolveBackTarget。
-    /// ★ 走 GoBackFromChild 而不是 Navigate: 这样刚离开的本页会进前进栈, 侧键前进能回来。
+    /// 走 GoBackFromChild 而不是 Navigate: 这样刚离开的本页会进前进栈, 侧键前进能回来。
     /// </summary>
     private void OnBackToMineClick(object sender, RoutedEventArgs e)
         => App.MainVm.GoBackFromChild(PageKey.Subscription);

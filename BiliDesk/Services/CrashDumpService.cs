@@ -7,37 +7,32 @@ using Microsoft.Win32;
 namespace BiliDesk.Services;
 
 /// <summary>
-/// 崩溃转储(minidump)的开关与落地(2026-11-28 新增, 2026-12-06 重做)。
+/// 崩溃转储(minidump)的开关与落地。
 ///
-/// ★ 为什么需要它:
-///   用户报的"窗口冻住 → 进程消失"是**原生层**的崩溃 —— 典型是 libvlc 里的
-///   0xc0000005(访问违例)。这类崩溃**不是 .NET 异常**, 所以
-///   <c>DispatcherUnhandledException</c> 根本兜不住(errors.txt 里一个字都不会有);
-///   事件查看器里也只剩一条"应用程序错误", 看不到崩在哪个模块的哪一行。
-///   ⇒ 唯一能定位到具体代码路径的手段就是 minidump。
+/// 窗口冻住后进程消失是原生层崩溃(典型是 libvlc 里的 0xc0000005 访问违例),
+/// 不是 .NET 异常, <c>DispatcherUnhandledException</c> 兜不住, 只能靠 minidump 定位。
 ///
-/// ★★★ 2026-12-06 为什么**废弃了原来的进程内 VEH**(#155/#156/#158 的真正元凶之一):
-///   旧实现用 <c>AddVectoredExceptionHandler</c> + 一个**托管委托**接异常, 再调
-///   <c>MiniDumpWriteDump</c>。实测发现:
+/// 不能用进程内托管 VEH(#155/#156/#158): 用 <c>AddVectoredExceptionHandler</c> + 托管委托
+/// 接异常再调 <c>MiniDumpWriteDump</c> 会导致:
 ///     ① 只要这个 VEH 装着, 任何 <c>Environment.FailFast</c>(WPF 的
 ///        <c>MS.Internal.Invariant.FailFast</c> 最终就是它)都会被 CLR 变成
 ///        `Invalid Program: attempted to call a UnmanagedCallersOnly method from managed code`
-///        —— 退出码从正常的 0x80131623 变成 **0x80131506**。用户看到的
-///        "coreclr + UnmanagedCallersOnly" 就是这么来的, 不是真的 UCO 误判;
-///     ② FailFast 走的是 FailFast 通道, VEH 里那段 C# 根本执行不到 ⇒ **一个转储都写不出来**
-///        (正好解释 #155 的"崩溃转储已开启, 但显示未检测到崩溃")。
-///   结论: **绝不能用进程内托管 VEH 做崩溃转储**。
+///        —— 退出码从正常的 0x80131623 变成 0x80131506(表现为 "coreclr + UnmanagedCallersOnly",
+///        不是真的 UCO 误判);
+///     ② FailFast 走的是 FailFast 通道, VEH 里那段 C# 执行不到 ⇒ 一个转储都写不出来
+///        (即 #155 的"崩溃转储已开启, 但显示未检测到崩溃")。
+///   结论: 绝不能用进程内托管 VEH 做崩溃转储。
 ///
-/// ★★★ 现在的做法: 用 .NET 运行时自带的 **createdump**(Windows 上随运行时一起安装):
-///   在**进程启动之前**设置 `DOTNET_DbgEnableMiniDump` 等环境变量, 运行时在
+/// 现在用 .NET 运行时自带的 createdump(Windows 上随运行时一起安装):
+///   在进程启动之前设置 `DOTNET_DbgEnableMiniDump` 等环境变量, 运行时在
 ///   FailFast / 原生 AV / 未处理异常时都会自动调用 createdump 写 minidump ——
 ///   不依赖任何进程内回调, 也不会改变进程原本的退出码。
-///   ★ 环境变量只能由**父进程在 CreateProcess 时**给出(runtime 启动时读取一次);
-///     在 App.OnStartup 里用 Environment.SetEnvironmentVariable 已经太晚(探针实测无效)。
-///   ⇒ 因此用户打开"崩溃转储"后, 下次启动时由 <see cref="TryRelaunchForCrashDump"/>
+///   环境变量只能由父进程在 CreateProcess 时给出(runtime 启动时读取一次);
+///   在 App.OnStartup 里用 Environment.SetEnvironmentVariable 太晚。
+///   ⇒ 因此打开"崩溃转储"后, 下次启动时由 <see cref="TryRelaunchForCrashDump"/>
 ///     带环境变量重新拉起自己(只多一次进程创建, 不建窗口/不抢单实例)。
 ///
-/// ★ 开关: 默认**关**。设置页「问题诊断」里打开, 复现一次, 再导出诊断报告。
+/// 开关默认关: 设置页「问题诊断」里打开, 复现一次, 再导出诊断报告。
 /// </summary>
 public static class CrashDumpService
 {
@@ -53,7 +48,7 @@ public static class CrashDumpService
 
     /// <summary>
     /// createdump 的文件名模板。`%p` = 进程 id, `%t` = 时间戳(.NET 7+ 支持)。
-    /// ★ 不能写死文件名: 同一用户多次崩溃会互相覆盖, 只剩最后一份(还可能被占用写不进去)。
+    /// 不能写死文件名: 同一用户多次崩溃会互相覆盖, 只剩最后一份(还可能被占用写不进去)。
     /// </summary>
     public const string DumpFileNameTemplate = "BiliDesk-crash-%p-%t.dmp";
 
@@ -62,9 +57,9 @@ public static class CrashDumpService
 
     /// <summary>
     /// 转储目录里的"已开启"标记文件。
-    /// ★ 为什么不能只信注册表: 部分安全软件/组策略会**拒绝写** HKCU 的
-    ///   `Windows Error Reporting\LocalDumps`(本机探针实测 UnauthorizedAccessException)。
-    ///   设置页与诊断报告不能因此显示"未开启", 否则用户以为没生效; 标记文件与注册表互为兜底。
+    /// 为什么不能只信注册表: 部分安全软件/组策略会拒绝写 HKCU 的
+    /// `Windows Error Reporting\LocalDumps`(会抛 UnauthorizedAccessException)。
+    /// 设置页与诊断报告不能因此显示"未开启"; 标记文件与注册表互为兜底。
     /// </summary>
     public const string EnabledMarkerFileName = ".crashdump-enabled";
 
@@ -120,13 +115,13 @@ public static class CrashDumpService
     /// <summary>最近一次 Enable/Disable 的失败原因(诊断用; 成功时为 null)。</summary>
     public static string? LastEnableError { get; private set; }
 
-    /// <summary>注册表项名(诊断用: 用户报"开了没生效"时先看这里是不是被改名了)。</summary>
+    /// <summary>注册表项名(诊断用: "开了没生效"时先看这里是不是被改名了)。</summary>
     public static string DumpKeyName => ExeName;
 
     /// <summary>
     /// 打开转储: 建目录 + 登记 WER LocalDumps(兜底) + 返回实际生效的目录。
-    /// ★ 进程内的 createdump 能力要**下次启动**才生效(见类注释), 所以这里不再装任何
-    ///   进程内处理器 —— 那正是旧版把 FailFast 变成 0x80131506 的原因。
+    /// 进程内的 createdump 能力要下次启动才生效(见类注释), 所以这里不装任何进程内处理器
+    /// (进程内处理器会把 FailFast 变成 0x80131506)。
     /// </summary>
     public static string Enable(string? dumpDirectory)
     {
@@ -194,12 +189,11 @@ public static class CrashDumpService
     /// 返回值: true = 已经拉起新进程, 调用方应尽快退出当前进程;
     ///         false = 不需要/不能重启, 继续正常启动。
     ///
-    /// ★ 必须在 **App.OnStartup 的早期**调用(还没建窗口/托盘): 重启用一次 CreateProcess
-    ///   的代价用户几乎感知不到。
-    /// ★ 由调用方传入转储目录(而不是这里读注册表): 注册表写入可能被安全软件/策略拦截,
-    ///   但"设置里开着"这个意图是可靠的 —— 不能让它决定"要不要重启"。
-    /// ★ 子进程会继承 <see cref="BootstrappedEnvVar"/>=1, 因此不会无限重启。
-    /// ★ 只由"第一个实例"调用(单实例闸门之后), 第二个实例照旧只负责唤出主窗口。
+    /// 必须在 App.OnStartup 的早期调用(还没建窗口/托盘): 重启只是一次 CreateProcess, 代价几乎不可感知。
+    /// 由调用方传入转储目录(而不是这里读注册表): 注册表写入可能被安全软件/策略拦截,
+    /// 但"设置里开着"这个意图是可靠的 —— 不能让它决定"要不要重启"。
+    /// 子进程会继承 <see cref="BootstrappedEnvVar"/>=1, 因此不会无限重启。
+    /// 只由"第一个实例"调用(单实例闸门之后), 第二个实例照旧只负责唤出主窗口。
     /// </summary>
     public static bool TryRelaunchForCrashDump(string? dumpDirectory)
     {
@@ -222,7 +216,7 @@ public static class CrashDumpService
             // 原样带上命令行参数(例如以后的 --minimized); ArgumentList 会负责正确转义。
             foreach (var arg in Environment.GetCommandLineArgs().Skip(1)) psi.ArgumentList.Add(arg);
 
-            // ★ createdump 的配置必须在进程启动前由环境给出, 详见类注释。
+            // createdump 的配置必须在进程启动前由环境给出, 详见类注释。
             ApplyDumpEnvironment(psi, dir);
 
             using var child = Process.Start(psi);
@@ -236,10 +230,10 @@ public static class CrashDumpService
     }
 
     /// <summary>
-    /// 把 createdump 需要的环境变量写进一个 **即将启动** 的子进程配置。
+    /// 把 createdump 需要的环境变量写进一个即将启动的子进程配置。
     ///
-    /// ★ 公开出来是为了让探针能走完全相同的配置(否则探针只能复制一份常量, 迟早分叉)。
-    /// ★ 只在 `Process.Start` 之前调用才有效; 对当前已在运行的进程设置无效(runtime 只读一次)。
+    /// 公开出来是为了让测试/诊断工具走完全相同的配置, 避免复制常量后分叉。
+    /// 只在 `Process.Start` 之前调用才有效; 对当前已在运行的进程设置无效(runtime 只读一次)。
     /// </summary>
     public static void ApplyDumpEnvironment(ProcessStartInfo psi, string dumpDirectory)
     {
@@ -252,7 +246,7 @@ public static class CrashDumpService
 
     /// <summary>
     /// 转储按**本程序的文件名**登记 —— WER 是拿 exe 名去匹配 LocalDumps 子键的,
-    /// 写死 "BiliDesk.exe" 会在改名/换目录后失配(用户以为开了却一个转储都没有)。
+    /// 写死 "BiliDesk.exe" 会在改名/换目录后失配(开了却一个转储都没有)。
     /// </summary>
     private static string ExeName
     {
@@ -306,8 +300,8 @@ public static class CrashDumpService
     }
 
     /// <summary>
-    /// 清空转储目录里的**全部**转储(用户手动清理时用, 界面上的"清空"按钮)。
-    /// ★ 只删 .dmp 与 crash-notes.txt, 不碰目录里别的东西。
+    /// 清空转储目录里的全部转储(界面上的"清空"按钮)。
+    /// 只删 .dmp 与 crash-notes.txt, 不碰目录里别的东西。
     /// </summary>
     public static int ClearDumps(string? directory)
     {

@@ -6,47 +6,32 @@
              xmlns:controls="clr-namespace:BiliDesk.Views.Controls"
              Background="{DynamicResource AppBackgroundBrush}">
     <!--
-        历史记录页: **版式、视觉与交互全部对齐首页**。
+        历史记录页: 版式、视觉与交互全部对齐首页。
+        · 内容 = 与首页同一套卡片墙(ItemsControl + CardWallPanel + VideoCard),
+          卡片随窗口宽度自适应;
+        · 标题 = 首页那套(PageTitleStyle + 左 36 上 20);
+        · 整页只有一个 ScrollViewer(PageScroll), 大标题随内容滚走, 「视频 / 直播间 / 专栏」
+          胶囊滚到距顶端 8px 处钉住 —— 算法抽在 Helpers/StickyPin(占位块量自然位置 +
+          TranslateTransform 反向抵消)。胶囊只有一个实例, 没有整条吸顶栏/背景色块;
+        · 刷新/编辑/返回与编辑态操作(全选/删除所选/清空全部/退出)都在右下角竖列, 图标 + ToolTip;
+          已选计数与批量进度做成工具列上方的小胶囊;
+        · 编辑态胶囊用 Hidden 而不是 Collapsed: 占位块的高度绑着它的 ActualHeight,
+          Collapsed 会让占位塌成 0, 进出编辑时整墙上下跳一下。
 
-        2026-09-30 改版前的样子是"一条记录一行"(168×94 小封面 + 三行文字 + 播放按钮), 与首页的
-        卡片墙完全是两套语言。现在:
-          · 内容 = 与首页同一套卡片墙(ItemsControl + CardWallPanel + VideoCard),
-            连"卡片随窗口宽度自己变宽变窄"也一并继承;
-          · 标题 = 首页那套(PageTitleStyle + 左 36 上 20)。
+        搜索: 不再动 CollectionView(非虚拟化卡片墙整墙重建在 2000 条时一次清空会冻结 UI 线程
+        24.7 秒、内存涨到 1.37GB):
+        · 命中判定写在 VideoItem.IsSearchMatch 上, 列表模板只把未命中的容器收成 Collapsed
+          (见下方 ItemContainerStyle), 卡片不销毁、不重建;
+        · 输入 250ms 防抖, 清空立刻恢复整墙;
+        · 关键词在更早的记录里时, VM 自动往下翻页找(有页数上限, 见 DeepenSearchAsync);
+        · 全选/批量删除的基数排除未命中项(见 VideoListSelectionViewModel.IsItemVisible);
+        · 底部两行状态(加载中 / 正在更早的记录中查找)互斥, 深翻期间只留后者;
+        · 深翻在防抖之后再等一小段"关键词落定"才开始, 连续输入时一页都不翻;
+          同一时刻只允许一轮深翻, 在途时换词靠接力;
+        · 分页追加整页一次刷新(RunBulkSourceEdit), 不逐条触发全表的选择/计数扫描。
 
-        ★★ 2026-11-14 改版(用户要求): 吸顶胶囊 + 右下角浮动工具列。
-          · 整页只有一个 ScrollViewer(PageScroll): 大标题「历史记录」跟着内容一起上滑滚走,
-            「视频 / 直播间」胶囊滚到距顶端 8px 处钉住 —— 与设置页顶部 Tab 完全同一套效果,
-            算法抽在 Helpers/StickyPin(占位块量自然位置 + TranslateTransform 反向抵消)。
-            胶囊只有一个实例, 尺寸/字号/内边距全程不变, 没有整条吸顶栏/背景色块。
-          · 原来横排在标题行右上角的操作(刷新 / 编辑 / 返回)与编辑态那排
-            (全选 / 删除所选 / 清空全部 / 退出)全部搬到**右下角竖列**, 图标 + ToolTip。
-            已选计数与批量进度做成工具列上方的小胶囊 —— 标题滚走之后也照样看得到。
-          · 编辑态胶囊用 Hidden 而不是 Collapsed: 占位块的高度绑着它的 ActualHeight,
-            Collapsed 会让占位塌成 0, 进出编辑时整墙上下跳一下。
-
-        ★★ 2026-10-06: 搜索历史记录功能曾整体移除(用户要求)。
-          起因是它每次过滤都要 view.Refresh() ⇒ 非虚拟化卡片墙**整墙重建**:
-          实测 2000 条时一次清空冻结 UI 线程 24.7 秒、内存涨到 1.37GB。
-
-        ★★ 2026-11-20: 搜索**加回来了**, 但换了实现 —— 不再动 CollectionView:
-          · 命中判定写在 VideoItem.IsSearchMatch 上, 列表模板只把未命中的**容器**
-            收成 Collapsed(见下方 ItemContainerStyle), 卡片不销毁、不重建;
-          · 输入 250ms 防抖, 清空立刻恢复整墙;
-          · 关键词在更早的记录里时, VM 自动往下翻页找(有页数上限, 见 DeepenSearchAsync);
-          · 全选/批量删除的基数排除未命中项(见 VideoListSelectionViewModel.IsItemVisible)。
-
-        ★★ 2026-11-28(用户报"快速随意输入时出现两个加载圆环并不断闪烁、还卡"):
-          · 底部两行状态(加载中 / 正在更早的记录中查找)改成**互斥**, 深翻期间只留后者 ——
-            原来深翻的每个分页都会点亮 LoadingMore, 两个圆环轮流闪;
-          · 深翻在防抖之后再等一小段"关键词落定"才开始, 连续输入时一页都不翻;
-            同一时刻只允许一轮深翻, 在途时换词靠接力, 不再每代各起一轮;
-          · 分页追加改为整页一次刷新(RunBulkSourceEdit), 不再逐条触发全表的选择/计数扫描。
-
-        ★ 虚拟化的取舍: 原来那个 ListBox 是虚拟化的, 换成卡片墙之后就**没有虚拟化**了
-          (WrapPanel 不实现 IScrollPosInfo, 挂上去等于关掉)。这是"与首页一致"的必然代价,
-          首页也是同一套结构(靠 DeferredFill 分帧规避卡顿)。历史每次"加载更多"只追加一页,
-          量级可控。
+        卡片墙没有虚拟化(WrapPanel 不实现 IScrollPosInfo, 挂上去等于关掉), 与首页一致,
+        靠 DeferredFill 分帧规避卡顿; 历史每次"加载更多"只追加一页, 量级可控。
     -->
     <Grid>
         <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto"
@@ -95,14 +80,13 @@
                         </Grid>
 
                         <!-- 胶囊占位: 只撑高度, 不渲染; StickyPin 用它量"自然顶边"。
-                             ★ 编辑态也保留(胶囊只是 Hidden), 进出编辑时内容不会上下跳。 -->
+                             编辑态也保留(胶囊只是 Hidden), 进出编辑时内容不会上下跳。 -->
                         <Border x:Name="TabSlot" Margin="0,14,0,0" Visibility="Hidden"
                                 Height="{Binding ActualHeight, ElementName=StickyRow}" />
                     </StackPanel>
 
                     <!-- ===== 卡片墙(与首页同构: ItemsControl + CardWallPanel + VideoCard) =====
-                         ★ 滚轮手感与首页一致: 由全局 WheelScroll 统一接管(按设置距离 + 弹簧平滑),
-                           不再逐处挂旧的 SmoothScroll。 -->
+                         滚轮手感与首页一致: 由全局 WheelScroll 统一接管(按设置距离 + 弹簧平滑)。 -->
                     <StackPanel Margin="0,12,0,0">
                         <ItemsControl x:Name="CardList">
                             <ItemsControl.ItemsPanel>
@@ -110,12 +94,11 @@
                                     <behaviors:CardWallPanel behaviors:CardWall.Enable="True" />
                                 </ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
-                            <!-- 搜索未命中的卡片收成 Collapsed(2026-11-20):
-                                 ★ 挂在**容器**上而不是卡片内部: CardWallPanel 在排列/补图扫描时
-                                   看的是容器, 容器 Collapsed 后 WPF 直接给它 0 尺寸, 隐藏的卡片
-                                   也不会再被"可见带扫描"当成在屏幕里(见 CardWallPanel 里的跳过)。
-                                 ★ 容器**不销毁** —— 清空关键词时原地恢复可见, 不重建整墙。
-                                   这正是历史页搜索当年因卡顿被拿掉的反面做法。 -->
+                            <!-- 搜索未命中的卡片收成 Collapsed:
+                                 挂在容器上而不是卡片内部: CardWallPanel 在排列/补图扫描时
+                                 看的是容器, 容器 Collapsed 后 WPF 直接给它 0 尺寸, 隐藏的卡片
+                                 也不会再被"可见带扫描"当成在屏幕里(见 CardWallPanel 里的跳过)。
+                                 容器不销毁 —— 清空关键词时原地恢复可见, 不重建整墙。 -->
                             <ItemsControl.ItemContainerStyle>
                                 <Style TargetType="ContentPresenter">
                                     <Style.Triggers>
@@ -136,9 +119,9 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
-                        <!-- 搜索空态(2026-11-20): 关键词在已加载的记录里一条都没命中。
-                             ★ 与页面的错误态分开: 这里是"搜索没结果", 不是"加载失败",
-                               不该出现「重试」按钮。 -->
+                        <!-- 搜索空态: 关键词在已加载的记录里一条都没命中。
+                             与页面的错误态分开: 这里是"搜索没结果", 不是"加载失败",
+                             不该出现「重试」按钮。 -->
                         <StackPanel HorizontalAlignment="Center" Margin="0,48,0,24"
                                     Visibility="{Binding ShowNoMatch, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="没有找到匹配的记录" FontSize="{DynamicResource Fs130}"
@@ -151,11 +134,9 @@
 
                         <!-- 底部状态(与首页同一套写法: 放在滚动流里, 不再浮在列表下沿) -->
                         <StackPanel Margin="0,12,0,0" HorizontalAlignment="Center">
-                            <!-- 普通分页与零命中深翻共用一个加载卡片, 两种状态已互斥;
-                                  深翻期间切换文案, 避免两个加载提示轮流闪烁。
-                                  旧实现备注: 绑 ShowLoadingMoreRow 而不是 LoadingMore ——
-                                 深翻搜索时每个分页都会短暂点亮 LoadingMore, 与下面那行
-                                 "正在更早的记录中查找…" 叠成**两个圆环轮流闪**。 -->
+                            <!-- 普通分页与零命中深翻共用一个加载卡片, 两种状态互斥, 深翻期间切换文案;
+                                  绑 ShowLoadingMoreRow 而不是 LoadingMore: 深翻搜索时每个分页都会短暂
+                                  点亮 LoadingMore, 会与"正在更早的记录中查找…"叠成两个圆环轮流闪。 -->
                             <TextBlock Text="已经到底啦" Style="{StaticResource MetaTextStyle}"
                                        Visibility="{Binding ShowEndOfList, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>
@@ -163,18 +144,17 @@
                 </StackPanel>
 
                 <!-- ============ 吸顶行: 类别胶囊(左) + 可折叠搜索(右) ============
-                     ★ 只有一个实例, 必须是滚动内容的**最后一个子元素**(画在卡片之上);
-                       滚动时由 StickyPin 反向平移抵消滚动量, 到距顶端 8px 处钉住。
-                     ★ 胶囊: 白色椭圆底 + 投影, 与收藏页/设置页同一形态; GroupName 必须给,
-                       同组 RadioButton 才有互斥。
-                     ★ 搜索(2026-11-20 用户要求合并进 tab 栏): 收起是一颗 34 的磨砂圆,
-                       与胶囊之间留 12px 空白; 点击后原地向右展开成输入框(右对齐 ⇒ 向左长),
-                       胶囊位置纹丝不动。视觉参考 iOS 26/27 液态玻璃 tab 里的搜索钮。
-                     ★ IsHitTestVisibleInChrome: 钉住后顶端进入窗口标题栏区(CaptionHeight=20),
-                       不标的话那块区域里的点击会被 WindowChrome 当成"拖动窗口"吞掉。
-                       整行都标上 —— 搜索圆比胶囊更靠右, 它同样会进入标题栏区。 -->
-                <!-- ★ 底色用 FrostedPanelBrush(磨砂浮层): 胶囊吸顶后压在卡片封面上,
-                     亚克力下半透明但把封面压住保证标签可读(太透糊字 / 全不透明死白都不行, 见 ThemeService)。 -->
+                     只有一个实例, 必须是滚动内容的最后一个子元素(画在卡片之上);
+                     滚动时由 StickyPin 反向平移抵消滚动量, 到距顶端 8px 处钉住。
+                     胶囊: 白色椭圆底 + 投影, 与收藏页/设置页同一形态; GroupName 必须给,
+                     同组 RadioButton 才有互斥。
+                     搜索: 收起是一颗 34 的磨砂圆, 与胶囊之间留 12px 空白; 点击后原地向右展开成
+                     输入框(右对齐 ⇒ 向左长), 胶囊位置不动。
+                     IsHitTestVisibleInChrome: 钉住后顶端进入窗口标题栏区(CaptionHeight=20),
+                     不标的话那块区域里的点击会被 WindowChrome 当成"拖动窗口"吞掉。
+                     整行都标上 —— 搜索圆比胶囊更靠右, 它同样会进入标题栏区。 -->
+                <!-- 底色用 FrostedPanelBrush(磨砂浮层): 胶囊吸顶后压在卡片封面上,
+                     半透明但把封面压住保证标签可读(太透糊字 / 全不透明死白都不行, 见 ThemeService)。 -->
                 <Grid x:Name="StickyRow" VerticalAlignment="Top"
                       Margin="36,72,36,0"
                       shell:WindowChrome.IsHitTestVisibleInChrome="True">
@@ -197,7 +177,7 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
-                    <!-- 投影底层(2026-12-04): 空 Border 承载磨砂底 + 投影, 下面的内容层透明 ⇒
+                    <!-- 投影底层: 空 Border 承载磨砂底 + 投影, 下面的内容层透明 ⇒
                          投影不会把 Tab 文字栅格化; 填充只在这一层, 亚克力半透明度不叠实。 -->
                     <Border Grid.Column="0" Style="{StaticResource CapsuleShadowLayerStyle}" />
 
@@ -250,8 +230,8 @@
             </controls:BottomLoadingCard.Style>
         </controls:BottomLoadingCard>
 
-        <!-- ===== 首屏骨架(2026-12-13) =====
-             取代原来的居中大转圈: 正在同步、而且一条历史都没有时铺一屏灰卡。 -->
+        <!-- ===== 首屏骨架 =====
+             正在同步、而且一条历史都没有时铺一屏灰卡。 -->
         <controls:SkeletonHost Kind="Video" IsActive="{Binding ShowSkeleton}" />
 
         <!-- 错误状态 -->
@@ -266,16 +246,16 @@
                     Visibility="{Binding Loading, Converter={StaticResource InvBoolToVis}}" />
         </StackPanel>
 
-        <!-- ============ 右下角浮动工具列(2026-11-14) ============
-             用户要求"收藏 / 历史 / 稍后再看右上角的工具列全部改为右下角竖列显示"。
-             ★ 按钮用 FloatingIconButtonStyle: 三种状态的底色都**不透明** —— 默认的
-               IconButtonStyle 是 4% 黑, 浮在卡片封面上等于没有底, 图标会糊进图片里。
-             ★ 外面不加任何底板/边框, 就是最朴素的"一列按钮"(投影在样式模板的 ShadowBd 层)。
-             ★ Panel.ZIndex 浮在内容之上、不占独立列: 占列的话滚动条会被挤到按钮左边。
-               右边留 16 正好避让开滚动条(8px 宽 + 6px 缩放带)。
-             ★ 「删除所选 / 清空全部」用 DangerTextBrush; 图标 Path 绑定按钮的 Foreground,
-               所以把 Foreground 写在**按钮**上, 不要写到 Path 里(全局隐式样式会吃掉 TextBlock 的继承色)。
-             ★ ToolTipService.ShowOnDisabled: 批量操作进行中按钮是灰的, 但 ToolTip 仍要能读。 -->
+        <!-- ============ 右下角浮动工具列 ============
+             收藏 / 历史 / 稍后再看统一用右下角竖列。
+             按钮用 FloatingIconButtonStyle: 三种状态的底色都不透明 —— 默认的
+             IconButtonStyle 是 4% 黑, 浮在卡片封面上等于没有底, 图标会糊进图片里。
+             外面不加任何底板/边框(投影在样式模板的 ShadowBd 层)。
+             Panel.ZIndex 浮在内容之上、不占独立列: 占列的话滚动条会被挤到按钮左边。
+             右边留 16 正好避让开滚动条(8px 宽 + 6px 缩放带)。
+             「删除所选 / 清空全部」用 DangerTextBrush; 图标 Path 绑定按钮的 Foreground,
+             所以把 Foreground 写在按钮上, 不要写到 Path 里(全局隐式样式会吃掉 TextBlock 的继承色)。
+             ToolTipService.ShowOnDisabled: 批量操作进行中按钮是灰的, 但 ToolTip 仍要能读。 -->
         <StackPanel x:Name="ToolBar" Panel.ZIndex="20"
                     HorizontalAlignment="Right" VerticalAlignment="Bottom"
                     Margin="0,0,16,20">

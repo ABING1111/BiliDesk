@@ -12,10 +12,10 @@
             </Ellipse.RenderTransform>
         </Ellipse>
     </Grid>
-    <!-- ★★★ 旋转动画**不在 XAML 里起**(2026-12-13 从 EventTrigger RoutedEvent="Loaded" 改过来):
-         原来的写法是"一 Loaded 就 BeginStoryboard + RepeatBehavior=Forever"。而主窗口把页面实例
-         常驻在 PageLayer 里(见 MainWindow.ShowPage), 于是每个转圈只要**曾经**被加载过, 它的时钟就
-         一直在跑 —— 包括已经切走的页面、折叠起来的浮层、Visibility=Collapsed 的按钮里的那些。
-         44 个调用点里有三十多个属于这种情况, 纯属给合成器白送工作量。
-         现在改由 code-behind 按 IsVisible / Loaded / Unloaded 起停(见 LoadingRing.xaml.cs)。 -->
+    <!-- 旋转动画不在 XAML 里起:
+         主窗口把页面实例常驻在 PageLayer 里(见 MainWindow.ShowPage), 若用 EventTrigger 的
+         Loaded 事件起 BeginStoryboard + RepeatBehavior=Forever, 每个转圈只要曾经被加载过,
+         时钟就会一直在跑 —— 包括已经切走的页面、折叠起来的浮层、Visibility=Collapsed 的按钮里的那些,
+         纯属给合成器白送工作量。改由 code-behind 按 IsVisible / Loaded / Unloaded 起停
+         (见 LoadingRing.xaml.cs)。 -->
 </UserControl>

@@ -3,11 +3,11 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Focusable="False" IsHitTestVisible="False"
              HorizontalAlignment="Stretch">
-    <!-- ===== 单行列表条目的骨架(2026-12-13) =====
+    <!-- ===== 单行列表条目的骨架 =====
          评论 / 私信会话 / 关注页 UP 列表 / 动态条目共用这一套"左块 + 右侧若干行"的版式。
-         ★ 左块形状由 AvatarOnly 切换(圆/方): 头像用圆、封面缩略图用方 —— 与真实控件的观感一致,
-           骨架的第一眼形状对了, 用户才不会在内容到达时觉得"版式跳了一下"。
-         ★ 右侧行数用 LineCount(默认 3), 第 3 行按 60% 宽收尾, 看起来像"正文被截断"。 -->
+         左块形状由 AvatarOnly 切换(圆/方): 头像用圆、封面缩略图用方 —— 与真实控件的观感一致,
+         骨架的第一眼形状对了, 内容到达时才不会觉得"版式跳了一下"。
+         右侧行数用 LineCount(默认 3), 第 3 行按 60% 宽收尾, 看起来像"正文被截断"。 -->
     <Grid Margin="12,10">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />

@@ -11,7 +11,7 @@ using BiliDesk.Helpers;
 namespace BiliDesk.Services;
 
 /// <summary>
-/// 搜索联想词(2026-12-13)。
+/// 搜索联想词。
 ///
 /// 两个搜索入口(首页搜索卡 / 搜索页搜索卡)共用这一份状态, 不各自维护防抖与请求代次 ——
 /// 否则两个页面的加载态、错误态和旧响应丢弃规则迟早会不一致。
@@ -22,9 +22,9 @@ namespace BiliDesk.Services;
 ///   · 失败时保留上一批结果并给一句统一提示, 「重试」由界面提供;
 ///   · 清空输入时立刻停掉在途请求并清空列表。
 ///
-/// ★ 不缓存查询结果: 防抖之后每个新词只发一次, 回到旧词重新请求更简单, 也不会出现
+/// 不缓存查询结果: 防抖之后每个新词只发一次, 回到旧词重新请求更简单, 也不会出现
 ///   "服务端推荐已经变了、界面还一直给旧词"的错觉。
-/// ★ <see cref="Changed"/> 给页面重算搜索卡高度用(条数/加载态/错误态都会改变内容高度);
+/// <see cref="Changed"/> 给页面重算搜索卡高度用(条数/加载态/错误态都会改变内容高度);
 ///   Loading/Error/HasItems/IsEmpty 走 INotifyPropertyChanged 直接绑到 XAML。
 /// </summary>
 public sealed class SearchSuggestionService : INotifyPropertyChanged
@@ -199,7 +199,7 @@ public sealed class SearchSuggestionService : INotifyPropertyChanged
 
     /// <summary>
     /// 切回 UI 线程再改绑定状态。网络续体默认在线程池上跑, 直接改 ObservableCollection
-    /// 会抛"调用线程无法访问此对象"; 没有 Application(单测/探针宿主)时直接执行。
+    /// 会抛"调用线程无法访问此对象"; 没有 Application(单测宿主)时直接执行。
     /// </summary>
     private static void RunOnUi(Action action)
     {

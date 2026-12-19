@@ -4,12 +4,11 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 自动隐藏任务栏时的最大化尺寸(issue #65, 2026-12-06)。
+/// 自动隐藏任务栏时的最大化尺寸(issue #65)。
 ///
-/// ★ 依据真机实测(chen-zeong/DTV issue #184): 窗口比显示器各边短 1px 时
-///   SHQueryUserNotificationState 恢复 QUNS_ACCEPTS_NOTIFICATIONS, 自动隐藏任务栏可贴边弹出;
-///   而 WM_GETMINMAXINFO 的 ptMaxSize 就是最终外框尺寸(本仓库 maxgaprobe 探针实测系统不再补边框),
-///   所以宽高各减 1 即可。
+/// 依据(chen-zeong/DTV issue #184): 窗口比显示器各边短 1px 时
+/// SHQueryUserNotificationState 恢复 QUNS_ACCEPTS_NOTIFICATIONS, 自动隐藏任务栏可贴边弹出;
+/// 而 WM_GETMINMAXINFO 的 ptMaxSize 就是最终外框尺寸(系统不再补边框), 所以宽高各减 1 即可。
 /// </summary>
 public class MaximizeTaskbarGapTests
 {

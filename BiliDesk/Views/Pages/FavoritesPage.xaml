@@ -6,23 +6,22 @@
              xmlns:controls="clr-namespace:BiliDesk.Views.Controls"
              Background="{DynamicResource AppBackgroundBrush}">
     <!--
-        收藏页(2026-11-14 改版): 吸顶胶囊 + 右下角浮动工具列。
+        收藏页: 吸顶胶囊 + 右下角浮动工具列。
 
-        ★ 整页只有一个 ScrollViewer(PageScroll): 标题「收藏」跟着内容一起上滑滚走,
-          收藏夹胶囊条滚到距顶端 8px 处钉住 —— 与设置页顶部 Tab 完全同一套效果,
-          算法抽在 Helpers/StickyPin(占位块量自然位置 + TranslateTransform 反向抵消)。
-          胶囊只有一个实例, 尺寸/字号/内边距全程不变, 也没有整条吸顶栏/背景色块。
-        ★ 标题行右上角那排操作(编辑 / 返回 / 刷新)与编辑态那排(全选 / 移出 / 清空 / 退出)
-          全部搬到**右下角竖列**(FloatingIconButtonStyle, 与首页/分区页同一套观感),
-          图标 + ToolTip, 不再横排在头部。已选计数与批量进度做成工具列上方的小胶囊,
-          标题滚走之后也照样看得到。
-        ★ 收藏夹条的溢出折叠逻辑(UpdateFolderOverflow)原样保留: 它量的是内容流里那个
-          占位 Grid(FolderBarHost)的宽度, 与胶囊本体是不是浮层无关。
+        整页只有一个 ScrollViewer(PageScroll): 标题「收藏」跟着内容一起上滑滚走,
+        收藏夹胶囊条滚到距顶端 8px 处钉住 —— 与设置页顶部 Tab 完全同一套效果,
+        算法抽在 Helpers/StickyPin(占位块量自然位置 + TranslateTransform 反向抵消)。
+        胶囊只有一个实例, 尺寸/字号/内边距全程不变, 也没有整条吸顶栏/背景色块。
+        标题行操作(编辑 / 返回 / 刷新)与编辑态操作(全选 / 移出 / 清空 / 退出)
+        都在右下角竖列(FloatingIconButtonStyle, 与首页/分区页同一套观感),
+        图标 + ToolTip。已选计数与批量进度做成工具列上方的小胶囊,
+        标题滚走之后也照样看得到。
+        收藏夹条的溢出折叠逻辑(UpdateFolderOverflow)原样保留: 它量的是内容流里那个
+        占位 Grid(FolderBarHost)的宽度, 与胶囊本体是不是浮层无关。
 
-        ★★ 2026-11-19 分页(用户要求对齐 UP 主主页投稿页): 卡片区从"滚动到底自动追加"
-          改成**页码分页** —— 一次只铺当前页 20 张, 底部是
-          `上一页 | 1 2 3 … N | 下一页`(Views/Controls/PagerBar)。
-          翻页后列表滚回顶部; 编辑模式的"全选"范围 = 当前页。
+        分页(对齐 UP 主主页投稿页): 卡片区是页码分页 —— 一次只铺当前页 20 张, 底部是
+        `上一页 | 1 2 3 … N | 下一页`(Views/Controls/PagerBar)。
+        翻页后列表滚回顶部; 编辑模式的"全选"范围 = 当前页。
     -->
     <Grid>
         <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto"
@@ -73,7 +72,7 @@
                                        Visibility="{Binding BusyText, Converter={StaticResource StrToVis}}" />
                         </StackPanel>
 
-                        <!-- 搜索已合并进下方吸顶 tab 栏(2026-11-20): 收起是一颗圆, 展开是输入框。
+                        <!-- 搜索已合并进下方吸顶 tab 栏: 收起是一颗圆, 展开是输入框。
                              服务端 keyword 搜索, 范围是整个收藏夹(不只是当前页)。 -->
                     </Grid>
 
@@ -107,14 +106,14 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
-                        <!-- 底部页码栏(2026-11-19): 上一页 | 1 2 3 … N | 下一页
-                             ★ 与 UP 主主页投稿用的是同一个控件(Views/Controls/PagerBar),
-                               样式在 Themes/Styles.xaml —— 两处视觉/禁点规则不会再走歪。
-                             ★ 只有一页时整块收起(控件内部绑 ShowPager)。
-                             ★ 翻页后由代码把列表滚回顶部(见 FavoritesPage.xaml.cs)。 -->
+                        <!-- 底部页码栏: 上一页 | 1 2 3 … N | 下一页
+                             与 UP 主主页投稿用的是同一个控件(Views/Controls/PagerBar),
+                             样式在 Themes/Styles.xaml —— 两处视觉/禁点规则不会再走歪。
+                             只有一页时整块收起(控件内部绑 ShowPager)。
+                             翻页后由代码把列表滚回顶部(见 FavoritesPage.xaml.cs)。 -->
                         <controls:PagerBar Margin="0,18,0,6" />
 
-                        <!-- 搜索零命中(2026-11-20): 轻提示, 不占整页错误面板的位置 -->
+                        <!-- 搜索零命中: 轻提示, 不占整页错误面板的位置 -->
                         <StackPanel HorizontalAlignment="Center" Margin="0,44,0,24"
                                     Visibility="{Binding ShowNoMatch, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="{Binding NoMatchText}" FontSize="{DynamicResource Fs130}"
@@ -129,13 +128,13 @@
                 </StackPanel>
 
                 <!-- ============ 吸顶收藏夹胶囊 ============
-                     ★ 只有一个实例, 必须是滚动内容的**最后一个子元素**(画在卡片之上);
-                       滚动时由 StickyPin 反向平移抵消滚动量, 到距顶端 8px 处钉住。
-                     ★ 用 Grid 而不是 Border 当根: 里面除了胶囊还要挂「⋯」浮层(Popup)。
-                     ★ IsHitTestVisibleInChrome: 钉住后顶端进入窗口标题栏区(CaptionHeight=20),
-                       不标的话那块区域里的点击会被 WindowChrome 当成"拖动窗口"吞掉。
-                     ★ 用 RadioButton + GroupName 而不是 Button: 单选中状态由控件自己维护,
-                       选中样式能直接写在样式触发器里, 不必在代码后置里手动遍历改 FontWeight。 -->
+                     只有一个实例, 必须是滚动内容的最后一个子元素(画在卡片之上);
+                     滚动时由 StickyPin 反向平移抵消滚动量, 到距顶端 8px 处钉住。
+                     用 Grid 而不是 Border 当根: 里面除了胶囊还要挂「⋯」浮层(Popup)。
+                     IsHitTestVisibleInChrome: 钉住后顶端进入窗口标题栏区(CaptionHeight=20),
+                     不标的话那块区域里的点击会被 WindowChrome 当成"拖动窗口"吞掉。
+                     用 RadioButton + GroupName 而不是 Button: 单选中状态由控件自己维护,
+                     选中样式能直接写在样式触发器里, 不必在代码后置里手动遍历改 FontWeight。 -->
                 <Grid x:Name="StickyRow" VerticalAlignment="Top"
                       Margin="36,74,36,0"
                       Visibility="{Binding Folders.Count, Converter={StaticResource CountToVis}}"
@@ -151,11 +150,11 @@
                     <Grid x:Name="StickyFolderBar" Grid.Column="0"
                           VerticalAlignment="Top" HorizontalAlignment="Left">
 
-                    <!-- 投影底层(2026-12-04): 空 Border 承载磨砂底 + 投影, 下面的内容层透明 ⇒
+                    <!-- 投影底层: 空 Border 承载磨砂底 + 投影, 下面的内容层透明 ⇒
                          投影不会把夹子文字栅格化; 填充只在这一层, 亚克力半透明度不叠实。 -->
                     <Border Style="{StaticResource CapsuleShadowLayerStyle}" />
 
-                    <!-- ★ 底色用 FrostedPanelBrush(磨砂浮层): 底色现在由上面的投影底层画, 本层透明。
+                    <!-- 底色用 FrostedPanelBrush(磨砂浮层): 底色由上面的投影底层画, 本层透明。
                          胶囊吸顶后压在卡片封面上, 亚克力下半透明但把封面压住保证标签可读
                          (太透糊字 / 全不透明死白都不行, 见 ThemeService)。 -->
                     <Border HorizontalAlignment="Left"
@@ -174,7 +173,7 @@
                                     <DataTemplate>
                                         <!-- CommandParameter 传数据项本身(FavFolder);
                                              选中态由 RadioButton + GroupName 自己维护, 不需要代码后置插手。
-                                             ★ IsCurrent 是"程序切夹"的同步通道: OneWay 绑定 + ToggleButton 的
+                                             IsCurrent 是"程序切夹"的同步通道: OneWay 绑定 + ToggleButton 的
                                              SetCurrentValue 特性让用户点击也不会扯断这条绑定 -->
                                         <RadioButton GroupName="FavFolderChip" Style="{StaticResource SettingsTabStyle}"
                                                      Content="{Binding DisplayText}"
@@ -188,8 +187,8 @@
 
                             <!-- 「⋯」折叠按钮: 有被折进去的夹子时才显示。
                                  红点 = 当前选中的夹子在被折叠的那部分里(别让用户以为它丢了)。
-                                 ★ 用 SubtleButtonStyle(Button), 不能用 SettingsTabStyle
-                                   (那是 RadioButton 的样式, 套在 Button 上直接抛 XamlParse)。 -->
+                                 用 SubtleButtonStyle(Button), 不能用 SettingsTabStyle
+                                 (那是 RadioButton 的样式, 套在 Button 上直接抛 XamlParse)。 -->
                             <Button x:Name="FolderMoreButton" Style="{StaticResource SubtleButtonStyle}"
                                     VerticalAlignment="Center"
                                     Click="OnFolderMoreClick" ToolTip="更多收藏夹"
@@ -206,9 +205,9 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- 折叠浮层: 白卡圆角带投影, 流式多行展示**被折叠的**收藏夹。
-                         ★ 底色用 FlyoutBackgroundBrush(恒不透明)而不是 CardBackgroundBrush:
-                           浮层盖在卡片墙上, 亚克力下卡片底半透明, 跟着透会糊字(合集面板同款坑)。 -->
+                    <!-- 折叠浮层: 白卡圆角带投影, 流式多行展示被折叠的收藏夹。
+                         底色用 FlyoutBackgroundBrush(恒不透明)而不是 CardBackgroundBrush:
+                         浮层盖在卡片墙上, 亚克力下卡片底半透明, 跟着透会糊字(合集面板同款坑)。 -->
                     <Popup x:Name="FolderMorePopup" PlacementTarget="{Binding ElementName=FolderMoreButton}"
                            Placement="Bottom" AllowsTransparency="True" PopupAnimation="Fade"
                            StaysOpen="False">
@@ -245,10 +244,10 @@
                     </Grid>
 
                     <!-- 可折叠搜索: 与收藏夹胶囊同一行、右侧对齐; 收起是圆, 点击展开成输入框。
-                         ★ 展开时只改它自己的 Width(右对齐 ⇒ 向左长), 胶囊不动; 夹子很多时
-                           会临时盖住胶囊右端, 收起后原样让出来。
-                         ★ 收藏夹折叠算法(UpdateFolderOverflow)已经为这颗圆预留了宽度,
-                           不展开时永远不会压到最后一颗 chip /「⋯」。 -->
+                         展开时只改它自己的 Width(右对齐 ⇒ 向左长), 胶囊不动; 夹子很多时
+                         会临时盖住胶囊右端, 收起后原样让出来。
+                         收藏夹折叠算法(UpdateFolderOverflow)已经为这颗圆预留了宽度,
+                         不展开时永远不会压到最后一颗 chip /「⋯」。 -->
                     <Canvas x:Name="SearchLayer" Grid.Column="1" Panel.ZIndex="2"
                             VerticalAlignment="Center"
                             Height="{Binding ActualHeight, ElementName=StickyFolderBar}">
@@ -262,17 +261,17 @@
             </Grid>
         </ScrollViewer>
 
-        <!-- ===== 首屏骨架(2026-12-13) =====
-             取代原来的居中大转圈。绑 ShowSkeleton(Loading/翻页/播放全部 × 列表为空),
+        <!-- ===== 首屏骨架 =====
+             绑 ShowSkeleton(Loading/翻页/播放全部 × 列表为空),
              判据见 FavoritesViewModel.ShowSkeleton 的说明。
-             ★ 仍保留下面那个文字浮层: 「播放全部」有进度文案要显示, 那时列表非空、
-               骨架不会出现, 两者天然互斥、不会同时压在屏幕上。 -->
+             仍保留下面那个文字浮层: 「播放全部」有进度文案要显示, 那时列表非空、
+             骨架不会出现, 两者天然互斥、不会同时压在屏幕上。 -->
         <controls:SkeletonHost Kind="Video" IsActive="{Binding ShowSkeleton}" />
 
-        <!-- 加载中(页面级浮层, 不跟着滚)。★ 绑 ShowLoadingOverlay 而不仅是 Loading:
+        <!-- 加载中(页面级浮层, 不跟着滚)。绑 ShowPreparingOverlay 而不仅是 Loading:
              切夹时列表会先清空, 只绑 Loading 的话那一小会儿是"页码栏 + 白板"。
-             ★ 2026-12-13 起它只在"列表已有内容"时才有机会出现(空列表已被骨架接管),
-               实际剩下的场景就是「播放全部」的进度提示 —— 所以这里只要文案, 不要转圈。 -->
+             它只在"列表已有内容"时才有机会出现(空列表已被骨架接管),
+             实际剩下的场景就是「播放全部」的进度提示 —— 所以这里只要文案, 不要转圈。 -->
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Panel.ZIndex="10"
                     Visibility="{Binding ShowPreparingOverlay, Converter={StaticResource BoolToVis}}">
             <TextBlock Text="{Binding LoadingOverlayText}" Style="{StaticResource MetaTextStyle}"
@@ -292,8 +291,8 @@
                     HorizontalAlignment="Center" Margin="0,16,0,0" Padding="24,7"
                     Command="{Binding ReloadCommand}"
                     Visibility="{Binding Loading, Converter={StaticResource InvBoolToVis}}" />
-            <!-- 账号下一个收藏夹都没有时, 这里必须有"新建"的出路 —— 光给一个「重试」,
-                 用户点了还是同一个空页面(2026-11-19 新建收藏夹功能) -->
+            <!-- 账号下一个收藏夹都没有时, 这里必须有"新建"的出路 —— 光给一个「重试」
+                 点了还是同一个空页面。 -->
             <Button Content="新建收藏夹" Style="{StaticResource AccentButtonStyle}"
                     HorizontalAlignment="Center" Margin="0,16,0,0" Padding="24,7"
                     Command="{Binding CreateFolderCommand}"
@@ -301,16 +300,16 @@
                     Visibility="{Binding ShowEmptyCreateButton, Converter={StaticResource BoolToVis}}" />
         </StackPanel>
 
-        <!-- ============ 右下角浮动工具列(2026-11-14) ============
-             用户要求"收藏 / 历史 / 稍后再看右上角的工具列全部改为右下角竖列显示"。
-             ★ 按钮用 FloatingIconButtonStyle: 三种状态的底色都**不透明** —— 默认的
-               IconButtonStyle 是 4% 黑, 浮在卡片封面上等于没有底, 图标会糊进图片里。
-             ★ 外面不加任何底板/边框, 就是最朴素的"一列按钮"(投影在样式模板的 ShadowBd 层)。
-             ★ Panel.ZIndex 浮在内容之上、不占独立列: 占列的话滚动条会被挤到按钮左边。
-               右边留 16 正好避让开滚动条(8px 宽 + 6px 缩放带)。
-             ★ 「移出所选 / 清空」用 DangerTextBrush; 图标 Path 绑定按钮的 Foreground,
-               所以把 Foreground 写在**按钮**上, 不要写到 Path 里(全局隐式样式会吃掉 TextBlock 的继承色)。
-             ★ ToolTipService.ShowOnDisabled: 批量操作进行中按钮是灰的, 但 ToolTip 仍要能读。 -->
+        <!-- ============ 右下角浮动工具列 ============
+             收藏 / 历史 / 稍后再看的工具列统一为右下角竖列显示。
+             按钮用 FloatingIconButtonStyle: 三种状态的底色都不透明 —— 默认的
+             IconButtonStyle 是 4% 黑, 浮在卡片封面上等于没有底, 图标会糊进图片里。
+             外面不加任何底板/边框, 就是一列按钮(投影在样式模板的 ShadowBd 层)。
+             Panel.ZIndex 浮在内容之上、不占独立列: 占列的话滚动条会被挤到按钮左边。
+             右边留 16 正好避让开滚动条(8px 宽 + 6px 缩放带)。
+             「移出所选 / 清空」用 DangerTextBrush; 图标 Path 绑定按钮的 Foreground,
+             所以把 Foreground 写在按钮上, 不要写到 Path 里(全局隐式样式会吃掉 TextBlock 的继承色)。
+             ToolTipService.ShowOnDisabled: 批量操作进行中按钮是灰的, 但 ToolTip 仍要能读。 -->
         <StackPanel x:Name="ToolBar" Panel.ZIndex="20"
                     HorizontalAlignment="Right" VerticalAlignment="Bottom"
                     Margin="0,0,16,20">
@@ -336,7 +335,7 @@
 
             <!-- [ 普通模式 ] 播放全部 / 回到顶部刷新 / 编辑 / 更多 / 返回「我的」 -->
             <StackPanel Visibility="{Binding IsEditMode, Converter={StaticResource InvBoolToVis}}">
-                <!-- 播放全部(2026-12-06): 拉取整个当前收藏夹并连续播放 -->
+                <!-- 播放全部: 拉取整个当前收藏夹并连续播放 -->
                 <Button Style="{StaticResource FloatingIconButtonStyle}" Margin="0,0,0,6"
                         Command="{Binding PlayAllCommand}" ToolTip="播放全部"
                         AutomationProperties.Name="播放全部">
@@ -356,7 +355,7 @@
                           StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                           Width="18" Height="18" Stretch="Uniform" />
                 </Button>
-                <!-- 更多(2026-12-06): 收藏夹管理(新建/删除)收进左键菜单, 工具列保持清爽。
+                <!-- 更多: 收藏夹管理(新建/删除)收进左键菜单, 工具列保持清爽。
                      菜单 DataContext 在 OnMoreActionsClick 里显式指向 VM(ContextMenu 不继承可视树 DataContext)。 -->
                 <Button x:Name="BtnMoreActions" Style="{StaticResource FloatingIconButtonStyle}" Margin="0,6,0,0"
                         Click="OnMoreActionsClick" ToolTip="更多" AutomationProperties.Name="更多">

@@ -32,16 +32,16 @@ public static class MediaActions
     /// 用于动态九宫格 / 评论多图 / 私信图片这类"同一处有一串图"的场景:
     /// 用户点开任意一张后, 能在窗口里用左右箭头或 ←→ 键继续翻, 不必关掉再点下一张。
     ///
-    /// ★ 空串/无效地址在这里就滤掉, 并把 <paramref name="index"/> 换算成过滤后的位置 ——
-    ///   交给窗口的永远是"干净的组 + 对得上的下标"。
+    /// 空串/无效地址在这里就滤掉, 并把 <paramref name="index"/> 换算成过滤后的位置 ——
+    /// 交给窗口的永远是"干净的组 + 对得上的下标"。
     /// </summary>
     /// <param name="urls">整组图片地址(可含空项, 会被丢弃)</param>
     /// <param name="index">用户点的那张在**原列表**里的下标</param>
     public static void ShowImage(IReadOnlyList<string>? urls, int index,
                                  string? title = null, Window? owner = null)
     {
-        // ★ 过滤空地址 + 下标换算统一走 PreviewList(纯函数, 有单测):
-        //   这一步算错的表现是"点了第 3 张却打开第 2 张", 肉眼极难发现。
+        // 过滤空地址 + 下标换算统一走 PreviewList(纯函数, 有单测):
+        // 这一步算错的表现是"点了第 3 张却打开第 2 张", 肉眼极难发现。
         var (clean, target) = PreviewList.Normalize(urls, index);
 
         if (clean.Length == 0)

@@ -8,11 +8,11 @@ using BiliDesk.Services;
 namespace BiliDesk.ViewModels;
 
 /// <summary>
-/// 设置页「快捷键」Tab 里的一行(2026-11-28)。
+/// 设置页「快捷键」Tab 里的一行。
 ///
-/// ★ 值不缓存在本地字段里, 而是每次直接从 ShortcutService 的生效映射读:
-///   改绑成功后由 <see cref="SettingsViewModel"/> 统一通知所有行, 避免"这一行改了、
-///   与它冲突/让出默认键的另一行还显示旧值"。
+/// 值不缓存在本地字段里, 而是每次直接从 ShortcutService 的生效映射读:
+/// 改绑成功后由 <see cref="SettingsViewModel"/> 统一通知所有行, 避免"这一行改了、
+/// 与它冲突/让出默认键的另一行还显示旧值"。
 /// </summary>
 public sealed class ShortcutItemViewModel : ObservableObject
 {
@@ -58,8 +58,8 @@ public sealed class ShortcutItemViewModel : ObservableObject
             if (!_owner.TryAssignShortcut(this, value, out var error))
             {
                 if (!string.IsNullOrEmpty(error)) Svc.Toast.Show(error);
-                // ★ 必须显式推: ViewModel 的值没有变, 但 TwoWay 绑定已经把控件写成新值了。
-                //   不发通知的话, 被拒绝的组合会留在框里, 用户会以为改成功了。
+                // 必须显式推: ViewModel 的值没有变, 但 TwoWay 绑定已经把控件写成新值了。
+                // 不发通知的话, 被拒绝的组合会留在框里, 看起来像改成功了。
                 OnPropertyChanged();
                 return;
             }

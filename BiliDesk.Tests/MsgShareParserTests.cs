@@ -8,11 +8,11 @@ namespace BiliDesk.Tests;
 /// <summary>
 /// 私信分享卡片解析(issue #148: 转发到私信的视频只剩标题、无法跳转)。
 ///
-/// ★ 为什么值得单测: 分享/视频推送的 content 是服务端下发的一段松 JSON,
-///   字段可缺、类型可能是数字也可能是字符串、个别客户端还再包一层。
-///   解析写错的表现不是崩溃, 而是"卡片又变回一行标题"或"点进去是空白页" ——
-///   只能靠拿真实响应喂进去断言钉住。
-///   样例均摘自 bilibili-API-collect 的 private_msg_content.md。
+/// 为什么值得单测: 分享/视频推送的 content 是服务端下发的一段松 JSON,
+/// 字段可缺、类型可能是数字也可能是字符串、个别客户端还再包一层。
+/// 解析写错的表现不是崩溃, 而是"卡片又变回一行标题"或"点进去是空白页" ——
+/// 只能靠拿真实响应喂进去断言钉住。
+/// 样例均摘自 bilibili-API-collect 的 private_msg_content.md。
 /// </summary>
 public class MsgShareParserTests
 {

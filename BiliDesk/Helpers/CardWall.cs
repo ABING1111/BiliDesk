@@ -8,28 +8,28 @@ using System.Windows.Threading;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// 卡片墙"铺满宽度"的规则：按容器实际宽度算出一行放几张、每张多宽，让卡片**随窗口大小一起变**，
+/// 卡片墙"铺满宽度"的规则：按容器实际宽度算出一行放几张、每张多宽，让卡片随窗口大小一起变，
 /// 而不是固定 236 宽、右边空一截（或塞不下就换行）。
 ///
 /// ## 挂在哪儿
 /// 挂在卡片墙的 `<see cref="WrapPanel"/>` 上（`helpers:CardWall.Enable="True"`）。
 /// 挂 WrapPanel 而不是 ItemsControl，是因为 WrapPanel 的 `ActualWidth` 正好就是"能摆卡片的宽度"，
-/// 而它又是卡片的直接父级 —— 算出来的值写在**可继承的附加属性**上，卡片直接就能读到，不用逐级绑定。
+/// 而它又是卡片的直接父级 —— 算出来的值写在可继承的附加属性上，卡片直接就能读到，不用逐级绑定。
 ///
 /// ## 为什么要有迟滞
 /// 卡片墙在 ScrollViewer 里、滚动条是 Auto：一旦内容超过一屏，竖向滚动条出现，
-/// WrapPanel 的可用宽度会**突然少 17px**。按"算出来是几列就几列"的写法，这一下可能正好踩过列数阈值，
+/// WrapPanel 的可用宽度会突然少 17px。按"算出来是几列就几列"的写法，这一下可能正好踩过列数阈值，
 /// 于是"刚开始滚动，整墙从 4 列跳成 3 列" —— 非常难看。
 /// 所以列数带死区（<see cref="Dead"/>）：已经在 N 列的，得真的窄出去 24px 才降到 N-1 列。
 ///
 /// ## 与 VideoCard 的耦合（改一处要改两处）
 /// 卡片自己的外边距是 `Margin="10,12"`（左右各 10）。<see cref="Gap"/> 必须等于这个水平外边距之和，
-/// 否则"每行正好 N 张"就不成立。探针里有一条断言钉着这个关系。
+/// 否则"每行正好 N 张"就不成立。单测里有一条断言钉着这个关系。
 /// </summary>
 public static class CardWall
 {
     /// <summary>
-    /// 每张卡片占的横向**额外**空档 = VideoCard 的左右外边距之和(10 + 10)。
+    /// 每张卡片占的横向额外空档 = VideoCard 的左右外边距之和(10 + 10)。
     /// 桌面端取 20: 与参考客户端的视频网格桌面间距(20px)一致, 卡片之间的留白更均匀。
     /// </summary>
     public const double Gap = 20;
@@ -43,8 +43,8 @@ public static class CardWall
 
     /// <summary>
     /// 海报卡(竖封面, 如番剧/合集, 墙上传了 <c>Aspect="0.75"</c>)一列的最小宽度。
-    /// ★ 故意比视频卡小: 竖封面按宽度算出来的高度本来就大(3:4), 用 260 会让每行只剩一两张、
-    ///   海报大得离谱。220 与改动前的海报密度基本一致, 只把间距换成新的 20。
+    /// 故意比视频卡小: 竖封面按宽度算出来的高度本来就大(3:4), 用 260 会让每行只剩一两张、
+    /// 海报大得离谱。
     /// </summary>
     public const double PosterMinItemWidth = 220;
 
@@ -60,13 +60,12 @@ public static class CardWall
     public const int MaxAutoColumns = 12;
 
     /// <summary>
-    /// 用户指定的**固定列数**(0 = 自动, 按宽度算)。设置页"首页显示列数"写这里。
+    /// 固定的列数(0 = 自动, 按宽度算)。设置页"首页显示列数"写这里。
     ///
-    /// ★ 语义: 指定了就**不按宽度算**(也不再走迟滞) —— 用户要的是"就是这几列",
-    ///   而不是"尽量几列"。窗口太窄放不下时由 <see cref="ApplyTo"/> 的槽宽兜底(卡片会被压窄,
-    ///   但列数不变), 这比"悄悄变成别的列数"更符合用户预期。
-    /// ★ 它是**全局静态**的: 所有卡片页共用同一套列数(用户 2026-10-06 选定"所有卡片页统一")。
-    ///   改完必须让所有已存在的墙立刻重算, 见 <see cref="RefreshAll"/>。
+    /// 语义: 指定后就不按宽度算(也不再走迟滞), 列数固定不变。窗口太窄放不下时由
+    /// <see cref="ApplyTo"/> 的槽宽兜底(卡片会被压窄, 但列数不变)。
+    /// 它是全局静态的: 所有卡片页共用同一套列数。
+    /// 改完必须让所有已存在的墙立刻重算, 见 <see cref="RefreshAll"/>。
     /// </summary>
     public static int FixedColumns { get; private set; }
 
@@ -119,7 +118,7 @@ public static class CardWall
     private const double RoundSlack = 1.0;
 
     /// <summary>
-    /// 挂到卡片墙的 WrapPanel 上。**不挂就完全不参与**：卡片仍按设计宽度 236 排。
+    /// 挂到卡片墙的 WrapPanel 上。不挂就完全不参与：卡片仍按设计宽度 236 排。
     /// </summary>
     public static readonly DependencyProperty EnableProperty =
         DependencyProperty.RegisterAttached(
@@ -130,7 +129,7 @@ public static class CardWall
     public static void SetEnable(DependencyObject d, bool value) => d.SetValue(EnableProperty, value);
 
     /// <summary>
-    /// 每张卡片应有的宽度。**Inherits** —— 写在 WrapPanel 上，卡片直接继承到。
+    /// 每张卡片应有的宽度。Inherits —— 写在 WrapPanel 上，卡片直接继承到。
     /// 默认值就是设计值，所以没挂 Enable 的列表行为与从前完全一致。
     /// </summary>
     public static readonly DependencyProperty ItemWidthProperty =
@@ -152,15 +151,15 @@ public static class CardWall
     public static double GetCoverHeight(DependencyObject d) => (double)d.GetValue(CoverHeightProperty);
 
     /// <summary>
-    /// 墙的**内容宽高比**(宽 ÷ 高)。默认 16/9 —— 视频封面是横的。
+    /// 墙的内容宽高比(宽 ÷ 高)。默认 16/9 —— 视频封面是横的。
     ///
     /// 番剧海报是竖的(3/4), 所以那面墙挂 <c>Aspect="0.75"</c>:
     /// <see cref="ApplyTo"/> 里的封面高度是按这个比算出来的, 卡片只管读 CoverHeight。
     ///
-    /// ★ 为什么把它做成墙上的附加属性, 而不是让海报卡自己按宽度算高度:
-    ///   海报卡在 XAML 里拿不到"我这一列有多宽"(那是 WrapPanel 算完才写下的继承属性),
-    ///   而 CoverHeight 正是为此存在的继承属性。多一个 Aspect 只是把同一个算式参数化,
-    ///   两类卡片共用同一套"按宽度铺满"的逻辑, 不用各写一份。
+    /// 为什么把它做成墙上的附加属性, 而不是让海报卡自己按宽度算高度:
+    /// 海报卡在 XAML 里拿不到"我这一列有多宽"(那是 WrapPanel 算完才写下的继承属性),
+    /// 而 CoverHeight 正是为此存在的继承属性。多一个 Aspect 只是把同一个算式参数化,
+    /// 两类卡片共用同一套"按宽度铺满"的逻辑, 不用各写一份。
     /// </summary>
     public static readonly DependencyProperty AspectProperty =
         DependencyProperty.RegisterAttached(
@@ -178,9 +177,9 @@ public static class CardWall
     /// <summary>
     /// 当前列数(只读)。卡片墙面板用它判断"折行还成不成立"(见 CardWallPanel.WrapStillFits)。
     ///
-    /// ★ 判据必须用**目标值 + 列数**这种"全墙唯一"的量, 不能用各孩子**实际**的宽度:
-    ///   渐进泵跑到一半时墙是"一半新一半旧"的, 那些宽度算出来的是中间态的折行,
-    ///   会把"折行已经坏了"误判成没坏(实测: 省下 1/3 CPU 却换来 15 次 ±237px 上下横跳)。
+    /// 判据必须用"目标值 + 列数"这种全墙唯一的量, 不能用各孩子实际的宽度:
+    /// 渐进泵跑到一半时墙是"一半新一半旧"的, 那些宽度算出来的是中间态的折行,
+    /// 会把"折行已经坏了"误判成没坏。
     /// </summary>
     public static int GetColumns(DependencyObject d) => (int)d.GetValue(ColumnsProperty);
 
@@ -207,14 +206,13 @@ public static class CardWall
     {
         if (sender is not FrameworkElement el) return;
 
-        // ★★ 只有**窗口**的宽度变了才算"用户在缩放"(高度变化不算 —— 滚动加载会让内容一变高,
-        //   那是正常的列表增长, 不是 resize)。墙自己的宽度变化还有一大类来源是**页面内部版式**:
-        //   竖向滚动条出现/消失(约 18px, 见 ScrollBarAutoHide)、导航栏 Compact 档 72→60 的动画、
-        //   页面内边距按档位切换 —— 这些必须当帧收敛, 不能进"缩放中"状态, 见 WindowResized。
-        //   所有墙共用一个"缩放进行中"状态, 供卡片墙面板暂缓收敛、供各页面的自动加载闸门暂缓补页。
-        //   ★ 0 → 实际宽度是**首次布局**, 不是用户缩放: 不能置位, 否则 `IsResizing` 会白挂
-        //     220ms(这期间面板不收敛、页面不自动补页)。
-        //   ★ 这一句同时负责**播种**窗口宽度(每次都读一次), 所以不受上面两个条件限制。
+        // 只有窗口的宽度变了才算"窗口在缩放"(高度变化不算 —— 滚动加载会让内容变高, 那是正常的
+        // 列表增长)。墙自己的宽度变化还有一大类来源是页面内部版式: 竖向滚动条出现/消失(约 18px,
+        // 见 ScrollBarAutoHide)、导航栏 Compact 档 72→60 的动画、页面内边距按档位切换 ——
+        // 这些必须当帧收敛, 不能进"缩放中"状态, 见 WindowResized。
+        // 所有墙共用一个"缩放进行中"状态, 供卡片墙面板暂缓收敛、供各页面的自动加载闸门暂缓补页。
+        // 0 → 实际宽度是首次布局, 不能置位, 否则 `IsResizing` 会白挂 220ms。
+        // 这一句同时负责播种窗口宽度(每次都读一次), 所以不受上面两个条件限制。
         var windowResized = WindowResized(el);
         if (e.WidthChanged && e.PreviousSize.Width > 0.5 && windowResized) NotifyLayoutResize();
 
@@ -226,27 +224,16 @@ public static class CardWall
     /// <summary>
     /// 现在是不是"窗口正在改大小"。
     ///
-    /// ★★★ 为什么需要它(2026-11-09 修"缩放窗口时卡片抽搐 + 自动下滑加载"):
-    ///   窗口一改尺寸, WPF 会连续发 SizeChanged/ScrollChanged。原来的两条路径都会**逐帧**
-    ///   干活:
-    ///     · <see cref="CardWallPanel"/> 每帧刷新可见带 + 排一批卡片收敛 + 调锚点补偏移;
-    ///     · 各页面的 <c>ScrollChanged</c> 只要看到"离底很近 / 内容不满一屏"就拉下一页 ——
-    ///       而 resize 的中间态里 ScrollableHeight 是按新宽度重算的, 旧 VerticalOffset 会让
-    ///       这两个判据临时为真 ⇒ 连续自动加载。
-    ///   现在统一用一个"缩放进行中"的闸: 页面暂停自动加载; 模态拖动时面板暂停重排, 尺寸稳定
-    ///   <see cref="ResizeSettleMs"/> 毫秒后发一次 <see cref="ResizeSettled"/>, 由面板
-    ///   **一次性**收敛。用户看到的才是"松手后重排一次", 而不是每帧抽一下。
-    ///   (最大化/还原这种非模态的一次性宽度跳变不走"等 settle": 见 CardWallPanel.OnWallResized,
-    ///    它当帧 ConvergeForResize, 否则旧卡宽会先折成错误列数 —— 先 5 列再 4 列。)
+    /// 窗口改尺寸时 WPF 会连续发 SizeChanged/ScrollChanged, 逐帧收敛或自动补页会让卡片抽搐、
+    /// 自动下滑加载。统一用这个闸: 页面暂停自动加载; 模态拖动时面板暂停重排, 尺寸稳定
+    /// <see cref="ResizeSettleMs"/> 毫秒后发一次 <see cref="ResizeSettled"/> 由面板一次性收敛。
+    /// (最大化/还原这种非模态的一次性宽度跳变不走"等 settle": 见 CardWallPanel.OnWallResized,
+    /// 它当帧 ConvergeForResize, 否则旧卡宽会先折成错误列数。)
     ///
-    /// ★ 只认**宽度**变化: 卡片墙的高度会随滚动加载不断长, 把高度也当 resize 的话,
-    ///   用户在正常翻页时会一直被当成"正在缩放", 收敛和自动加载都被冻结。
-    ///
-    /// ★★★ 而且只认**宿主窗口**的宽度变化(2026-11-21 修用户报"第一次进入卡片页只排 3 列,
-    ///   一秒后瞬间跳回 4 列"): 墙自己的宽度还会因为**页面内部版式**变化 —— 竖向滚动条出现
-    ///   占了约 18px、导航栏收窄、页面内边距切档。把它们也当缩放, 首屏卡片就会按**旧槽宽**
-    ///   折行(每行少一张), 一直停在错误的列数上, 直到 220ms 后 settle 才一次性跳回来。
-    ///   判据见 <see cref="WindowResized"/> / <see cref="ResizeSignal"/>。
+    /// 只认宽度变化: 卡片墙的高度会随滚动加载不断长, 把高度也当 resize 会让正常翻页被冻结。
+    /// 而且只认宿主窗口的宽度变化: 墙自己的宽度还会因页面内部版式变化(滚动条约 18px、
+    /// 导航栏收窄、内边距切档), 把它们也当缩放, 首屏卡片会按旧槽宽折行并停在错误列数上
+    /// 直到 settle 才跳回。判据见 <see cref="WindowResized"/> / <see cref="ResizeSignal"/>。
     /// </summary>
     public static bool IsResizing { get; private set; }
 
@@ -261,9 +248,9 @@ public static class CardWall
     /// <summary>
     /// 最近一次"由卡片墙自己发起的滚动"的时刻(<see cref="Environment.TickCount64"/>)。
     ///
-    /// ★ 用途: 各页面的自动加载闸门要忽略这种滚动。它只是 <see cref="CardWallPanel"/>
-    ///   为了在重排后把可见区钉回原位, 不是用户想往下翻 —— 如果按它判"到底了",
-    ///   缩放窗口/收敛卡片时会莫名其妙多加载一页(2026-11-09 用户报的"自己下滑加载")。
+    /// 用途: 各页面的自动加载闸门要忽略这种滚动。它只是 <see cref="CardWallPanel"/>
+    /// 为了在重排后把可见区钉回原位, 不是用户想往下翻 —— 如果按它判"到底了",
+    /// 缩放窗口/收敛卡片时会莫名其妙多加载一页。
     /// </summary>
     private static long _lastProgrammaticScrollTick;
 
@@ -279,21 +266,18 @@ public static class CardWall
         => Interlocked.Exchange(ref _lastProgrammaticScrollTick, Environment.TickCount64);
 
     /// <summary>
-    /// 墙的宽度变了 —— 这次变化是不是**宿主窗口**改大小引起的？
+    /// 墙的宽度变了 —— 这次变化是不是宿主窗口改大小引起的？
     ///
-    /// ★★★ 2026-11-21(用户报"第一次进入有视频卡片的页面, 卡片墙少一列, 一秒后瞬间跳回来"):
-    ///   首屏数据是分帧填进来的(DeferredFill 24 张/帧)。第一帧内容不足一屏 ⇒ 竖向滚动条不出现;
-    ///   第一批卡进场后内容超一屏 ⇒ 滚动条出现, 它**占布局宽度**(约 18px, 见 ScrollBarAutoHide)
-    ///   ⇒ 墙被压窄。旧写法把这一下当成"用户在缩放窗口" ⇒ 进 IsResizing ⇒ 面板只登记
-    ///   `_resizePending` 不收敛, 卡片继续按旧槽宽折行 ⇒ **每行少一张**, 直到 220ms 后 settle
-    ///   才一次性收敛(用户看到的就是"先 3 列, 过一秒啪地变回 4 列")。
-    ///   判据换成"窗口宽度有没有变"之后, 滚动条这类内部变化走的是 `OnWallResized` 的当帧收敛,
-    ///   中间态一帧都不会被渲染 —— 首屏第一眼就是对的列数。
+    /// 首屏数据是分帧填进来的(DeferredFill 24 张/帧): 第一帧内容不足一屏时滚动条不出现,
+    /// 第一批卡进场后内容超一屏, 滚动条占布局宽度(约 18px, 见 ScrollBarAutoHide)把墙压窄。
+    /// 若把这一下当成窗口缩放会进 IsResizing 而不收敛, 卡片继续按旧槽宽折行导致每行少一张,
+    /// 直到 settle 才跳回。判据用"窗口宽度有没有变"后, 滚动条这类内部变化走 `OnWallResized`
+    /// 的当帧收敛, 首屏第一眼就是对的列数。
     ///
-    /// ★ 每次 SizeChanged 都调一次(不只是窗口变了的时候): 顺手把当前窗口宽度播种/更新到墙上,
-    ///   下次比较才有基准。写的是非继承的附加属性, 不会引起布局失效。
-    /// ★ 拿不到窗口(离屏探针/测试宿主): 返回 true, 保持旧行为 —— 宁可多等一次 settle,
-    ///   也不要在没有判据的情况下当帧重排整墙。
+    /// 每次 SizeChanged 都调一次(不只是窗口变了的时候): 顺手把当前窗口宽度播种/更新到墙上,
+    /// 下次比较才有基准。写的是非继承的附加属性, 不会引起布局失效。
+    /// 拿不到窗口(测试宿主): 返回 true, 保持旧行为 —— 宁可多等一次 settle,
+    /// 也不要在没有判据的情况下当帧重排整墙。
     /// </summary>
     internal static bool WindowResized(FrameworkElement wall)
     {
@@ -324,9 +308,9 @@ public static class CardWall
         // 否则用户拖到一半停住 220ms, 卡片会在拖动过程中突然收敛一次, 反而更抽。
         if (_modalResizing)
         {
-            // ★ 兜底: 万一拖动的窗口在拖动中途被关掉(EXITSIZEMOVE 永远不会来),
-            //   不能让 _modalResizing 永久为 true —— 那会把所有卡片墙和自动加载一起冻住。
-            //   每次宽度变化都续期, 连续拖动不会误触发; 真的停手 5 秒才强制收尾。
+            // 兜底: 万一拖动的窗口在拖动中途被关掉(EXITSIZEMOVE 永远不会来),
+            // 不能让 _modalResizing 永久为 true —— 那会把所有卡片墙和自动加载一起冻住。
+            // 每次宽度变化都续期, 连续拖动不会误触发; 真的停手 5 秒才强制收尾。
             StartModalSafetyTimer();
             return;
         }
@@ -397,30 +381,27 @@ public static class CardWall
     }
 
     /// <summary>
-    /// 立刻按**当前**宽度重算一次目标尺寸。
+    /// 立刻按当前宽度重算一次目标尺寸。
     ///
-    /// ★★ 为什么需要它(2026-10-01, 用户报的"卡片抽动很明显"的根): 正常重算挂在墙的 SizeChanged 上,
-    ///   而 WPF 的 SizeChanged 是**布局走完之后**才发的 —— `FluentWindow.OnStateChanged` 里那次
-    ///   UpdateLayout 之后, 本类的目标值还是**按旧窗口宽度**算出来的旧值。于是"按目标收敛可视区"
-    ///   一个孩子都没有可收敛的(探针实测 `收敛=0`), 随后渐进的 PumpStep 才把**整墙含视野上方**
-    ///   按 16 张一批收敛(150 张要 10 批、600ms), 而卡片高度随宽度变 ⇒ 可见区被一批批顶走。
-    ///   在这里强制重算一次, 过渡期的"一次性收敛"才真的收敛得动。
+    /// 为什么需要它: 正常重算挂在墙的 SizeChanged 上, 而 WPF 的 SizeChanged 是布局走完之后才发的 ——
+    /// `FluentWindow.OnStateChanged` 里那次 UpdateLayout 之后, 本类的目标值还是按旧窗口宽度算的,
+    /// "按目标收敛可视区"一个孩子都没有可收敛的, 随后渐进 PumpStep 才按 16 张一批收敛整墙,
+    /// 而卡片高度随宽度变, 可见区被一批批顶走。在这里强制重算一次, 过渡期的"一次性收敛"才收敛得动。
     ///
-    /// ★★ 它**绕过拖动期间的合流节流**(2026-10-01): 节流会让目标值最多滞后 120ms, 而折行是按孩子
-    ///   当前宽度算的 —— 滞后期间窗口已经变了上百像素, 一行里最后那张就塞不下、掉到下一行,
-    ///   下一拍又跳回来(用户看到的"可见内容一行一行上下跳")。调用方(卡片墙面板)会在同一次布局
-    ///   更新里把可见带的孩子切过去, 中间态一帧都不会被渲染。
+    /// 它绕过拖动期间的合流节流: 节流会让目标值最多滞后 120ms, 而折行是按孩子当前宽度算的 ——
+    /// 滞后期间窗口已变了上百像素, 一行里最后那张就塞不下、掉到下一行, 下一拍又跳回来。
+    /// 调用方(卡片墙面板)会在同一次布局更新里把可见带的孩子切过去, 中间态一帧都不会被渲染。
     /// </summary>
     public static void RefreshNow(FrameworkElement wall) => ApplyNow(wall);
 
     /// <summary>
-    /// 按**布局约束宽度**算一次目标尺寸, 不看节流、也不用等 SizeChanged。
+    /// 按布局约束宽度算一次目标尺寸, 不看节流、也不用等 SizeChanged。
     ///
-    /// ★★★ 用于**首次测量**(见 <see cref="CardWallPanel.MeasureOverride"/>): 那一刻墙还没有
-    ///   `ActualWidth`(SizeChanged 要等整轮布局走完才发), 孩子的本地覆盖值会被钉成继承来的
-    ///   **设计值 236** —— 它比"按墙宽算出的槽宽"大, 于是首帧每行少一张, 随后才由渐进泵纠正。
-    ///   用测量时拿到的约束宽度先把目标算出来, 首帧就是对的列数。
-    /// ★ 只由冷启动那条路调用(调用方保证这面墙还没算过目标值), 所以不会绕过拖动期间的节流。
+    /// 用于首次测量(见 <see cref="CardWallPanel.MeasureOverride"/>): 那一刻墙还没有
+    /// `ActualWidth`(SizeChanged 要等整轮布局走完才发), 孩子的本地覆盖值会被钉成继承来的
+    /// 设计值 236 —— 它比按墙宽算出的槽宽大, 于是首帧每行少一张, 随后才由渐进泵纠正。
+    /// 用测量时拿到的约束宽度先把目标算出来, 首帧就是对的列数。
+    /// 只由冷启动那条路调用(调用方保证这面墙还没算过目标值), 所以不会绕过拖动期间的节流。
     /// </summary>
     internal static void ApplyForConstraint(FrameworkElement wall, double availableWidth)
     {
@@ -442,9 +423,9 @@ public static class CardWall
         // 首次布局前是 0：这时算出来的列数没有意义，等真布局跑完再算
         if (double.IsNaN(avail) || avail <= 0) return;
 
-        // ★★ 拖动窗口边缘时的**合流**(见 NotifyModalResize)。这里必须直接 return:
-        //    一旦往下算, SetValue 打的是**可继承**属性 ⇒ 整棵子树失效 ⇒ 全墙卡片重新测量,
-        //    而拖动期间 WM_SIZE 每帧都来 —— 那就是"拖边缘一卡一卡"的来源。
+        // 拖动窗口边缘时的合流(见 NotifyModalResize)。这里必须直接 return:
+        // 一旦往下算, SetValue 打的是可继承属性 ⇒ 整棵子树失效 ⇒ 全墙卡片重新测量,
+        // 而拖动期间 WM_SIZE 每帧都来 —— 那就是"拖边缘一卡一卡"的来源。
         if (_modalResizing)
         {
             EnsureThrottleTimer();
@@ -471,15 +452,12 @@ public static class CardWall
             : ColumnsForWidth(avail, (int)wall.GetValue(ColumnsProperty), minItem, Gap);
         wall.SetValue(ColumnsProperty, cols);
 
-        // ★ 槽位宽必须**向下取整**, 而且还要留出**取整余量**。
-        //
-        // 两个都是"每行少一张"的直接原因, 实测踩过(用户截图: 窗口缩到最小宽度后只排 3 张,
-        // 右边空一大块):
+        // 槽位宽必须向下取整, 而且还要留出取整余量(两者都是"每行少一张"的直接原因):
         //   ① 向上取整: cols 个槽位加起来超过 avail, WrapPanel 就把最后一张挤到下一行;
-        //   ② **UseLayoutRounding**(主窗口开着) + 125% 缩放: 每一张卡的实际占位会被按**设备像素**
-        //      取整放大最多 0.4 DIP(230 DIP → 287.5 设备px → 288 → 230.4 DIP)。4 张就是 1.6 DIP,
-        //      而 `floor(avail/cols)` 只留了 `avail - cols*slot` 那点余量(实测只有 1 DIP) ⇒ 正好被吃掉。
-        // 所以按**每列 1 DIP** 预留: 最多损失 cols 个 DIP(肉眼不可辨), 换"算几列就真的排几列"。
+        //   ② UseLayoutRounding(主窗口开着) + 125% 缩放: 每张卡的实际占位会按设备像素取整放大
+        //      最多 0.4 DIP(230 DIP → 287.5 设备px → 288 → 230.4 DIP), 4 张就是 1.6 DIP,
+        //      而 `floor(avail/cols)` 剩下的余量可能只有 1 DIP, 正好被吃掉。
+        // 所以按每列 1 DIP 预留: 最多损失 cols 个 DIP(肉眼不可辨), 换"算几列就真的排几列"。
         var slot = Math.Floor((avail - cols * RoundSlack) / cols);
         var item = Math.Max(80.0, slot - Gap);
 
@@ -502,9 +480,9 @@ public static class CardWall
 
     /// <summary>
     /// 当前是不是"拖着窗口边缘"的模态缩放(见 <see cref="_modalResizing"/>)。
-    /// ★ 与 <see cref="IsResizing"/> 的区别: 后者还包含最大化/还原这种**一次性**的尺寸跳变。
-    ///   一次性跳变必须当帧做 ConvergeForResize(否则旧卡宽会在新墙宽下先折成错误列数);
-    ///   模态拖动每帧都在变, 不能逐帧做整段收敛(会重新变成"拖边缘很卡")。
+    /// 与 <see cref="IsResizing"/> 的区别: 后者还包含最大化/还原这种一次性的尺寸跳变。
+    /// 一次性跳变必须当帧做 ConvergeForResize(否则旧卡宽会在新墙宽下先折成错误列数);
+    /// 模态拖动每帧都在变, 不能逐帧做整段收敛(会重新变成"拖边缘很卡")。
     /// </summary>
     internal static bool IsModalResizing => _modalResizing;
 
@@ -514,7 +492,7 @@ public static class CardWall
     /// <summary>
     /// 由 `FluentWindow` 在 `WM_ENTERSIZEMOVE` / `WM_EXITSIZEMOVE` 时调用。
     ///
-    /// 拖动期间把重算**合流到 ~120ms 一次**, 松手时立刻补算收尾。这样拖动过程里列数仍然会变
+    /// 拖动期间把重算合流到 ~120ms 一次, 松手时立刻补算收尾。这样拖动过程里列数仍然会变
     /// (有反馈、不是冻住), 但不会每帧推翻整墙卡片的测量。
     /// 非拖动场景(启动、切页、最大化)完全不受影响 —— 那些本来就是一次性的, 照样立刻算。
     /// </summary>
@@ -560,9 +538,9 @@ public static class CardWall
     /// <summary>把攒下的最后一次算掉。攒着的墙可能已经不在可视树上了(切页), 那就读不到宽度、直接跳过。</summary>
     private static void FlushPending()
     {
-        // ★ 遍历**所有**墙, 不能只补最后那面(2026-11-09): 拖动时每面墙的 SizeChanged 都会
-        //   走进 Update, 但 _modalResizing 让它们只登记不计算, 只记住最后一个的话,
-        //   其余墙的目标尺寸会停在旧值, 切回那些 tab 时宽度是错的。这里统一补算。
+        // 遍历所有墙, 不能只补最后那面: 拖动时每面墙的 SizeChanged 都会走进 Update,
+        // 但 _modalResizing 让它们只登记不计算, 只记住最后一个的话, 其余墙的目标尺寸会停在旧值,
+        // 切回那些 tab 时宽度是错的。这里统一补算。
         List<FrameworkElement> walls;
         lock (_walls)
         {
@@ -583,10 +561,10 @@ public static class CardWall
     }
 
     /// <summary>
-    /// 按可用宽度算列数(视频卡口径)。用户指定了固定列数时直接返回它, 不参与迟滞。
+    /// 按可用宽度算列数(视频卡口径)。指定了固定列数时直接返回它, 不参与迟滞。
     /// 其余情况转 <see cref="ColumnsForWidth"/> —— 见那里对"响应式网格 + 保底列数 + 迟滞"的说明。
     ///
-    /// ★ 保留这个两参重载是为了兼容既有探针/调用点(它们只关心视频卡口径)。
+    /// 保留这个两参重载是为了兼容既有调用点/测试(它们只关心视频卡口径)。
     /// </summary>
     public static int ColumnsFor(double avail, int current)
         => FixedColumns > 0 ? FixedColumns : ColumnsForWidth(avail, current, MinItemWidth, Gap);
@@ -595,9 +573,9 @@ public static class CardWall
     /// 纯逻辑(无副作用): 给定可用宽度 / 当前列数 / 最小卡宽 / 卡片间隔, 算列数。
     ///
     /// 口径对齐参考客户端的"响应式视频网格":
-    ///   · 列数 ≈ 可用宽度 ÷ (最小卡宽 + 间隔), 卡片再把剩余宽度**均分铺满**;
-    ///   · **保底列数**: 窄到只放得下一张时也至少给 2~3 列, 不让一张卡撑满整行(手机/小窗观感);
-    ///   · **迟滞**(<see cref="Dead"/>): 已是 N 列时, 要真的窄出 24px 才减、真的富余 24px 才加。
+    ///   · 列数 ≈ 可用宽度 ÷ (最小卡宽 + 间隔), 卡片再把剩余宽度均分铺满;
+    ///   · 保底列数: 窄到只放得下一张时也至少给 2~3 列, 不让一张卡撑满整行(手机/小窗观感);
+    ///   · 迟滞(<see cref="Dead"/>): 已是 N 列时, 要真的窄出 24px 才减、真的富余 24px 才加。
     ///     这是为了吸收"竖向滚动条出现/消失约 18px"——否则刚滚动整墙就少一列、再滚又跳回来。
     /// </summary>
     public static int ColumnsForWidth(double avail, int current, double minItem, double gap)

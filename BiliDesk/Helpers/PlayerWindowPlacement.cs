@@ -4,14 +4,13 @@ using System.Collections.Generic;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// 播放器窗口"大小 + 位置记忆"的**纯逻辑**部分(不依赖 WPF/显示器 API, 可直接单测)。
+/// 播放器窗口"大小 + 位置记忆"的纯逻辑部分(不依赖 WPF/显示器 API, 可直接单测)。
 ///
-/// ★ 为什么单独拆出来:
-///   几何夹取这段逻辑是最容易出错、又最难在真机上复现的部分(多屏负坐标、副屏被拔、
-///   窗口比工作区还大……)。把它做成纯 DIP 矩形运算, 就能在 BiliDesk.Tests 里穷举,
-///   而不是靠"摆一台 125% 的竖屏副屏"去试。
-/// ★ 这里只管**坐标与可见性**, 不管 DPI 换算与 SetWindowPos —— 那些留在 PlayerWindow
-///   里做(需要 HWND 与当前显示器 DPI)。
+/// 为什么单独拆出来: 几何夹取最容易出错又最难在真机上复现(多屏负坐标、副屏被拔、
+/// 窗口比工作区还大……)。做成纯 DIP 矩形运算就能在 BiliDesk.Tests 里穷举,
+/// 不必靠"摆一台 125% 的竖屏副屏"去试。
+/// 这里只管坐标与可见性, 不管 DPI 换算与 SetWindowPos —— 那些留在 PlayerWindow
+/// 里做(需要 HWND 与当前显示器 DPI)。
 /// </summary>
 public static class PlayerWindowPlacement
 {
@@ -36,10 +35,10 @@ public static class PlayerWindowPlacement
     /// <summary>
     /// 恢复窗口几何时, 是否应直接把窗口置于"最大化"。
     ///
-    /// ★ 三个条件缺一不可: 用户开着窗口记忆、上次关闭时确实是常规最大化、且记下的
-    ///   常规矩形可用(尺寸合法)。少了最后一条, 手改坏的配置(0/NaN)会开出一个
-    ///   "最大化却还原不回正常尺寸"的窗口 —— 所以必须先过 <see cref="IsUsable"/>。
-    /// ★ 只服务**常规最大化**; 全屏/铺满/小窗这些播放模式由调用方提前排除, 不走这里。
+    /// 三个条件缺一不可: 开着窗口记忆、上次关闭时确实是常规最大化、且记下的
+    /// 常规矩形可用(尺寸合法)。少了最后一条, 手改坏的配置(0/NaN)会开出一个
+    /// "最大化却还原不回正常尺寸"的窗口 —— 所以必须先过 <see cref="IsUsable"/>。
+    /// 只服务常规最大化; 全屏/铺满/小窗这些播放模式由调用方提前排除, 不走这里。
     /// </summary>
     public static bool ShouldRestoreMaximized(
         bool rememberPlacement, bool savedMaximized,
@@ -59,8 +58,8 @@ public static class PlayerWindowPlacement
     /// 允许窗口有一部分在边界外, 但**至少** <paramref name="visibleMinWidth"/>×
     /// <paramref name="visibleMinHeight"/> 的区域留在里面(标题栏一定可抓)。
     ///
-    /// ★ 多屏负坐标是合法位置(副屏在主屏左侧/上方), 调用方给 bounds 时要把负区间包含进去,
-    ///   本方法自身不做"必须为正"的判断 —— 那会把合法的副屏位置误杀。
+    /// 多屏负坐标是合法位置(副屏在主屏左侧/上方), 调用方给 bounds 时要把负区间包含进去,
+    /// 本方法自身不做"必须为正"的判断 —— 那会把合法的副屏位置误杀。
     /// </summary>
     public static PlacementRect ClampToBounds(
         PlacementRect desired, PlacementRect bounds,
@@ -143,9 +142,9 @@ public static class PlayerWindowPlacement
     ///      四周留 <paramref name="margin"/> —— 工作区本身不含任务栏, 所以小窗会浮在任务栏上方。
     ///   ③ 一块工作区都没有(理论上不会)返回 null, 调用方按"不进小窗"处理。
     ///
-    /// ★ 为什么默认在右下而不是居中: 小窗的用途是"边打游戏/干活边看", 放角落最不挡事,
-    ///   也与各家播放器的小窗习惯一致。
-    /// ★ 全是纯矩形运算, 多屏负坐标天然成立(见 <see cref="ClampToBounds"/> 的说明)。
+    /// 为什么默认在右下而不是居中: 小窗的用途是"边打游戏/干活边看", 放角落最不挡事,
+    /// 也与各家播放器的小窗习惯一致。
+    /// 全是纯矩形运算, 多屏负坐标天然成立(见 <see cref="ClampToBounds"/> 的说明)。
     /// </summary>
     public static PlacementRect? ComputeMiniWindowRect(
         IReadOnlyList<PlacementRect> workAreas, PlacementRect current, PlacementRect? last,

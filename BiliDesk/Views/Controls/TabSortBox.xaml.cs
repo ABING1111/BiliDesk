@@ -8,7 +8,7 @@ using System.Windows.Threading;
 namespace BiliDesk.Views.Controls;
 
 /// <summary>
-/// 搜索页左上角的可折叠排序(2026-12-04 用户要求"综合排序 / 最新发布默认收起, 参考设置页搜索按钮")。
+/// 搜索页左上角的可折叠排序(综合排序 / 最新发布, 默认收起, 形态参考设置页搜索按钮)。
 ///
 /// 收起 = 一颗与类别胶囊等高的磨砂圆(排序图标); 点击后宽度动画展开成胶囊, 露出两枚胶囊 tab。
 /// 收纳规则:
@@ -34,10 +34,9 @@ public partial class TabSortBox : UserControl
     /// <summary>
     /// 展开的那一拍先压住"失焦就收起"。
     ///
-    /// ★ 为什么需要: 鼠标点开时, 点击的 OpenButton 会先拿到键盘焦点; Expand 里随即把它
-    ///   Visibility=Collapsed, WPF 会把焦点移走 ⇒ LostKeyboardFocus 立刻触发 ⇒ 刚展开就被收起,
-    ///   表现出来就是"点了没反应 / 只闪一下"(2026-12-04 用户报"点击后面板无法展开")。
-    ///   OpenButton 现在已设 Focusable=False, 这条是双保险。
+    /// 为什么需要: 鼠标点开时, 点击的 OpenButton 会先拿到键盘焦点; Expand 里随即把它
+    /// Visibility=Collapsed, WPF 会把焦点移走 ⇒ LostKeyboardFocus 立刻触发 ⇒ 刚展开就被收起,
+    /// 表现为"点了没反应 / 只闪一下"。OpenButton 已设 Focusable=False, 这条是双保险。
     /// </summary>
     private bool _ignoreFocusLoss;
 
@@ -69,7 +68,7 @@ public partial class TabSortBox : UserControl
         set => SetValue(IsLatestProperty, value);
     }
 
-    /// <summary>当前是否展开(只读, 给探针 / 调试看)。</summary>
+    /// <summary>当前是否展开(只读, 给调试 / 测试看)。</summary>
     public bool IsExpanded => _expanded;
 
     /// <summary>
@@ -116,7 +115,7 @@ public partial class TabSortBox : UserControl
 
     private void OnOpenClick(object sender, RoutedEventArgs e) => Expand();
 
-    /// <summary>展开成胶囊。公开是为了让宿主 / 探针能在不点鼠标的情况下驱动它。</summary>
+    /// <summary>展开成胶囊。公开是为了让宿主 / 测试能在不点鼠标的情况下驱动它。</summary>
     public void Expand()
     {
         if (_expanded) return;
@@ -201,7 +200,7 @@ public partial class TabSortBox : UserControl
         // 展开那一拍: OpenButton 被收起会引发一次失焦, 不能当成"用户离开了"(见 _ignoreFocusLoss)
         if (_ignoreFocusLoss) return;
         // 焦点被**程序化清掉**不是"用户点到了别处": 搜索卡让位时会调 Keyboard.ClearFocus(),
-        // 新焦点是 null, 那时收起会把用户刚要展开的排序胶囊自己关掉(探针偶发"没有展开")。
+        // 新焦点是 null, 那时收起会把用户刚要展开的排序胶囊自己关掉(表现为偶发"没有展开")。
         if (e.NewFocus == null) return;
         // 焦点只是在两枚 tab 之间换手时不该收
         if (IsKeyboardFocusWithin) return;

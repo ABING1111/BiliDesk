@@ -9,22 +9,20 @@
                     ShowInTaskbar="False">
     <!--
         「发现新版本」弹窗(自动检查与手动检查共用)。
-        ★ 2026-12-16 起可以在应用内下载安装包: 中间那块「下载面板」实时显示
+        可以在应用内下载安装包: 中间那块「下载面板」实时显示
           进度 / 速度 / 剩余时间, 右侧「取消下载」随时终止(关窗也会终止)。
         仍然不静默自更新: 下完由用户点「立即安装」运行官方 Inno 安装器, 进程替换交给安装器。
         窗口底色不在这里写: FluentWindow.ApplyChrome 会按当前主题设(与其它窗口一致)。
 
-        ★ 2026-11-21 重做观感: 原来是把 Release 的 Markdown 原文直接塞进 TextBlock,
-          用户看到的是 `### 新增` / `- **xxx**` / ```text 这类编辑态文字。
-          现在分成三段: 顶部新版本 Hero(图标 + 版本号 + 当前版本/发布日期) →
-          中间渲染后的更新说明(与关于页更新日志共用 MarkdownView) →
+        分三段: 顶部新版本 Hero(图标 + 版本号 + 当前版本/发布日期) →
+          中间渲染后的更新说明(与关于页更新日志共用 MarkdownView, 不直接塞 Release 的 Markdown 原文) →
           底部操作栏。发布说明全文渲染, 仅开头重复的版本标题由 ReleaseNotes.Clean 去掉。
     -->
     <views:FluentWindow.Resources>
         <!--
             下载进度条: 与缓存页/资料页的细条同一观感(圆角 + 强调色指示段)。
-            ★ IsHitTestVisible=False: 它只是状态显示, 不该抢走下面按钮的点击;
-            ★ 轨道色用 ControlFillPressedBrush: DividerBrush 在深色卡片上几乎看不见(见 MinePage 的 ExpBarStyle)。
+            IsHitTestVisible=False: 它只是状态显示, 不该抢走下面按钮的点击;
+            轨道色用 ControlFillPressedBrush: DividerBrush 在深色卡片上几乎看不见(见 MinePage 的 ExpBarStyle)。
         -->
         <Style x:Key="UpdateProgressBarStyle" TargetType="ProgressBar">
             <Setter Property="Height" Value="6" />
@@ -65,7 +63,7 @@
 
                 <Border Width="46" Height="46" CornerRadius="12" VerticalAlignment="Center">
                     <Border.Background>
-                        <!-- ★ 资源 URI 必须带程序集名, 否则探针宿主会按入口程序集解析 -->
+                        <!-- 资源 URI 必须带程序集名, 否则会按入口程序集解析 -->
                         <ImageBrush ImageSource="pack://application:,,,/BiliDesk;component/Assets/app.png"
                                    Stretch="UniformToFill" />
                     </Border.Background>

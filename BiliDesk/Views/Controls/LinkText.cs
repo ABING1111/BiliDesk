@@ -16,12 +16,12 @@ namespace BiliDesk.Views.Controls;
 /// <summary>
 /// 带链接识别的正文(播放器简介 / 图文动态正文 / 转发原文)。
 ///
-/// ★ 为什么用只读 RichTextBox: 链接要做成 <see cref="Hyperlink"/> 才点得动,
-///   而 Hyperlink 只存在于文字流里 —— TextBlock/TextBox 都不行(TextBlock 没有选中能力,
-///   TextBox 放不了内联元素)。评论区(<see cref="CommentText"/>)也是同一条理由。
-/// ★ 与 <see cref="SelectableText"/> 的分工: 那个是纯文本的轻量只读框;
-///   这里需要"文字 + 可点链接"混排, 才用更重的 FlowDocument。
-/// ★ 保留 TextBox 时代的行为: 拖选 / Ctrl+C / 右键复制 / 高度由内容撑开(无内部滚动条)。
+/// 为什么用只读 RichTextBox: 链接要做成 <see cref="Hyperlink"/> 才点得动,
+/// 而 Hyperlink 只存在于文字流里 —— TextBlock 没有选中能力, TextBox 放不了内联元素。
+/// 评论区(<see cref="CommentText"/>)也是同一条理由。
+/// 与 <see cref="SelectableText"/> 的分工: 那个是纯文本的轻量只读框;
+/// 这里需要"文字 + 可点链接"混排, 才用更重的 FlowDocument。
+/// 支持拖选 / Ctrl+C / 右键复制 / 高度由内容撑开(无内部滚动条)。
 /// </summary>
 public class LinkText : RichTextBox
 {
@@ -38,9 +38,9 @@ public class LinkText : RichTextBox
     /// <summary>
     /// 正文里的表情: 短代码(`[脱单doge]`) → 图片。
     ///
-    /// ★ 2026-11-28 修"图文动态正文不显示表情": 动态接口只给纯文本 + 表情表,
-    ///   这里在链接切分之后再扫短代码, 换成内联图片(见 RichTextBuilder.AppendTextWithEmotes)。
-    /// ★ 链接段不扫表情: URL 里的 `[xx]` 是查询参数, 不是表情。
+    /// 动态接口只给纯文本 + 表情表, 这里在链接切分之后再扫短代码, 换成内联图片
+    /// (见 RichTextBuilder.AppendTextWithEmotes)。
+    /// 链接段不扫表情: URL 里的 `[xx]` 是查询参数, 不是表情。
     /// </summary>
     public static readonly DependencyProperty EmotesProperty = DependencyProperty.Register(
         nameof(Emotes), typeof(IReadOnlyDictionary<string, MsgEmote>), typeof(LinkText),
@@ -53,7 +53,7 @@ public class LinkText : RichTextBox
     }
 
     /// <summary>
-    /// @提及的强调色(2026-12-19 新增)。与评论区的 <c>CommentText.MentionForeground</c> 同款契约:
+    /// @提及的强调色。与评论区的 <c>CommentText.MentionForeground</c> 同款契约:
     /// XAML 传 DynamicResource(强调色), 主题切换时跟着变; 不传(null)就完全不做 @ 高亮,
     /// 其它用途(动态正文等)不会突然多出一堆着色文字。
     /// </summary>
@@ -68,7 +68,7 @@ public class LinkText : RichTextBox
     }
 
     /// <summary>
-    /// 结构化正文分段(视频简介的 <c>desc_v2</c>, 2026-12-19)。非空时优先按这些段落渲染,
+    /// 结构化正文分段(视频简介的 <c>desc_v2</c>)。非空时优先按这些段落渲染,
     /// 不再拿 <see cref="Text"/> 重新扫 @ —— 接口标成 type=1 的 "@LibTV制作" 之类
     /// 不是真提及, 自己扫会把后面的中文一起吞进去。为空时退回纯文本 <see cref="Text"/>。
     /// </summary>
@@ -86,7 +86,7 @@ public class LinkText : RichTextBox
     {
         IsReadOnly = true;
         IsReadOnlyCaretVisible = false;
-        // ★ 只读 RichTextBox 默认 IsDocumentEnabled=false, 里面的 Hyperlink 点不动
+        // 只读 RichTextBox 默认 IsDocumentEnabled=false, 里面的 Hyperlink 点不动
         IsDocumentEnabled = true;
         Background = Brushes.Transparent;
         BorderThickness = new Thickness(0);
@@ -97,26 +97,26 @@ public class LinkText : RichTextBox
         Cursor = Cursors.IBeam;
         IsTabStop = false;
         FocusVisualStyle = null;
-        // ★ 折叠时外层 MaxHeight 会把内部滚动区压成"可滚", 滚轮必须交给外层页面。
+        // 折叠时外层 MaxHeight 会把内部滚动区压成"可滚", 滚轮必须交给外层页面。
         RichTextWheel.ForwardToParent(this);
         Document = new FlowDocument
         {
-            // ★★ 一开始就写成文档视图排版时用的值(5,0,5,0), 绝不在排版阶段再改它 ——
-            //   否则会触发 WPF 文本引擎的 "Line length is out of sync" FailFast,
-            //   详见 CommentText.DocumentPagePadding 的崩溃说明(#155/#157/#158)。
+            // 一开始就写成文档视图排版时用的值(5,0,5,0), 绝不在排版阶段再改它 ——
+            // 否则会触发 WPF 文本引擎的 "Line length is out of sync" FailFast,
+            // 详见 CommentText.DocumentPagePadding 的崩溃说明(#155/#157/#158)。
             PagePadding = CommentText.DocumentPagePadding,
             // 别让 FlowDocument 自作主张加列宽(窄栏里的文字会提前换行)
             ColumnWidth = double.PositiveInfinity
         };
 
-        // 右键: 选了片段就复制片段, 没选就复制全文(与简介旧版 TextBox 的复制能力对齐)
+        // 右键: 选了片段就复制片段, 没选就复制全文(与简介的复制能力对齐)
         var menu = new ContextMenu();
         var copy = new MenuItem { Header = "复制" };
         copy.Click += (_, _) =>
         {
             var selected = Selection?.Text;
-            // ★ 用文档里的实际文字兜底, 而不是 Text 依赖属性: 正文可能是外部直接塞进
-            //   Document 的(与 Text 不同步), 这时 Text 是空的, 复制会"什么都没发生"。
+            // 用文档里的实际文字兜底, 而不是 Text 依赖属性: 正文可能是外部直接塞进
+            // Document 的(与 Text 不同步), 这时 Text 是空的, 复制会"什么都没发生"。
             var text = string.IsNullOrEmpty(selected) ? DocumentText() : selected;
             if (text.Length == 0) return;
             try { Clipboard.SetText(text); } catch { /* 剪贴板被占用, 忽略 */ }
@@ -124,13 +124,12 @@ public class LinkText : RichTextBox
         menu.Items.Add(copy);
         ContextMenu = menu;
 
-        // ★★ PagePadding 不再挂运行时监听: 旧版"变回 5 就拨回 0"会在排版过程中改文档宽度,
-        //   触发 TextParaClient 的 "Line length is out of sync" FailFast(#155/#157/#158)。
-        //   排版阶段零变更; 代价是正文左/右各多 5px 内边距(可接受)。
+        // PagePadding 不挂运行时监听: 在排版过程中改文档宽度会触发 TextParaClient 的
+        // "Line length is out of sync" FailFast(#155/#157/#158)。排版阶段零变更,
+        // 代价是正文左/右各多 5px 内边距。
 
-        // ★ 行距(2026-12-05 修"设置页切换行距没变化"): RichTextBox 没有 LineHeight,
-        //   必须设在 Document 上, 再靠 Block.LineHeight 的 Inherits 传给每个段落。
-        //   详见 UiTextScale.BindRichTextLineHeight 的说明。
+        // 行距: RichTextBox 没有 LineHeight, 必须设在 Document 上, 再靠 Block.LineHeight 的
+        // Inherits 传给每个段落。详见 UiTextScale.BindRichTextLineHeight 的说明。
         SyncLineHeight();
     }
 
@@ -239,7 +238,7 @@ public class LinkText : RichTextBox
 
         var mentionBrush = allowMentionScan ? MentionForeground : null;
         var mightLink = LinkParser.MightContainLink(text);
-        // 绝大多数正文既没链接也没提及: 走原来的快路径, 不白切
+        // 绝大多数正文既没链接也没提及: 走快路径, 不白切
         if (!mightLink && (mentionBrush == null || !text.Contains('@')))
         {
             RichTextBuilder.AppendTextWithEmotes(p.Inlines, text, Emotes, FontSize);

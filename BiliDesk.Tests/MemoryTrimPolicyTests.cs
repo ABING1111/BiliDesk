@@ -4,9 +4,9 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 播放期内存回收闸门(2026-12-05)。
+/// 播放期内存回收闸门。
 ///
-/// 锁住的核心契约: 播放期间**允许**回收(原来有播放器活着就完全 return, 长时播放内存只涨不落),
+/// 锁住的核心契约: 播放期间允许回收(不能因为播放器活着就完全 return, 长时播放内存只涨不落),
 /// 但必须够保守 —— 256MB 涨幅 + 5 分钟冷却, 免得"回收太勤"跟解码/渲染抢 CPU。
 /// </summary>
 public class MemoryTrimPolicyTests

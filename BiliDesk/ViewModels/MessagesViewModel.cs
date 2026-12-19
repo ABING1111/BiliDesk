@@ -13,12 +13,11 @@ namespace BiliDesk.ViewModels;
 /// <summary>
 /// B 站消息页。
 ///
-/// ★ 2026-11-14 改版(用户要求"对齐官方 b 站"):
-///   顶部四个 Tab: 聊天列表 / 回复我的 / @我的 / 收到的赞。
-///   前三个互动 Tab 各自持有一个 <see cref="MsgFeedViewModel"/>, 聊天 Tab 仍是
-///   "左会话列表 + 右聊天内容"的两栏结构。
+/// 顶部四个 Tab: 聊天列表 / 回复我的 / @我的 / 收到的赞。
+/// 前三个互动 Tab 各自持有一个 <see cref="MsgFeedViewModel"/>, 聊天 Tab 仍是
+/// "左会话列表 + 右聊天内容"的两栏结构。
 ///
-/// ★ 私信气泡改成微信式(左边对方 / 右边自己), 支持表情与图片。
+/// 私信气泡是微信式(左边对方 / 右边自己), 支持表情与图片。
 /// </summary>
 public class MessagesViewModel : ObservableObject
 {
@@ -59,18 +58,18 @@ public class MessagesViewModel : ObservableObject
         LoadMoreCommand = new RelayCommand(() => _ = LoadOlderAsync());
         ToggleEmojiPanelCommand = new RelayCommand(() => EmojiPanelOpen = !EmojiPanelOpen);
 
-        // ★★ 表情面板共用 Svc.CommentEmotes 单例(2026-11-28): 面板三态(加载中/错误/有没有)
-        //   都由它驱动。Changed 在**任意线程**触发(网络回调), 这里统一切回 UI 线程再推属性 ——
-        //   否则"从线程池改绑在界面上的属性"会抛跨线程异常。
-        // ★ 用弱引用风格的显式 Detach 收尾: 服务是**单例**, 若 VM 被重建(探针/将来换实现)
-        //   而订阅不退, 服务会一直握着旧 VM(它又握着整份 Messages), 等于把整段会话钉在内存里。
+        // 表情面板共用 Svc.CommentEmotes 单例: 面板三态(加载中/错误/有没有)
+        // 都由它驱动。Changed 在任意线程触发(网络回调), 这里统一切回 UI 线程再推属性 ——
+        // 否则"从线程池改绑在界面上的属性"会抛跨线程异常。
+        // 用显式 Detach 收尾: 服务是单例, 若 VM 被重建而订阅不退,
+        // 服务会一直握着旧 VM(它又握着整份 Messages), 等于把整段会话钉在内存里。
         Svc.CommentEmotes.Changed += OnEmoteServiceChanged;
 
-        // ★ 集合本身的变化也要推一次派生属性:
-        //   HasMessages / HasMoreHistory 是算出来的(看 Messages.Count), 而消息集合在
-        //   "加载会话 / 往上翻页插入 / 乐观追加"三条路径上都会变 —— 只靠各调用点手动
-        //   OnPropertyChanged 迟早漏一处(漏了的表现是"有消息了但'加载失败'的提示还压在上面")。
-        // 骨架屏(2026-12-13): 左右两栏各一套(见 ShowListSkeleton / ShowThreadSkeleton)
+        // 集合本身的变化也要推一次派生属性:
+        // HasMessages / HasMoreHistory 是算出来的(看 Messages.Count), 而消息集合在
+        // "加载会话 / 往上翻页插入 / 乐观追加"三条路径上都会变 —— 只靠各调用点手动
+        // OnPropertyChanged 迟早漏一处(漏了的表现是"有消息了但'加载失败'的提示还压在上面")。
+        // 骨架屏: 左右两栏各一套(见 ShowListSkeleton / ShowThreadSkeleton)
         Sessions.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowListSkeleton));
 
         Messages.CollectionChanged += (_, _) =>
@@ -96,9 +95,9 @@ public class MessagesViewModel : ObservableObject
     public string Error { get => _error; private set => SetProperty(ref _error, value); }
 
     /// <summary>
-    /// 左栏会话列表骨架(2026-12-13): 正在拉会话、而且一条都没有。
-    /// ★ 只判会话数: 消息页左栏是"会话列表", 拉会话时才该铺行;
-    ///   右栏另有一套(ShowThreadSkeleton), 两者互不影响。
+    /// 左栏会话列表骨架: 正在拉会话、而且一条都没有。
+    /// 只判会话数: 消息页左栏是"会话列表", 拉会话时才该铺行;
+    /// 右栏另有一套(ShowThreadSkeleton), 两者互不影响。
     /// </summary>
     public bool ShowListSkeleton => SkeletonPolicy.ShouldShow(Loading, Sessions.Count);
 
@@ -118,8 +117,8 @@ public class MessagesViewModel : ObservableObject
             OnPropertyChanged(nameof(TabIsReply));
             OnPropertyChanged(nameof(TabIsAt));
             OnPropertyChanged(nameof(TabIsLike));
-            // ★ CurrentFeed 是算出来的属性, 不通知的话界面上 {Binding CurrentFeed.Items}
-            //   永远停在旧那个 Tab 的列表上 —— 表现为"切了 Tab 内容不变"。
+            // CurrentFeed 是算出来的属性, 不通知的话界面上 {Binding CurrentFeed.Items}
+            // 永远停在旧那个 Tab 的列表上 —— 表现为"切了 Tab 内容不变"。
             OnPropertyChanged(nameof(CurrentFeed));
             // 切 Tab 时把表情面板收起来: 它属于输入框, 不该跟着跑到互动列表上
             EmojiPanelOpen = false;
@@ -135,11 +134,11 @@ public class MessagesViewModel : ObservableObject
     /// <summary>
     /// 四个 RadioButton 的 IsChecked 都绑到这里(双向)。
     ///
-    /// ★ 为什么不让界面自己管选中态: RadioButton 的 IsChecked 一旦只由"用户点击"驱动,
-    ///   代码里改 <see cref="Tab"/>(比如"点未读角标跳到回复页")就不会反映到界面上 ——
-    ///   表现为"内容已经是回复列表, 高亮的还是聊天列表"。
-    ///   绑成 TwoWay 之后 VM 是唯一数据源, 两边不会再各说各话。
-    /// ★ setter 只认 true: 分组切换时 WPF 会把另一颗置 false, 那一下不该触发任何动作。
+    /// 为什么不让界面自己管选中态: RadioButton 的 IsChecked 一旦只由"用户点击"驱动,
+    /// 代码里改 <see cref="Tab"/>(比如"点未读角标跳到回复页")就不会反映到界面上 ——
+    /// 表现为"内容已经是回复列表, 高亮的还是聊天列表"。
+    /// 绑成 TwoWay 之后 VM 是唯一数据源, 两边不会再各说各话。
+    /// setter 只认 true: 分组切换时 WPF 会把另一颗置 false, 那一下不该触发任何动作。
     /// </summary>
     public bool TabIsChat
     {
@@ -227,9 +226,9 @@ public class MessagesViewModel : ObservableObject
             if (!SetProperty(ref _current, value)) return;
             OnPropertyChanged(nameof(HasCurrent));
             OnPropertyChanged(nameof(CurrentTitle));
-            // ★ CanType 也要跟着通知: 输入框与图片按钮的 IsEnabled 绑的是它 ——
-            //   漏掉的话"选中会话之后输入框仍然禁用"(用户报的"输入框无法点击")。
-            //   表情按钮绑 HasCurrent 同理, 那条已经通知了。
+            // CanType 也要跟着通知: 输入框与图片按钮的 IsEnabled 绑的是它 ——
+            // 漏掉的话选中会话之后输入框仍然禁用(输入框无法点击)。
+            // 表情按钮绑 HasCurrent 同理, 那条已经通知了。
             OnPropertyChanged(nameof(CanSend));
             OnPropertyChanged(nameof(CanType));
             OnPropertyChanged(nameof(PeerName));
@@ -253,7 +252,7 @@ public class MessagesViewModel : ObservableObject
         }
     }
 
-    /// <summary>右栏消息流骨架(2026-12-13): 正在拉这个会话的消息、而且一条都还没有。</summary>
+    /// <summary>右栏消息流骨架: 正在拉这个会话的消息、而且一条都还没有。</summary>
     public bool ShowThreadSkeleton => SkeletonPolicy.ShouldShow(ThreadLoading, Messages.Count);
     public string ThreadError { get => _threadError; private set => SetProperty(ref _threadError, value); }
 
@@ -293,8 +292,8 @@ public class MessagesViewModel : ObservableObject
         set
         {
             if (!SetProperty(ref _emojiPanelOpen, value)) return;
-            // ★ 2026-11-28: 面板数据改用 Svc.CommentEmotes 单例缓存(与评论区共用一份)。
-            //   同一个接口(business=reply)、同一份解析, 以前私信自己再拉一遍纯属重复。
+            // 面板数据用 Svc.CommentEmotes 单例缓存(与评论区共用一份):
+            // 同一个接口(business=reply)、同一份解析, 私信不必再单独拉一遍。
             if (value) _ = Svc.CommentEmotes.EnsureLoadedAsync();
         }
     }
@@ -304,7 +303,7 @@ public class MessagesViewModel : ObservableObject
 
     /// <summary>
     /// 表情包分组(面板按包横向分组显示)。
-    /// ★ 直接暴露单例服务里的那个集合实例: 绑一次 ItemsSource 就够, 之后增删由集合通知驱动。
+    /// 直接暴露单例服务里的那个集合实例: 绑一次 ItemsSource 就够, 之后增删由集合通知驱动。
     /// </summary>
     public ObservableCollection<MsgEmotePackage> EmotePackages => Svc.CommentEmotes.Packages;
 
@@ -337,9 +336,9 @@ public class MessagesViewModel : ObservableObject
         var sessionsTask = Svc.Api.GetMsgSessionsAsync();
         var unreadTask = Svc.Api.GetMsgUnreadAsync();
         var profileTask = LoadMyProfileAsync();
-        // ★ 2026-12-04 修"第一次进入私信页卡顿": 表情面板不要在首屏同一拍去拉。
-        //   它会在返回后触发一轮"缺表情消息补全 + 气泡重建", 和首屏渲染撞在一起就是明显卡顿。
-        //   这里延到 ApplicationIdle(首屏画完)再拉; 补全本身也分帧进行(见 FillMissingEmotes)。
+        // 表情面板不要在首屏同一拍去拉:
+        // 它会在返回后触发一轮"缺表情消息补全 + 气泡重建", 和首屏渲染撞在一起就是明显卡顿。
+        // 这里延到 ApplicationIdle(首屏画完)再拉; 补全本身也分帧进行(见 FillMissingEmotes)。
         var warmupDispatcher = System.Windows.Application.Current?.Dispatcher;
         if (warmupDispatcher != null)
             _ = warmupDispatcher.BeginInvoke(
@@ -358,8 +357,8 @@ public class MessagesViewModel : ObservableObject
 
             // 重建列表时尽量保持"原来打开的那个会话"还开着, 而不是粗暴跳回第一个
             var keepId = _current?.TalkerId ?? 0;
-            // ★ 外部入口(UP 主页「私信」): 指定的会话优先。先把 pending 存成快照,
-            //   下面 Sessions.Clear / 重建期间不会被改动。
+            // 外部入口(UP 主页「私信」): 指定的会话优先。先把 pending 存成快照,
+            // 下面 Sessions.Clear / 重建期间不会被改动。
             var pendingId = _pendingTalkerId;
             var pendingName = _pendingTalkerName;
             var pendingFace = _pendingTalkerFace;
@@ -367,8 +366,8 @@ public class MessagesViewModel : ObservableObject
             Sessions.Clear();
             foreach (var s in sessions.OrderByDescending(x => x.TimeText)) Sessions.Add(s);
 
-            // ★ 指定的会话可能还没在列表里(从未聊过): 造一条占位插到最前,
-            //   不能被下面的"默认选第一个会话"覆盖掉。
+            // 指定的会话可能还没在列表里(从未聊过): 造一条占位插到最前,
+            // 不能被下面的"默认选第一个会话"覆盖掉。
             MsgSession? pending = null;
             if (pendingId > 0)
                 pending = Sessions.FirstOrDefault(s => s.TalkerId == pendingId)
@@ -392,9 +391,9 @@ public class MessagesViewModel : ObservableObject
         {
             Loading = false;
 
-            // ★ 两个附属请求放在 finally 里等: 上面几条 return 分支会让它们变成
-            //   "没人观察的任务"(异常被吞掉、角标也永远不更新)。它们自己内部已经
-            //   try/catch 过, 失败只是没有角标, 不影响主列表。
+            // 两个附属请求放在 finally 里等: 上面几条 return 分支会让它们变成
+            // "没人观察的任务"(异常被吞掉、角标也永远不更新)。它们自己内部已经
+            // try/catch 过, 失败只是没有角标, 不影响主列表。
             try
             {
                 _unread = await unreadTask;
@@ -442,10 +441,10 @@ public class MessagesViewModel : ObservableObject
     /// <summary>
     /// 外部入口(UP 主页「私信」): 打开与指定 UP 的私信会话。
     ///
-    /// ★ 会话可能还不在列表里(从未聊过) —— 那就先造一条占位会话插到最前面,
-    ///   打开后照常拉历史; 没有历史会显示"还没有聊过, 发条消息打个招呼吧"。
-    /// ★ 会话列表还没加载过时不要凭空塞(稍后的 LoadAsync 会 Sessions.Clear 覆盖),
-    ///   改记到 _pendingTalkerId, 交给 LoadAsync 填充完会话后选中目标。
+    /// 会话可能还不在列表里(从未聊过) —— 那就先造一条占位会话插到最前面,
+    /// 打开后照常拉历史; 没有历史会显示"还没有聊过, 发条消息打个招呼吧"。
+    /// 会话列表还没加载过时不要凭空塞(稍后的 LoadAsync 会 Sessions.Clear 覆盖),
+    /// 改记到 _pendingTalkerId, 交给 LoadAsync 填充完会话后选中目标。
     /// </summary>
     public async Task OpenConversationAsync(long mid, string name = "", string face = "")
     {
@@ -528,7 +527,7 @@ public class MessagesViewModel : ObservableObject
         await feed.EnsureLoadedAsync();
 
         // 进入某个 Tab 即视为"看过了": 本地把对应角标清零。
-        // ★ 不清服务端 —— 官方消息中心也是打开即本地清零, 下次刷新时以服务端为准。
+        // 不清服务端 —— 官方消息中心也是打开即本地清零, 下次刷新时以服务端为准。
         switch (_tab)
         {
             case MsgTab.Reply: _unread.Reply = 0; break;
@@ -561,8 +560,8 @@ public class MessagesViewModel : ObservableObject
     /// <summary>当前正在加载的那个会话</summary>
     private MsgSession? _loadingThread;
 
-    // ★ 外部入口(UP 主页「私信」)指定要打开的会话: 会话列表还没加载好时先记下来,
-    //   等 LoadAsync 拉完会话再选中它 —— 否则会被"默认选第一个会话"覆盖掉。
+    // 外部入口(UP 主页「私信」)指定要打开的会话: 会话列表还没加载好时先记下来,
+    // 等 LoadAsync 拉完会话再选中它 —— 否则会被"默认选第一个会话"覆盖掉。
     private long _pendingTalkerId;
     private string _pendingTalkerName = "";
     private string _pendingTalkerFace = "";
@@ -571,7 +570,7 @@ public class MessagesViewModel : ObservableObject
     /// 加载某个会话的私信内容。
     ///
     /// 这里用"最新一次请求说了算"的写法, 而不是"正在加载就直接 return" ——
-    /// 后者会把加载期间的点击**静默丢掉**: 首次进入时那条请求往往最慢, 用户这时点别的会话,
+    /// 后者会把加载期间的点击静默丢掉: 首次进入时那条请求往往最慢, 用户这时点别的会话,
     /// 看到的就是"点了没反应"。现在改成记下最后点的那个, 等当前这次跑完立刻补上。
     /// </summary>
     public async Task LoadThreadAsync(MsgSession? session)
@@ -623,8 +622,8 @@ public class MessagesViewModel : ObservableObject
                 ThreadError = err ?? "私信内容加载失败";
                 return;
             }
-            // ★ 2026-12-04 修"第一次进私信页卡顿": 消息气泡是 RichTextBox, 一次性 Add 三十条
-            //   会让同一帧里建三十棵富文本树。先算好分组, 再分批入列、每批让一帧, 把建树摊开。
+            // 消息气泡是 RichTextBox, 一次性 Add 三十条
+            // 会让同一帧里建三十棵富文本树。先算好分组, 再分批入列、每批让一帧, 把建树摊开。
             MarkGroups(items);
             var added = 0;
             foreach (var m in items)
@@ -632,7 +631,7 @@ public class MessagesViewModel : ObservableObject
                 Messages.Add(m);
                 if (++added % 8 == 0) await YieldBackgroundAsync();
             }
-            // ★ 服务端 e_infos 会漏掉"我自己发的"表情 —— 用本地面板补上(见 AttachEmotes)
+            // 服务端 e_infos 会漏掉"我自己发的"表情 —— 用本地面板补上(见 AttachEmotes)
             FillMissingEmotes();
             if (Messages.Count == 0) ThreadError = "还没有聊过, 发条消息打个招呼吧";
 
@@ -660,20 +659,20 @@ public class MessagesViewModel : ObservableObject
     /// <summary>
     /// 计算"哪些消息要显示头像"(微信式分组)。
     ///
-    /// ★ 规则: 同一个人连续发的消息, 只在**第一条**显示头像 + 昵称;
-    ///   换人(或中间夹了系统提示)就重新开一组。系统提示永远不显示头像。
-    /// ★ 单独抽出来是因为"发完消息追加一条"之后也要重算末尾这一组 ——
-    ///   否则刚发的第二条还会带着头像, 和上面那几条不一样。
+    /// 规则: 同一个人连续发的消息, 只在第一条显示头像 + 昵称;
+    /// 换人(或中间夹了系统提示)就重新开一组。系统提示永远不显示头像。
+    /// 单独抽出来是因为"发完消息追加一条"之后也要重算末尾这一组 ——
+    /// 否则刚发的第二条还会带着头像, 和上面那几条不一样。
     /// </summary>
     private void MarkGroups() => MarkGroups(Messages);
 
-    /// <summary>在**入列前**按顺序算好 ShowHeader(批量加消息时不至于先渲染错分组)。</summary>
+    /// <summary>在入列前按顺序算好 ShowHeader(批量加消息时不至于先渲染错分组)。</summary>
     private static void MarkGroups(IEnumerable<MsgItem> items)
     {
-        // ★ 分组键用"IsMine ? 0 : SenderUid"而不是裸 SenderUid:
-        //   自己发的消息里, 服务端回来的带真实 mid, 乐观追加的那条填的是 MyMid
-        //   (取不到时是 -1) —— 直接用 SenderUid 会让"刚发的这条"另起一组,
-        //   界面上表现为自己连着发的两句之间突然又冒出一次头像。
+        // 分组键用"IsMine ? 0 : SenderUid"而不是裸 SenderUid:
+        // 自己发的消息里, 服务端回来的带真实 mid, 乐观追加的那条填的是 MyMid
+        // (取不到时是 -1) —— 直接用 SenderUid 会让"刚发的这条"另起一组,
+        // 界面上表现为自己连着发的两句之间突然又冒出一次头像。
         long prevKey = long.MinValue;
         foreach (var m in items)
         {
@@ -733,8 +732,8 @@ public class MessagesViewModel : ObservableObject
 
     /// <summary>
     /// 是否显示"查看更早的消息"入口。
-    /// ★ 必须同时满足"有会话 + 有消息 + 还没翻到头" —— 空会话上挂一个"查看更早"是没意义的,
-    ///   点了也只会静默返回, 用户会以为按钮坏了。
+    /// 必须同时满足"有会话 + 有消息 + 还没翻到头" —— 空会话上挂一个"查看更早"是没意义的,
+    /// 点了也只会静默返回, 用户会以为按钮坏了。
     /// </summary>
     public bool HasMoreHistory
         => _current != null && Messages.Count > 0 && !_noMoreHistory;
@@ -783,7 +782,7 @@ public class MessagesViewModel : ObservableObject
             session.Preview = MsgContentParser.ToPreview(text);
             session.TimeText = DateTime.Now.ToString("MM-dd HH:mm");
             Draft = "";
-            // ★ 表情面板保持展开: 用户常常要连发几个表情, 每发一条就收起来会让人反复点开。
+            // 表情面板保持展开: 用户常常要连发几个表情, 每发一条就收起来会让人反复点开。
         }
         finally
         {
@@ -794,7 +793,7 @@ public class MessagesViewModel : ObservableObject
 
     /// <summary>
     /// 上传并发送一张图片。
-    /// ★ 选完就发, 不做二次确认 —— 微信也是这个流程; 多一步确认只会让发图变慢。
+    /// 选完就发, 不做二次确认 —— 微信也是这个流程; 多一步确认只会让发图变慢。
     /// </summary>
     public async Task SendImageAsync(string filePath)
     {
@@ -869,11 +868,10 @@ public class MessagesViewModel : ObservableObject
     /// <summary>
     /// 给一条消息挂上它用到的表情(乐观追加时用; 加载完历史后也用它补全)。
     ///
-    /// ★★★ 2026-11-28 修"切页面回来表情变文字": 服务端 `data.e_infos` **经常漏掉
-    ///   "我自己发的"表情**(拉 50 个会话核对: 对方发的表情基本都在, 我发的经常整条 e_infos
-    ///   都是 null)。漏掉的那些这里用**本地表情面板**补 —— 面板覆盖 362 个常用短代码,
-    ///   与私信是同一个接口, 图地址完全一致。
-    /// ★ 只从真实表里查(面板), **不凭"正文里有方括号"造表情**: 用户可能真在写 `[0]`、`[待办]`。
+    /// 服务端 `data.e_infos` 经常漏掉"我自己发的"表情(对方发的表情基本都在, 我发的经常整条 e_infos
+    /// 都是 null), 切页面回来表情就变成文字。漏掉的那些这里用本地表情面板补 ——
+    /// 面板覆盖 362 个常用短代码, 与私信是同一个接口, 图地址完全一致。
+    /// 只从真实表里查(面板), 不凭"正文里有方括号"造表情: 用户可能真在写 `[0]`、`[待办]`。
     /// </summary>
     private bool AttachEmotes(MsgItem item)
     {
@@ -896,11 +894,11 @@ public class MessagesViewModel : ObservableObject
     /// <summary>
     /// 面板到位后, 把当前会话里"缺表情"的消息补一遍。
     ///
-    /// ★ 面板是懒加载的: 私信历史往往先回来、面板后到。没这一步的话,
-    ///   "先打开私信页、再点表情按钮"这条路上, 已经显示成短代码的那些消息永远不会变成图。
-    /// ★★ 2026-12-04 改成分帧补: 每条消息补完表情都会让它的气泡重建(FlowDocument),
-    ///   一次性补几十条会在 UI 线程上排一大摞, 表现就是"刚进私信页卡一下"。
-    ///   这里每补一条就 Background 让一帧, 把重建摊到多帧里。
+    /// 面板是懒加载的: 私信历史往往先回来、面板后到。没这一步的话,
+    /// "先打开私信页、再点表情按钮"这条路上, 已经显示成短代码的那些消息永远不会变成图。
+    /// 分帧补: 每条消息补完表情都会让它的气泡重建(FlowDocument),
+    /// 一次性补几十条会在 UI 线程上排一大摞, 表现就是"刚进私信页卡一下"。
+    /// 这里每补一条就 Background 让一帧, 把重建摊到多帧里。
     /// </summary>
     private async void FillMissingEmotes()
     {
@@ -936,8 +934,8 @@ public class MessagesViewModel : ObservableObject
 
     /// <summary>
     /// 解除对单例服务的订阅(页面/VM 被真正丢弃时调)。
-    /// ★ 主窗口的页面实例是长期缓存的, 正常不会走到这里; 但探针、以及将来"重建 VM"的改动
-    ///   一旦忘了退订, 单例就会把旧 VM(连同整份消息列表)永久钉在内存里。
+    /// 主窗口的页面实例是长期缓存的, 正常不会走到这里; 但将来"重建 VM"的改动
+    /// 一旦忘了退订, 单例就会把旧 VM(连同整份消息列表)永久钉在内存里。
     /// </summary>
     public void Detach()
         => Svc.CommentEmotes.Changed -= OnEmoteServiceChanged;

@@ -20,7 +20,7 @@ public partial class SettingsPage : UserControl
     /// <summary>
     /// 顶部吸顶行(胶囊 + 搜索)的折叠吸顶。算法抽在 <see cref="StickyPin"/>(收藏页/历史页共用同一份),
     /// 构造时就要建好 —— 它从行的 XAML Margin 里取水平边距与初始自然顶边。
-    /// ★ 2026-11-28 起挂的是**整行**(StickyRow) 而不是胶囊: 搜索圆和胶囊一起吸顶,
+    /// 挂的是整行(StickyRow)而不是胶囊: 搜索圆和胶囊一起吸顶,
     ///   两者必须同步位移, 否则展开的输入框会和胶囊错位。
     /// </summary>
     private readonly StickyPin _sticky;
@@ -35,7 +35,7 @@ public partial class SettingsPage : UserControl
     /// <summary>缩放滑杆是否正在被拖动(拖动中只更新文字, 松手才提交)</summary>
     private bool _uiScaleDragging;
     // 委托实例存成字段: AddHandler/RemoveHandler 必须拿到同一个委托才能可靠摘除。
-    // ★ 在构造函数里赋值(不能写在字段初始值设定项里 —— C# 不允许它引用实例方法)。
+    // 在构造函数里赋值(不能写在字段初始值设定项里 —— C# 不允许它引用实例方法)。
     private readonly DragStartedEventHandler _uiScaleDragStarted;
     private readonly DragCompletedEventHandler _uiScaleDragCompleted;
 
@@ -64,13 +64,13 @@ public partial class SettingsPage : UserControl
         {
             _subscribed = true;
             _vm.PropertyChanged += OnVmPropertyChanged;
-            // 设置项搜索(2026-11-28): 结果卡片点一行 / 回车 → VM 只负责切 Tab,
+            // 设置项搜索: 结果卡片点一行 / 回车 → VM 只负责切 Tab,
             // "滚到那一行 + 高亮"必须由页面做(它才拿得到可视树)。
             _vm.LocateRequested += OnLocateRequested;
             // 调色盘拖动起止: 拖的时候跳过全窗口可视树重解析, 松手补一次
             // (理由见 SettingsViewModel.AccentPickerColor 上的说明)
             //
-            // ★ 2026-10-03 重做后调色盘在"通用"Tab 的模板里, 切 Tab 会整个换掉可视树,
+            // 调色盘在"通用"Tab 的模板里, 切 Tab 会整个换掉可视树,
             //   所以每次 TabIndex 变化后要重新找一次 Palette 实例(见 OnVmPropertyChanged)。
         }
         _ = LoadAvatarAsync(_vm.UserFace);
@@ -82,18 +82,18 @@ public partial class SettingsPage : UserControl
     }
 
     /// <summary>
-    /// Tab 胶囊吸顶(2026-11-14 用户要求"只折叠吸顶胶囊, 且不要改变胶囊的大小"):
-    /// 胶囊是滚动内容里的**唯一实例**, 滚动多少就用 TranslateTransform 反向抵消多少 ——
+    /// Tab 胶囊吸顶(只折叠吸顶胶囊, 不改变胶囊大小):
+    /// 胶囊是滚动内容里的唯一实例, 滚动多少就用 TranslateTransform 反向抵消多少 ——
     /// 视觉上先跟着内容一起上滑, 到距顶端 8px 处钉住; 大标题照常滚走。
-    /// ★ 只改 RenderTransform, 不碰布局: 每帧不触发测量/排版。实现在 <see cref="StickyPin"/>。
+    /// 只改 RenderTransform, 不碰布局: 每帧不触发测量/排版。实现在 <see cref="StickyPin"/>。
     /// </summary>
     private void OnSettingsScrollChanged(object sender, ScrollChangedEventArgs e) => _sticky.Update();
 
-    // ==================== 设置项搜索(2026-11-28) ====================
+    // ==================== 设置项搜索 ====================
 
     /// <summary>
     /// 搜索框里按回车 = 跳到第一条命中(结果卡片里每行也可以直接点)。
-    /// ★ 用 PreviewKeyDown: 单行 TextBox 不处理 Enter, 但 TabSearchBox 内部的 TextBox
+    /// 用 PreviewKeyDown: 单行 TextBox 不处理 Enter, 但 TabSearchBox 内部的 TextBox
     ///   会把 KeyDown 冒泡出来 —— 挂在这里两条路都能收到。
     /// </summary>
     private void OnSearchKeyDown(object sender, KeyEventArgs e)
@@ -104,7 +104,7 @@ public partial class SettingsPage : UserControl
 
     /// <summary>
     /// 把某条命中项滚到视野里并高亮一下。
-    /// ★ 必须等一帧: VM 刚改 TabIndex, ContentControl 换模板发生在绑定通知之后,
+    /// 必须等一帧: VM 刚改 TabIndex, ContentControl 换模板发生在绑定通知之后,
     ///   当场找可视树拿到的是**上一个 Tab** 的行(与 HookPalette 同一个时机, 用 Loaded 优先级)。
     /// </summary>
     private void OnLocateRequested(SettingsSearchEntry hit)
@@ -128,9 +128,9 @@ public partial class SettingsPage : UserControl
 
     /// <summary>
     /// 按行的标题找到"行容器"。
-    /// ★ 只在 <see cref="TabContent"/> 的子树里找: 右上角结果卡片里也有同样的标题文字,
+    /// 只在 <see cref="TabContent"/> 的子树里找: 右上角结果卡片里也有同样的标题文字,
     ///   从页面根找会命中浮层里的那一份。
-    /// ★ 行容器 = 最近的、Style 是 SettingsRowStyle 的 Panel: 绝大多数行是 Grid,
+    /// 行容器 = 最近的、Style 是 SettingsRowStyle 的 Panel: 绝大多数行是 Grid,
     ///   少数竖排行是 StackPanel(主题色 / 界面字体 / 弹幕外观…), 两种都覆盖。
     /// </summary>
     private Panel? FindSettingsRow(string title)
@@ -162,7 +162,7 @@ public partial class SettingsPage : UserControl
     /// 正好被吸顶的胶囊盖住 —— 用户会以为"跳过去什么都没有"。
     /// 这里留出 "胶囊钉住后的下沿 + 一点呼吸空间" 当目标位置。
     ///
-    /// ★ 先回顶再量: 切 Tab 前可能停在很靠下的位置, 而 ScrollViewer 在内容变短时会把
+    /// 先回顶再量: 切 Tab 前可能停在很靠下的位置, 而 ScrollViewer 在内容变短时会把
     ///   偏移夹回去 —— 直接拿"旧偏移 + 视口内 y"叠加会算歪(两个基准不是同一个)。
     ///   回顶与跳转发生在同一帧里, 用户看不到中间的闪烁。
     /// </summary>
@@ -185,16 +185,14 @@ public partial class SettingsPage : UserControl
 
     /// <summary>
     /// 高亮一下命中的行: 在 <see cref="HighlightLayer"/> 上画一条强调色色带,
-    /// 先**保持 0.9 秒**, 再在 2.1 秒里淡出(合计约 3 秒)。
+    /// 先保持 0.9 秒, 再在 2.1 秒里淡出(合计约 3 秒)。
     ///
-    /// ★ 2026-11-28(用户要求"略微调大提示颜色范围"): 不再直接改行的 Background。
-    ///   行元素只有内容框那么大 —— 行间距(SettingsRowStyle 的 Margin 14)和卡片内边距(26)
-    ///   都盖不到, 看起来是"一小块"而不是"这一条"。这里按行的**外边距盒**铺满卡片内宽:
-    ///   上下各吃掉一半行间距、左右铺到卡片内边, 视觉上是一条完整的色带。
-    /// ★ 画在内容流里的浮层而不是改行底色: 随内容一起滚动, 也被 ScrollViewer 正确裁剪。
-    /// ★ 2026-11-28(用户要求"高亮时间变长一些"): 原来是 1.1 秒一路淡出, 跳过去时
-    ///   视线还没落到目标上颜色就没了。现在分成"保持 + 淡出"两段, 合计约 3 秒 ——
-    ///   保持段让用户看清"跳到这里了", 淡出段再慢慢退场, 不显得突兀。
+    /// 不直接改行的 Background: 行元素只有内容框那么大 —— 行间距(SettingsRowStyle 的
+    ///   Margin 14)和卡片内边距(26)都盖不到, 看起来是"一小块"而不是"这一条"。
+    ///   这里按行的外边距盒铺满卡片内宽: 上下各吃掉一半行间距、左右铺到卡片内边,
+    ///   视觉上是一条完整的色带。
+    /// 画在内容流里的浮层而不是改行底色: 随内容一起滚动, 也被 ScrollViewer 正确裁剪。
+    /// 分成"保持 + 淡出"两段: 保持段让人看清"跳到这里了", 淡出段再慢慢退场, 不显得突兀。
     /// </summary>
     private void FlashRow(Panel row)
     {
@@ -223,7 +221,7 @@ public partial class SettingsPage : UserControl
 
         // 保持段用 BeginTime 实现: 这段时间里 Fill 仍是上面那个不透明的强调色,
         // 到点才开始淡出 —— 比"一路慢慢淡"更容易被注意到。
-        // ★ 淡出用 QuadraticEase/EaseInOut 而不是 CubicEase/EaseOut: EaseOut 在头 20%
+        // 淡出用 QuadraticEase/EaseInOut 而不是 CubicEase/EaseOut: EaseOut 在头 20%
         //   就把颜色掉掉大半(实测 1.3s 时 alpha 已从 54 掉到 10), 看起来像"突然没了";
         //   EaseInOut 前后都缓, 中间匀速, 三秒的过程才读得出"慢慢退场"。
         var fade = new ColorAnimation(
@@ -233,7 +231,7 @@ public partial class SettingsPage : UserControl
             BeginTime = HighlightHoldDuration,
             EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut },
         };
-        // ★ 只撤"这一笔": 连续跳两条时上一条的 Completed 会晚于新一次 FlashRow 到来,
+        // 只撤"这一笔": 连续跳两条时上一条的 Completed 会晚于新一次 FlashRow 到来,
         //   不判身份的话它会把新色带提前清掉(表现为第二条只闪一下就没颜色)。
         fade.Completed += (_, _) =>
         {
@@ -256,8 +254,8 @@ public partial class SettingsPage : UserControl
     ///     (卡片首/末行只扩到卡片内边距为止, 不糊到卡片外面);
     ///   · 左右: 卡片的内容区(扣掉卡片 Padding), 再向两侧各扩
     ///     <see cref="HighlightHorizontalBleed"/> —— 探进卡片内边距里, 色带读起来才是
-    ///     "这一整条"而不是"文字那一块"(2026-11-28 用户要求"左右扩展一些");
-    ///     但**不越过卡片本身**(含圆角), 否则会在卡片外面露出一截方块。
+    ///     "这一整条"而不是"文字那一块";
+    ///     但不越过卡片本身(含圆角), 否则会在卡片外面露出一截方块。
     /// </summary>
     private (double X, double Y, double W, double H) MeasureHighlightBand(Panel row)
     {
@@ -305,7 +303,7 @@ public partial class SettingsPage : UserControl
 
     /// <summary>
     /// 色带左右各向卡片内边距里探多少(逻辑像素)。
-    /// ★ 不要取到和卡片内边距一样大(26): 那样色带会贴着卡片圆角边缘, 视觉上和卡片"融为一体",
+    /// 不要取到和卡片内边距一样大(26): 那样色带会贴着卡片圆角边缘, 视觉上和卡片"融为一体",
     ///   反而看不出高亮。12 是"明显更宽、又还留一圈卡片底色"的折中。
     /// </summary>
     private const double HighlightHorizontalBleed = 12;
@@ -347,11 +345,11 @@ public partial class SettingsPage : UserControl
 
     // ==================== 软件缩放滑杆: 拖动只预览, 松手才提交 ====================
     //
-    // ★ 为什么不能直绑 UiScalePercent(2026-11-29 修"拖动精度难控"):
+    // 为什么不能直绑 UiScalePercent:
     //   软件缩放作用于整窗内容(含设置页), 每改一档就 ApplyAll ⇒ 整页重排、滑杆随缩放位移,
     //   鼠标下的滑块一路跑开。这里改成: 拖动中滑杆只写 VM 的 UiScaleDraft(文字提示), 松手
     //   (DragCompleted)/点轨道/键盘方向键时才调用 CommitUiScaleDrag 真正应用一次。
-    // ★ 模板切换会重建滑杆实例, 所以与 HookPalette 一样在每次 Tab 切换后重新挂。
+    // 模板切换会重建滑杆实例, 所以与 HookPalette 一样在每次 Tab 切换后重新挂。
 
     /// <summary>在当前「通用」Tab 模板里找软件缩放滑杆并挂上拖动/提交事件。</summary>
     private void HookUiScaleSlider()
@@ -379,7 +377,7 @@ public partial class SettingsPage : UserControl
 
     /// <summary>
     /// 找「通用」Tab 模板里的字体下拉并挂上 DropDownOpened。
-    /// ★ 全表枚举推迟到展开时(见 SettingsViewModel.EnsureAllFontOptions): 打开设置页
+    /// 全表枚举推迟到展开时(见 SettingsViewModel.EnsureAllFontOptions): 打开设置页
     ///   不再付"枚举全部系统字体"的上百毫秒; 模板切换会换实例, 与滑杆一样每次重新挂。
     /// </summary>
     private void HookFontCombo()
@@ -409,9 +407,9 @@ public partial class SettingsPage : UserControl
 
     /// <summary>
     /// 点轨道(IsMoveToPointEnabled)或键盘方向键改值时走这里: 非拖动状态直接提交一次。
-    /// ★ 拖动中会连发 ValueChanged, 那时只更新草稿(绑定已写), 绝不能提交 —— 否则又回到反复重排。
-    /// ★ 提交前先把草稿对齐到 NewValue: 不依赖绑定写源的先后顺序, 避免拿到上一拍的值。
-    /// ★★★ 只处理**用户直接操作**(点轨道 / 键盘)。切 Tab 时模板卸载会先把滑杆 Value 强制归零
+    /// 拖动中会连发 ValueChanged, 那时只更新草稿(绑定已写), 绝不能提交 —— 否则又回到反复重排。
+    /// 提交前先把草稿对齐到 NewValue: 不依赖绑定写源的先后顺序, 避免拿到上一拍的值。
+    /// 只处理用户直接操作(点轨道 / 键盘)。切 Tab 时模板卸载会先把滑杆 Value 强制归零
     ///   (100→10→0), 而事件处理器要到 Loaded 优先级的 HookUiScaleSlider 才摘除, 晚于这次变化;
     ///   若照单全收, 草稿会被夹到 80 并提交 —— 这正是"点任意 Tab 软件缩放变 80%"的根因。
     ///   判据见 <see cref="UiScale.IsSliderValueChangeFromUser"/>。
@@ -464,7 +462,7 @@ public partial class SettingsPage : UserControl
 
     /// <summary>
     /// 异步加载头像到圆形容器。
-    /// ★ 重做后头像在"数据管理"Tab 的 DataTemplate 里 —— 模板内的元素不是页面的字段,
+    /// 头像在"数据管理"Tab 的 DataTemplate 里 —— 模板内的元素不是页面的字段,
     ///   每次都要从可视树现找(找不到 = 该 Tab 未显示, 直接放弃; Tab 切回来时
     ///   PropertyChanged(TabIndex)/OnLoaded 会再触发一次)。
     /// </summary>

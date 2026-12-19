@@ -19,18 +19,16 @@ public enum StallRecoveryAction
 }
 
 /// <summary>
-/// "播放中途卡住"的自愈决策(2026-11-14 新增, issue #81)。
+/// "播放中途卡住"的自愈决策(issue #81)。
 ///
-/// ★ 为什么需要它:
-///   用户的原始报告是"长时间播放/听视频后卡在『正在缓冲』, 切一下听视频又好了"。
-///   排查结论: 真正卡住的是 LibVLC 那条 HTTP/fMP4 input(长连接被 CDN 静默掐断后
-///   读线程永久阻塞), 而播放器对"正在缓冲"**只弹遮罩、从不重建 input** ——
-///   所以只有用户手动切模式(内部是 `Stop()` + 新 `Media`)才能恢复。
-///   这个类就是把那套手动操作自动化: 位置冻结够久 → 重建一次 input。
+/// 为什么需要它: 长时间播放/听视频后可能卡在「正在缓冲」, 切一下听视频又好了。
+/// 根因是 LibVLC 那条 HTTP/fMP4 input 在长连接被 CDN 静默掐断后读线程永久阻塞,
+/// 而播放器对"正在缓冲"只弹遮罩、从不重建 input —— 只有手动切模式(内部是 `Stop()` +
+/// 新 `Media`)才能恢复。这个类就是把那套手动操作自动化: 位置冻结够久 → 重建一次 input。
 ///
-/// ★ 为什么是纯逻辑类: 阈值/退避/上限都是"看着心跳数字做决定", 与 WPF、LibVLC
-///   都无关。抽出来才能进单测(见 BiliDesk.Tests/StallRecoveryPolicyTests),
-///   也才不会和 seek 看门狗、提前 EOF 自救那两套状态机在前台代码里缠成一团。
+/// 为什么是纯逻辑类: 阈值/退避/上限都是"看着心跳数字做决定", 与 WPF、LibVLC
+/// 都无关。抽出来才能进单测(见 BiliDesk.Tests/StallRecoveryPolicyTests),
+/// 也才不会和 seek 看门狗、提前 EOF 自救那两套状态机在前台代码里缠成一团。
 ///
 /// 决策时间轴(全都是"位置冻结"的累计时长):
 ///   0s ─ 6s   什么都不做(正常抖动不该救)
@@ -39,7 +37,7 @@ public enum StallRecoveryAction
 ///   之后      按 8s / 15s / 25s 退避再试, 最多 3 次
 ///   仍失败    收手(GiveUp), 让 UI 给出「重试」入口, 不再无限转圈
 ///
-/// ★ 位置一旦推进就 <see cref="OnAdvance"/> 全部归零: 卡顿结束了, 重建预算也该还回去。
+/// 位置一旦推进就 <see cref="OnAdvance"/> 全部归零: 卡顿结束了, 重建预算也该还回去。
 /// </summary>
 public sealed class StallRecoveryPolicy
 {
@@ -90,9 +88,9 @@ public sealed class StallRecoveryPolicy
 
     /// <summary>位置不再冻结(暂停 / seek / 播完等): 只清"冻结起点", 保留重建预算与退避。</summary>
     /// <remarks>
-    /// ★ 为什么不能顺手 <see cref="Reset"/>: 重建后 LibVLC 会先进入 Opening/Buffering,
-    ///   那几秒位置本来就不动, 调用方会走这个分支。如果这里把预算也清了, 就会
-    ///   "重建 → 归零 → 再重建"无限循环 —— 正是 _seekRebuildTried 那条注释里踩过的坑。
+    /// 为什么不能顺手 <see cref="Reset"/>: 重建后 LibVLC 会先进入 Opening/Buffering,
+    /// 那几秒位置本来就不动, 调用方会走这个分支。如果这里把预算也清了, 就会
+    /// "重建 → 归零 → 再重建"无限循环 —— 正是 _seekRebuildTried 那条注释里踩过的坑。
     /// </remarks>
     public void OnUnfrozen() => _frozenSince = -1;
 

@@ -62,9 +62,9 @@ public partial class CommentSection : UserControl
     }
 
     /// <summary>
-    /// 只更新作者 mid(评论区要它才认得出 UP 本人), **不**清空列表、不重新加载。
-    /// ★ 正文加载完成后调: 那时评论往往已经按 articleId 加载好了, 再走一遍 SetTarget
-    ///   会把列表清空重载(用户看到"评论闪一下又没了")。
+    /// 只更新作者 mid(评论区要它才认得出 UP 本人), 不清空列表、不重新加载。
+    /// 正文加载完成后调: 那时评论往往已经按 articleId 加载好了, 再走一遍 SetTarget
+    /// 会把列表清空重载, 表现为"评论闪一下又没了"。
     /// </summary>
     public void UpdateUpperMid(long upperMid) => _vm.UpdateUpperMid(upperMid);
 
@@ -109,12 +109,12 @@ public partial class CommentSection : UserControl
     private void OnReplyBoxClick(object sender, MouseButtonEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is not CommentItem c) return;
-        // ★ 点在预览里的链接上: 那是"打开链接", 不是"看这条评论的全部回复"。
+        // 点在预览里的链接上: 那是"打开链接", 不是"看这条评论的全部回复"。
         if (VisualTreeUtil.FindAncestor<System.Windows.Documents.Hyperlink>(
                 e.OriginalSource as DependencyObject) != null)
             return;
-        // ★ 拖选正文后松手不算"点框": 预览里的 CommentText 是 RichTextBox, 可以拖选,
-        //   松手时也会走到这里。按下/松开的距离超过阈值就当"选完了", 不跳详情。
+        // 拖选正文后松手不算"点框": 预览里的 CommentText 是 RichTextBox, 可以拖选,
+        // 松手时也会走到这里。按下/松开的距离超过阈值就当"选完了", 不跳详情。
         if (_replyBoxPressPoint is { } down && e.GetPosition(this) is var up
             && (Math.Abs(up.X - down.X) > ReplyBoxClickTolerance
                 || Math.Abs(up.Y - down.Y) > ReplyBoxClickTolerance))
@@ -163,10 +163,10 @@ public partial class CommentSection : UserControl
     {
         if ((sender as FrameworkElement)?.DataContext is not CommentPicture pic) return;
 
-        // ★ 传**整条评论的所有图**: 打开后能在预览窗里左右翻。
-        //   图片 Border 的 DataContext 是 CommentPicture, 而"这条评论"挂在
-        //   包住它的 ItemsControl 上(三个模板里都是 {Binding Pictures}) ——
-        //   沿可视树往上找 DataContext 是 CommentItem 的那个 ItemsControl 即可。
+        // 传整条评论的所有图: 打开后能在预览窗里左右翻。
+        // 图片 Border 的 DataContext 是 CommentPicture, 而"这条评论"挂在
+        // 包住它的 ItemsControl 上(三个模板里都是 {Binding Pictures}) ——
+        // 沿可视树往上找 DataContext 是 CommentItem 的那个 ItemsControl 即可。
         var list = VisualTreeUtil.FindAncestor<ItemsControl>(
             sender as DependencyObject, ic => ic.DataContext is CommentItem);
         if (list?.DataContext is CommentItem c && c.Pictures.Count > 0)

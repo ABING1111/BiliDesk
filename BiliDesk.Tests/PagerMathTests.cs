@@ -5,10 +5,10 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 页码分页的两条换算(2026-11-19 收藏页改页码分页时抽出)。
+/// 页码分页的两条换算。
 ///
-/// ★ 这两个式子最容易在"总数为 0 / 零头 / 当前页越界"上写错, 而写错的表现是
-///   "最后一页永远点不到"或"第 1 页就显示成空", 都不是崩溃、很难靠肉眼发现。
+/// 这两个式子最容易在"总数为 0 / 零头 / 当前页越界"上写错, 而写错的表现是
+/// "最后一页永远点不到"或"第 1 页就显示成空", 都不是崩溃、很难靠肉眼发现。
 /// </summary>
 public class PagerMathTests
 {
@@ -51,11 +51,11 @@ public class PagerMathTests
 }
 
 /// <summary>
-/// 页码栏控件的契约(2026-11-19)。
+/// 页码栏控件的契约。
 ///
-/// ★ 为什么需要: Views/Controls/PagerBar 绑定的是宿主 VM, 而 WPF 的绑定是**运行期按名字**
-///   解析的 —— 属性改名/写错不会编译报错, 只会安静地"页码栏不显示"。这里把
-///   <see cref="IPagedViewModel"/> 的成员逐个摸一遍, 至少保证两个接入分页的 VM 都齐。
+/// 为什么需要: Views/Controls/PagerBar 绑定的是宿主 VM, 而 WPF 的绑定是运行期按名字
+/// 解析的 —— 属性改名/写错不会编译报错, 只会安静地"页码栏不显示"。这里把
+/// <see cref="IPagedViewModel"/> 的成员逐个摸一遍, 至少保证接入分页的 VM 都齐。
 /// </summary>
 public class PagedViewModelContractTests
 {

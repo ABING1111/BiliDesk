@@ -14,8 +14,7 @@ namespace BiliDesk.Services;
 
 /// <summary>
 /// 哔哩哔哩 API 客户端: 带浏览器 UA、Cookie、WBI 签名与风控降级逻辑。
-/// ★ 2026-11-07 由单文件拆成 17 个 partial 分片(纯移动、零逻辑改动),
-///   分片清单与动机见 ApiClient.Core.cs 头部说明。
+/// 本文件是 UP 主空间相关的 partial 分片, 分片清单与动机见 ApiClient.Core.cs 头部说明。
 /// </summary>
 public partial class ApiClient
 {
@@ -25,17 +24,13 @@ public partial class ApiClient
     ///   1. WBI 签名的 /x/space/wbi/acc/info (昵称/头像/签名/等级, 信息最全)
     ///   2. 公开的 /x/web-interface/card (网页卡片悬浮预览接口, 风控宽松, 附带粉丝/投稿数/获赞数/大会员)
     ///   3. 旧版 /x/space/acc/info
-    /// 全部失败才返回 ok=false。★ 2026-10-01 由裸 <c>Task&lt;SpaceInfo?&gt;</c> 改为 (ok, err, data):
-    /// 三个降级接口的 code 原本全被丢掉了, 调用方只知道"没取到", 排查风控时无从下手。
+    /// 全部失败才返回 ok=false。返回 (ok, err, data) 以便排查风控: 三个降级接口的 code 不能丢。
     ///
-    /// ★★ 2026-11-08 修两处数据问题(与 UP 主主页顶部改版一起):
-    ///   ① 原来走通第 1 条就**直接 return**, 而 acc/info 里没有粉丝/关注/投稿数 ——
-    ///      于是主页经常显示"0 粉丝 0 关注";
-    ///   ② 第 2 条里 `card.following` 实际是**布尔值**(当前登录用户是否关注了 TA),
-    ///      被当成"关注数"取出来只会是 0/1。
-    ///   现在固定并行拉 acc/info + card + /x/relation/stat 后合并:
-    ///     · 关注数/粉丝数 → relation/stat(权威且不需要签名);
-    ///     · 获赞数/投稿数/大会员 → card(archive_count / like_num / vip.label)。
+    /// 固定并行拉 acc/info + card + /x/relation/stat 后合并:
+    ///   · 关注数/粉丝数 → relation/stat(权威且不需要签名);
+    ///   · 获赞数/投稿数/大会员 → card(archive_count / like_num / vip.label)。
+    /// 注意 acc/info 里没有粉丝/关注/投稿数, 不能走通它就直接返回;
+    /// card 里的 `card.following` 是布尔值(当前登录用户是否关注 TA), 不是关注数。
     /// </summary>
     public async Task<(bool ok, string? err, SpaceInfo? data)> GetSpaceInfoAsync(long mid)
     {
@@ -85,9 +80,9 @@ public partial class ApiClient
             }
 
             // ---------- 资料主体: acc/info → card → 旧接口 ----------
-            // ★ 等级的唯一稳定来源是 card.level_info.current_level:
-            //   wbi/acc/info 经常被风控(-352)或返回的 level 为 0, 而 card 一直带等级。
-            //   先把它单独取出来, 后面无论资料主体来自哪个接口都用它兜底(见 2026-11-13 修"等级一直为 0")。
+            // 等级的唯一稳定来源是 card.level_info.current_level:
+            // wbi/acc/info 经常被风控(-352)或返回的 level 为 0, 而 card 一直带等级。
+            // 先单独取出来, 后面无论资料主体来自哪个接口都用它兜底。
             var cardLevel = 0;
             if (cardEl is JsonElement levelCard && levelCard.TryGetProperty("level_info", out var cardLevelEl))
                 cardLevel = (int)GetLongLoose(cardLevelEl, "current_level");
@@ -102,7 +97,7 @@ public partial class ApiClient
                     Face = UrlUtil.Normalize(GetStr(d, "face")),
                     Sign = GetStr(d, "sign"),
                     Mid = mid,
-                    // ★ 用 Loose: 等级可能是字符串("6"), 只认数字会静默读成 0
+                    // 用 Loose: 等级可能是字符串("6"), 只认数字会静默读成 0
                     Level = (int)GetLongLoose(d, "level")
                 };
                 ParseVip(d, ref vipLabel, ref vipColor);
@@ -142,8 +137,7 @@ public partial class ApiClient
             if (info == null)
                 return (false, "三个空间接口都取不到该 UP 主的信息(可能是 mid 不存在或被风控)", null);
 
-            // ★ 等级兜底(2026-11-13 修"UP 主页等级一直为 0"):
-            //   wbi/acc/info 即使 code=0, level 也可能缺失/为 0; card 的等级是稳定的。
+            // 等级兜底: wbi/acc/info 即使 code=0, level 也可能缺失/为 0; card 的等级是稳定的。
             if (info.Level <= 0 && cardLevel > 0) info.Level = cardLevel;
 
             info.Follower = follower;
@@ -162,12 +156,12 @@ public partial class ApiClient
     }
 
     /// <summary>
-    /// 播放器信息栏的 UP 主统计: 粉丝数 + 总获赞数(2026-12-13 用户要求, 替代原来的「UP 主 mid」)。
+    /// 播放器信息栏的 UP 主统计: 粉丝数 + 总获赞数。
     ///
-    /// ★ 只打 <c>/x/web-interface/card</c> 一次: 它同时下发 <c>follower</c> 与 <c>like_num</c>,
-    ///   风控也比 wbi/acc/info 宽松(见 <see cref="GetSpaceInfoAsync"/> 的三路说明)。
-    ///   播放器每换一条视频就要问一次, 没必要像主页那样并三路、只要这两个数字。
-    /// ★ 失败不抛: 粉丝/获赞只是信息栏的装饰, 拿不到就留空(调用方静默处理)。
+    /// 只打 <c>/x/web-interface/card</c> 一次: 它同时下发 <c>follower</c> 与 <c>like_num</c>,
+    /// 风控也比 wbi/acc/info 宽松(见 <see cref="GetSpaceInfoAsync"/> 的三路说明)。
+    /// 播放器每换一条视频就要问一次, 没必要像主页那样并三路、只要这两个数字。
+    /// 失败不抛: 粉丝/获赞只是信息栏的装饰, 拿不到就留空(调用方静默处理)。
     /// </summary>
     public async Task<(bool ok, string? err, long follower, long likes)> GetUpCardStatsAsync(long mid)
     {
@@ -209,28 +203,21 @@ public partial class ApiClient
     /// 获取 UP 主空间视频列表。
     /// 优先 arc/search(WBI 签名); 被风控(-403/-352)时降级到公开的 recArchivesByKeywords。
     ///
-    /// ★★ 2026-11-06 新增返回 **total**(权威总条数):
-    ///   调用方原来用 "本页返回条数 &lt; 30 ⇒ 到底了" 判断, 而这个判据**不成立** ——
-    ///   ① 降级接口 recArchivesByKeywords 自己按 17/22 这种零头分页(实测 952 投稿的
-    ///      UP 在 pn=31 只给 17 条、pn=32 给 22 条), 于是第 31 页就被误判成到底;
-    ///   ② 主路径 arc/search 也有坑: vlist 里偶尔有 ParseVideoItem 解析不了的条目,
-    ///      被丢掉后本页条数不足 30, 同样误判。
-    ///   ⇒ 用接口给的 page.count(总投稿数)当权威值, 调用方按 "已加载数 &lt; total" 判断到底。
-    ///   total 取不到时(降级路径)返回 0, 调用方退回原来的启发式。
+    /// 返回 total(权威总条数): 不能用"本页返回条数 &lt; 30 ⇒ 到底了"判断 ——
+    /// 降级接口 recArchivesByKeywords 按 17/22 这种零头分页(实测 952 投稿的 UP 在 pn=31 只给 17 条),
+    /// 主路径 arc/search 的 vlist 也可能有条目解析失败被丢掉, 都会误判到底。
+    /// 用接口给的 page.count 当权威值, 调用方按 "已加载数 &lt; total" 判断到底;
+    /// total 取不到时(降级路径)返回 0, 调用方退回启发式。
     ///
-    /// ★ 2026-11-28 新增 <paramref name="keyword"/>: UP 主页「搜索 TA 的视频」。
-    ///   arc/search 原生支持 `keyword`(B 站空间页的搜索框走的就是它), 搜索时
-    ///   `page.count` 是**命中条数**而不是总投稿数, 所以调用方可以沿用同一套页码逻辑。
-    ///   降级接口 recArchivesByKeywords 的 `keywords` 本来就是关键词, 顺带把它传进去,
-    ///   风控时搜索也还能用(只是 total 依旧拿不到, 页码退回启发式)。
+    /// <paramref name="keyword"/>: UP 主页「搜索 TA 的视频」。arc/search 原生支持 `keyword`,
+    /// 搜索时 `page.count` 是命中条数而不是总投稿数, 调用方沿用同一套页码逻辑;
+    /// 降级接口 recArchivesByKeywords 的 `keywords` 同样传入(只是 total 依旧拿不到)。
     ///
-    /// ★★ 2026-11-28(issue #131) 新增 <paramref name="order"/> 与第 5 个返回值
-    ///   <c>usedFallback</c>:
-    ///   · `order` 直接透传给接口(实测 pubdate / click / stow 都有效, keyword+order 可共存)。
-    ///     ★ 接口对不认识的 order 值**不报错**, 静默按 pubdate 返回 —— 映射错误只能靠单测拦。
-    ///   · `usedFallback` 告诉调用方"这一页是降级接口给的, 排序没生效": 降级接口
-    ///     (`recArchivesByKeywords`)**没有 order 参数**, 顺序完全由它自己按推荐给。
-    ///     调用方据此对当前页做本地兜底排序, 并在界面上说明"仅当前页"。
+    /// <paramref name="order"/> 与 <c>usedFallback</c>(issue #131):
+    /// · `order` 直接透传给接口(实测 pubdate / click / stow 都有效, keyword+order 可共存)。
+    ///   接口对不认识的 order 值不报错, 静默按 pubdate 返回 —— 映射错误只能靠单测拦。
+    /// · `usedFallback` 表示这一页来自降级接口: `recArchivesByKeywords` 没有 order 参数,
+    ///   顺序由它自己按推荐给; 调用方据此对当前页做本地兜底排序, 并在界面上说明"仅当前页"。
     /// </summary>
     public async Task<(bool ok, string? err, List<VideoItem>? items, int total, bool usedFallback)>
         GetSpaceVideosAsync(long mid, int pn = 1, int ps = 30, string? keyword = null,
@@ -278,9 +265,9 @@ public partial class ApiClient
                 if (data.Value.TryGetProperty("page", out var pageEl) && pageEl.ValueKind == JsonValueKind.Object)
                     knownTotal = GetInt(pageEl, "count");
 
-                // ★ 搜索态下"0 条 + count 也是 0"是**真的没搜到**, 不能拿去降级 ——
-                //   降级接口若没按 keywords 过滤, 会把一堆不相关的投稿当成搜索结果。
-                //   只有 count>0(说明这一页本该有内容, 是解析失败)或无关键词时才降级。
+                // 搜索态下"0 条 + count 也是 0"是真的没搜到, 不能拿去降级 ——
+                // 降级接口若没按 keywords 过滤, 会把一堆不相关的投稿当成搜索结果。
+                // 只有 count>0(说明这一页本该有内容, 是解析失败)或无关键词时才降级。
                 if (keyword.Length == 0 || knownTotal > 0)
                 {
                     // 风控 / 解析失败降级: 公开的合集推荐接口, 不需要签名, 返回完整 archive 对象
@@ -303,7 +290,7 @@ public partial class ApiClient
 
     /// <summary>空间视频列表降级接口(series/recArchivesByKeywords, 公开无签名)。
     /// 返回 data.archives 数组, 字段与 arc/search 的 vlist 略有不同。
-    /// ★ 2026-11-28: 搜索时把关键词传给 <c>keywords</c>(该接口本身就按关键词推荐)。</summary>
+    /// 搜索时把关键词传给 <c>keywords</c>(该接口本身就按关键词推荐)。</summary>
     private async Task<(bool ok, string? err, List<VideoItem>? items)>
         GetSpaceVideosFallbackAsync(long mid, int pn, int ps, string keyword = "")
     {
@@ -327,9 +314,9 @@ public partial class ApiClient
             {
                 foreach (var e in arr.EnumerateArray())
                 {
-                    // ★ 走通用解析器(2026-10-15): 这里原先是手抄的一份, 只认 owner/pubdate,
-                    //   而这个接口的 archives 给的是 **upMid + pubdate + duration(秒)** ——
-                    //   手抄版把 OwnerMid 读成 0、头像/名字全丢。通用解析器两种写法都认, 不必两份。
+                    // 走通用解析器: 这个接口的 archives 给的是 upMid + pubdate + duration(秒),
+                    // 只认 owner/pubdate 的手抄版会把 OwnerMid 读成 0、头像/名字全丢;
+                    // 通用解析器两种写法都认。
                     var item = ParseVideoItem(e);
                     if (item == null) continue;
                     // 空间投稿: 没给 mid 时就用当前空间主(这条列表本来就是他的)
@@ -347,12 +334,12 @@ public partial class ApiClient
     /// <summary>
     /// UP 主空间「专栏」列表(<c>/x/space/article</c>)。
     ///
-    /// ★ 实测(2026-12-12): 这个接口**不需要 WBI 签名**, 带普通 UA + Referer 就能过;
-    ///   换成 <c>/x/space/wbi/article</c> 反而直接 -403。所以这里走裸端点。
-    /// ★ 返回的每条是一个完整 article 对象, 字段与 /x/article/view 的 data 同源
-    ///   (stats.like / stats.favorite / stats.reply / banner_url / publish_time),
-    ///   但没有正文 —— 正文由阅读页单独拉。
-    /// ★ <c>count</c> 是该 UP 的专栏总数, 可用于页码。
+    /// 实测这个接口不需要 WBI 签名, 带普通 UA + Referer 就能过;
+    /// 换成 <c>/x/space/wbi/article</c> 反而直接 -403。所以这里走裸端点。
+    /// 返回的每条是一个完整 article 对象, 字段与 /x/article/view 的 data 同源
+    /// (stats.like / stats.favorite / stats.reply / banner_url / publish_time),
+    /// 但没有正文 —— 正文由阅读页单独拉。
+    /// <c>count</c> 是该 UP 的专栏总数, 可用于页码。
     /// </summary>
     public async Task<(bool ok, string? err, List<VideoItem>? items, int total)>
         GetSpaceArticlesAsync(long mid, int pn = 1, int ps = 30)
@@ -390,9 +377,9 @@ public partial class ApiClient
 
     /// <summary>
     /// 空间专栏列表里的一条 → <see cref="VideoItem"/>。
-    /// ★ 复用 VideoItem 是为了直接进卡片墙(封面/标题/时长角标/全局屏蔽全套现成),
-    ///   <see cref="VideoItem.ArticleId"/> 非空即专栏 —— 点击由 VideoCard 分流到阅读页。
-    /// ★ 计数取 <c>stats.like</c> / <c>stats.favorite</c>; 阅读数在 <c>stats.view</c>。
+    /// 复用 VideoItem 是为了直接进卡片墙(封面/标题/时长角标/全局屏蔽全套现成),
+    /// <see cref="VideoItem.ArticleId"/> 非空即专栏 —— 点击由 VideoCard 分流到阅读页。
+    /// 计数取 <c>stats.like</c> / <c>stats.favorite</c>; 阅读数在 <c>stats.view</c>。
     /// </summary>
     private static VideoItem? ParseSpaceArticleItem(JsonElement e, long mid)
     {
@@ -448,9 +435,9 @@ public partial class ApiClient
     /// 接口把两类分开下发(<c>seasons_list</c> / <c>series_list</c>), 但页面是**混排**的,
     /// 所以这里合并成一个列表; 顺序由调用方按 <see cref="SpaceCollectionItem.UpdatedAt"/> 排。
     ///
-    /// ★ <c>page.total</c> 是**两类合并后的总数** —— 分页时不能拿它和单个数组的长度比。
-    /// ★ 两个数组各自按 page_num 翻页, 所以同一页里两边的条目数可能不一样多;
-    ///   调用方按"已取条数 &lt; total"决定要不要继续翻页即可。
+    /// <c>page.total</c> 是两类合并后的总数 —— 分页时不能拿它和单个数组的长度比。
+    /// 两个数组各自按 page_num 翻页, 所以同一页里两边的条目数可能不一样多;
+    /// 调用方按"已取条数 &lt; total"决定要不要继续翻页即可。
     /// </summary>
     public async Task<(bool ok, string? err, List<SpaceCollectionItem>? items, int total)>
         GetSpaceCollectionsAsync(long mid, int pageNum = 1, int pageSize = 20)
@@ -520,8 +507,8 @@ public partial class ApiClient
     /// 两条接口形状不同, 但返回的 archives 都能直接喂现有的 <see cref="ParseVideoItem"/>:
     ///   · 合集: <c>polymer/web-space/seasons_archives_list</c>(page_num/page_size)
     ///   · 系列: <c>series/archives</c>(pn/ps)
-    /// ★ 系列接口的条目只有 upMid、没有 UP 名, 解析后 <see cref="VideoItem.Author"/> 为空;
-    ///   详情页会用传入的 UP 名补齐, 不在这里猜。
+    /// 系列接口的条目只有 upMid、没有 UP 名, 解析后 <see cref="VideoItem.Author"/> 为空;
+    /// 详情页会用传入的 UP 名补齐, 不在这里猜。
     /// </summary>
     public async Task<(bool ok, string? err, List<VideoItem>? items, int total)>
         GetCollectionVideosAsync(long mid, SpaceCollectionKind kind, long id, int pn = 1, int ps = 30)
@@ -584,9 +571,9 @@ public partial class ApiClient
     /// 「这个视频所在的合集, 我订阅了吗」。
     ///
     /// 接口: <c>GET /x/web-interface/archive/relation?bvid=</c>, 读 <c>data.season_fav</c>。
-    /// ★★ 必须登录: 匿名调用直接返回 <c>code=-101 账号未登录</c>(2026-12-13 实测),
-    ///   所以界面侧**未登录时不该显示这个按钮**, 而不是显示成"未订阅"。
-    /// ★ 返回 ok=false 时调用方应保持"未知"态(隐藏按钮), 别把失败当成"没订阅"。
+    /// 必须登录: 匿名调用直接返回 <c>code=-101 账号未登录</c>(实测),
+    /// 所以界面侧未登录时不该显示这个按钮, 而不是显示成"未订阅"。
+    /// 返回 ok=false 时调用方应保持"未知"态(隐藏按钮), 别把失败当成"没订阅"。
     /// </summary>
     public async Task<(bool ok, string? err, bool subscribed)> GetCollectionSubscribedAsync(
         string bvid, long aid = 0)
@@ -625,8 +612,8 @@ public partial class ApiClient
     /// 参数 <c>season_id</c> + <c>platform=web</c>, 走现有 <see cref="PostFormAsync"/>
     /// (它已带 CSRF / Origin / 写操作风控预热)。
     ///
-    /// ★ 只支持**合集**(season_id)。系列(series_id)没有对应的订阅接口, 界面侧不该给按钮。
-    /// ★ 成功/失败都原样透出服务端 message —— 失败最常见的是"合集不存在"与"登录过期"。
+    /// 只支持合集(season_id)。系列(series_id)没有对应的订阅接口, 界面侧不该给按钮。
+    /// 成功/失败都原样透出服务端 message —— 失败最常见的是"合集不存在"与"登录过期"。
     /// </summary>
     public Task<(bool ok, string? err)> SetCollectionSubscribedAsync(long seasonId, bool subscribed)
     {

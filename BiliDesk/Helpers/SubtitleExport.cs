@@ -22,7 +22,7 @@ public static class SubtitleExport
 
             output.Append((++number).ToString(CultureInfo.InvariantCulture)).Append(NewLine);
             output.Append(Timestamp(from)).Append(" --> ").Append(Timestamp(cue.ToMs)).Append(NewLine);
-            // ★ 空行是 SRT 的块分隔符; 保留字幕内的换行, 但不让空行提前截断这一条。
+            // 空行是 SRT 的块分隔符; 保留字幕内的换行, 但不让空行提前截断这一条。
             foreach (var line in cue.Content.ReplaceLineEndings("\n").Split('\n'))
                 if (!string.IsNullOrWhiteSpace(line)) output.Append(line).Append(NewLine);
             output.Append(NewLine);

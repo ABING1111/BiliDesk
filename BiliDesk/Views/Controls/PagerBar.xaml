@@ -4,18 +4,18 @@
              xmlns:controls="clr-namespace:BiliDesk.Views.Controls"
              Focusable="False">
     <!--
-        ============ 底部页码栏(2026-11-19) ============
+        ============ 底部页码栏 ============
 
         形态与 B 站投稿页一致:  `上一页 | 1 2 3 … N | 下一页`
 
-        ★ 绑定的是**继承下来的 DataContext**(也就是页面 VM), 不是自己造一个 DataContext。
-          所以宿主页面的 VM 必须实现 IPagedViewModel(见 ViewModels/PaginationModels.cs) ——
-          那个接口 + 一条单测把这个"运行期按名字解析"的契约钉住, 免得改个属性名就静默失效。
+        绑定的是继承下来的 DataContext(也就是页面 VM), 不是自己造一个 DataContext。
+        所以宿主页面的 VM 必须实现 IPagedViewModel(见 ViewModels/PaginationModels.cs) ——
+        那个接口 + 一条单测把这个"运行期按名字解析"的契约钉住, 免得改个属性名就静默失效。
 
-        ★ 只有一页时整块收起(ShowPager); 翻页在途时数字页禁点并显示小转圈(IsPaging)。
+        只有一页时整块收起(ShowPager); 翻页在途时数字页禁点并显示小转圈(IsPaging)。
 
-        ★ 样式 PageNumberButtonStyle / PageNavButtonStyle 在 Themes/Styles.xaml(应用级):
-          这是它俩能被多个页面共用的前提。
+        样式 PageNumberButtonStyle / PageNavButtonStyle 在 Themes/Styles.xaml(应用级):
+        这是它俩能被多个页面共用的前提。
       -->
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
                 Visibility="{Binding ShowPager, Converter={StaticResource BoolToVis}}">

@@ -14,42 +14,33 @@ namespace BiliDesk.Services;
 
 /// <summary>
 /// 哔哩哔哩 API 客户端: 带浏览器 UA、Cookie、WBI 签名与风控降级逻辑。
-/// ★ 2026-11-07 由单文件拆成 17 个 partial 分片(纯移动、零逻辑改动),
-///   分片清单与动机见 ApiClient.Core.cs 头部说明。
+/// 本文件是搜索相关的 partial 分片, 分片清单与动机见 ApiClient.Core.cs 头部说明。
 /// </summary>
 public partial class ApiClient
 {
     /// <summary>
     /// 搜索(带风控 voucher 降级)。
     ///
-    /// ★ <paramref name="kind"/> 决定 `search_type` 与解析方式:
+    /// <paramref name="kind"/> 决定 `search_type` 与解析方式:
     ///   · <see cref="ContentKind.Video"/>    → `search_type=video`, 走 <see cref="ParseSearchItem"/>
     ///   · <see cref="ContentKind.Live"/>     → `search_type=live_room`, 走 <see cref="ParseLiveSearchItem"/>
     ///   · <see cref="ContentKind.Bangumi"/>  → `media_bangumi` + `media_ft`, 走 <see cref="ParseBangumiItem"/>
     ///   · <see cref="ContentKind.User"/>     → `search_type=bili_user`, 走 <see cref="ParseUserSearchItem"/>
-    ///   四类的**分页字段都是同一套**(numResults / pagesize), 但直播每页给 40 条、
-    ///   其余三类给 20 条, 所以"还有没有下一页"的页大小必须跟着 kind 走(见下面 pageSize)。
+    /// 各类分页字段相同(numResults / pagesize), 但直播每页 40 条、其余每页 20 条,
+    /// 所以"还有没有下一页"的页大小必须跟着 kind 走(见下面 pageSize)。
     /// </summary>
     public async Task<SearchData> SearchAsync(
         string keyword, int page, ContentKind kind = ContentKind.Video,
         SearchVideoOrder order = SearchVideoOrder.Comprehensive)
     {
         var result = new SearchData();
-        // ★★★ 番剧**不能**走 wbi/search/type?search_type=bangumi(2026-11 用户实测报"无法搜索番剧"):
-        //   那个组合已被风控**降级**, WBI 签名照样返回 `code=-1200「被降级过滤的请求」`
-        //   —— 探针实测裸请求与签名请求都是同一个码, 也就是说"补签名"救不了。
-        //   改用 `x/web-interface/search/type?search_type=media_bangumi`(2026-11-11):
-        //   不需要 WBI 签名。★ 但**必须带 buvid cookie** —— 2026-11-11 深夜实测:
-        //   裸请求(无任何 cookie)这个端点返回的是 **HTML 风控页**(HTTP 200 但 body 是
-        //   `<!DOCTYPE HTML ...>`), GetJsonAsync 解析 JSON 失败 ⇒ 报"响应解析失败",
-        //   界面就是"搜不出番剧"。带 buvid3 cookie 后立即返回 JSON。上一轮注释里写的
-        //   "不需要 buvid"是错的 —— 当时探针跑了HttpClient 复用上下文, 早已带上了指纹,
-        //   探不出来。★ Referer 也要用 search.bilibili.com(www 域实测偶发 412)。
-        //
-        //   ★★ 纪录片/影视(《人生一串》等)在 `media_ft` 里, `media_bangumi` 搜不到
-        //     (实测 num=0 vs 5)。番剧搜索一次打两个端点、按 season_id 去重合并,
-        //     否则用户点开"纪录片"类内容时搜不到(2026-11-11 用户报"纪录片没有分P"
-        //     的根因之一: 搜到的入口根本不含纪录片)。
+        // 番剧不能走 wbi/search/type?search_type=bangumi: 该组合已被风控降级,
+        // WBI 签名照样返回 code=-1200「被降级过滤的请求」。
+        // 改用 x/web-interface/search/type?search_type=media_bangumi: 不需要 WBI 签名,
+        // 但必须带 buvid cookie(否则回 HTTP 200 的 HTML 风控页, JSON 解析失败),
+        // 且 Referer 必须用 search.bilibili.com(www 域偶发 412)。
+        // 纪录片/影视在 media_ft 里, media_bangumi 搜不到, 因此番剧搜索
+        // 同时打 media_ft、按 season_id 去重合并。
         var isBangumi = kind == ContentKind.Bangumi;
         var searchType = kind switch
         {
@@ -59,12 +50,12 @@ public partial class ApiClient
             ContentKind.Article => "article",
             _ => "video"
         };
-        // 视频/番剧/用户/专栏每页 20 条、直播每页 40 条(实测; 用户搜索 2026-11-06 实测 pagesize=20)。
+        // 视频/番剧/用户/专栏每页 20 条、直播每页 40 条(接口实测)。
         // 这个数只用来推"下一页还有没有", 不参与请求参数。
         var pageSize = kind == ContentKind.Live ? 40 : 20;
         try
         {
-            // ★ 番剧也要 buvid: 不带 cookie 是 HTML 风控页(见上), 别省这次请求。
+            // 番剧也要 buvid: 不带 cookie 是 HTML 风控页(见上), 别省这次请求。
             await EnsureBuvidAsync();
 
             var ps = new Dictionary<string, string>
@@ -73,11 +64,11 @@ public partial class ApiClient
                 ["keyword"] = keyword,
                 ["page"] = page.ToString()
             };
-            // ★ 视频排序要走服务端: 只重排当前页, 无法保证后续页仍按发布时间降序。
-            //   综合排序不带 order(沿用接口默认值); 「最新发布」传 order=pubdate。
-            //   失败重试和降级请求都从这组参数派生, 因此这里只改一次就全链生效。
-            //   ★ 映射收口在 SearchVideoSort.ToApiOrder: order 字符串写错时接口会静默忽略,
-            //     必须由单测钉死(见 Helpers/SearchVideoSort.cs)。
+            // 视频排序要走服务端: 只重排当前页, 无法保证后续页仍按发布时间降序。
+            // 综合排序不带 order(沿用接口默认值); 「最新发布」传 order=pubdate。
+            // 失败重试和降级请求都从这组参数派生, 因此这里只改一次就全链生效。
+            // 映射收口在 SearchVideoSort.ToApiOrder: order 写错时接口会静默忽略,
+            // 必须由单测钉死(见 Helpers/SearchVideoSort.cs)。
             var apiOrder = SearchVideoSort.ToApiOrder(kind, order);
             if (apiOrder != null) ps["order"] = apiOrder;
 
@@ -90,40 +81,33 @@ public partial class ApiClient
 
             if (code == 0)
             {
-                // ★★★ `data` 为 null 与 `result` 为空数组是**同一件事**: 这个关键词没搜到东西。
-                //   实测(2026-11) media_bangumi 对不存在关键词返回 `code=0` 但 `data: null`;
-                //   原来这里写的是 `if (code == 0 && data != null)`, 于是它一路掉到最下面的兜底
-                //   分支, 把接口的 `message:"OK"` 当成错误文案弹出去 —— 用户看到的是一条
-                //   红色 **"OK"**, 比老老实实说"没有找到相关番剧"糟糕得多。
-                //   ★ 这个坑三类搜索都中招(同一段代码), 只是视频/直播的接口多半会回空数组,
-                //     才一直没被发现。
+                // data 为 null 与 result 为空数组是同一件事: 这个关键词没搜到东西。
+                // media_bangumi 对不存在关键词会返回 code=0 但 data: null;
+                // 若把它当失败落入兜底分支, 会把接口的 message:"OK" 当错误文案弹出去。
                 if (data != null && data.Value.TryGetProperty("result", out var list)
                     && list.ValueKind == JsonValueKind.Array)
                 {
                     AppendSearchItems(result, list, kind);
                     var numResults = data.Value.TryGetProperty("numResults", out var nr) &&
                                      nr.ValueKind == JsonValueKind.Number ? nr.GetInt32() : 0;
-                    // ★ 一页的条数是**固定的**(视频 20 / 直播 40), 所以"下一页还有没有"必须拿
-                    //   **页大小**去比, 不能拿**本页条数**去比 —— 本页不满时按本页条数乘会把
-                    //   偏移算小(明明到底了还说有); 本页 0 条时更是退化成"永远有下一页",
-                    //   于是「加载更多」永远不消失、每点一次都去要一个越界页(2026-10-01 修)。
-                    // ★★★ 纪录片/影视合并(2026-11-12 修): media_bangumi 对纪录片关键词
-                    //   返回的是 `data: null`(实测"人生一串"/"航拍中国" 全 0 条, 而 media_ft
-                    //   分别给 5 / 4 条) —— 原代码在下面判"没找到"就 return, media_ft 根本没机会跑。
-                    //   所以这一段必须摆在**所有** code==0 的出口之前, 而不是只塞在某个分支里。
+                    // 一页的条数是固定的(视频 20 / 直播 40), 所以"下一页还有没有"必须拿
+                    // 页大小去比, 不能拿本页条数去比 —— 本页 0 条时会退化成"永远有下一页",
+                    // 「加载更多」永远不消失、每点一次都去要一个越界页。
+                    // 纪录片/影视合并必须放在所有 code==0 的出口之前:
+                    // media_bangumi 对纪录片关键词返回 data: null, 原代码在此判"没找到"就返回,
+                    // media_ft 根本没机会跑。
                     if (isBangumi) await MergeFtResultsAsync(result, ps);
 
-                    // ★ 番剧/用户结果不在 Items 里, 所以"本页取到几条"必须按 kind 分流,
-                    //   否则那两类永远是 0 ⇒ HasMore 恒 false ⇒ 只给第一页就再也没了。
-                    // ★ media_ft 合并后条数会变多, 所以这段必须放在它**之后**算(见上面那段注释)。
+                    // 番剧/用户结果不在 Items 里, "本页取到几条"必须按 kind 分流;
+                    // 且 media_ft 合并后条数会变多, 必须在合并之后算。
                     var got = SearchResultCount(result, kind);
                     result.HasMore = got > 0 &&
                                      (numResults <= 0 ? got >= pageSize
                                                       : page * pageSize < numResults);
                     if (page == 1 && numResults > 0)
                         result.TotalPages = Math.Max(1, (numResults + pageSize - 1) / pageSize);
-                    // ★ 判空同样分流: 番剧/用户结果在自己的集合里, 用 Items.Count 判会永远是 0
-                    //   ⇒ 明明搜到了却报"没有找到相关视频"。
+                    // 判空同样分流: 番剧/用户结果在自己的集合里, 用 Items.Count 判会永远是 0
+                    // ⇒ 明明搜到了却报"没有找到相关视频"。
                     if (got == 0)
                         result.Error = SearchEmptyText(kind);
                     result.Ok = true;
@@ -131,11 +115,11 @@ public partial class ApiClient
                 }
 
                 // 风控: 返回 v_voucher, 走 voucher 注册流程
-                // ★ 这里的 `data != null` 是**必需**的空守卫: "没搜到"的查询会一路走到本行,
-                //   而 `data.Value` 对 null 会抛。
-                // ★★ 2026-10-31: v_voucher 是 B 站给游客的主要拦截形态(code=0 + 挑战字段,
-                //   不是 -352 错误码)。注册失败后不能直接 Blocked —— 降级链(裸端点/换指纹)
-                //   常能直接绕过挑战, 所以先走一遍 SearchRiskFallbackAsync, 全失败才拦。
+                // 这里的 data != null 是必需的空守卫: "没搜到"的查询会一路走到本行,
+                // 而 data.Value 对 null 会抛。
+                // v_voucher 是 B 站给游客的主要拦截形态(code=0 + 挑战字段, 不是 -352 错误码)。
+                // 注册失败后不能直接 Blocked —— 降级链(裸端点/换指纹)常能直接绕过挑战,
+                // 所以先走一遍 SearchRiskFallbackAsync, 全失败才拦。
                 if (data != null && data.Value.TryGetProperty("v_voucher", out var vv) &&
                     vv.ValueKind == JsonValueKind.String)
                 {
@@ -180,42 +164,36 @@ public partial class ApiClient
                     return result;
                 }
 
-                // ★★★ 纪录片/影视合并(2026-11-12 修): 走到这里说明 media_bangumi 什么都没给
-                //   (data 为 null 或没有 result 键), 而纪录片恰好就是这个形状 —— 它们全在
-                //   media_ft 里(实测见 MergeFtResultsAsync 的注释)。所以兜底判"没找到"**之前**
-                //   必须再问一次 media_ft, 否则纪录片永远是 0 条。
+                // 走到这里说明 media_bangumi 什么都没给(data 为 null 或没有 result 键),
+                // 而纪录片恰好就是这个形状(全在 media_ft 里, 见 MergeFtResultsAsync)。
+                // 兜底判"没找到"之前必须再问一次 media_ft, 否则纪录片永远是 0 条。
                 if (isBangumi) await MergeFtResultsAsync(result, ps);
 
                 // code == 0 但没有 result(或 data 为 null): 就是"没搜到", 不是失败
                 result.Ok = true;
-                // ★ 条数要按 media_ft 合并**之后**算 —— 上面那次合并可能刚补进来一堆纪录片,
-                //   这时再说"没找到"就是错的。
+                // 条数要按 media_ft 合并之后算, 否则合并刚补进来的纪录片会被误判为"没找到"。
                 var gotFallback = SearchResultCount(result, kind);
                 result.HasMore = gotFallback > 0 && gotFallback >= pageSize;
                 result.Error = gotFallback == 0 ? SearchEmptyText(kind) : "";
                 return result;
             }
 
-            // ★ HTML 风控页(2026-10-31): 番剧注释里实测过"无 buvid 时该端点回 HTTP 200 +
-            //   <!DOCTYPE HTML 风控页", GetJsonAsync 解析 JSON 失败回 -2「响应解析失败」。
-            //   它本质就是被风控了, 和 -352 一样走降级链, 别把解析错误文案甩给用户。
+            // HTML 风控页: 无 buvid 时端点回 HTTP 200 + <!DOCTYPE HTML 风控页,
+            // GetJsonAsync 解析 JSON 失败回 -2「响应解析失败」。
+            // 它本质就是被风控了, 和 -352 一样走降级链, 别把解析错误文案甩给用户。
             if (code == -2 && IsHtmlRiskPage())
                 code = -352;
 
             if (code is -352 or -412 or -403 or -404)
             {
-                // ★★★ 游客态风控降级链(2026-10-31 修"未登录搜索被风控"):
-                //   探针(bd-probe-search)实测游客态第一次搜索就 Blocked、第二次又自己好了
-                //   —— 同一条路径、同一对 buvid, 唯一稳定的解法是**换一条路再试**。
-                //   依次降级, 哪一步通了就走哪一步:
-                //   ① wbi 端点 → 裸端点(不签名; 探针实测游客可用, 番剧搜索本来就在用这条);
-                //   ② 仍被拦 → 换一对全新 buvid(spi 重领+落盘)后回 wbi 端点重试一次。
-                //      登录态有 SESSDATA 背书, 被标记的指纹常常也能过; 游客没有这层保护,
-                //      一对被服务端盯上的 buvid 会**稳定**吃 -352, 只有换指纹才救得回来。
-                //      只轮换一次: 每次失败都换身份反而更像脚本, 会加剧风控。
-                //   全部走完仍被拦才真正置 Blocked, 保留"试试网页版搜索"的提示。
-                // ★ ps 会被 SignParams 原地写入 wts/w_rid, 裸端点不能带这两个参数
-                //   (签名对不上直接影响放行), 复制一份剥掉。
+                // 游客态风控降级链, 依次降级, 哪一步通了就走哪一步:
+                // ① wbi 端点 → 裸端点(不签名; 游客可用, 番剧搜索本来就在用这条);
+                // ② 仍被拦 → 换一对全新 buvid(spi 重领+落盘)后回 wbi 端点重试一次。
+                //    登录态有 SESSDATA 背书, 游客没有这层保护, 被盯上的 buvid 会稳定吃 -352,
+                //    只有换指纹才救得回来。只轮换一次: 每次失败都换身份更像脚本, 会加剧风控。
+                // 全部走完仍被拦才置 Blocked, 保留"试试网页版搜索"的提示。
+                // ps 会被 SignParams 原地写入 wts/w_rid, 裸端点不能带这两个参数
+                // (签名对不上直接影响放行), 复制一份剥掉。
                 var psBare = new Dictionary<string, string>(ps);
                 psBare.Remove("wts");
                 psBare.Remove("w_rid");
@@ -269,7 +247,7 @@ public partial class ApiClient
     /// <summary>
     /// 搜索被风控(-352/-412/-403/-404)后的降级链, 见 <see cref="SearchAsync"/> 里那段说明。
     ///
-    ///   ① 换裸端点(不带 WBI 签名)。签名并不是风控放行证 —— 探针实测裸请求游客照样 code=0,
+    ///   ① 换裸端点(不带 WBI 签名)。签名并不是风控放行证 —— 裸请求游客照样 code=0,
     ///     而 wbi 端点对游客的 -352 往往是"这对指纹+这条路径"被盯上了, 换路径常能直接过。
     ///   ② 还不行, 换一对全新 buvid(spi 重领并覆盖落盘)再回 wbi 端点试最后一次。
     ///
@@ -299,9 +277,9 @@ public partial class ApiClient
     /// <summary>
     /// 风控专用: 从 spi 领一对**全新** buvid 并强制覆盖内存/磁盘。
     ///
-    /// ★ 与 <see cref="EnsureBuvidAsync"/> 的区别是"覆盖"而不是"补缺" —— 那边的原则是
-    ///   设备身份稳定, 这边的前提恰恰是"现有身份已被服务端盯上, 必须换人"。
-    /// ★ 失败静默: 拿不到新指纹就带着旧指纹做最后一次重试, 行为退回修复前, 不多不少。
+    /// 与 <see cref="EnsureBuvidAsync"/> 的区别是"覆盖"而不是"补缺" —— 那边的原则是
+    /// 设备身份稳定, 这边的前提恰恰是"现有身份已被服务端盯上, 必须换人"。
+    /// 失败静默: 拿不到新指纹就带着旧指纹做最后一次重试。
     /// </summary>
     private async Task RotateBuvidAsync()
     {
@@ -334,20 +312,14 @@ public partial class ApiClient
     /// <summary>
     /// 把 **media_ft(影视)** 的搜索结果合并进番剧结果集。
     ///
-    /// ★★★ 为什么需要它(2026-11-12 用户报"纪录片搜不出来"):
-    ///   纪录片在 B 站**不在** media_bangumi 里。实测裸端点:
-    ///     · "人生一串"   media_bangumi=0 条, media_ft=5 条
-    ///     · "航拍中国"   media_bangumi=0 条, media_ft=4 条
-    ///     · "地球脉动"   media_bangumi=0 条, media_ft=6 条
-    ///     · "蓝色星球"   media_bangumi=0 条, media_ft=8 条
-    ///   更关键的是 media_bangumi 在关键词无结果时返回的是 **`data: null`**(连 result 键都没有),
-    ///   于是主流程直接判"没找到"返回 —— 早年的实现在主结果分支**内部**补这一次请求,
-    ///   那个分支压根进不去, media_ft 永远没机会跑。
-    ///   ⇒ 它现在是一个独立方法, 由 <see cref="SearchAsync"/> 在**每一个** code==0 的出口前调用。
+    /// 为什么需要它: 纪录片在 B 站不在 media_bangumi 里, 而在 media_ft 里
+    /// (如"人生一串" media_bangumi=0 条、media_ft=5 条)。且 media_bangumi 在关键词
+    /// 无结果时返回 data: null(连 result 键都没有), 主流程会直接判"没找到"返回。
+    /// 所以它是独立方法, 由 <see cref="SearchAsync"/> 在每一个 code==0 的出口前调用。
     ///
-    /// ★ 两个端点的条目字段完全同构(season_id/cover/season_type/badge/index_show/ep_size 全有),
-    ///   所以直接复用 ParseBangumiItem; 按 season_id 去重(番剧电影可能两边都出现)。
-    /// ★ 失败必须静默: 它只是补充, 主端点已经给了结果时不该被它拖垮。
+    /// 两个端点的条目字段完全同构(season_id/cover/season_type/badge/index_show/ep_size 全有),
+    /// 所以直接复用 ParseBangumiItem; 按 season_id 去重(番剧电影可能两边都出现)。
+    /// 失败必须静默: 它只是补充, 主端点已经给了结果时不该被它拖垮。
     /// </summary>
     private async Task MergeFtResultsAsync(SearchData result, Dictionary<string, string> ps)
     {
@@ -378,10 +350,10 @@ public partial class ApiClient
     /// <summary>
     /// 当前类别已经解析出多少条。
     ///
-    /// ★★★ 收成一个方法而不是在主流程里反复写 `kind == Bangumi ? ... : ...`:
-    ///   搜索结果有四类(视频/直播/番剧/用户), 这套判断在 SearchAsync 里重复了 5 次
-    ///   (主路径 / voucher 重试 / voucher 降级 / data 为 null / 风控降级)。加一个新类别时
-    ///   只要漏掉一处, 就会出现"明明搜到了结果却报没有找到"或"永远显示有下一页"这类隐蔽 bug。
+    /// 收成一个方法而不是在主流程里反复写 `kind == Bangumi ? ... : ...`:
+    /// 这套判断在 SearchAsync 里有 5 处出口(主路径 / voucher 重试 / voucher 降级 /
+    /// data 为 null / 风控降级)。加新类别时只要漏掉一处, 就会出现"明明搜到了却报没找到"
+    /// 或"永远显示有下一页"这类隐蔽 bug。
     /// </summary>
     private static int SearchResultCount(SearchData r, ContentKind kind) => kind switch
     {
@@ -407,8 +379,8 @@ public partial class ApiClient
         {
             if (kind == ContentKind.Bangumi)
             {
-                // ★ 番剧走**另一个集合**: 它的条目是 BangumiItem(season_id + 竖版海报),
-                //   点开进选集页而不是播放 —— 混进 Items 会让点击走错路。详见 ContentKind.Bangumi。
+                // 番剧走另一个集合: 它的条目是 BangumiItem(season_id + 竖版海报),
+                // 点开进选集页而不是播放 —— 混进 Items 会让点击走错路。详见 ContentKind.Bangumi。
                 var b = ParseBangumiItem(e);
                 if (b != null) result.BangumiItems.Add(b);
                 continue;
@@ -460,15 +432,13 @@ public partial class ApiClient
     }
 
     /// <summary>
-    /// 搜索结果里的一条**用户 / UP 主**(search_type=bili_user, 2026-11-06 新增, issue #47)。
+    /// 搜索结果里的一条用户 / UP 主(search_type=bili_user, issue #47)。
     ///
-    /// ★ 字段按实测响应取(关键词「极客湾」第一条就是官方账号):
-    ///     mid=25876945 / uname=极客湾Geekerwan / fans=5670832 / videos=643 /
-    ///     upic=`//i1.hdslb.com/...` / official_verify.type=0
-    /// ★ upic 带 `//` 前缀, 必须过 UrlUtil.Normalize(与直播封面同坑)。
-    /// ★ uname/usign 实测(极客湾/老番茄)是纯文本, 没有视频标题那种 `<em class="keyword">`
-    ///   高亮标签; 仍然照旧过一遍 StripHtml —— 服务端换一种渲染时直接把标签甩到界面上很难看,
-    ///   而这个方法只去掉那对固定标签, 对正常名字无副作用。
+    /// 字段按实测响应取: mid / uname / fans / videos / upic / official_verify.type。
+    /// upic 带 `//` 前缀, 必须过 UrlUtil.Normalize(与直播封面同坑)。
+    /// uname/usign 实测是纯文本, 没有视频标题那种 `<em class="keyword">` 高亮标签;
+    /// 仍然过一遍 StripHtml —— 服务端换一种渲染时直接把标签甩到界面上很难看,
+    /// 而这个方法只去掉那对固定标签, 对正常名字无副作用。
     /// </summary>
     private static SearchUserItem? ParseUserSearchItem(JsonElement e)
     {
@@ -494,8 +464,8 @@ public partial class ApiClient
         {
             u.VerifyType = GetInt(ov, "type");
             u.VerifyDesc = GetStr(ov, "desc");
-            // ★ 实测(2026-11-06): 未认证用户的 type 是 **127**, 不是 -1。
-            //   只认 0(个人)/1(机构), 其余一律归一成"未认证", 否则每个普通用户都会挂一个认证勾。
+            // 实测未认证用户的 type 是 127, 不是 -1。
+            // 只认 0(个人)/1(机构), 其余一律归一成"未认证", 否则每个普通用户都会挂一个认证勾。
             if (u.VerifyType is not (0 or 1)) u.VerifyType = -1;
         }
 
@@ -507,9 +477,9 @@ public partial class ApiClient
     ///
     /// 与视频那条(ParseSearchItem)的差别是整片字段都不同, 实测(search_type=live_room):
     ///   roomid(直播间号) / uid(主播 mid) / uname(主播名) / title / cover / online(人气) / live_status。
-    /// ★ 三个易错点:
-    ///   ① 房间号字段是 **roomid**(没有下划线), 不是 room_id —— 后者是另一个接口(live 列表)的叫法;
-    ///   ② 主播 mid 是 **uid**, 不是 mid(视频那条才是 mid) —— 抄错会让卡片下面的 UP 主名点不开;
+    /// 三个易错点:
+    ///   ① 房间号字段是 roomid(没有下划线), 不是 room_id —— 后者是另一个接口(live 列表)的叫法;
+    ///   ② 主播 mid 是 uid, 不是 mid(视频那条才是 mid) —— 抄错会让卡片下面的 UP 主名点不开;
     ///   ③ cover 可能带 `//` 前缀(实测就是), 必须过 UrlUtil.Normalize 补 https。
     /// </summary>
     private static VideoItem? ParseLiveSearchItem(JsonElement e)
@@ -534,10 +504,10 @@ public partial class ApiClient
     /// <summary>
     /// 搜索结果里的一条视频。
     ///
-    /// ★★ 搜索接口**没有 owner 对象**: UP 主的 mid 是**顶层字段 mid**(昵称是顶层 author),
-    ///   稿件 id 是顶层 aid。别的接口(热门/排行/推荐/历史)走的是 owner.mid, 所以这里要是照抄
-    ///   那一套就会漏掉 OwnerMid —— 后果是卡片下面的 UP 主名点不开, 只弹"没拿到 UP 主的 UID"
-    ///   (2026-10-01 用户报的"搜索页 up 主点不开")。改字段名之前先看一眼真实响应。
+    /// 搜索接口没有 owner 对象: UP 主的 mid 是顶层字段 mid(昵称是顶层 author),
+    /// 稿件 id 是顶层 aid。别的接口(热门/排行/推荐/历史)走的是 owner.mid, 所以这里要是照抄
+    /// 那一套就会漏掉 OwnerMid —— 后果是卡片下面的 UP 主名点不开, 只弹"没拿到 UP 主的 UID"。
+    /// 改字段名之前先看一眼真实响应。
     /// </summary>
     private static VideoItem ParseSearchItem(JsonElement e)
     {
@@ -560,18 +530,18 @@ public partial class ApiClient
     }
 
     /// <summary>
-    /// 搜索联想词(2026-12-13)。
+    /// 搜索联想词。
     ///
     /// 接口: GET /x/web-interface/suggest —— 搜索框输入时服务端返回的候选词。
     /// 返回形状: `data.result.tag[]` 里的 `term` 就是可展示、可提交的词(带 highlight=0 时
     /// 不含 `<em class="keyword">` 高亮标签; 仍然过一遍 StripHtml 兜住服务端换渲染方式)。
     ///
-    /// ★ 先带 WBI 签名请求: 搜索链路的其它接口都走这套, 这里保持一致;
-    ///   签名失败(例如冷启动时 nav 没拿到密钥)时再发一次**无签名**请求 —— 该端点本身是公开的,
-    ///   两条路都失败才把错误交给界面。参数必须复制一份: SignParams 会往原字典写 wts/w_rid,
-    ///   带着这两个参数去裸请求反而可能对不上。
-    /// ★ 去重、去空白、截断到 10 条收口在 <see cref="SearchSuggestionPolicy"/>, 两个入口共用。
-    /// ★ 远端失败只写 Trace: 联想词是辅助列表, 不该把 "code -352" 这种字眼甩到搜索卡里。
+    /// 先带 WBI 签名请求: 搜索链路的其它接口都走这套, 这里保持一致;
+    /// 签名失败(例如冷启动时 nav 没拿到密钥)时再发一次无签名请求 —— 该端点本身是公开的,
+    /// 两条路都失败才把错误交给界面。参数必须复制一份: SignParams 会往原字典写 wts/w_rid,
+    /// 带着这两个参数去裸请求反而可能对不上。
+    /// 去重、去空白、截断到 10 条收口在 <see cref="SearchSuggestionPolicy"/>, 两个入口共用。
+    /// 远端失败只写 Trace: 联想词是辅助列表, 不该把 "code -352" 这种字眼甩到搜索卡里。
     /// </summary>
     public async Task<(bool ok, string? err, List<string>? items)> GetSearchSuggestionsAsync(string term)
     {

@@ -40,7 +40,7 @@ public sealed class ResumePlan
 /// 为什么在云端上报之外还要存本地:
 ///   · 未登录 / 网络失败时云端历史不可用, 本机记录仍然能续;
 ///   · B 站云端上报名义上 15 秒一次, 关窗/崩溃时最多可能丢十几秒, 本机记录更准;
-///   · B 站 playurl 返回的 last_play_time 是**上次离开时**的位置, 本机记录可以做到
+///   · B 站 playurl 返回的 last_play_time 是上次离开时的位置, 本机记录可以做到
 ///     暂停/拖动/关窗都立刻落盘。
 ///
 /// 键 = bvid + cid: 多 P 视频每个分 P 各存一条, 不会互相覆盖。
@@ -74,18 +74,18 @@ public sealed class PlaybackProgressService
     private long _lastFlushAt;
 
     /// <summary>
-    /// 后台合并写的落盘器(2026-12-05)。
+    /// 后台合并写的落盘器。
     ///
-    /// ★ 为什么要把落盘挪走: <see cref="SaveNow"/> 由 **UI 线程**在
-    ///   "seek 落地 / 暂停 / 关窗"这些用户能感知的时刻调用(见 PlayerWindow.SyncProgressNow),
-    ///   而它原来在锁内同步 <c>AtomicFile.WriteAllText</c> —— 一次真实的文件 IO。
-    ///   SSD 上通常 &lt;1ms, 但杀软实时扫描/机械盘偶发几十毫秒, 正好落在"松手之后那一下"。
-    /// ★ 语义不变: 内存 map 的更新仍是同步的(微秒级), 只有**写盘**变成后台合并;
-    ///   <see cref="Flush"/> 仍然是同步排空, 供 App.OnExit 兜住最后一次。
-    /// ★★ **必须懒建**: <see cref="FilePath"/> 依赖 <see cref="AppPaths.DataDir"/>,
-    ///   而它是 AppPaths.Init() 才赋值的。若在字段初始化时就 new, 一旦本单例在 Init 之前
-    ///   被碰到, 目标路径会被冻成**相对路径**(写到进程当前目录去) —— 正是
-    ///   <see cref="FlushLocked"/> 里那道 `DataDir 为空` 的闸要防的事。
+    /// 把落盘挪走的原因: <see cref="SaveNow"/> 由 UI 线程在
+    /// "seek 落地 / 暂停 / 关窗"这些可感知的时刻调用(见 PlayerWindow.SyncProgressNow),
+    /// 同步 <c>AtomicFile.WriteAllText</c> 是真实文件 IO —— SSD 上通常 &lt;1ms,
+    /// 但杀软实时扫描/机械盘偶发几十毫秒, 正好落在"松手之后那一下"。
+    /// 内存 map 的更新仍是同步的(微秒级), 只有写盘变成后台合并;
+    /// <see cref="Flush"/> 仍然是同步排空, 供 App.OnExit 兜住最后一次。
+    /// 必须懒建: <see cref="FilePath"/> 依赖 <see cref="AppPaths.DataDir"/>,
+    /// 而它是 AppPaths.Init() 才赋值的。若在字段初始化时就 new, 一旦本单例在 Init 之前
+    /// 被碰到, 目标路径会被冻成相对路径(写到进程当前目录去) —— 正是
+    /// <see cref="FlushLocked"/> 里那道 `DataDir 为空` 的闸要防的事。
     /// </summary>
     private AsyncFileWriter? _writer;
 
@@ -148,9 +148,9 @@ public sealed class PlaybackProgressService
 
     /// <summary>进度是否值得续播: 不能太靠前, 也不能已经播到片尾。</summary>
     /// <remarks>
-    /// ★ 2026-11-19(issue #88 / #93): 规则统一收进 <see cref="ResumePolicy"/>。
-    ///   以前这里用"距结尾 &lt; 10s"和"98%"两条, 播放器那边却只按 <c>_mp.Length</c> 直接 seek ——
-    ///   两边口径不一致时, 长视频会 seek 进最后一个分片, 触发假 EOF 并显示"已播完"。
+    /// issue #88 / #93: 规则统一收进 <see cref="ResumePolicy"/>。
+    /// 续播、EOF、片尾判定若口径不一致(如只看"距结尾 &lt; 10s"或"98%"),
+    /// 长视频会 seek 进最后一个分片, 触发假 EOF 并显示"已播完"。
     /// </remarks>
     private static bool IsValidPosition(long posMs, long durationMs)
         => ResumePolicy.IsResumable(posMs, durationMs);
@@ -171,8 +171,8 @@ public sealed class PlaybackProgressService
             var map = Map;
 
             // 刚起播/被拖回开头/已经播到片尾附近: 旧进度不再成立, 删掉, 否则下次还会跳回老位置。
-            // ★ 2026-11-19: "片尾"的判定与续播、EOF 共用 <see cref="ResumePolicy"/> ——
-            //   以前这里只看 10 秒尾差, 记录可能停在 98.5% 处, 下次照样拿来续播。
+            // "片尾"的判定与续播、EOF 共用 <see cref="ResumePolicy"/> ——
+            // 只看 10 秒尾差的话, 记录可能停在 98.5% 处, 下次照样拿来续播。
             if (posMs < RestartGuardMs || (durMs > 0 && !ResumePolicy.IsResumable(posMs, durMs)))
             {
                 if (map.Remove(key)) { _dirty = true; FlushLocked(); }
@@ -250,9 +250,9 @@ public sealed class PlaybackProgressService
             // 否则"最后一次 SaveNow 之后立刻退出"会丢掉那一次(见 _writer 的说明)。
             FlushLocked();
         }
-        // ★ 同步排空: App.OnExit 调这里, 必须保证退出前真的落盘(不能只排进后台队列)。
-        //   ★ 只在**真的建过**落盘器时才排空: 没写过就没东西要排, 别为了 Flush 反而
-        //     去碰一次文件系统(退出路径上多一次 IO 没有意义)。
+        // 同步排空: App.OnExit 调这里, 必须保证退出前真的落盘(不能只排进后台队列)。
+        // 只在真的建过落盘器时才排空: 没写过就没东西要排, 别为了 Flush 反而
+        // 去碰一次文件系统(退出路径上多一次 IO 没有意义)。
         _writer?.Flush();
     }
 
@@ -263,11 +263,11 @@ public sealed class PlaybackProgressService
 
         try
         {
-            // ★ 2026-12-05: 序列化仍在调用线程上做(纯内存, 微秒级, 且必须拿到一致快照),
-            //   **写盘**交给后台合并写 —— 见 _writer 的说明。
-            //   ★ 写盘真的失败(磁盘满/无权限, 极少见)不会回退 _dirty:
-            //     下一拍心跳的 MaybeSave 会重新置脏并再排一次(播放中每 10 秒一次机会);
-            //     永久失败属于本就无法保存的情况, 不为此加轮询重试。
+            // 序列化仍在调用线程上做(纯内存, 微秒级, 且必须拿到一致快照),
+            // 写盘交给后台合并写 —— 见 _writer 的说明。
+            // 写盘真的失败(磁盘满/无权限, 极少见)不会回退 _dirty:
+            // 下一拍心跳的 MaybeSave 会重新置脏并再排一次(播放中每 10 秒一次机会);
+            // 永久失败属于本就无法保存的情况, 不为此加轮询重试。
             PruneLocked();
             var json = JsonSerializer.Serialize(Map);
             Writer.Post(json);

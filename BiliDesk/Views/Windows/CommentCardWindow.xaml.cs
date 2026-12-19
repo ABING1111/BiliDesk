@@ -12,9 +12,9 @@ namespace BiliDesk.Views.Windows;
 /// <summary>
 /// 覆盖在播放器之上的「评论卡片」窗(见 XAML 头部说明)。
 ///
-/// ★ 只做"承载 + 贴合播放器 + 关闭", 具体内容与操作全部交给 <see cref="CommentCardView"/>。
-/// ★ 贴合采用 DIP 几何: 卡片窗与播放器在同一台显示器上, Left/Top/Width/Height 的 DIP
-///   与 owner 完全对应(播放器是 WindowStyle=None + WindowChrome, 客户区=窗口矩形)。
+/// 只做"承载 + 贴合播放器 + 关闭", 具体内容与操作全部交给 <see cref="CommentCardView"/>。
+/// 贴合采用 DIP 几何: 卡片窗与播放器在同一台显示器上, Left/Top/Width/Height 的 DIP
+/// 与 owner 完全对应(播放器是 WindowStyle=None + WindowChrome, 客户区=窗口矩形)。
 /// </summary>
 public partial class CommentCardWindow : Window
 {
@@ -24,7 +24,7 @@ public partial class CommentCardWindow : Window
     public CommentItem? Comment { get; private set; }
 
     /// <summary>
-    /// 用户关闭(点遮罩/右上角/Esc)时是否只**隐藏**留作复用(2026-12-04)。
+    /// 用户关闭(点遮罩/右上角/Esc)时是否只隐藏留作复用。
     /// true = 隐藏, 下次打开复用(秒开); 宿主真正要销毁时把它置 false 再 Close。
     /// </summary>
     public bool ReuseOnHide { get; set; } = true;
@@ -47,14 +47,14 @@ public partial class CommentCardWindow : Window
         CardView.Host = host;
         CardView.SetComment(comment);
 
-        // 卡片正文里的「空降时间点」点击 → 交给宿主(播放器)跳转(2026-12-12)。
-        // ★ 挂在本窗: 卡片内容与楼中楼回复里的 CommentText 都以冒泡路由事件上到这里。
+        // 卡片正文里的「空降时间点」点击 → 交给宿主(播放器)跳转。
+        // 挂在本窗: 卡片内容与楼中楼回复里的 CommentText 都以冒泡路由事件上到这里。
         AddHandler(CommentText.TimestampJumpEvent,
             new EventHandler<TimestampJumpEventArgs>(OnTimestampJump));
 
         Loaded += OnLoaded;
         PreviewKeyDown += OnPreviewKeyDown;
-        // 鼠标侧键 = 关闭评论卡片(2026-12-15 用户要求"给评论卡片补上侧键退出")。
+        // 鼠标侧键 = 关闭评论卡片。
         PreviewMouseDown += OnPreviewMouseDown;
         Closed += OnClosed;
 
@@ -71,8 +71,8 @@ public partial class CommentCardWindow : Window
     }
 
     /// <summary>
-    /// 复用同一张卡片窗口时换一条评论(2026-12-04: 修"打开卡片不是秒开")。
-    /// 不再 new Window / 重新解析 XAML, 只重绑内容并重新贴合播放器。
+    /// 复用同一张卡片窗口时换一条评论, 打开卡片才能秒开。
+    /// 不 new Window / 不重新解析 XAML, 只重绑内容并重新贴合播放器。
     /// </summary>
     public void SetComment(CommentItem comment)
     {
@@ -140,8 +140,8 @@ public partial class CommentCardWindow : Window
 
     /// <summary>
     /// 取 owner 当前**客户区**的 DIP 覆盖矩形。
-    /// ★ 用客户区左上角的屏幕坐标 + 当前客户区尺寸, 而不是 owner.Left/Top ——
-    ///   最大化后 Left/Top 停留在还原位置(见 <see cref="CommentCardPlacement.OverlayFromClient"/>)。
+    /// 用客户区左上角的屏幕坐标 + 当前客户区尺寸, 而不是 owner.Left/Top ——
+    /// 最大化后 Left/Top 停留在还原位置(见 <see cref="CommentCardPlacement.OverlayFromClient"/>)。
     /// </summary>
     private (double X, double Y, double Width, double Height) MeasureOwnerClientDip()
     {
@@ -158,7 +158,7 @@ public partial class CommentCardWindow : Window
         }
         catch
         {
-            // 极端兜底(还没实体化/句柄无效): 退回老算法, 至少不会抛
+            // 极端兜底(还没实体化/句柄无效): 退回按 Left/Top 的算法, 至少不会抛
             return CommentCardPlacement.Overlay(
                 owner.Left, owner.Top, owner.ActualWidth, owner.ActualHeight);
         }
@@ -192,9 +192,9 @@ public partial class CommentCardWindow : Window
     private void OnCloseClick(object sender, RoutedEventArgs e) => Dismiss();
 
     /// <summary>
-    /// 卡片里点了空降时间点: 交给宿主跳转(2026-12-12)。
-    /// ★ 宿主不支持(消息页卡片)时时间点根本不会被画成链接(见 CommentCardView 的
-    ///   SetShowTimestamps), 这里的判据只是兜底。
+    /// 卡片里点了空降时间点: 交给宿主跳转。
+    /// 宿主不支持(消息页卡片)时时间点根本不会被画成链接(见 CommentCardView 的
+    /// SetShowTimestamps), 这里的判据只是兜底。
     /// </summary>
     private void OnTimestampJump(object? sender, TimestampJumpEventArgs e)
     {
@@ -202,7 +202,7 @@ public partial class CommentCardWindow : Window
         if (e.Handled || host == null || !host.SupportsTimestampSeek) return;
         e.Handled = true;
         host.SeekToTimestamp(e.Milliseconds);
-        // ★ 卡片是铺满播放器的遮罩: 跳完就收起, 否则用户只听到声音、看不到跳过去的画面。
+        // 卡片是铺满播放器的遮罩: 跳完就收起, 否则只听到声音、看不到跳过去的画面。
         host.CloseCard();
     }
 
@@ -214,7 +214,7 @@ public partial class CommentCardWindow : Window
     }
 
     /// <summary>
-    /// 鼠标侧键 = 关闭卡片(2026-12-15)。两边的侧键都认, 与图片查看器同一套手感;
+    /// 鼠标侧键 = 关闭卡片。两边的侧键都认, 与图片查看器同一套手感;
     /// 走隧道(Preview)是为了抢在遮罩/卡片内容的 MouseDown 之前。
     /// </summary>
     private void OnPreviewMouseDown(object sender, MouseButtonEventArgs e)

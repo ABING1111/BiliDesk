@@ -10,12 +10,12 @@ using BiliDesk.Services;
 namespace BiliDesk.ViewModels;
 
 /// <summary>
-/// 「我的」页 ViewModel(2026-09-26 新增)。
+/// 「我的」页 ViewModel。
 ///
 /// 收拢个人资料(头像/昵称/等级/硬币/经验)、三项统计(动态/关注/粉丝)、
 /// 快捷入口(离线缓存/观看记录/我的订阅/稍后再看)和收藏夹卡片。
-/// ★ 2026-11-27: 快捷入口第三枚「我的收藏」改成「我的订阅」, 进新增的订阅页
-///   (追番/追剧/订阅的合集); 下方收藏夹区块保持原样, 收藏页入口仍由它承担。
+/// 快捷入口第三枚「我的订阅」进订阅页(追番/追剧/订阅的合集); 下方收藏夹区块保持原样,
+/// 收藏页入口仍由它承担。
 ///
 /// 数据源:
 ///   资料   = nav(已登录才有硬币/经验)
@@ -44,9 +44,9 @@ public class MineViewModel : ObservableObject
     /// <summary>
     /// 收藏夹是否已经拉过一次。
     ///
-    /// ★ 为什么要有它: 页面实例被 MainWindow 缓存, 每次切回本页都会重新触发 `Loaded` → `LoadAsync`。
-    /// 资料/统计那几个数字重拉无妨(便宜、还会变), 但**收藏夹卡片要重新拉 `created/list` 并重建
-    /// 整面卡墙 + 重新解码封面** —— 用户看到的就是"每次进『我的』页收藏夹都闪一下重新加载"。
+    /// 为什么要有它: 页面实例被 MainWindow 缓存, 每次切回本页都会重新触发 `Loaded` → `LoadAsync`。
+    /// 资料/统计那几个数字重拉无妨(便宜、还会变), 但收藏夹卡片要重新拉 `created/list` 并重建
+    /// 整面卡墙 + 重新解码封面, 表现为"每次进『我的』页收藏夹都闪一下重新加载"。
     /// 所以收藏夹只在第一次进入时拉, 之后交给右上角那个刷新按钮。
     /// </summary>
     private bool _foldersLoaded;
@@ -76,9 +76,9 @@ public class MineViewModel : ObservableObject
     public string Face { get => _face; private set => SetProperty(ref _face, value); }
     /// <summary>
     /// 等级。
-    /// ★ 2026-11-28: 必须顺带通知 LevelText —— 徽章的 Text/Visibility 都绑在 LevelText 上,
-    ///   只通知 Level 的话, 资料在页面 Loaded 之后才到, 徽章会一直是初始的空串:
-    ///   用户看到的就是"昵称右边一个空的粉色小方块"(和 UserSpaceViewModel 当年那个坑同源)。
+    /// 必须顺带通知 LevelText —— 徽章的 Text/Visibility 都绑在 LevelText 上,
+    /// 只通知 Level 的话, 资料在页面 Loaded 之后才到, 徽章会一直是初始的空串
+    /// (和 UserSpaceViewModel 同源的问题)。
     /// </summary>
     public int Level
     {
@@ -93,8 +93,8 @@ public class MineViewModel : ObservableObject
     /// <summary>
     /// 当前登录用户的 UID。
     ///
-    /// ★ 2026-11-18 新增(issue #90): 头像/昵称/三个数字要能点进「个人主页」与「我的空间」,
-    ///   而那两处都得知道"我是谁" —— 这个 mid 之前被丢掉了(只取了昵称/头像/等级)。
+    /// issue #90: 头像/昵称/三个数字要能点进「个人主页」与「我的空间」,
+    /// 而那两处都得知道"我是谁"。
     /// </summary>
     public long Mid { get => _mid; private set => SetProperty(ref _mid, value); }
 
@@ -118,9 +118,8 @@ public class MineViewModel : ObservableObject
 
     /// <summary>
     /// 进度条右端的百分比文案("94%")。
-    /// ★ 2026-11-28: 进度条从"120px 写死宽"改成"跟上面那行文字等宽", 像素宽度由
-    ///   ProgressBar 自己按轨道实际宽度算(XAML 侧见 MinePage 的 ExpBarStyle),
-    ///   原来的 ExpBarWidth(= 120 × 进度)随之删除。
+    /// 进度条跟上面那行文字等宽, 像素宽度由 ProgressBar 自己按轨道实际宽度算
+    /// (XAML 侧见 MinePage 的 ExpBarStyle)。
     /// </summary>
     public string ExpPercentText =>
         _expText.Length == 0 ? "" : $"{Math.Round(_expProgress * 100)}%";
@@ -140,9 +139,9 @@ public class MineViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 收藏夹卡片的骨架(2026-12-13): 正在拉收藏夹、而且一个都没有。
-    /// ★ 判据带"数量为空"这一项: 从别处返回本页时收藏夹往往已经加载好了,
-    ///   这时再遮一屏灰卡纯属打扰(见 SkeletonPolicy.ShouldShow)。
+    /// 收藏夹卡片的骨架: 正在拉收藏夹、而且一个都没有。
+    /// 判据带"数量为空"这一项: 从别处返回本页时收藏夹往往已经加载好了,
+    /// 这时再遮一屏灰卡纯属打扰(见 SkeletonPolicy.ShouldShow)。
     /// </summary>
     public bool ShowFolderSkeleton => SkeletonPolicy.ShouldShow(FolderLoading, Folders.Count);
     public string FolderError { get => _folderError; private set => SetProperty(ref _folderError, value); }
@@ -179,7 +178,7 @@ public class MineViewModel : ObservableObject
 
     public MineViewModel()
     {
-        // 骨架屏(2026-12-13): 收藏夹增删都要重算 ShowFolderSkeleton
+        // 骨架屏: 收藏夹增删都要重算 ShowFolderSkeleton
         Folders.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowFolderSkeleton));
 
         // 快捷入口: 直接走主导航(页面实例都在 MainWindow._pages 里缓存着)
@@ -200,11 +199,11 @@ public class MineViewModel : ObservableObject
         });
         LoginCommand = new RelayCommand(() => App.MainVm.OpenLoginWindow());
 
-        // ---- 2026-11-18 新增(issue #90): 头像与三个数字变成可点的入口 ----
+        // ---- 头像与三个数字变成可点的入口(issue #90) ----
         //
-        // ★ 都走 Svc.Navigate(App 启动时注册的单例): 它内部会判断主窗口在不在,
-        //   在就内嵌进内容区(自带返回按钮), 不在就退回独立窗口 ——
-        //   与「我的」页已有的快捷入口同一套导航体系。
+        // 都走 Svc.Navigate(App 启动时注册的单例): 它内部会判断主窗口在不在,
+        // 在就内嵌进内容区(自带返回按钮), 不在就退回独立窗口 ——
+        // 与「我的」页已有的快捷入口同一套导航体系。
         OpenSelfSpaceCommand = new RelayCommand(() =>
         {
             if (Mid <= 0) { Svc.Toast.Show("还没拿到账号信息, 请稍后再试"); return; }
@@ -272,10 +271,9 @@ public class MineViewModel : ObservableObject
 
             Name = user.Name;
             Face = user.Face;
-            // 同步进多账号索引: 「切换账号」面板要显示这条账号的昵称/头像(2026-12-13)。
+            // 同步进多账号索引: 「切换账号」面板要显示这条账号的昵称/头像。
             Svc.Session.UpdateAccountProfile(user.Mid, user.Name, user.Face);
-            // ★ 2026-11-18: 记下自己的 mid —— 头像/昵称/三个数字都要靠它进「个人主页」与「我的空间」。
-            //   之前这个值被丢掉了(只取了昵称/头像/等级), 于是那几个入口根本不知道该查谁。
+            // 记下自己的 mid —— 头像/昵称/三个数字都要靠它进「个人主页」与「我的空间」。
             Mid = user.Mid;
             Level = user.Level;
             CoinsText = user.Coins.ToString("0.#");
@@ -291,8 +289,8 @@ public class MineViewModel : ObservableObject
                 ExpProgress = user.ExperienceCurrent > 0 ? 1.0 : 0;
             }
 
-            // 关注/粉丝/动态数: nav/stat 一次给齐(登录 Cookie, api.bilibili.com 域,
-            // 之前用的 dynamic_svr/num 在应用内也被风控拦, 动态数永远是 "--")。
+            // 关注/粉丝/动态数: nav/stat 一次给齐(登录 Cookie, api.bilibili.com 域;
+            // dynamic_svr/num 在应用内会被风控拦, 动态数永远是 "--")。
             // nav/stat 挂了就退回匿名的 relation/stat 拿关注/粉丝, 动态数显示 "--"。
             var (statOk, _, following, follower, dynCount) = await Svc.Api.GetUserNavStatAsync();
             if (statOk)
@@ -311,7 +309,7 @@ public class MineViewModel : ObservableObject
         }
         finally
         {
-            // ★ 必须走 finally: 中途抛异常时若把 Loading 留在 true, 页面上那圈菊花会一直转,
+            // 必须走 finally: 中途抛异常时若把 Loading 留在 true, 页面上那圈菊花会一直转,
             // 而且「刷新」被开头的 `if (Loading) return` 挡死 —— 用户自己没法把它救回来。
             Loading = false;
         }
@@ -324,7 +322,7 @@ public class MineViewModel : ObservableObject
     public async Task LoadFoldersAsync(bool force = false)
     {
         if (FolderLoading) return;
-        // ★ 版本号变了 = 别处新建过收藏夹, 即使"已经加载过"也要重拉(force 之外的第二个理由)
+        // 版本号变了 = 别处新建过收藏夹, 即使"已经加载过"也要重拉(force 之外的第二个理由)
         if (_foldersLoaded && !force && !_foldersDirty && _foldersVersion == FavFolderSync.Version) return;
         FolderLoading = true;
         FolderError = "";
@@ -337,9 +335,9 @@ public class MineViewModel : ObservableObject
             OnPropertyChanged(nameof(NoFolders));
             if (!ok || folders == null)
             {
-                // 失败**不置**"已加载"标记: 下次切回本页会自动重试(否则收藏夹会一直空着)。
-                // ★ 这里连旧标记一起放下: 列表已经被清空, 再"假装已加载"会让重试被短路,
-                //   也会让 NoFolders 误判成"账号里没有收藏夹"而显示新建按钮。
+                // 失败不置"已加载"标记: 下次切回本页会自动重试(否则收藏夹会一直空着)。
+                // 这里连旧标记一起放下: 列表已经被清空, 再"假装已加载"会让重试被短路,
+                // 也会让 NoFolders 误判成"账号里没有收藏夹"而显示新建按钮。
                 _foldersLoaded = false;
                 FolderError = err ?? "收藏夹加载失败";
                 return;
@@ -361,7 +359,7 @@ public class MineViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 新建收藏夹(2026-11-19): 弹窗/请求与收藏页、播放器收藏窗共用 <see cref="FavFolderActions"/>,
+    /// 新建收藏夹: 弹窗/请求与收藏页、播放器收藏窗共用 <see cref="FavFolderActions"/>,
     /// 这里只负责建完刷新卡片列表(封面/隐私/数量都得走服务端真数据, 本地拼不出来)。
     /// </summary>
     private async Task CreateFolderAsync()
@@ -373,8 +371,8 @@ public class MineViewModel : ObservableObject
 
         // 列表接口偶尔有延迟(或这次刷新失败), 没带出新夹: 先把接口返回的这一颗补成卡片,
         // 并标记"脏"让下次进页面重拉权威列表(那时封面/数量才准)。
-        // ★ 同时清掉 FolderError: 卡片区在错误文案非空时是整块收起的, 不清的话
-        //   用户明明刚建好夹, 页面上却只有一句"还没有创建收藏夹"。
+        // 同时清掉 FolderError: 卡片区在错误文案非空时是整块收起的, 不清的话
+        // 明明刚建好夹, 页面上却只有一句"还没有创建收藏夹"。
         if (created.Id > 0 && Folders.All(f => f.Id != created.Id))
         {
             Folders.Add(created);
@@ -386,8 +384,8 @@ public class MineViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 删除收藏夹(2026-11-19): 确认/请求在 <see cref="FavFolderActions.DeleteAsync"/>,
-    /// 这里建完刷新卡片列表 —— 封面/顺序以服务端为准。
+    /// 删除收藏夹: 确认/请求在 <see cref="FavFolderActions.DeleteAsync"/>,
+    /// 这里删完刷新卡片列表 —— 封面/顺序以服务端为准。
     /// </summary>
     private async Task DeleteFolderAsync(FavFolder folder)
     {

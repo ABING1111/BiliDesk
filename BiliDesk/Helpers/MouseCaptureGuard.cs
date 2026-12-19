@@ -8,17 +8,16 @@ namespace BiliDesk.Helpers;
 /// <summary>
 /// 鼠标捕获清理。
 ///
-/// ★ 背景(2026-12-09 用户报"点@跳主页后, 点软件任意位置又跳一次主页"):
-///   只读 RichTextBox 里的 Hyperlink 被点击时, 文本框/文字引擎会抢走鼠标捕获;
-///   导航把新页面/新窗口推到前台之后, 捕获还留在**原控件**上。
-///   Win32 的鼠标捕获是进程级/全局的: 之后所有点击都会被重定向回那个链接,
-///   于是"点哪都再跳一次对方主页"。
+/// 背景: 只读 RichTextBox 里的 Hyperlink 被点击时, 文本框/文字引擎会抢走鼠标捕获;
+/// 导航把新页面/新窗口推到前台之后, 捕获还留在原控件上。
+/// Win32 的鼠标捕获是进程级/全局的: 之后所有点击都会被重定向回那个链接,
+/// 于是点哪都再跳一次对方主页。
 ///
-///   BrowserWindow 已经有一份"新窗口出现时收掉别处的捕获"的兜底(见其 ReleaseStrayCapture),
-///   但 @提及 走的是内嵌页, 没有那层兜底。这里把导航/窗口收尾需要的清理收敛成一个工具:
-///     · 主窗口打开内嵌页前;
-///     · 播放器隐藏/关闭前。
-///   (RichTextBuilder 的点击路径另有一份"延迟释放", 要避开拖选判定, 与本工具互补。)
+/// BrowserWindow 已经有一份"新窗口出现时收掉别处的捕获"的兜底(见其 ReleaseStrayCapture),
+/// 但 @提及 走的是内嵌页, 没有那层兜底。这里把导航/窗口收尾需要的清理收敛成一个工具:
+///   · 主窗口打开内嵌页前;
+///   · 播放器隐藏/关闭前。
+/// (RichTextBuilder 的点击路径另有一份"延迟释放", 要避开拖选判定, 与本工具互补。)
 /// </summary>
 public static class MouseCaptureGuard
 {
@@ -44,10 +43,10 @@ public static class MouseCaptureGuard
     /// <summary>
     /// 释放正文链接留下的捕获(Hyperlink / RichTextBox 及其内部可视元素)。
     ///
-    /// ★ 只清这两类, 不无条件 <c>Mouse.Capture(null)</c>: 用户可能正拖着滚动条/滑块,
-    ///   那种捕获是合法的, 打开内嵌页不该把它打断。
-    /// ★ 只读 RichTextBox 的捕获者通常是文本框自身; 个别主题/模板下可能是内部的
-    ///   FlowDocumentView, 所以再沿可视树找一次 RichTextBox 祖先。
+    /// 只清这两类, 不无条件 <c>Mouse.Capture(null)</c>: 用户可能正拖着滚动条/滑块,
+    /// 那种捕获是合法的, 打开内嵌页不该把它打断。
+    /// 只读 RichTextBox 的捕获者通常是文本框自身; 个别主题/模板下可能是内部的
+    /// FlowDocumentView, 所以再沿可视树找一次 RichTextBox 祖先。
     /// </summary>
     public static void ReleaseFromRichTextLinks()
     {

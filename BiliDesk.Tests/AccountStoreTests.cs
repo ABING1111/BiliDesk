@@ -11,7 +11,7 @@ namespace BiliDesk.Tests;
 /// <summary>
 /// 多账号的索引与凭据文件读写。
 ///
-/// ★★ 每个用例都用**临时根目录**(<see cref="AccountStore"/> 接受 dataDir 参数):
+/// 每个用例都用临时根目录(<see cref="AccountStore"/> 接受 dataDir 参数):
 ///   绝不能指向真实 <c>%LocalAppData%\BiliDesk</c> —— 那会覆盖用户的 accounts.json。
 /// </summary>
 public sealed class AccountStoreTests : IDisposable

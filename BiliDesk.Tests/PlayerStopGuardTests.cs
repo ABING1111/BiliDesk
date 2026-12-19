@@ -5,7 +5,7 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// `_mp.Stop()` 的护栏(2026-12-16, issue #185)。
+/// `_mp.Stop()` 的护栏(issue #185)。
 ///
 /// 锁住的是**锁存语义**: 超时一次就认定内核无响应, 之后不再尝试重建 ——
 /// 否则每次心跳都会再挂一条后台线程去等一条永远退出不了的 input。

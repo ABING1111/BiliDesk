@@ -4,7 +4,7 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// Release 正文清洗。2026-12-05 起更新公告不再包含下载板块(安装包清单 / SHA256),
+/// Release 正文清洗。更新公告不再包含下载板块(安装包清单 / SHA256),
 /// 清洗只负责去掉开头重复的版本标题与尾部空行/分隔线, 正文必须原样保留。
 /// </summary>
 public class ReleaseNotesTests
@@ -56,7 +56,7 @@ public class ReleaseNotesTests
 
         var clean = ReleaseNotes.Clean(body, "1.10.0");
 
-        // ★ 核心回归: 「### 下载」只是普通的功能分组, 不能从这里把后面的正文截掉。
+        // 核心回归: 「### 下载」只是普通的功能分组, 不能从这里把后面的正文截掉。
         Assert.Contains("### 下载", clean);
         Assert.Contains("下载速度提升", clean);
         Assert.Contains("### 修复", clean);
@@ -97,8 +97,8 @@ public class ReleaseNotesTests
     [Fact]
     public void 旧公告的下载与校验和也原样显示()
     {
-        // ★ 2026-12-05 决策: 公告不再写下载段, 应用也不再按「下载」标题截断。
-        //   过渡期检查到旧公告时, 末尾这段会一起显示 —— 这是预期行为, 不是回归。
+        // 公告不再写下载段, 应用也不再按「下载」标题截断。
+        // 检查到旧公告时, 末尾这段会一起显示 —— 这是预期行为, 不是回归。
         var body = """
 ### 修复
 

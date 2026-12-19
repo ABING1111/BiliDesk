@@ -5,15 +5,12 @@
              xmlns:controls="clr-namespace:BiliDesk.Views.Controls"
              Background="{DynamicResource AppBackgroundBrush}">
     <!--
-        分区页(2026-09-26): 点左上角 logo 的分区面板里的一项, 就切到这里。
+        分区页: 点左上角 logo 的分区面板里的一项, 就切到这里。
         结构与首页一致 —— 大标题 + 卡片操作 + VideoCard 卡片墙。
 
-        ★★★ 2026-10-17 数据源重做(用户报"分区视频数据有问题"):
-            走 ApiClient.GetRegionFeedAsync —— region/feed/rcmd + **v2 tid**(美食=1020),
-            也就是 B站网页版分区页(/c/food/)真正的数据源。选型与实测见那个方法的注释。
-            旧实现走的是 ranking/v2 + 旧 tid, 实测返回约 564 天前的陈旧榜单。
-        ★ 现在**支持翻页**(旧实现做不到): 滚到接近底部自动补下一页, 见 code-behind 的
-          OnListScrollChanged。标题右侧的刷新按钮 = 回到游标 1 重拉第一页。
+        数据源走 ApiClient.GetRegionFeedAsync —— region/feed/rcmd + v2 tid(美食=1020),
+        也就是 B 站网页版分区页(/c/food/)真正的数据源; 不能用 ranking/v2 + 旧 tid(实测是陈旧榜单)。
+        支持翻页: 滚到接近底部自动补下一页, 见 code-behind 的 OnListScrollChanged。
     -->
     <Grid>
         <Grid.RowDefinitions>
@@ -22,10 +19,9 @@
         </Grid.RowDefinitions>
 
         <!-- 标题行: 分区名 + 一句说明。
-             ★★ 2026-10-17 刷新按钮**从这一行挪走**(用户报"分区列表右上角刷新与其他按钮重合"):
-                这一行的右端正好落在右上角那三个窗口按钮(最小化/最大化/关闭)的位置上 ——
-                那三个是浮层(Panel.ZIndex=20, 见 MainWindow), 刷新键被它们压住, 点不准也看不清。
-                现在刷新与「回到顶部」一起放进右下角浮动工具列, 与首页同一套(见本文件底部那段)。 -->
+             刷新按钮不放这一行: 右端正好落在右上角三个窗口按钮(最小化/最大化/关闭)的位置上 ——
+             那三个是浮层(Panel.ZIndex=20, 见 MainWindow), 会压住刷新键。
+             刷新与「回到顶部」一起放在右下角浮动工具列(见本文件底部那段)。 -->
         <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="36,20,36,0">
             <TextBlock Text="{Binding RegionName}" Style="{StaticResource PageTitleStyle}" />
             <TextBlock Text="本区精选" Margin="14,0,0,6" VerticalAlignment="Bottom"
@@ -33,8 +29,8 @@
         </StackPanel>
 
         <Grid Grid.Row="1" Margin="36,14,36,0">
-            <!-- ===== 首屏骨架(2026-12-13) =====
-                 取代原来那行小转圈。换分区会先清空列表再加载, 骨架正好接住这段空窗。 -->
+            <!-- ===== 首屏骨架 =====
+                 换分区会先清空列表再加载, 骨架正好接住这段空窗。 -->
             <controls:SkeletonHost Kind="Video" IsActive="{Binding ShowSkeleton}" />
 
             <!-- 失败(首屏): 一行说明 + 重试 -->
@@ -51,9 +47,9 @@
             <ScrollViewer x:Name="ListScroll" VerticalScrollBarVisibility="Auto"
                           ScrollChanged="OnListScrollChanged"
                           Visibility="{Binding HasItems, Converter={StaticResource BoolToVis}}">
-                <!-- ★ 底部留白给右下角浮动工具列让位(与首页同款做法, 见 HomePage 的 300)。
-                     这里是 2 个 44px 按钮(播放页 + 刷新/回顶) + 6px 间距 + 20px 下边距 ≈ 114, 取 140 留点余量。
-                     必须留在**滚动内容之外**(挂在容器 margin 上而不是卡片上),
+                <!-- 底部留白给右下角浮动工具列让位(与首页同款做法, 见 HomePage 的 300)。
+                     这里是 2 个 44px 按钮(播放页 + 刷新/回顶) + 6px 间距 + 20px 下边距 ≈ 114, 取 140 留余量。
+                     必须留在滚动内容之外(挂在容器 margin 上而不是卡片上),
                      这样滚到底时最后一行能整行滚到浮动按钮上方, 不被压住。 -->
                 <StackPanel Margin="0,0,0,140">
                     <ItemsControl x:Name="CardList" Margin="0,4,0,0">
@@ -70,8 +66,8 @@
                     </ItemsControl>
 
                     <!-- 底部: 补页转圈 / 补页失败提示。
-                         ★ 外层 StackPanel **不留 Margin**: 里面两个都折叠时它自身高度为 0,
-                           不给列表尾巴上挂一段空白(留了 Margin 的话滚到底永远多出 42px 空气)。 -->
+                         外层 StackPanel 不留 Margin: 里面两个都折叠时它自身高度为 0,
+                         不给列表尾巴上挂一段空白(留了 Margin 的话滚到底永远多出 42px 空气)。 -->
                     <StackPanel>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,18,0,24"
                                     Visibility="{Binding LoadingMore, Converter={StaticResource BoolToVis}}">
@@ -80,9 +76,9 @@
                                        Style="{StaticResource MetaTextStyle}" />
                         </StackPanel>
 
-                        <!-- 补页失败: 只在列表底部说一句, **不**盖到已有卡片上(见 ShowMoreError 的说明)。
-                             ★ 重试按钮走 RetryMoreCommand(重拉**同一页**)而不是 RefreshCommand ——
-                               后者会把列表清空从头再来, 用户已经翻到的位置就没了。 -->
+                        <!-- 补页失败: 只在列表底部说一句, 不盖到已有卡片上(见 ShowMoreError 的说明)。
+                             重试按钮走 RetryMoreCommand(重拉同一页)而不是 RefreshCommand ——
+                             后者会把列表清空从头再来, 已翻到的位置就没了。 -->
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,18,0,24"
                                     Visibility="{Binding ShowMoreError, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="{Binding Error}" VerticalAlignment="Center"
@@ -97,14 +93,13 @@
         </Grid>
 
         <!-- ===== 右下角浮动工具列(播放页 + 回到顶部/刷新) =====
-             ★★ 2026-10-17 新增(用户要求"改成和首页一致的右下方工具列【包含刷新和回到顶部】")。
-             2026-11-17: 播放页入口 + 回到顶部/刷新合并成 TopRefreshButton。
+             播放页入口 + 回到顶部/刷新合并成 TopRefreshButton, 与首页同一套。
 
-             ★ 用与首页**同一份** `FloatingIconButtonStyle`: 常态/悬停/按下三种底色都不透明 ——
-               工具列浮在卡片封面上, 默认 IconButtonStyle 那 4% 黑等于没有底, 图标会糊进封面图案。
-             ★ 它是浮层(Panel.ZIndex 浮在内容之上), **不占独立列** —— 占列的话滚动条会被挤到
-               按钮左边, 看着像没贴到窗口右缘。右边留 16px 正好避让开滚动条。
-             ★ 播放页按钮放在最上面: 它是 Collapsed/Visible 切换的, 放底部会让下面按钮上下跳。 -->
+             用与首页同一份 `FloatingIconButtonStyle`: 常态/悬停/按下三种底色都不透明 ——
+             工具列浮在卡片封面上, 默认 IconButtonStyle 那 4% 黑等于没有底, 图标会糊进封面图案。
+             它是浮层(Panel.ZIndex 浮在内容之上), 不占独立列 —— 占列的话滚动条会被挤到
+             按钮左边, 看着像没贴到窗口右缘。右边留 16px 正好避让开滚动条。
+             播放页按钮放在最上面: 它是 Collapsed/Visible 切换的, 放底部会让下面按钮上下跳。 -->
         <StackPanel x:Name="ToolBar" Grid.Row="1" Panel.ZIndex="10"
                     HorizontalAlignment="Right" VerticalAlignment="Bottom"
                     Margin="0,0,16,20">

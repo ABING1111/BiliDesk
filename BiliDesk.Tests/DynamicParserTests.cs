@@ -82,7 +82,7 @@ public class DynamicParserTests
     [Fact]
     public void Modules_Video_无archivePubdate时卡片墙用动态时间()
     {
-        // 真实 feed/all 的 archive 不带 pubdate(2026-11-23 实测), 这里按真实字段形状精简。
+        // 真实 feed/all 的 archive 不带 pubdate, 这里按真实字段形状精简。
         var item = Parse("""
         {
           "id_str": "1273865850963623953",
@@ -137,8 +137,8 @@ public class DynamicParserTests
     [Fact]
     public void AsVideoItem_无archive发布时间时用本条动态时间()
     {
-        // ★ 2026-11-23 真机: feed/all 的 archive 不返回 pubdate, VideoPubdate 恒为 0。
-        //   原投稿的动态 pub_ts 与视频发布时间只差几秒, 所以直接用本条动态时间。
+        // feed/all 的 archive 不返回 pubdate, VideoPubdate 恒为 0。
+        // 原投稿的动态 pub_ts 与视频发布时间只差几秒, 所以直接用本条动态时间。
         var direct = new DynamicItem
         {
             Kind = DynamicKind.Video,
@@ -154,8 +154,8 @@ public class DynamicParserTests
     [Fact]
     public void AsVideoItem_转发取原动态时间而不是转发时间()
     {
-        // ★ 2026-11-23 真机: 外层 pub_ts 是转发时间(3000), 原动态 pub_ts(900) 才是视频发布时间。
-        //   旧写法优先用外层 Pubdate, 于是几个月前的视频被转发一下就会跳到卡片墙最前面。
+        // 外层 pub_ts 是转发时间(3000), 原动态 pub_ts(900) 才是视频发布时间。
+        // 若优先用外层 Pubdate, 几个月前的视频被转发一下就会跳到卡片墙最前面。
         var orig = new DynamicItem
         {
             Kind = DynamicKind.Video,
@@ -270,8 +270,8 @@ public class DynamicParserTests
     [Fact]
     public void Modules_Draw_解析正文里的表情节点()
     {
-        // 2026-11-28: 正文是纯文本(短代码原样保留), 表情图只在 rich_text_nodes 里。
-        // 之前只取 text, 卡片上就显示成 "[脱单doge]" 一串字。
+        // 正文是纯文本(短代码原样保留), 表情图只在 rich_text_nodes 里;
+        // 只取 text 的话, 卡片上就显示成 "[脱单doge]" 一串字。
         var item = Parse("""
         {
           "id_str": "1001",

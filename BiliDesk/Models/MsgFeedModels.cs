@@ -5,8 +5,8 @@ namespace BiliDesk.Models;
 
 /// <summary>
 /// 消息页的四个 Tab。
-/// ★ 顺序就是界面上的顺序(聊天列表 / 回复我的 / @我的 / 收到的赞), 不要重排 ——
-///   页面的 RadioButton 与 VM 里的下标是按下标对应的。
+/// 顺序就是界面上的顺序(聊天列表 / 回复我的 / @我的 / 收到的赞), 不要重排 ——
+/// 页面的 RadioButton 与 VM 里的下标是按下标对应的。
 /// </summary>
 public enum MsgTab
 {
@@ -27,8 +27,8 @@ public enum MsgTab
 /// 一次性给出「整段会话用到过的表情」: text 是短代码(带中括号, 如 `[tv_doge]`),
 /// uri 是图片地址, size 1 = 小 / 2 = 大。
 ///
-/// ★ 评论输入框的表情面板也用这一对模型(同一个 `/x/emote/user/panel/web` 接口):
-///   字段与语义完全一致, 另造一套只会让两边解析各自漂移。
+/// 评论输入框的表情面板也用这一对模型(同一个 `/x/emote/user/panel/web` 接口):
+/// 字段与语义完全一致, 另造一套只会让两边解析各自漂移。
 /// </summary>
 public class MsgEmote
 {
@@ -95,16 +95,15 @@ public class MsgFeedItem
     /// <summary>来源业务: 1=视频 11=动态 …(只用于显示类型标签, 取不到就是 0)</summary>
     public int BusinessId { get; set; }
 
-    // ---------------------------------------------------------------- 跳转评论(2026-12-04)
+    // ---------------------------------------------------------------- 跳转评论
     //
-    // ★ 消息页点击「回复我的 / @我的 / 收到的赞」后不再打开视频, 而是用评论卡片
-    //   (CommentCardWindow) 展示**对应的那条评论**。下面的字段就是从 msgfeed 的
-    //   `item` 里解析出来、用来定位这条评论的:
-    //     · subject_id = 评论区对象 id(视频 aid / 动态 id) —— 赞/踩/删要用它当 oid;
-    //     · root_id    = 线程根评论 id;
-    //     · source_id  = 触发通知的那条评论(回复/@ 的正文就在它身上);
-    //     · target_id  = 被回复的那条评论。
-    //   ★ 这些字段缺失时 HasComment=false, 页面自动回退到"打开视频/浏览器"的老行为。
+    // 消息页点击「回复我的 / @我的 / 收到的赞」后用评论卡片(CommentCardWindow)展示对应的那条评论。
+    // 下面的字段从 msgfeed 的 `item` 里解析出来、用来定位这条评论:
+    //   · subject_id = 评论区对象 id(视频 aid / 动态 id) —— 赞/踩/删要用它当 oid;
+    //   · root_id    = 线程根评论 id;
+    //   · source_id  = 触发通知的那条评论(回复/@ 的正文就在它身上);
+    //   · target_id  = 被回复的那条评论。
+    // 这些字段缺失时 HasComment=false, 页面自动回退到"打开视频/浏览器"。
 
     /// <summary>评论区对象 id(视频 aid / 动态 id)</summary>
     public long SubjectId { get; set; }
@@ -156,13 +155,13 @@ public class MsgFeedItem
     /// 用消息字段拼出评论卡片(<see cref="BiliDesk.Views.Windows.CommentCardWindow"/>)要的
     /// <see cref="CommentItem"/>。
     ///
-    /// ★ 消息接口只给"那条评论的正文 / 作者 / 时间", 没有点赞数、图片、楼中楼 ——
-    ///   这里如实留空, 卡片按"无图无回复"渲染即可。
-    /// ★ 表情: msgfeed 不直接下发表情图, 但正文里的短代码(`[doge]`)可以拿本地表情面板
-    ///   (与评论区同一个 `/x/emote/user/panel/web` 接口, 见 <see cref="CommentEmoteService"/>)
-    ///   反查图片地址。不补这一步, 卡片里的表情就只会显示成 `[doge]` 文字。
-    /// ★ 「收到的赞」通知里 item 的作者是"点赞的人", 而被赞的是**我自己的评论**:
-    ///   所以点赞类把作者显示成"我"(Mid 用当前登录 mid), 否则会张冠李戴。
+    /// 消息接口只给"那条评论的正文 / 作者 / 时间", 没有点赞数、图片、楼中楼 ——
+    /// 这里如实留空, 卡片按"无图无回复"渲染即可。
+    /// 表情: msgfeed 不直接下发表情图, 但正文里的短代码(`[doge]`)可以拿本地表情面板
+    /// (与评论区同一个 `/x/emote/user/panel/web` 接口, 见 <see cref="CommentEmoteService"/>)
+    /// 反查图片地址; 不补这一步, 卡片里的表情只会显示成 `[doge]` 文字。
+    /// 「收到的赞」通知里 item 的作者是"点赞的人", 而被赞的是我自己的评论:
+    /// 所以点赞类把作者显示成"我"(Mid 用当前登录 mid), 否则会张冠李戴。
     /// </summary>
     public CommentItem ToCommentCardComment()
     {
@@ -189,8 +188,8 @@ public class MsgFeedItem
 
     /// <summary>
     /// 按正文里的 `[短代码]` 从本地表情面板补全 <see cref="CommentItem.Emotes"/>。
-    /// ★ 面板还没拉到(首次进入消息页时是异步预热的)时字典为空, 卡片先按文字显示;
-    ///   面板到位后由页面重新调用本方法并刷新卡片(见 MessagesPage.EnsureFeedCardEmotes)。
+    /// 面板还没拉到(首次进入消息页时是异步预热的)时字典为空, 卡片先按文字显示;
+    /// 面板到位后由页面重新调用本方法并刷新卡片(见 MessagesPage.EnsureFeedCardEmotes)。
     /// </summary>
     private void AttachEmotes(CommentItem item)
     {

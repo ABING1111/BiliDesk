@@ -29,8 +29,8 @@ public sealed class DownloadedVideoEntry
     /// <summary>落盘时间(Unix 秒), 供界面排序兜底。</summary>
     public long SavedAt { get; set; }
 
-    // ---------------------------------------------------------------- 2026-12-13 增强字段
-    // ★ 老记录缺这些字段 ⇒ 反序列化保持默认(空串/0), 离线页按"没有附属文件"处理。
+    // ---------------------------------------------------------------- 增强字段
+    // 老记录缺这些字段 ⇒ 反序列化保持默认(空串/0), 离线页按"没有附属文件"处理。
 
     /// <summary>分 P/剧集序号(1 起; 0 = 旧记录没记)。</summary>
     public int EpisodeIndex { get; set; }
@@ -149,8 +149,8 @@ public sealed class DownloadedVideoStore
                             : ""
                 };
             }
-            // ★ 落盘放后台: 这个方法在下载完成的 UI 续体上调用, 而 PruneLocked 要对每条记录
-            //   做一次 File.Exists —— 下载多了就是几百次系统调用, 卡在 UI 线程上会顿一下。
+            // 落盘放后台: 这个方法在下载完成的 UI 续体上调用, 而 PruneLocked 要对每条记录
+            // 做一次 File.Exists —— 下载多了就是几百次系统调用, 卡在 UI 线程上会顿一下。
             _ = Task.Run(FlushSafe);
         }
         catch (Exception ex)
@@ -173,9 +173,9 @@ public sealed class DownloadedVideoStore
     /// <summary>
     /// 按路径取元数据; 没有返回 null。
     ///
-    /// ★ 先按完整路径查, 再按**文件名**兜底: 用户可能把下载目录整体搬走
-    ///   (设置里改下载位置不会搬文件, 但用户自己会), 这时路径变了、文件名没变,
-    ///   仍然能把封面接上。
+    /// 先按完整路径查, 再按文件名兜底: 下载目录可能被整体搬走
+    /// (设置里改下载位置不会搬文件, 但用户可能自己搬), 这时路径变了、文件名没变,
+    /// 仍然能把封面接上。
     /// </summary>
     public DownloadedVideoEntry? TryGet(string path)
     {

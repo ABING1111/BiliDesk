@@ -8,7 +8,7 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 设置页搜索(2026-11-28)的匹配规则 + **索引与 XAML 的一致性契约**。
+/// 设置页搜索的匹配规则 + 索引与 XAML 的一致性契约。
 ///
 /// 背景: 搜索的定位锚点是"行的标题文字"(五个 Tab 的内容是 DataTemplate, 没有 x:Name 可用,
 /// 见 Models/SettingsSearchCatalog 的类注释)。这带来一个天然的漂移风险:
@@ -103,7 +103,7 @@ public class SettingsSearchTests
     }
 
     /// <summary>
-    /// ★ 契约: 静态索引与 SettingsTabs.xaml 的行标题一一对应。
+    /// 契约: 静态索引与 SettingsTabs.xaml 的行标题一一对应。
     /// 快捷键 Tab 里那一条是 <c>Text="{Binding Title}"</c>(运行时才有值), 不参与静态比对。
     /// </summary>
     [Fact]
@@ -136,7 +136,7 @@ public class SettingsSearchTests
 
     /// <summary>
     /// LocateTitle 必须也是某条真实标题(否则滚不过去, 用户点完看不到任何反应)。
-    /// ★ 快捷键行例外: 它们的标题是 <c>{Binding Title}</c> 运行时才有值, 按标题定位照常可用。
+    /// 快捷键行例外: 它们的标题是 <c>{Binding Title}</c> 运行时才有值, 按标题定位照常可用。
     /// </summary>
     [Fact]
     public void LocateTitle都是真实存在的标题()

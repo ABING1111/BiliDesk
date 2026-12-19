@@ -14,8 +14,7 @@ namespace BiliDesk.Services;
 
 /// <summary>
 /// 哔哩哔哩 API 客户端: 带浏览器 UA、Cookie、WBI 签名与风控降级逻辑。
-/// ★ 2026-11-07 由单文件拆成 17 个 partial 分片(纯移动、零逻辑改动),
-///   分片清单与动机见 ApiClient.Core.cs 头部说明。
+/// 本类由 17 个 partial 分片组成, 分片清单与动机见 ApiClient.Core.cs 头部说明。
 /// </summary>
 public partial class ApiClient
 {
@@ -46,10 +45,9 @@ public partial class ApiClient
                 ["fnval"] = "1",      // 1 = durl 单流(音视频合一的 MP4)
                 ["fnver"] = "0",
                 ["fourk"] = "1",
-                // ★ 不要带 platform=html5。FetchMuxedAsync 的实测结论(同接口、同 fnval=1):
-                //   带上它一律返回 -404"啥都木有"。这里以前偏偏带了, 于是下载走的是一条
-                //   已知跑不通的参数组合 —— 表现是"该视频没有可下载的单流地址"或 code -404,
-                //   很容易被误判成"付费/大会员专属"。改接口参数前先看上面 FetchMuxedAsync 的说明。
+                // 不要带 platform=html5: 同接口、同 fnval=1 下带上它一律返回 -404"啥都木有",
+                //   表现是"该视频没有可下载的单流地址"或 code -404, 很容易被误判成"付费/大会员专属"。
+                //   改接口参数前先看上面 FetchMuxedAsync 的说明。
                 ["high_quality"] = "1"
             };
             var (code, msg, data) = await GetJsonAsync(
@@ -97,11 +95,11 @@ public partial class ApiClient
         {
             await EnsureBuvidAsync();
 
-            // ★ fnval 固定 4048: 下载要尽可能拿到全部档位(含 4K/8K/HDR/杜比视界),
+            // fnval 固定 4048: 下载要尽可能拿到全部档位(含 4K/8K/HDR/杜比视界),
             //   与"优先高音质音轨"设置无关 —— 那是播放侧为了兼容性做的取舍, 下载侧不该继承。
             //   (GetPlayUrlAsync 里用 16 是为了避免改变视频流集合, 见那里的说明。)
-            // ★ qn 用 127(8K) 而不是 QualityPreference.HighestQn(120): 下载是用户**显式挑档**,
-            //   不该像"自动"那样把 8K 挡在外面。实测同一视频 120 与 127 返回的 dash.video
+            // qn 用 127(8K) 而不是 QualityPreference.HighestQn(120): 下载是用户显式挑档,
+            //   不该像"自动"那样把 8K 挡在外面。同一视频 120 与 127 返回的 dash.video
             //   完全一致(这个上限只影响服务端给不给 8K 那条, 不会额外塞进 DV/HDR)。
             var ps = new Dictionary<string, string>
             {
@@ -301,7 +299,7 @@ public partial class ApiClient
             }
 
             // ---- 回退: durl 单流(音视频已合并, 上限 720P) ----
-            // ★ 这条路径不传 qn 上限, 让服务端给它能给的最高单流档(常见 720P)。
+            // 这条路径不传 qn 上限, 让服务端给它能给的最高单流档(常见 720P)。
             var (mUrl, mBackups, mQn, mQualities, dur, _, _) =
                 await FetchMuxedAsync(bvid, cid, QualityPreference.HighestQn);
             if (string.IsNullOrEmpty(mUrl))
@@ -379,9 +377,8 @@ public partial class ApiClient
     /// 这样"用 BiliDesk 看过的视频"会出现在 App 与网页端的观看记录里。
     /// 未登录直接返回 ok=false, 不产生任何网络请求。
     ///
-    /// ★ 2026-10-01 由 <c>Task&lt;bool&gt;</c> 改为 (ok, err): 上报是 fire-and-forget,
-    ///   失败**绝不能影响播放**, 但原因仍要带出来 —— 以前"没登录"和"网络失败"都是同一个
-    ///   false, 排查"我的视频没进观看记录"时无从下手。
+    /// 返回 (ok, err): 上报是 fire-and-forget, 失败绝不能影响播放,
+    ///   但原因仍要带出来 —— 否则"没登录"和"网络失败"无法区分, 排查观看记录缺失时无从下手。
     /// </summary>
     public async Task<(bool ok, string? err)> ReportHistoryAsync(long aid, long cid, long progressSeconds)
     {
@@ -414,7 +411,7 @@ public partial class ApiClient
 
     // ---------------------------------------------------------------- 番剧 / 追番(PGC)
     //
-    // ★ 这三个接口与项目里其余接口有一处关键差别: **必须是 www.bilibili.com 的 Referer**。
+    // 这三个接口与项目里其余接口有一处关键差别: 必须是 www.bilibili.com 的 Referer。
     //   PGC 是网页版播放器的后端, 对来源校验比 UGC 那套严; Referer 给成别的域会被拒。
     //   (GetJsonAsync 的默认 Referer 正好就是 www.bilibili.com, 但这里显式写出来 ——
     //    免得以后有人改全局默认值时顺手把这一处带崩。)
@@ -423,13 +420,12 @@ public partial class ApiClient
     /// 某个用户关注的番剧 / 追剧, **带权威总数**（「我的订阅」页的页码与 tab 条数要用）。
     ///
     /// 接口: /x/space/bangumi/follow/list —— type: 1 追番 / 2 追剧(电视剧、纪录片)。
-    /// 两类的数据形状完全一致, 只是 type 不同; 2026-11-27 实测 type=2 同样返回 code=0 + total。
+    /// 两类的数据形状完全一致, 只是 type 不同; type=2 同样返回 code=0 + total。
     ///
-    /// ★ 为什么不是网上常见的 /x/v2/follow/seasons 或 /pgc/season/follow/list:
-    ///   那两条 2026-10-11 实测**已经 404**(带登录 Cookie 也一样), 这个才是活的。
-    ///   候选是逐个探测出来的, 别再改回去。
+    /// 为什么不是网上常见的 /x/v2/follow/seasons 或 /pgc/season/follow/list:
+    ///   那两条已经 404(带登录 Cookie 也一样), 这个才是活的, 别再改回去。
     ///
-    /// ★ 需要登录: 匿名访问私有设置的用户会拿到 53013。调用方应先判 <c>SessionManager.HasLogin</c>。
+    /// 需要登录: 匿名访问私有设置会拿到 53013。调用方应先判 <c>SessionManager.HasLogin</c>。
     /// </summary>
     public async Task<(bool ok, string? err, List<BangumiItem>? items, int total)>
         GetMyBangumiPageAsync(long vmid, int type, int pn = 1, int ps = 20)
@@ -487,8 +483,8 @@ public partial class ApiClient
     ///
     /// 接口: /pgc/season/index/result —— 返回热门番剧列表, 不需要登录。
     ///
-    /// ★★ 接口的 <c>season_type</c> 参数**实测不生效**: season_type=1 与 =4 返回的是同一批
-    ///   (2026-10-11 实测两边 list 完全一致)。真正的分类在**返回项自己的 season_type 字段**里。
+    /// 接口的 <c>season_type</c> 参数不生效: season_type=1 与 =4 返回的是同一批
+    ///   (两边 list 完全一致)。真正的分类在返回项自己的 season_type 字段里。
     ///   所以这里只请求一次, 由调用方按 <see cref="BangumiItem.SeasonType"/> 分栏 ——
     ///   分两次请求不但没效果, 还会让两栏内容重复。
     /// </summary>
@@ -538,17 +534,16 @@ public partial class ApiClient
     }
 
     /// <summary>
-    /// PGC 索引(影视页的热播栏目, 2026-11-28 新增)。
+    /// PGC 索引(影视页的热播栏目)。
     ///
     /// 接口: /pgc/season/index/result —— 与番剧推荐同一个端点, 靠 <paramref name="seasonType"/>
     /// 选电影 / 电视剧 / 纪录片 / 综艺, 靠 <paramref name="order"/> 选排序。
     ///
-    /// ★ order 取值(实测 + bilibili-API-collect):
+    /// order 取值(实测 + bilibili-API-collect):
     ///   0 = 最近更新, 1 = 弹幕数, 2 = 播放数, 3 = 追番人数, 4 = 最高评分, 5 = 开播时间。
     ///   影视页「正在热播」用 0, 「电影/电视剧/纪录片/综艺热播」用 2。
-    /// ★ season_type: 2 电影 / 3 纪录片 / 5 电视剧 / 7 综艺。
-    ///   (1 与 4 在旧注释里实测返回同一批, 但影视页用不到这两类。)
-    /// ★ 不需要登录, 也不需要 WBI; Referer 必须是 www.bilibili.com。
+    /// season_type: 2 电影 / 3 纪录片 / 5 电视剧 / 7 综艺(1 与 4 返回同一批, 影视页用不到)。
+    /// 不需要登录, 也不需要 WBI; Referer 必须是 www.bilibili.com。
     /// </summary>
     public async Task<(bool ok, string? err, List<BangumiItem>? items, bool hasNext)>
         GetPgcIndexAsync(int seasonType, int order, int pn = 1, int ps = 14)
@@ -582,7 +577,7 @@ public partial class ApiClient
                 var item = ParseBangumiItem(el);
                 if (item == null) continue;
                 items.Add(item);
-                // ★ 实测这个接口会忽略 ps 一次给回 25 条(order=0/2 都一样)。
+                // 这个接口会忽略 ps 一次给回 25 条(order=0/2 都一样)。
                 //   影视页每栏只要固定张数, 在这里就截断, 别把 25 张全铺到页面上。
                 if (items.Count >= limit) break;
             }
@@ -607,10 +602,10 @@ public partial class ApiClient
     ///
     /// 接口: /pgc/view/web/season —— 不需要登录(能拿到番剧的基本信息与分集表)。
     ///
-    /// ★ 选集取的是**顶层 episodes**, 不是 section[].episodes:
+    /// 选集取的是顶层 episodes, 不是 section[].episodes:
     ///   顶层是"正片"列表, 顺序就是官方播放顺序; 而 section[] 里混着预告 / 特别花絮 / UP 杂谈,
-    ///   凡人修仙传实测顶层 307 集、section 各项加起来却是 1130 集 ——
-    ///   把它们串起来当"选集"会让用户从第 307 话一路翻到花絮区去。
+    ///   例如某番顶层 307 集、section 各项加起来却是 1130 集 ——
+    ///   把它们串起来当"选集"会让选集从最后一话一路翻到花絮区去。
     /// </summary>
     public async Task<(bool ok, string? err, BangumiDetail? data)>
         GetBangumiDetailAsync(long seasonId, long epId = 0)
@@ -618,11 +613,11 @@ public partial class ApiClient
         if (seasonId <= 0 && epId <= 0) return (false, "番剧 ID 无效", null);
         try
         {
-            // ★ payloadKey: "result" —— 这个接口把内容放在根级 result 下, 没有 data。
+            // payloadKey: "result" —— 这个接口把内容放在根级 result 下, 没有 data。
             //   照常取 data 会拿到 null, 而 code 是 0、message 是 success(接口完全正常)。
-            // ★ 2026-12-13: 也接受 ep_id(正文里的 /bangumi/play/epNNN 链接) ——
-            //   实测这个接口两种参数都认, 返回的都是整季(含 season_id 与全部集),
-            //   调用方据此既能定位到那一集, 也能把整季选集表交给播放器。
+            // 也接受 ep_id(正文里的 /bangumi/play/epNNN 链接): 这个接口两种参数都认,
+            //   返回的都是整季(含 season_id 与全部集), 调用方据此既能定位到那一集,
+            //   也能把整季选集表交给播放器。
             var ps = new Dictionary<string, string>();
             if (epId > 0) ps["ep_id"] = epId.ToString();
             else ps["season_id"] = seasonId.ToString();
@@ -670,7 +665,7 @@ public partial class ApiClient
             if (TryObject(res, "stat") is { } stat)
                 detail.FollowCount = GetLong(stat, "follow");
 
-            // ★ 这里**刻意不读** user_status.follow(2026-11-19 实测不可信):
+            // 这里刻意不读 user_status.follow(不可信):
             //   追番成功后它仍然是 0, 拿它做"已追番"判据会永远显示未追。
             //   追番态统一走 Services/BangumiFollowCache(查「我的追番」列表)。
 
@@ -719,17 +714,17 @@ public partial class ApiClient
     }
 
     /// <summary>
-    /// 追番 / 取消追番(2026-11-19)。
+    /// 追番 / 取消追番。
     ///
     /// 接口: <c>POST /pgc/web/follow/add</c> 与 <c>POST /pgc/web/follow/del</c>,
-    /// 表单只有 <c>season_id</c>(ssid) + csrf —— 已核对 bilibili-API-collect 的
-    /// docs/bangumi/follow.md(2026-11-19)。
+    /// 表单只有 <c>season_id</c>(ssid) + csrf —— 见 bilibili-API-collect 的
+    /// docs/bangumi/follow.md。
     ///
-    /// ★ 走 <see cref="PostFormAsync"/>: 它统一处理 csrf(bili_jct) / Cookie / 指纹预热 /
+    /// 走 <see cref="PostFormAsync"/>: 它统一处理 csrf(bili_jct) / Cookie / 指纹预热 /
     ///   Origin 同源 / 业务码解析。写接口的 Origin 不能省 —— 缺了会被判"非浏览器客户端"。
-    /// ★ 未登录时 csrf 为空, PostFormCodeAsync 直接回 -101「未登录」, 调用方据此给提示。
-    /// ★ Referer 用该番剧的播放页: 与 B 站网页版点"追番"时所在页面一致, 风控最稳。
-    /// ★ 常见业务码: 0 成功 / -101 未登录 / -111 csrf 校验失败。
+    /// 未登录时 csrf 为空, PostFormCodeAsync 直接回 -101「未登录」, 调用方据此给提示。
+    /// Referer 用该番剧的播放页: 与 B 站网页版点"追番"时所在页面一致, 风控最稳。
+    /// 常见业务码: 0 成功 / -101 未登录 / -111 csrf 校验失败。
     /// </summary>
     public async Task<(bool ok, string? err)> SetBangumiFollowAsync(long seasonId, bool follow)
     {
@@ -769,7 +764,7 @@ public partial class ApiClient
             Url = GetStr(el, "url")
         };
 
-        // ★ 影视索引接口把简介短句叫 subTitle(驼峰), 追番接口叫 subtitle(全小写)。
+        // 影视索引接口把简介短句叫 subTitle(驼峰), 追番接口叫 subtitle(全小写)。
         //   两个名字都认, 否则影视卡片标题下面永远是空的。
         if (string.IsNullOrWhiteSpace(item.Subtitle))
             item.Subtitle = GetStr(el, "subTitle").StripHtml();
@@ -782,7 +777,7 @@ public partial class ApiClient
         // total_count 缺失时退回 new_ep 的集号(番外/剧场版给的是 0)
         item.TotalCount = GetInt(el, "total_count");
         if (item.TotalCount <= 0) item.TotalCount = GetInt(el, "formal_ep_count");
-        // ★ 搜索接口(media_bangumi)把总集数叫 ep_size, 三个名字轮着来, 都试一遍
+        // 搜索接口(media_bangumi)把总集数叫 ep_size, 三个名字轮着来, 都试一遍
         if (item.TotalCount <= 0) item.TotalCount = GetInt(el, "ep_size");
 
         // 更新进度: 推荐接口直接给 index_show; 追番接口把它放在 new_ep 里

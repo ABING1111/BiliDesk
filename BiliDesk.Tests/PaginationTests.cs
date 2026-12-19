@@ -5,7 +5,7 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// UP 主主页投稿页码栏的序列生成(2026-11-08)。
+/// UP 主主页投稿页码栏的序列生成。
 /// 省略号用 <see cref="PageBar.Ellipsis"/>(0) 表示。
 /// </summary>
 public class PaginationTests

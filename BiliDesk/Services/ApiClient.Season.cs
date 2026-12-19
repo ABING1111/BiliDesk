@@ -14,8 +14,7 @@ namespace BiliDesk.Services;
 
 /// <summary>
 /// 哔哩哔哩 API 客户端: 带浏览器 UA、Cookie、WBI 签名与风控降级逻辑。
-/// ★ 2026-11-07 由单文件拆成 17 个 partial 分片(纯移动、零逻辑改动),
-///   分片清单与动机见 ApiClient.Core.cs 头部说明。
+/// 按职责拆成多个 partial 分片, 分片清单与动机见 ApiClient.Core.cs 头部说明。
 /// </summary>
 public partial class ApiClient
 {
@@ -25,8 +24,8 @@ public partial class ApiClient
     /// 视频合集(ugc_season)。单独取一次合集信息时用它; 播放器的主路径是直接吃
     /// <see cref="GetVideoAsync"/> 顺带解析出来的 <see cref="VideoDetail.Season"/>, 不走这里。
     ///
-    /// ★ 为什么要单独留一个方法: 超大合集可能被 view 接口截断(自报 ep_count 大于实际给的条数),
-    ///   这时才需要走 seasons_archives_list 翻页补齐 —— 补页逻辑收在这里, 调用方只感知成败。
+    /// 单独留一个方法: 超大合集可能被 view 接口截断(自报 ep_count 大于实际给的条数),
+    /// 这时才需要走 seasons_archives_list 翻页补齐 —— 补页逻辑收在这里, 调用方只感知成败。
     /// </summary>
     public async Task<(bool ok, string? err, SeasonInfo? data)> GetSeasonAsync(string bvid)
     {
@@ -58,9 +57,9 @@ public partial class ApiClient
     /// <summary>
     /// 把 ugc_season 解析成 <see cref="SeasonInfo"/>。
     ///
-    /// ★ 顺序即官方顺序: sections 依次拼接展平后的序列, 与官方网页播放器默认的
-    ///   `sort_reverse=false` **逐 aid 完全一致**(2026-10-02 用 118 集合集实测 118/118),
-    ///   所以列表直接用这个展平序, 不需要再按发布时间排 —— 它本来也不按时间排。
+    /// 顺序即官方顺序: sections 依次拼接展平后的序列, 与官方网页播放器默认的
+    /// `sort_reverse=false` 逐 aid 完全一致, 所以列表直接用这个展平序,
+    /// 不需要再按发布时间排 —— 它本来也不按时间排。
     /// </summary>
     private static SeasonInfo ParseSeason(JsonElement ugc)
     {
@@ -118,7 +117,7 @@ public partial class ApiClient
         var item = new SeasonEpisode
         {
             Bvid = bvid,
-            // ★ aid 必须 long: 实测 117367564666453 已远超 int 上限
+            // aid 必须 long: 实际 aid 值(如 117367564666453)已远超 int 上限
             Aid = GetLong(ep, "aid"),
             Cid = GetLong(ep, "cid"),
             Title = GetStr(ep, "title").StripHtml(),
@@ -149,27 +148,21 @@ public partial class ApiClient
     }
 
     /// <summary>
-    /// 相关视频推荐(播放器信息栏简介下方那一列, 2026-10-12 新增)。
+    /// 相关视频推荐(播放器信息栏简介下方那一列)。
     ///
     /// 接口: <c>/x/web-interface/archive/related</c>(B 站播放器右侧「相关推荐」同源)。
-    /// 已由 .probes/bd-probe-related 实测核对过响应形状, 有两点与直觉相反:
+    /// 响应形状有两点与直觉相反:
     ///
-    /// ★ `data` **直接就是数组**, 不是 `{ list: [...] }`。
-    ///   照着热门那套去取 `data.list` 会静默拿到"0 条"—— 请求成功、页面却永远空着,
-    ///   是一类极难往接口头上想的失败。所以两种形状都认。
-    /// ★ 条目字段与 popular **完全同构**(owner{mid,name,face} / stat{view,danmaku,...} /
-    ///   top-level bvid/pic/title/duration/pubdate), 因此直接复用
-    ///   <see cref="ParseVideoItem"/>, 不必再写一份解析器 —— 写两份必然漂移。
-    ///   duration 单位是秒(实测 133 / 134), 与 popular 一致; 番剧 PGC 那套是毫秒, 别混。
+    /// `data` 直接就是数组, 不是 `{ list: [...] }`。
+    /// 照着热门那套去取 `data.list` 会静默拿到"0 条" —— 请求成功、页面却永远空着。所以两种形状都认。
+    /// 条目字段与 popular 完全同构(owner{mid,name,face} / stat{view,danmaku,...} /
+    /// top-level bvid/pic/title/duration/pubdate), 因此直接复用
+    /// <see cref="ParseVideoItem"/>, 不必再写一份解析器 —— 写两份必然漂移。
+    /// duration 单位是秒, 与 popular 一致; 番剧 PGC 那套是毫秒, 别混。
     ///
-    /// ★★ 2026-10-13 用户报"相关视频只有 8 个, 添加更多视频, 往下滑刷新":
-    ///   实测(探针 bd-probe-coin, 逐组 ps/pn 对照):
-    ///     · ps=12 / 40 / 50 **返回的条数完全一样, 都是 40** —— 服务端忽略了 ps,
-    ///       一次就把 40 条全给;
-    ///     · pn=1 与 pn=2 拿到的也是同一批 40 条 ⇒ **翻页没有意义**,
-    ///       拉第二页只会得到重复内容(自己跟自己重复, 比不拉更难查)。
-    ///   所以"更多"的正解是: 一次拿全 40 条, 由界面**分批展示**(先 8 条,
-    ///   滚到附近再补下一批), 而不是"滚到底再请求一次"。
+    /// 服务端忽略 ps 且翻页无意义: ps=12 / 40 / 50 返回的条数完全一样, 都是 40 条;
+    /// pn=1 与 pn=2 拿到的是同一批 40 条, 拉第二页只会得到重复内容。
+    /// 所以"更多"是一次拿全 40 条, 由界面分批展示(先 8 条, 滚到附近再补下一批), 而不是滚到底再请求一次。
     ///
     /// 需要设备指纹: 与 view 一样, 无 cookie 时会被风控拦下(返回非 0 码)。
     /// </summary>
@@ -208,8 +201,8 @@ public partial class ApiClient
             {
                 var item = ParseVideoItem(e);
                 if (item == null) continue;
-                // ★ 自身可能混在结果里(实测会), 点它等于原地重播 —— 先挡一道,
-                //   免得列表末尾莫名出现"当前视频"且点了没反应。
+                // 自身可能混在结果里, 点它等于原地重播 —— 先挡一道,
+                // 免得列表末尾莫名出现"当前视频"且点了没反应。
                 if (item.Bvid == bvid) continue;
                 items.Add(item);
             }
@@ -224,7 +217,7 @@ public partial class ApiClient
 
     /// <summary>
     /// 给展平后的每一集补上"第几集"与"是不是分组第一集"。
-    /// 单独一步是因为这两件事依赖**跨分组的累计**, 逐条解析时算不出来。
+    /// 单独一步是因为这两件事依赖跨分组的累计, 逐条解析时算不出来。
     ///
     /// 按 <see cref="SeasonInfo.Episodes"/> 的展平顺序编号(而不是按 Sections 再遍历一遍):
     /// 兜底补页追加进来的条目只落在展平序列的尾部, 两个序列的顺序在那种情况下并不一致,
@@ -249,13 +242,13 @@ public partial class ApiClient
     /// 超大合集的兜底补齐: 走 <c>polymer/web-space/seasons_archives_list</c> 按页取。
     ///
     /// 只有 view 接口给不全(ep_count > 实际条数)时才会被调用, 正常路径永远不触发。
-    /// 补进来的条目**排在原有条目之后**: 原有那批来自 view, 顺序已与官方一致, 不能打乱;
+    /// 补进来的条目排在原有条目之后: 原有那批来自 view, 顺序已与官方一致, 不能打乱;
     /// 缺的那些按接口返回的页序追加即可。
     ///
-    /// ★★ 终止条件必须是"这一页没有 archives", **不能靠错误码** ——
-    ///   实测越界页照样回 code=0 + 空数组, 靠错误码判断会死循环。
-    /// ★ mid 会被服务端忽略(给错的 mid 也照样返回全部), 所以只用它做参数, 不做校验。
-    /// ★ page_size 上限: 30/50/100 可用, 200 回 -400。这里保守取 30。
+    /// 终止条件必须是"这一页没有 archives", 不能靠错误码 ——
+    /// 越界页照样回 code=0 + 空数组, 靠错误码判断会死循环。
+    /// mid 会被服务端忽略(给错的 mid 也照样返回全部), 所以只用它做参数, 不做校验。
+    /// page_size 上限: 30/50/100 可用, 200 回 -400。这里保守取 30。
     /// </summary>
     private async Task CompleteSeasonFromArchivesAsync(SeasonInfo season)
     {
@@ -289,7 +282,7 @@ public partial class ApiClient
                 archives.ValueKind != JsonValueKind.Array)
                 return;
 
-            // ★ 越界页就是"空数组 + code 0", 靠它收口
+            // 越界页就是"空数组 + code 0", 靠它收口
             var count = archives.GetArrayLength();
             if (count == 0) return;
 

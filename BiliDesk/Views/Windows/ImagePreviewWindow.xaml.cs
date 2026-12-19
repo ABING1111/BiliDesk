@@ -21,18 +21,18 @@ namespace BiliDesk.Views.Windows;
 /// 图片查看器: 点开封面/头像/动态图/评论图时打开, 支持预览→原图、缩放/拖动、拖动翻页、
 /// 保存/复制、键盘操作。
 ///
-/// ★ 形态: 独立非模态窗, 布局与调用方式仍是 <c>new ImagePreviewWindow(); Show(); LoadAsync(...)</c>,
-///   只有窗口内容改成"画面占满 + 浮动工具条"。
+/// 形态: 独立非模态窗, 布局与调用方式仍是 <c>new ImagePreviewWindow(); Show(); LoadAsync(...)</c>,
+///   窗口内容为"画面占满 + 浮动工具条"。
 ///
-/// ★ 加载分两档(避免点开一张图先等几 MB 的原图):
+/// 加载分两档(避免点开一张图先等几 MB 的原图):
 ///   ① 公共 CDN 的图先取 1280 档预览, 上屏后异步探测原图体积;
 ///   ② 原图 ≤ 8 MiB 自动升级, 否则留给"查看原图"由用户决定; 手动原图的上限是 32 MiB,
 ///      超过不显示(解码前就用 WIC 元数据拦下, 不会先解一张 1 亿像素的图)。
 ///
-/// ★ 并发: 快速切图会有多次加载同时在飞。用 <see cref="_loadGen"/> 递增作废旧结果,
-///   旧请求晚到只允许丢弃, **不允许上屏**(否则会串图)。磁盘缓存与解码在后台线程完成。
+/// 并发: 快速切图会有多次加载同时在飞。用 <see cref="_loadGen"/> 递增作废旧结果,
+///   旧请求晚到只允许丢弃, 不允许上屏(否则会串图)。磁盘缓存与解码在后台线程完成。
 ///
-/// ★ 拖动翻页只在"适配基线"(变换系数 = 1)时生效: 放大后拖动必须留给平移,
+/// 拖动翻页只在"适配基线"(变换系数 = 1)时生效: 放大后拖动必须留给平移,
 ///   否则看细节时一拖就翻页。只有邻图已经就位才允许提交翻页, 未就位的拖动会回弹。
 /// </summary>
 public partial class ImagePreviewWindow : FluentWindow
@@ -42,8 +42,8 @@ public partial class ImagePreviewWindow : FluentWindow
 
     /// <summary>
     /// 查看器私有缓存预算。
-    /// ★ 为什么不复用 <see cref="CoverLoader"/> 的 24MB 共享缓存: 一张 4096 宽的原图位图
-    ///   就有几十 MB, 塞进去会把背后列表的封面全挤掉; 这里单独记账, 关窗即释放。
+    /// 为什么不复用 <see cref="CoverLoader"/> 的 24MB 共享缓存: 一张 4096 宽的原图位图
+    /// 就有几十 MB, 塞进去会把背后列表的封面全挤掉; 这里单独记账, 关窗即释放。
     /// </summary>
     private const long ViewerCacheBytes = 192L * 1024 * 1024;
     private const int ViewerCacheCount = 6;
@@ -54,12 +54,12 @@ public partial class ImagePreviewWindow : FluentWindow
     /// <summary>开始拖动翻页的最小水平位移(DIP); 小于它仍按点击/平移处理。</summary>
     private const double SwipeStartDistance = 16;
 
-    /// <summary>模糊铺底强度: 深色画面下 0.14; 浅色画布下要更淡, 否则整片发灰(2026-12-19 浅色模式)。</summary>
+    /// <summary>模糊铺底强度: 深色画面下 0.14; 浅色画布下要更淡, 否则整片发灰。</summary>
     private const double BackdropOpacityDark = 0.14;
     private const double BackdropOpacityLight = 0.08;
 
     /// <summary>查看器主题切换按钮(底部工具条最后一组)字形: 太阳(E706)= 当前浅色, 月亮(E708)= 当前深色。
-    /// ★ 别换成 E70B —— 那个字形是"一页折角的纸", 不是月亮(播放器侧实测确认过)。</summary>
+    /// 别换成 E70B —— 那个字形是"一页折角的纸", 不是月亮。</summary>
     private const string ViewerThemeLightGlyph = "\uE706";
     private const string ViewerThemeDarkGlyph = "\uE708";
 
@@ -109,7 +109,7 @@ public partial class ImagePreviewWindow : FluentWindow
     /// 后台自动升级原图进行中(与 <see cref="_originalBusy"/> 分开记):
     /// 自动升级是静默行为, 不把按钮文字改成"正在加载原图…", 也不立即改变工具条的显隐,
     /// 而是保持上一张时的显隐把 <see cref="_autoUpgradeBusy"/> 期间的布局稳住
-    /// (用户报"切图时底部控制栏像变长了, 图片加载出来又变回去")。
+    /// (否则切图时底部控制栏会像变长了一下, 图片加载出来又变回去)。
     /// </summary>
     private bool _autoUpgradeBusy;
 
@@ -156,9 +156,9 @@ public partial class ImagePreviewWindow : FluentWindow
     {
         InitializeComponent();
 
-        // ★ 窗口几何记忆必须在 Show() 之前套用(2026-12-13): 晚于 Show 会先按 XAML 的
-        //   1120×760 闪一下再跳到记忆尺寸。位置还要配合 WindowStartupLocation=Manual,
-        //   否则 WPF 会用 CenterOwner 的居中结果覆盖手写的 Left/Top。
+        // 窗口几何记忆必须在 Show() 之前套用: 晚于 Show 会先按 XAML 的
+        // 1120×760 闪一下再跳到记忆尺寸。位置还要配合 WindowStartupLocation=Manual,
+        // 否则 WPF 会用 CenterOwner 的居中结果覆盖手写的 Left/Top。
         ApplyRememberedWindowPlacement();
         SizeChanged += (_, _) => QueueWindowPlacementSave();
         LocationChanged += (_, _) => QueueWindowPlacementSave();
@@ -167,25 +167,25 @@ public partial class ImagePreviewWindow : FluentWindow
 
         PreviewImage.SizeChanged += (_, _) => UpdateZoomText();
         KeyDown += OnKey;
-        // 鼠标侧键 = 退出查看器(2026-12-15 用户要求"补上侧键退出")。挂在窗口隧道上,
+        // 鼠标侧键 = 退出查看器。挂在窗口隧道上,
         // 画面/工具条上的控件(会吃掉普通 MouseDown)也挡不住它。
         PreviewMouseDown += OnViewerPreviewMouseDown;
         Closed += OnClosed;
-        // 图片查看器主题(2026-12-19): 顶栏渐变/铺底强度是代码取色, 要自己订阅重刷;
+        // 图片查看器主题: 顶栏渐变/铺底强度是代码取色, 要自己订阅重刷;
         // XAML 里的 ImageViewer* 笔刷走 DynamicResource 自动跟随。退订在 OnClosed。
         ThemeService.Instance.ImageViewerThemeChanged += OnViewerThemeChanged;
         ApplyViewerTheme();
         UpdateToolbar();
     }
 
-    // ------------------------------------------------------------ 查看器主题(2026-12-19)
+    // ------------------------------------------------------------ 查看器主题
 
     /// <summary>底部工具条里的太阳/月亮按钮: 浅色 ↔ 深色, 点一次切一次。</summary>
     private void OnViewerThemeToggleClick(object sender, RoutedEventArgs e)
     {
         if (_closed) return;
-        // ★ 判据用解析后的 IsImageViewerLight(跟随应用主题时枚举值看不出当前是哪一种);
-        //   写入的是**显式** Light/Dark, 不写 FollowApp —— 点了就该记住, 不被应用主题冲掉。
+        // 判据用解析后的 IsImageViewerLight(跟随应用主题时枚举值看不出当前是哪一种);
+        // 写入的是显式 Light/Dark, 不写 FollowApp —— 点了就该记住, 不被应用主题冲掉。
         var light = ThemeService.Instance.IsImageViewerLight;
         ThemeService.Instance.SetImageViewerTheme(
             light ? ImageViewerTheme.Dark : ImageViewerTheme.Light);
@@ -307,8 +307,8 @@ public partial class ImagePreviewWindow : FluentWindow
         // ② 预览已缓存: 同步上屏, 之后异步决定要不要升级原图
         if (hasPreview && _cache.TryGet(previewKey, out var cachedPreview))
         {
-            // ★ 先把"即将自动升级"标记立起来再 Show: UpdateToolbar 看到忙碌态会保持上一张的
-            //   工具条显隐, 不会先露出"查看原图"等原图到了再收起(那正是切图时工具条变长的来源)。
+            // 先把"即将自动升级"标记立起来再 Show: UpdateToolbar 看到忙碌态会保持上一张的
+            // 工具条显隐, 不会先露出"查看原图"等原图到了再收起(那正是切图时工具条变长的来源)。
             _autoUpgradeBusy = !_autoTried.Contains(url);
             Show(cachedPreview, idx);
             StartPrefetch();
@@ -365,8 +365,8 @@ public partial class ImagePreviewWindow : FluentWindow
 
     /// <summary>
     /// 预览上屏后自动判断能否升级原图。
-    /// ★ 体积未知/超过 8 MiB 时静默留在预览 —— 用户仍然有"查看原图"按钮, 不用为一张大图
-    ///   在打开时白等一次下载。失败也不弹错误(预览已经在屏幕上, 维持现状最不打扰)。
+    /// 体积未知/超过 8 MiB 时静默留在预览 —— 仍有"查看原图"按钮, 不用为一张大图
+    /// 在打开时白等一次下载。失败也不弹错误(预览已经在屏幕上, 维持现状最不打扰)。
     /// </summary>
     private async Task TryAutoUpgradeAsync(int gen, string url)
     {
@@ -496,7 +496,7 @@ public partial class ImagePreviewWindow : FluentWindow
 
     /// <summary>
     /// 把一张位图放到画面层: 设置自然尺寸上限、换模糊铺底、回到适配基线、刷新工具条。
-    /// ★ "完整显示"仍由 Uniform 布局保证, 这里没有任何手算的缩放比例。
+    /// "完整显示"仍由 Uniform 布局保证, 这里没有任何手算的缩放比例。
     /// </summary>
     private void Show(ViewerImage image, int index)
     {
@@ -527,8 +527,8 @@ public partial class ImagePreviewWindow : FluentWindow
 
     /// <summary>
     /// 模糊铺底: 把当前位图用 <see cref="TransformedBitmap"/> 缩到 ~96px 再交给 BlurEffect。
-    /// ★ 直接拿 1280/8192 的位图去模糊, 每帧都要烧一张全屏位图; 缩图后成本可以忽略,
-    ///   而 0.14 的透明度下肉眼分不出差别。
+    /// 直接拿 1280/8192 的位图去模糊, 每帧都要烧一张全屏位图; 缩图后成本可以忽略,
+    /// 而 0.14 的透明度下肉眼分不出差别。
     /// </summary>
     private static BitmapSource CreateBackdrop(BitmapSource source)
     {
@@ -562,9 +562,9 @@ public partial class ImagePreviewWindow : FluentWindow
         var hasImage = PreviewImage.Source != null;
 
         // 只有"当前显示的是预览 + 存在独立原图"时才需要这个入口。
-        // ★ 自动升级原图期间保持进入本次加载前的显隐(见 _autoUpgradeBusy / _originalEntryVisible):
-        //   升级成功后按钮本来就要收起, 若在预览刚上屏那一帧先露出来再收起, 切图时底部工具条
-        //   就会"变长一下又变回去"。等自动升级确定留在预览(原图超限/探测失败)后再一次性露出。
+        // 自动升级原图期间保持进入本次加载前的显隐(见 _autoUpgradeBusy / _originalEntryVisible):
+        // 升级成功后按钮本来就要收起, 若在预览刚上屏那一帧先露出来再收起, 切图时底部工具条
+        // 就会"变长一下又变回去"。等自动升级确定留在预览(原图超限/探测失败)后再一次性露出。
         var showOriginal = _autoUpgradeBusy
             ? _originalEntryVisible
             : hasPreview && !_shownIsOriginal && hasImage;
@@ -665,8 +665,8 @@ public partial class ImagePreviewWindow : FluentWindow
     {
         try
         {
-            // ★ 预取**不传** abandoned: 用户切到这张时 CoverLoader 的 InFlight 会让两次请求
-            //   共用同一个 Task; 预取若判"没人要", 会把用户正要看的那一次一起判死。
+            // 预取不传 abandoned: 用户切到这张时 CoverLoader 的 InFlight 会让两次请求
+            // 共用同一个 Task; 预取若判"没人要", 会把用户正要看的那一次一起判死。
             var bitmap = await CoverLoader.LoadAsync(
                 ImageViewerPolicy.PreviewUrl(url),
                 PreviewDecodeWidth,
@@ -1201,8 +1201,8 @@ public partial class ImagePreviewWindow : FluentWindow
     }
 
     /// <summary>
-    /// 鼠标侧键(拇指键) = 退出查看器(2026-12-15)。两边的侧键都认 —— 用户不必记哪边是"退",
-    /// 看图时随手按一个就能关掉。★ 用隧道(Preview): 画面层自己的 MouseDown 处理会吃掉冒泡事件。
+    /// 鼠标侧键(拇指键) = 退出查看器。两边的侧键都认 —— 用户不必记哪边是"退",
+    /// 看图时随手按一个就能关掉。用隧道(Preview): 画面层自己的 MouseDown 处理会吃掉冒泡事件。
     /// </summary>
     private void OnViewerPreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
@@ -1306,21 +1306,18 @@ public partial class ImagePreviewWindow : FluentWindow
         }
     }
 
-    // ------------------------------------------------------------ 窗口几何记忆(2026-12-13)
+    // ------------------------------------------------------------ 窗口几何记忆
     //
-    // ★★★ 为什么需要这一节(用户报"每次打开图片查看器都是全屏, 不记忆大小"):
-    //   查看器原来在 XAML 里写死 `WindowState="Maximized"`, 而且**完全没有**几何记忆 ——
-    //   于是每点开一张图都铺满屏幕, 用户缩到合适大小后关掉, 下次又是全屏。
-    //   现在改成"默认 1120×760 常规窗口 + 记住上次的大小/位置/最大化状态"。
+    // 查看器默认是 1120×760 常规窗口, 并记住上次的大小/位置/最大化状态
+    // (不能在 XAML 里写死 WindowState="Maximized", 否则每次打开都铺满屏幕)。
     //
-    // ★ 规则**完全复用**播放器与主界面那一套(Helpers/PlayerWindowPlacement), 不另写一份:
-    //   按虚拟桌面夹取(多屏负坐标合法)、保证至少 160×120 可见。三个窗口同一套口径,
-    //   免得以后某处悄悄漂移。
+    // 规则完全复用播放器与主界面那一套(Helpers/PlayerWindowPlacement), 不另写一份:
+    //   按虚拟桌面夹取(多屏负坐标合法)、保证至少 160×120 可见。三个窗口同一套口径。
     //
-    // ★ 采集时机与播放器一致: SizeChanged/LocationChanged 走 600ms 尾部防抖(拖动时每帧都来,
-    //   直接写盘会卡拖动), 拖动结束(WM_EXITSIZEMOVE)立刻补一次。几何**只采进快照**,
+    // 采集时机与播放器一致: SizeChanged/LocationChanged 走 600ms 尾部防抖(拖动时每帧都来,
+    //   直接写盘会卡拖动), 拖动结束(WM_EXITSIZEMOVE)立刻补一次。几何只采进快照,
     //   落盘只认快照 —— 绝不在关闭时读 RestoreBounds(那时它已被 WPF 清空, 见 _normalPlacement)。
-    //   只在**常规态**采: 最大化/最小化时 ActualWidth/Height 是屏幕尺寸, 存进去下次就"一开就铺满"。
+    //   只在常规态采: 最大化/最小化时 ActualWidth/Height 是屏幕尺寸, 存进去下次就"一开就铺满"。
 
     /// <summary>几何落盘的尾部防抖(ms)。拖动时每帧都发 SizeChanged/LocationChanged。</summary>
     private const int PlacementSaveDelayMs = 600;
@@ -1339,19 +1336,17 @@ public partial class ImagePreviewWindow : FluentWindow
 
     /// <summary>
     /// 本次窗口是否应该在实体化后直接进入最大化(上次关闭时是最大化)。
-    /// ★ 由 <see cref="ApplyRememberedWindowPlacement"/> 置位, 在 <c>SourceInitialized</c> 里兑现 ——
-    ///   原因见 <see cref="OnPlacementSourceInitialized"/>。
+    /// 由 <see cref="ApplyRememberedWindowPlacement"/> 置位, 在 <c>SourceInitialized</c> 里兑现 ——
+    /// 原因见 <see cref="OnPlacementSourceInitialized"/>。
     /// </summary>
     private bool _restoreMaximized;
 
     /// <summary>
     /// 最后一次"常规态"的完整几何(DIP)。最大化/最小化期间不更新。
     ///
-    /// ★★★ 为什么必须自己存一份, 不能在关闭时读 <see cref="Window.RestoreBounds"/>
-    ///   (2026-12-13 真机实测踩到): WPF 在 HWND 销毁时会**把 RestoreBounds 清成 Empty**,
-    ///   而 `Closed` 事件恰好在那个时机之后到达 —— 探针实测:
-    ///     Closed 之前  restore=120,90.4,980,700   (正常)
-    ///     Closed 之中  restore=Empty             (已被清掉)
+    /// 为什么必须自己存一份, 不能在关闭时读 <see cref="Window.RestoreBounds"/>:
+    ///   WPF 在 HWND 销毁时会把 RestoreBounds 清成 Empty, 而 `Closed` 事件恰好在那个时机
+    ///   之后到达(实测 Closed 之前 restore=120,90.4,980,700, Closed 之中 restore=Empty)
     ///   ⇒ 关闭时读它会得到 0 尺寸, 于是"最大化关闭 → 重开仍最大化"整条链路失效
     ///   (maximized 记成 false, 常规几何也写不进去)。播放器那边同样只认自己的快照
     ///   (见 PlayerWindow 的 _normalPlacement), 这里是同一套做法。
@@ -1364,12 +1359,12 @@ public partial class ImagePreviewWindow : FluentWindow
     /// <summary>
     /// 套用设置里记住的窗口宽高、位置与最大化状态(构造函数里调, Show 之前)。
     ///
-    /// ★ 没记过(宽或高为 0)就什么都不做 —— 保持 XAML 的 1120×760 + CenterOwner 居中,
-    ///   这正是"首次使用"应有的样子(而不是以前那样一开就最大化)。
-    /// ★ 尺寸要夹进**当前主屏工作区**: 用户换到更小的显示器/改过缩放后, 旧尺寸不能把窗口顶出屏幕。
-    /// ★ 位置必须配合 WindowStartupLocation=Manual, 否则 WPF 会用 CenterOwner 覆盖手写的 Left/Top。
-    /// ★ 最大化**不在这里设**: 构造期设会让 RestoreBounds 记成整屏尺寸(见
-    ///   <see cref="OnPlacementSourceInitialized"/>), 这里只置标记, 等窗口实体化后兑现。
+    /// 没记过(宽或高为 0)就什么都不做 —— 保持 XAML 的 1120×760 + CenterOwner 居中,
+    /// 这正是"首次使用"应有的样子。
+    /// 尺寸要夹进当前主屏工作区: 换到更小的显示器/改过缩放后, 旧尺寸不能把窗口顶出屏幕。
+    /// 位置必须配合 WindowStartupLocation=Manual, 否则 WPF 会用 CenterOwner 覆盖手写的 Left/Top。
+    /// 最大化不在这里设: 构造期设会让 RestoreBounds 记成整屏尺寸(见
+    /// <see cref="OnPlacementSourceInitialized"/>), 这里只置标记, 等窗口实体化后兑现。
     /// </summary>
     private void ApplyRememberedWindowPlacement()
     {
@@ -1407,16 +1402,15 @@ public partial class ImagePreviewWindow : FluentWindow
                 savedMaximized: Svc.Settings.ImageViewerWindowMaximized,
                 clamped, MinWidth, MinHeight))
         {
-            // ★ 必须先把"最大化前"的常规几何存进快照: 一旦进入最大化, CaptureNormalPlacement
-            //   就不再采(那时 ActualWidth/Height 是屏幕尺寸)。少了这一步, 用户"打开就最大化、
-            //   直接关掉"会把常规几何整个丢掉, 下次只能退化成默认尺寸。
+            // 必须先把"最大化前"的常规几何存进快照: 一旦进入最大化, CaptureNormalPlacement
+            // 就不再采(那时 ActualWidth/Height 是屏幕尺寸)。少了这一步, "打开就最大化、
+            // 直接关掉"会把常规几何整个丢掉, 下次只能退化成默认尺寸。
             _normalPlacement = clamped;
             _hasNormalPlacement = true;
-            // ★★★ 这里**不能**直接 `WindowState = Maximized`(2026-12-13 真机探针实测):
-            //   构造期 HWND 还没建出来, 此时设最大化会让 WPF 用"显示器尺寸"当 RestoreBounds,
-            //   于是点还原时窗口变成整屏大小(探针实测 980 → 1536)。必须等窗口实体化
-            //   (SourceInitialized, 几何已经落到 HWND 上)之后再最大化 —— 见
-            //   OnPlacementSourceInitialized。播放器同样是在 Show 之后的路径里做的。
+            // 这里不能直接 `WindowState = Maximized`: 构造期 HWND 还没建出来, 此时设最大化
+            // 会让 WPF 用"显示器尺寸"当 RestoreBounds, 于是点还原时窗口变成整屏大小
+            // (实测 980 → 1536)。必须等窗口实体化(SourceInitialized, 几何已经落到 HWND 上)
+            // 之后再最大化 —— 见 OnPlacementSourceInitialized。播放器同样在 Show 之后的路径里做。
             _restoreMaximized = true;
         }
     }
@@ -1426,11 +1420,11 @@ public partial class ImagePreviewWindow : FluentWindow
     /// </summary>
     private void OnPlacementSourceInitialized(object? sender, EventArgs e)
     {
-        // ★★★ 为什么最大化放在这里而不是构造期(2026-12-13 探针实测):
-        //   构造期设 WindowState=Maximized 时 HWND 还不存在, WPF 会把 RestoreBounds 记成
-        //   "整块显示器尺寸"(探针: 记下的 980×700 被换成 1536×816), 用户点还原就变成全屏大小。
-        //   在 SourceInitialized(HWND 已建、几何已落上去)之后再最大化, RestoreBounds 才是
-        //   我们刚写好的常规几何 —— "最大化关闭 → 重开最大化 → 还原回原尺寸"整条链路才对。
+        // 为什么最大化放在这里而不是构造期:
+        // 构造期设 WindowState=Maximized 时 HWND 还不存在, WPF 会把 RestoreBounds 记成
+        // "整块显示器尺寸"(实测记下的 980×700 被换成 1536×816), 点还原就变成全屏大小。
+        // 在 SourceInitialized(HWND 已建、几何已落上去)之后再最大化, RestoreBounds 才是
+        // 我们刚写好的常规几何 —— "最大化关闭 → 重开最大化 → 还原回原尺寸"整条链路才对。
         if (!_restoreMaximized) return;
         _restoreMaximized = false;
         WindowState = WindowState.Maximized;
@@ -1440,10 +1434,10 @@ public partial class ImagePreviewWindow : FluentWindow
     /// 窗口实体化后按真实 DPI 再套一次位置, 然后按"离它最近的显示器"确认可见性,
     /// 最后才放开几何采集。
     ///
-    /// ★ 为什么必须再做一次(dotnet/wpf#4127): WPF 的 Left/Top 在窗口创建**之前**是按
-    ///   "猜的显示器 DPI"换算的; PerMonitorV2 + 125%/150% 缩放下会换算错, 表现就是
-    ///   "第一次打开(居中)正常, 第二次打开(按记忆定位)跑到左上角"。
-    /// ★ 可见性兜底放到 Loaded 优先级: 等 WPF 处理完可能的 WM_DPICHANGED 再按真实显示器判断。
+    /// 为什么必须再做一次(dotnet/wpf#4127): WPF 的 Left/Top 在窗口创建之前是按
+    /// "猜的显示器 DPI"换算的; PerMonitorV2 + 125%/150% 缩放下会换算错, 表现就是
+    /// "第一次打开(居中)正常, 第二次打开(按记忆定位)跑到左上角"。
+    /// 可见性兜底放到 Loaded 优先级: 等 WPF 处理完可能的 WM_DPICHANGED 再按真实显示器判断。
     /// </summary>
     private void ReapplyRememberedPlacement()
     {
@@ -1507,8 +1501,8 @@ public partial class ImagePreviewWindow : FluentWindow
         if (!_placementArmed) return;
         if (!IsLoaded || _closed || WindowState != WindowState.Normal) return;
 
-        // ★ 先把这一帧的几何采进快照, 再排落盘: 拖动中每帧都会进来, 快照永远是最新的常规几何;
-        //   而真正写盘由 600ms 防抖合并(见 OnPlacementSaveTick)。
+        // 先把这一帧的几何采进快照, 再排落盘: 拖动中每帧都会进来, 快照永远是最新的常规几何;
+        // 而真正写盘由 600ms 防抖合并(见 OnPlacementSaveTick)。
         CaptureNormalPlacement();
 
         _placementTimer ??= new DispatcherTimer(DispatcherPriority.Background)
@@ -1529,8 +1523,8 @@ public partial class ImagePreviewWindow : FluentWindow
 
     /// <summary>
     /// 用户刚结束一次"拖窗口 / 拖边缘"(WM_EXITSIZEMOVE)。
-    /// ★ 这是常规几何最可靠的时刻: 模态循环结束、窗口已停在最终位置。在这里立刻落盘,
-    ///   进程随后就算被杀也不会丢记忆。
+    /// 这是常规几何最可靠的时刻: 模态循环结束、窗口已停在最终位置。在这里立刻落盘,
+    /// 进程随后就算被杀也不会丢记忆。
     /// </summary>
     protected override void OnModalMoveResizeEnded()
     {
@@ -1542,10 +1536,10 @@ public partial class ImagePreviewWindow : FluentWindow
 
     /// <summary>
     /// 最大化/还原状态变化。
-    /// ★ 只在"还原到常规态"时补采一次快照: 从最大化点还原后窗口会回到常规几何,
-    ///   那之后用户可能直接关闭 —— 不补采的话快照还停在最大化之前那次的值上
-    ///   (通常一样, 但系统可能按显示器几何重新摆放, 差值会被存进去)。
-    /// ★ 进入最大化时**不采**: 那时 ActualWidth/Height 是屏幕尺寸, 采了就"一开就铺满"。
+    /// 只在"还原到常规态"时补采一次快照: 从最大化点还原后窗口会回到常规几何,
+    /// 那之后可能直接关闭 —— 不补采的话快照还停在最大化之前那次的值上
+    /// (通常一样, 但系统可能按显示器几何重新摆放, 差值会被存进去)。
+    /// 进入最大化时不采: 那时 ActualWidth/Height 是屏幕尺寸, 采了就"一开就铺满"。
     /// </summary>
     protected override void OnStateChanged(EventArgs e)
     {
@@ -1566,9 +1560,9 @@ public partial class ImagePreviewWindow : FluentWindow
     }
 
     /// <summary>
-    /// 从当前窗口值采一份**常规态**快照。最大化/最小化/未布局时一律不采。
-    /// ★ 这是几何记忆的唯一数据来源 —— 落盘只认这份快照, 绝不在关闭时读 RestoreBounds
-    ///   (那时它已被 WPF 清空, 见 <see cref="_normalPlacement"/> 的实测说明)。
+    /// 从当前窗口值采一份常规态快照。最大化/最小化/未布局时一律不采。
+    /// 这是几何记忆的唯一数据来源 —— 落盘只认这份快照, 绝不在关闭时读 RestoreBounds
+    /// (那时它已被 WPF 清空, 见 <see cref="_normalPlacement"/> 的说明)。
     /// </summary>
     private void CaptureNormalPlacement()
     {
@@ -1586,9 +1580,9 @@ public partial class ImagePreviewWindow : FluentWindow
     /// <summary>
     /// 把**快照**里的常规几何 + 当前最大化状态写进设置。拖动结束/防抖到点/关闭都会调。
     ///
-    /// ★ 几何与状态必须**同一时刻**写: 只写状态会让"最大化关闭"重开时还原到旧尺寸,
-    ///   只写几何又会让最大化状态丢失(播放器那边同款理由, 见 PersistNormalPlacement)。
-    /// ★ 最小化关闭: 不采、不写, 保留上一次的好值。
+    /// 几何与状态必须同一时刻写: 只写状态会让"最大化关闭"重开时还原到旧尺寸,
+    /// 只写几何又会让最大化状态丢失(播放器那边同款理由, 见 PersistNormalPlacement)。
+    /// 最小化关闭: 不采、不写, 保留上一次的好值。
     /// </summary>
     private void PersistWindowPlacement()
     {
@@ -1621,8 +1615,8 @@ public partial class ImagePreviewWindow : FluentWindow
 
     private void OnClosed(object? sender, EventArgs e)
     {
-        // ★ 关闭时**不再采几何**(这时 RestoreBounds 已被 WPF 清空, 见 _normalPlacement 的说明),
-        //   只用已经采好的快照落盘。放在最前面: 后面拆画面层会让 ActualWidth/Height 归零。
+        // 关闭时不再采几何(这时 RestoreBounds 已被 WPF 清空, 见 _normalPlacement 的说明),
+        // 只用已经采好的快照落盘。放在最前面: 后面拆画面层会让 ActualWidth/Height 归零。
         PersistWindowPlacement();
 
         _closed = true;

@@ -6,14 +6,13 @@
                     ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
     <views:FluentWindow.Resources>
         <!--
-            单行输入框(2026-11-19)。
+            单行输入框。
 
-            ★ 不能直接用 FluentTextBoxStyle: 那个样式是给**多行**框设计的 ——
+            不能直接用 FluentTextBoxStyle: 那个样式是给多行框设计的 ——
               它的模板把内边距挂在 ScrollViewer 的 Margin 上, 且没有 VerticalAlignment,
               文本内容默认靠上。多行框靠"高度自适应"看着没问题, 但这里需要定高的单行框,
-              一旦设 Height=38, 上下内边距把可用高度吃光, 正文被裁得只剩一条缝
-              (用户实测: "输入框文字不可见")。
-            ★ 这里用 WPF 的标准写法: Padding 挂在 Border 上(只生效一份),
+              一旦设 Height=38, 上下内边距把可用高度吃光, 正文被裁得只剩一条缝。
+            这里用 WPF 的标准写法: Padding 挂在 Border 上(只生效一份),
               ScrollViewer 垂直居中。定高 38 时正文自然落在中间。
             颜色/圆角/聚焦与全局 FluentTextBoxStyle 保持一致, 观感不会跳。
         -->
@@ -54,13 +53,13 @@
     </views:FluentWindow.Resources>
 
     <!--
-        新建收藏夹(2026-11-19)。
+        新建收藏夹。
 
-        ★ 这个窗口**只收集输入**, 不发请求: 三个入口(收藏页 / 播放器收藏勾选窗 / 「我的」页)
+        这个窗口只收集输入, 不发请求: 三个入口(收藏页 / 播放器收藏勾选窗 / 「我的」页)
           共用 Helpers/FavFolderActions.CreateAsync —— 弹窗 → 校验 → 调接口 → Toast 全在那里,
           窗口里再写一遍请求就会出现三套错误文案与三种失败表现。
-        ★ 名称是唯一必填项; 隐私开关默认公开(与 B 站网页端一致)。
-        ★ Enter 提交 / Esc 取消由 IsDefault / IsCancel 负责; 名称不合法时按钮直接禁用,
+        名称是唯一必填项; 隐私开关默认公开(与 B 站网页端一致)。
+        Enter 提交 / Esc 取消由 IsDefault / IsCancel 负责; 名称不合法时按钮直接禁用,
           不让用户点出一个"看起来能点、点了没反应"的按钮。
     -->
     <Grid Background="{DynamicResource AppBackgroundBrush}">

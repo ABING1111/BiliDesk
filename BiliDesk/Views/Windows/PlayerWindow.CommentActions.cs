@@ -47,12 +47,12 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
     }
 
     /// <summary>
-    /// 点评论缩略图 → 看大图(2026-10-31 评论图片功能)。
+    /// 点评论缩略图 → 看大图。
     /// DataContext 是 <see cref="CommentPicture"/>(模板直接绑图片项), 原图地址就在 Url 里。
     ///
-    /// ★ 2026-11-14: 改成把**整条评论的图**一起交给预览窗, 打开后能左右翻。
-    ///   图片 Border 的 DataContext 是图片项, "这条评论"在包住它的 ItemsControl 上
-    ///   (CommentPicturesTemplate 里是 {Binding Pictures}) —— 沿可视树往上找即可。
+    /// 把整条评论的图一起交给预览窗, 打开后能左右翻。
+    /// 图片 Border 的 DataContext 是图片项, "这条评论"在包住它的 ItemsControl 上
+    /// (CommentPicturesTemplate 里是 {Binding Pictures}) —— 沿可视树往上找即可。
     /// </summary>
     private void OnCommentPictureClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
@@ -89,17 +89,16 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
             ? _detailThreadRoot
             : item;
         ShowCommentDetail(threadRoot: root, focus: root);
-        // 点"回复"按钮: 用户明确要打字 → 弹出输入面板并抢焦点
+        // 点"回复"按钮就是要打字 → 弹出输入面板并抢焦点
         SetReplyTarget(item, focus: true, openPanel: true);
     }
 
     /// <summary>
     /// 把详情页输入框切到"回复 @XXX"模式(顶部冒出提示条, 发布时带 root/parent)。
-    /// focus: 是否顺手把光标放进输入框 —— 点"回复"按钮时该给(用户接着就要打字),
+    /// focus: 是否顺手把光标放进输入框 —— 点"回复"按钮时该给(接着就要打字),
     /// 进详情页时不给(一进门就抢焦点容易误触输入法)。
-    /// openPanel: 是否**弹出输入面板**(2026-11-01 加)。
-    /// ★ 只有"点回复按钮"才弹 —— 进详情页只是切回复**语义**, 每次都弹面板是打扰
-    ///   (用户点进详情页多半只是想看回复, 上一版因此变成"一进详情页就弹输入框")。
+    /// openPanel: 是否弹出输入面板。
+    /// 只有"点回复按钮"才弹 —— 进详情页只是切回复语义, 每次都弹面板是打扰(点进详情页多半只是想看回复)。
     /// </summary>
     private void SetReplyTarget(CommentItem target, bool focus = true, bool openPanel = false)
     {
@@ -226,7 +225,7 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
     /// <summary>
     /// 给一条评论点赞 / 取消点赞。
     ///
-    /// 先**乐观更新**界面(数字立刻动), 请求失败再回滚 —— 点赞是高频小动作,
+    /// 先乐观更新界面(数字立刻动), 请求失败再回滚 —— 点赞是高频小动作,
     /// 等一次网络往返再变数字会有明显的"点了没反应"感。
     /// LikeBusy 防连点: 连点会让 赞 / 取消 两个请求交叉, 服务端的最终状态就不确定了。
     /// </summary>
@@ -277,13 +276,12 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
     }
 
     /// <summary>
-    /// 点踩 / 取消点踩。与点赞对称(乐观更新 + 失败回滚), 区别是踩**没有计数** ——
+    /// 点踩 / 取消点踩。与点赞对称(乐观更新 + 失败回滚), 区别是踩没有计数 ——
     /// 接口不下发 dislike 总数, 所以只有图标的状态变化。
     ///
-    /// ★ 踩走的是**另一个接口**(`/x/v2/reply/hate`), 不是点赞接口的 action=2 ——
-    ///   2026-09-27 修: 之前发 action=2 给 /reply/action, 服务端回 "12011 不合法的赞或踩",
-    ///   表现就是"点踩点了报错"。
-    ///   两者在服务端互相覆盖(点踩成功会自动消掉赞), 所以本地状态也必须互斥。
+    /// 踩走的是另一个接口(`/x/v2/reply/hate`), 不是点赞接口的 action=2 ——
+    /// 发 action=2 给 /reply/action 服务端会回 "12011 不合法的赞或踩"。
+    /// 两者在服务端互相覆盖(点踩成功会自动消掉赞), 所以本地状态也必须互斥。
     /// </summary>
     private async void OnCommentDislikeClick(object sender, RoutedEventArgs e)
     {
@@ -336,18 +334,18 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
         }
     }
 
-    // ------------------------------------------------------------ 删除评论(2026-11-28)
+    // ------------------------------------------------------------ 删除评论
 
     /// <summary>
     /// 点评论操作行里「回复」右侧的删除图标。
     ///
     /// 权限有两个来源(与 B 站 web 端一致):
-    ///   · 评论是**自己发的** —— 任何稿件下都能删;
-    ///   · 自己是**本视频的 UP 主** —— 能删自己视频下别人的评论(含楼中楼回复)。
+    ///   · 评论是自己发的 —— 任何稿件下都能删;
+    ///   · 自己是本视频的 UP 主 —— 能删自己视频下别人的评论(含楼中楼回复)。
     /// 入口显隐由 <see cref="CommentItem.CanDelete"/> 决定; 这里再判一次, 因为
     /// 模板可能被复用到别的数据上下文上, 不能只靠 XAML 的 Visibility。
     ///
-    /// 删除是**不可恢复**的操作, 所以先弹确认框。成功后直接从本地集合里摘掉,
+    /// 删除是不可恢复的操作, 所以先弹确认框。成功后直接从本地集合里摘掉,
     /// 不整页重拉: 服务端主键已经失效, 本地移除的语义与重拉完全一致,
     /// 还不会打断用户的滚动位置。
     /// </summary>
@@ -405,15 +403,15 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
     }
 
     /// <summary>
-    /// 删除成功后把条目从**本地界面**摘掉(服务端已经删了, 这里只做同步)。
+    /// 删除成功后把条目从本地界面摘掉(服务端已经删了, 这里只做同步)。
     ///
     /// 分两种情况:
     ///   · 楼中楼回复: 只在详情页里能点删除 —— 从线程根的 Replies 里移除,
     ///     同步预览、回复总数与详情卡片(删的正好是详情焦点时退回线程根);
     ///   · 顶层评论: 从根列表移除; 如果正开着它的详情页, 先退出详情再移除。
     ///
-    /// ★ 不调 LoadCommentsAsync(force:true): 那会重建整份集合、滚动位置跳回顶部,
-    ///   而删除的语义只是"少一条", 本地摘掉即可。
+    /// 不调 LoadCommentsAsync(force:true): 那会重建整份集合、滚动位置跳回顶部,
+    /// 而删除的语义只是"少一条", 本地摘掉即可。
     /// </summary>
     private void RemoveDeletedComment(CommentItem item)
     {
@@ -494,7 +492,7 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
                         ? "Enter 发送回复 · Shift+Enter 换行 · 点提示条上的“取消”改发评论"
                         : "Enter 发表 · Shift+Enter 换行";
         UpdatePostCommentButton();
-        // FAB 的显隐跟着同一套前提走(2026-11-01 评论输入改为悬浮按钮)
+        // FAB 的显隐跟着同一套前提走(评论输入为悬浮按钮)
         UpdateCommentFabVisibility();
     }
 
@@ -504,10 +502,10 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
     private bool _composerOpen;
 
     /// <summary>
-    /// 输入框是否处于"展开高度"(2026-11-01 加, 写长评用)。
-    /// ★ 它与 <see cref="_composerOpen"/> 是两回事: 面板收起后再打开, 展开**高度**保持
-    ///   —— 用户写了长文收起面板看一眼列表再回来, 不该被打回 66px 的"摸黑"模式。
-    ///   只有发成功(草稿清空)才回到普通高度。
+    /// 输入框是否处于"展开高度"(写长评用)。
+    /// 与 <see cref="_composerOpen"/> 是两回事: 面板收起后再打开, 展开高度保持 ——
+    /// 写了长文收起面板看一眼列表再回来, 不该被打回 66px 的"摸黑"模式。
+    /// 只有发成功(草稿清空)才回到普通高度。
     /// </summary>
     private bool _composerExpanded;
 
@@ -518,14 +516,13 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
     /// <summary>
     /// 应用输入框高度。
     ///
-    /// ★★ 2026-11-28 起输入框**跟随内容自动长高**(XAML MinHeight=66 / MaxHeight=200):
-    ///   普通态不再钉死 66, 而是 Height=Auto, 写多长就长多高, 到 200 后框内滚动。
-    ///   所以展开按钮改成"固定展开"开关: 点开后高度钉在 200(内容很短也能整篇通读),
-    ///   再点一次回到跟随内容 —— 否则旧的 66↔200 定高会把自动长高整个盖掉。
+    /// 输入框跟随内容自动长高(XAML MinHeight=66 / MaxHeight=200): 普通态 Height=Auto,
+    /// 写多长就长多高, 到 200 后框内滚动。
+    /// 展开按钮是"固定展开"开关: 点开后高度钉在 200(内容很短也能整篇通读), 再点一次回到跟随内容;
+    /// 若用旧的 66↔200 定高会把自动长高整个盖掉。
     ///
-    /// ★ 固定展开仍直接赋值 Height, 不做动画: 试过 DoubleAnimation, 探针/真机上都出现过
-    ///   "动画时钟未推进、Height 弹回原值"的不稳(WPF 高度动画依赖渲染节拍, 在面板刚展开/
-    ///   布局未稳时不可靠)。这里是功能性切换不是装饰, 行为确定性优先。
+    /// 固定展开直接赋值 Height, 不做动画: WPF 高度动画依赖渲染节拍, 在面板刚展开/布局未稳时
+    /// 可能出现"动画时钟未推进、Height 弹回原值"。这里是功能性切换, 行为确定性优先。
     /// </summary>
     private void ApplyComposerSize()
     {
@@ -536,7 +533,7 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
             ? "取消固定展开, 改为跟随内容长高"
             : "固定展开输入框, 写长评时能通读全文";
 
-        // 先摘掉可能残留的旧高度动画(历史遗留防御: 早期版本用过动画), 再落本地值
+        // 先摘掉可能残留的高度动画, 再落本地值
         CommentDraft.BeginAnimation(HeightProperty, null);
         if (_composerExpanded) CommentDraft.Height = ComposerExpandedHeight;
         else CommentDraft.ClearValue(HeightProperty);   // Auto: 由 XAML 的 Min/MaxHeight 约束
@@ -548,16 +545,16 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
         if (_closing) return;
         _composerExpanded = !_composerExpanded;
         ApplyComposerSize();
-        // 展开后把光标挪回输入框(用户就是要看/写内容)
+        // 展开后把光标挪回输入框(就是要看/写内容)
         if (_composerOpen) CommentDraft?.Focus();
     }
 
-    // ------------------------------------------------------------ 表情(2026-11-22)
+    // ------------------------------------------------------------ 表情
 
     /// <summary>
     /// 头行的「表情」按钮: 展开/收起输入框下方的表情墙。
-    /// ★ 未登录直接 Toast 不展开: 表情是按账号下发的, 未登录拉回来的是空列表,
-    ///   展开一个空面板比"点了没反应"更让人困惑。
+    /// 未登录直接 Toast 不展开: 表情是按账号下发的, 未登录拉回来的是空列表,
+    /// 展开一个空面板比"点了没反应"更让人困惑。
     /// </summary>
     private void OnComposerEmoteClick(object sender, RoutedEventArgs e)
     {
@@ -571,10 +568,10 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
     }
 
     /// <summary>
-    /// 点了一个表情: 把短代码插到输入框的**光标处**(不是末尾)。
-    /// ★ 走 CommentDraft.Text 赋值而不是 Insert: 输入框没绑 VM, 文本就是唯一真源;
-    ///   赋值后 TextChanged 会自己刷新"发表"按钮的可用性(见 OnCommentDraftChanged)。
-    /// ★ 光标位置要显式复位: 直接赋 Text 会把 CaretIndex 归 0, 用户接着打字就会打到句首。
+    /// 点了一个表情: 把短代码插到输入框的光标处(不是末尾)。
+    /// 走 CommentDraft.Text 赋值而不是 Insert: 输入框没绑 VM, 文本就是唯一真源;
+    /// 赋值后 TextChanged 会自己刷新"发表"按钮的可用性(见 OnCommentDraftChanged)。
+    /// 光标位置要显式复位: 直接赋 Text 会把 CaretIndex 归 0, 接着打字就会打到句首。
     /// </summary>
     private void OnCommentEmotePicked(object? sender, MsgEmote emote)
     {
@@ -599,7 +596,7 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
     /// <summary>
     /// FAB 的显隐。只在「评论」tab 且有"能评论的前提"时出现 ——
     /// 直播/本地文件/简介 tab 下整颗收起来, 别让用户点了个寂寞。
-    /// ★ tab 状态从 TabComments.IsChecked 读, 换片/切 tab 后由 UpdateCommentComposer 统一刷新。
+    /// tab 状态从 TabComments.IsChecked 读, 换片/切 tab 后由 UpdateCommentComposer 统一刷新。
     /// </summary>
     private void UpdateCommentFabVisibility()
     {
@@ -630,7 +627,7 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
 
     /// <summary>
     /// 展开输入面板: 面板从底部滑入(位移 + 淡入), FAB 图标换成收起箭头, 焦点进输入框。
-    /// ★ 动画用 RenderTransform(TranslateY)而不是改 Margin: 不触发布局重排, 顺滑且零开销。
+    /// 动画用 RenderTransform(TranslateY)而不是改 Margin: 不触发布局重排, 顺滑且零开销。
     /// </summary>
     private void OpenComposer()
     {
@@ -645,8 +642,8 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
         var panel = CommentComposerPanel;
         panel.Visibility = Visibility.Visible;
         // 初始态: 压在底下 24px + 全透明, 再动画回来。
-        // ★ Opacity 必须先显式归 0: 收起路径(FinishCloseComposer)会把基准值复位成 1,
-        //   不归 0 的话"收起 → 立刻再打开"这次淡入是 1→1, 看不到过渡。
+        // Opacity 必须先显式归 0: 收起路径(FinishCloseComposer)会把基准值复位成 1,
+        // 不归 0 的话"收起 → 立刻再打开"这次淡入是 1→1, 看不到过渡。
         panel.Opacity = 0;
         var translate = new TranslateTransform(0, 24);
         panel.RenderTransform = translate;
@@ -664,7 +661,7 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
         ApplyComposerSize();
     }
 
-    /// <summary>收起输入面板: 淡出后 Visibility=Collapsed。草稿**不清**(只是收起, 不是放弃)</summary>
+    /// <summary>收起输入面板: 淡出后 Visibility=Collapsed。草稿不清(只是收起, 不是放弃)</summary>
     private void CloseComposer()
     {
         if (!_composerOpen || CommentComposerPanel == null || CommentFabIcon == null) return;
@@ -679,9 +676,9 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
         { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } };
         anim.Completed += (_, _) => FinishCloseComposer(panel);
         panel.BeginAnimation(OpacityProperty, anim);
-        // ★ 兜底(2026-11-01): Completed 回调依赖渲染节拍, 个别环境(布局刚抖过/窗口后台)会不回调,
-        //   面板就"看不见但还占着命中测试"。300ms 后(动画早已该结束)再落一次 ——
-        //   FinishCloseComposer 幂等, 重复调无副作用; 若期间面板又被打开(_composerOpen=true)则跳过。
+        // 兜底: Completed 回调依赖渲染节拍, 个别环境(布局刚抖过/窗口后台)会不回调,
+        // 面板就"看不见但还占着命中测试"。300ms 后(动画早已该结束)再落一次 ——
+        // FinishCloseComposer 幂等, 重复调无副作用; 若期间面板又被打开(_composerOpen=true)则跳过。
         _ = Task.Delay(300).ContinueWith(_ => Dispatcher.BeginInvoke(new Action(() =>
             FinishCloseComposer(panel))));
     }
@@ -720,13 +717,13 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
     private void OnPostCommentClick(object sender, RoutedEventArgs e) => _ = PostCommentAsync();
 
     /// <summary>
-    /// 发表。**同一个输入框两种语义**(用户规则: 在列表页评论 = 自己开新楼层; 在详情页评论 = 回复这层楼):
+    /// 发表。同一个输入框两种语义(在列表页评论 = 自己开新楼层; 在详情页评论 = 回复这层楼):
     /// 有回复目标(_replyTarget) 就带 root/parent 发成楼中楼回复, 否则发普通评论。
     ///
-    /// 失败**不清空输入框** —— 网络抖一下就把用户写的字抹掉, 是最让人恼火的那种"智能"。
+    /// 失败不清空输入框 —— 网络抖一下就把写的字抹掉, 是最让人恼火的那种"智能"。
     ///
     /// 成功后重新拉一次列表, 而不是本地插一条假的: 服务端返回的 rpid / 楼层 / 是否要审核
-    /// 都不是本地能猜的, 拼一条出来看着即时, 一旦用户去点赞就会发现那条根本不存在。
+    /// 都不是本地能猜的, 拼一条出来看着即时, 一旦去点赞就会发现那条根本不存在。
     /// </summary>
     private async Task PostCommentAsync()
     {
@@ -739,7 +736,7 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
 
         var target = _replyTarget;                     // null = 发表新楼层
         var root = _detailThreadRoot;
-        // 回复必须**同时**带 root 与 parent: 少了 root 服务端会把回复挂到根楼层上(回错位置)
+        // 回复必须同时带 root 与 parent: 少了 root 服务端会把回复挂到根楼层上(回错位置)
         var rootRpid = root != null && target != null ? root.Rpid : 0;
         var parentRpid = target?.Rpid ?? 0;
         var isReply = rootRpid > 0 && parentRpid > 0;
@@ -761,7 +758,7 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
             ClearReplyTarget();     // 发完退回"发表"模式, 免得下一条手滑又回给同一个人
             Svc.Toast.Show(isReply ? "回复已发布" : "评论已发表");
             // 发完把面板收起来: 输入使命完成, 别挡着用户看列表。
-            // ★ 展开高度一并归位: 内容已清空, 大框没有存在的意义(下次写长评再点展开)。
+            // 展开高度一并归位: 内容已清空, 大框没有存在的意义(下次写长评再点展开)。
             if (_composerExpanded)
             {
                 _composerExpanded = false;
@@ -776,8 +773,8 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
 
             if (!_closing && CommentHint != null)
             {
-                // 说实话: 列表是"按热度"排的、回复还要过审排队 ——
-                // 不说这句, 用户会以为内容没发出去(或发了但被吞了)。
+                // 列表是"按热度"排的、回复还要过审排队 ——
+                // 不说这句, 会以为内容没发出去(或发了但被吞了)。
                 CommentHint.Text = isReply
                     ? "回复已发布 · 服务端要过审排队, 可能不会立刻出现在回复列表里"
                     : "评论已发表 · 列表按热度排序, 刚发的可能不在前几条";
@@ -799,11 +796,11 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
         }
     }
 
-    // ------------------------------------------------------------ 弹出式评论卡片(2026-12-04)
+    // ------------------------------------------------------------ 弹出式评论卡片
     //
-    // ★ 与右栏评论详情**并存**: 右栏负责浏览/回复, 卡片只负责把单条评论当"图文动态"精读
-    //   (放大看图/读长文)。赞/踩/删就地执行并同步右栏(同一 CommentItem + INPC);
-    //   楼中楼在卡片里**保持展开**(自动补全, 与右栏评论详情一致), 回复输入仍交还右栏。
+    // 与右栏评论详情并存: 右栏负责浏览/回复, 卡片只负责把单条评论当"图文动态"精读
+    // (放大看图/读长文)。赞/踩/删就地执行并同步右栏(同一 CommentItem + INPC);
+    // 楼中楼在卡片里保持展开(自动补全, 与右栏评论详情一致), 回复输入仍交还右栏。
 
     private CommentCardWindow? _commentCardWindow;
 
@@ -811,7 +808,7 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
     {
         if (_closing) return;
         if ((sender as FrameworkElement)?.DataContext is not CommentItem item) return;
-        // 点楼中楼里某条回复的入口时, 卡片展示**整层楼**(线程根 + 全部回复), 而不是单条回复
+        // 点楼中楼里某条回复的入口时, 卡片展示整层楼(线程根 + 全部回复), 而不是单条回复
         OpenCommentCard(ThreadRootFor(item));
     }
 
@@ -819,9 +816,9 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
     {
         if (_closing || item == null) return;
 
-        // ★ 2026-12-04 修"打开卡片不是秒开": 复用同一个 CommentCardWindow,
-        //   不再每次 new 一个 Window(AllowsTransparency + 阴影窗首次创建/解析 XAML 很慢)。
-        //   用户关掉卡片时 Closed 会把 _commentCardWindow 置空, 下次再新建。
+        // 复用同一个 CommentCardWindow, 不每次 new 一个 Window
+        // (AllowsTransparency + 阴影窗首次创建/解析 XAML 很慢)。
+        // 关掉卡片时 Closed 会把 _commentCardWindow 置空, 下次再新建。
         var win = _commentCardWindow;
         if (win == null)
         {
@@ -867,7 +864,7 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
         win.ReuseOnHide = false;
         try { win.Close(); } catch { /* 关闭失败不影响播放器 */ }
         // 卡片里自动补全的楼中楼收回到预览量(内存优化, 见 CommentItem.TrimRepliesToPreview)。
-        // ★ 右栏详情正开着同一条线程时不能收 —— 那是它在用的数据。
+        // 右栏详情正开着同一条线程时不能收 —— 那是它在用的数据。
         if (comment != null && comment.HasReplies)
         {
             if (!(IsCommentDetailOpen && ReferenceEquals(_detailThreadRoot, comment)))
@@ -876,9 +873,9 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
     }
 
     /// <summary>
-    /// 换片时只**隐藏**卡片窗口而不销毁(2026-12-04, 修"打开卡片不是秒开")。
-    /// ★ 每换一个视频都 Close + 新建的话, 每次首次点开卡片都要重新造一个
-    ///   AllowsTransparency 顶层窗(明显慢)。藏起来复用, 下次点开几乎是瞬时的。
+    /// 换片时只隐藏卡片窗口而不销毁。
+    /// 每换一个视频都 Close + 新建的话, 每次首次点开卡片都要重新造一个
+    /// AllowsTransparency 顶层窗(明显慢)。藏起来复用, 下次点开几乎是瞬时的。
     /// </summary>
     private void HideCommentCardForReuse()
     {
@@ -908,9 +905,9 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
         => _commentCardWindow is { IsVisible: true } w && ReferenceEquals(w.Comment, comment);
 
     /// <summary>
-    /// 卡片里把一条线程的楼中楼**自动补全**(与右栏 ShowCommentDetail 后的行为一致):
+    /// 卡片里把一条线程的楼中楼自动补全(与右栏 ShowCommentDetail 后的行为一致):
     /// 最多补 3 页(约 60 条), 剩下的交给卡片里的「展开更多回复」。
-    /// ★ 每页之间让出一帧: 一次实例化几十棵回复视觉树会卡 UI。
+    /// 每页之间让出一帧: 一次实例化几十棵回复视觉树会卡 UI。
     /// </summary>
     private async Task ExpandCardThreadAsync(CommentItem root)
     {
@@ -942,7 +939,7 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
     }
 
     /// <summary>
-    /// 给一条线程补**一页**楼中楼, 返回新增条数(0 = 已无更多 / 被打断 / 失败)。
+    /// 给一条线程补一页楼中楼, 返回新增条数(0 = 已无更多 / 被打断 / 失败)。
     /// 卡片自动展开与「展开更多回复」共用。失败不抛出(卡片展示属锦上添花)。
     /// </summary>
     private async Task<int> LoadOneReplyPageAsync(CommentItem root)
@@ -1028,7 +1025,7 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
     bool ICommentCardHost.SupportsInlineReply => false;
     bool ICommentCardHost.SupportsOpenSource => false;
 
-    // 卡片盖在播放器上: 点评论里的空降时间点直接seek(2026-12-12)
+    // 卡片盖在播放器上: 点评论里的空降时间点直接seek
     bool ICommentCardHost.SupportsTimestampSeek => true;
     void ICommentCardHost.SeekToTimestamp(long milliseconds) => SeekToTimestamp(milliseconds);
 

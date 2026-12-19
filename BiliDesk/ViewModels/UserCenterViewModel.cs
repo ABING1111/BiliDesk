@@ -23,30 +23,25 @@ public enum UserCenterTab
 }
 
 /// <summary>
-/// 「我的空间」ViewModel(2026-11-18 新增, issue #90)。
+/// 「我的空间」ViewModel(issue #90)。
 ///
-/// 一个页面三个 Tab: 动态 / 关注 / 粉丝 —— 看的是**同一个 mid** 的三份内容。
+/// 一个页面三个 Tab: 动态 / 关注 / 粉丝 —— 看的是同一个 mid 的三份内容。
 /// 「我的」页点三个数字进来、UP 主主页点关注数/粉丝数进来, 都用这一个 VM
 /// (区别只是 mid 不同), 所以两处入口的行为完全一致。
 ///
-/// ★ 数据源:
-///   动态   = /x/polymer/web-dynamic/v1/feed/space (host_mid, **游标** offset 分页)
+/// 数据源:
+///   动态   = /x/polymer/web-dynamic/v1/feed/space (host_mid, 游标 offset 分页)
 ///   关注   = /x/relation/followings (页码分页, 每页 50, total 权威)
 ///   粉丝   = /x/relation/followers (页码分页, 每页 20, total 权威)
 ///
-/// ★★★ 三个必须遵守的坑(都是本仓库里已经踩过的, 别重新踩):
-///
-///   ① **加载状态一律用 finally 收口**。
-///      中途抛异常时若把 Loading 留在 true, 页面上的菊花会永远转,
-///      而且 `if (Loading) return` 会把"加载更多"挡死 —— 用户自己没法救回来。
-///
-///   ② **世代号(_gen)丢弃过期响应**。
-///      快速连点 Tab / 点刷新时, 旧请求回来会把新内容盖掉。
-///      世代号是最小、最确定的解法(与 UserSpaceViewModel._loadGen 同款)。
-///
-///   ③ **"到底"判据用接口给的权威值, 不用"本页是否满页"**。
+/// 三个必须遵守的不变量:
+///   ① 加载状态一律用 finally 收口: 中途抛异常时若把 Loading 留在 true,
+///      菊花会永远转, 且 `if (Loading) return` 会把"加载更多"挡死。
+///   ② 用世代号(_gen)丢弃过期响应: 快速连点 Tab / 刷新时, 旧请求回来不能盖掉新内容
+///      (与 UserSpaceViewModel._loadGen 同款)。
+///   ③ "到底"判据用接口给的权威值, 不用"本页是否满页":
 ///      · 关注/粉丝: 用接口的 total;
-///      · 动态: 用 has_more **且** offset 确实前进 —— 只看 has_more 时,
+///      · 动态: 用 has_more 且 offset 确实前进 —— 只看 has_more 时,
 ///        接口返回重复页就会一直认为"还有下一页", 底部转圈永远不消失。
 /// </summary>
 public class UserCenterViewModel : ObservableObject
@@ -143,7 +138,7 @@ public class UserCenterViewModel : ObservableObject
         private set => SetProperty(ref _dynamicsLoadingMore, value);
     }
 
-    /// <summary>首屏骨架(2026-12-13): 正在拉动态、而且一条都没有。</summary>
+    /// <summary>首屏骨架: 正在拉动态、而且一条都没有。</summary>
     public bool ShowDynamicsSkeleton => SkeletonPolicy.ShouldShow(DynamicsLoading, Dynamics.Count);
 
     public bool DynamicsHasMore
@@ -224,7 +219,7 @@ public class UserCenterViewModel : ObservableObject
 
     /// <summary>
     /// 关注列表搜索框文本(issue #110)。
-    /// ★ 服务端搜索: 关注可能有几千人, 本地过滤只能搜到已加载的那几页。
+    /// 服务端搜索: 关注可能有几千人, 本地过滤只能搜到已加载的那几页。
     /// </summary>
     public string FollowingsSearchText
     {
@@ -322,7 +317,7 @@ public class UserCenterViewModel : ObservableObject
 
     /// <summary>
     /// Tab 下方那行说明文字。
-    /// ★ 关注/粉丝的"已加载 N / 总数"是**权威判据**的展示 —— 用户能一眼看出还有没有更多。
+    /// 关注/粉丝的"已加载 N / 总数"是权威判据的展示 —— 能一眼看出还有没有更多。
     /// </summary>
     public string SummaryText => Tab switch
     {
@@ -357,11 +352,10 @@ public class UserCenterViewModel : ObservableObject
     /// <summary>
     /// 各 Tab 自己的空态标记。
     ///
-    /// ★ 为什么是"每个 Tab 一个"而不是一个总的 TabEmpty: 三个 Tab 的内容区各自绑自己的
-    ///   那一句(见 UserCenterPage.xaml), 用总的计算属性会让**当前 Tab 之外**的那两个提示
-    ///   也跟着亮/灭 —— 看起来就是"页面上一口气挂着三句空态文案"。各算各的最省心。
-    /// ★★ 它们全是**计算属性**, 依赖 Loading / Count / Error —— 这三样任何一个变了
-    ///   都得由 <see cref="RaiseTabState"/> 通知, 否则界面会停在旧值。
+    /// 每个 Tab 一个而不是一个总的 TabEmpty: 三个 Tab 的内容区各自绑自己的那一句
+    /// (见 UserCenterPage.xaml), 用总的计算属性会让当前 Tab 之外的那两个提示也跟着亮/灭。
+    /// 它们全是计算属性, 依赖 Loading / Count / Error —— 这三样任何一个变了
+    /// 都得由 <see cref="RaiseTabState"/> 通知, 否则界面会停在旧值。
     /// </summary>
     public bool DynamicsEmpty =>
         !DynamicsLoading && Dynamics.Count == 0 && DynamicsError.Length == 0;
@@ -371,18 +365,12 @@ public class UserCenterViewModel : ObservableObject
         !FollowersLoading && Followers.Count == 0 && FollowersError.Length == 0;
 
     /// <summary>
-    /// Tab 级别的状态变化后, 把**页面真正绑的那些**计算属性一并通知出去。
+    /// Tab 级别的状态变化后, 把页面真正绑的那些计算属性一并通知出去。
     ///
-    /// ★ 为什么必须手动 raise: 空态与错误遮罩都是计算属性, WPF 不会自动重算 ——
-    ///   只通知源属性, 界面上的遮罩/空态就永远停在旧值。
-    ///
-    /// ★★★ 2026-11-19 用户实机撞到的 bug, 别重犯: 这里原来只通知了
-    ///   TabLoading / TabErrorOverlay / TabEmpty 三个**聚合**属性 —— 而页面绑的是
-    ///   每个 Tab 自己的 FollowingsEmpty / FollowersEmpty / DynamicsEmpty, 那三个聚合
-    ///   属性根本没人绑。于是"切到粉丝 Tab, 列表已经有 20 条, 上面还挂着还没有粉丝",
-    ///   而直接进粉丝页却不复现(那一路首次求值时 Loading 已经是 true, 蒙对了)。
-    ///   更坏的是单测断言的是 TabEmpty —— 一个没人绑的属性, 测试全绿而界面是错的。
-    ///   ⇒ 通知列表必须与 XAML 里的绑定逐一对应。
+    /// 必须手动 raise: 空态与错误遮罩都是计算属性, WPF 不会自动重算 ——
+    /// 只通知源属性, 界面上的遮罩/空态就永远停在旧值。
+    /// 通知列表必须与 XAML 里的绑定逐一对应(即每个 Tab 自己的 FollowingsEmpty / FollowersEmpty /
+    /// DynamicsEmpty), 不能用没人绑定的聚合属性(否则测试全绿而界面是错的)。
     /// </summary>
     private void RaiseTabState()
     {
@@ -416,9 +404,9 @@ public class UserCenterViewModel : ObservableObject
 
     public UserCenterViewModel()
     {
-        // ★ 集合变了要通知那几个**计算属性**(摘要行 / 空态 / 错误遮罩)。
-        //   WPF 不会自动重算它们 —— 不手动 raise 的话, 列表从空变成有内容时
-        //   "空态提示"会一直挂在上面(与 FollowViewModel.ShowFullLoading 同款问题)。
+        // 集合变了要通知那几个计算属性(摘要行 / 空态 / 错误遮罩)。
+        // WPF 不会自动重算它们 —— 不手动 raise 的话, 列表从空变成有内容时
+        // "空态提示"会一直挂在上面(与 FollowViewModel.ShowFullLoading 同款问题)。
         Dynamics.CollectionChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(ShowDynamicsSkeleton));
@@ -452,8 +440,8 @@ public class UserCenterViewModel : ObservableObject
     /// <summary>
     /// 初始化: 设定看的是谁, 然后按当前 Tab 加载。
     ///
-    /// ★ <paramref name="isSelf"/> 由调用方判定(调用方本来就知道自己的 mid),
-    ///   不在这里多打一次 nav 请求 —— 那一次往返不划算。
+    /// <paramref name="isSelf"/> 由调用方判定(调用方本来就知道自己的 mid),
+    /// 不在这里多打一次 nav 请求 —— 那一次往返不划算。
     /// </summary>
     public async Task InitAsync(long mid, string name = "", string face = "", bool isSelf = false)
     {
@@ -469,11 +457,11 @@ public class UserCenterViewModel : ObservableObject
     public event Action<UserCenterTab>? TabChanged;
 
     /// <summary>
-    /// 在 InitAsync **之前**把初始 Tab 定好。
+    /// 在 InitAsync 之前把初始 Tab 定好。
     ///
-    /// ★ 为什么需要单独一个入口: 页面一上屏显示的就是"动态"Tab,
-    ///   而用户点的其实是"关注" —— 要等第一次请求回来才跳过去, 看着像没响应。
-    ///   所以调用方(页面构造时)先把 Tab 摆好, 再 init。
+    /// 需要单独一个入口: 页面一上屏显示的就是"动态"Tab,
+    /// 而点的其实是"关注" —— 要等第一次请求回来才跳过去, 看着像没响应。
+    /// 所以调用方(页面构造时)先把 Tab 摆好, 再 init。
     /// </summary>
     public void SetInitialTab(UserCenterTab tab)
     {
@@ -504,9 +492,9 @@ public class UserCenterViewModel : ObservableObject
                 if (_followingsLoaded) return;
                 _followingsLoaded = true;
                 await LoadFollowingsAsync(reset: true);
-                // ★ 失败时**不保留**"已加载"标记 —— 用户切走再切回来会自动重试。
-                //   (与 MineViewModel._foldersLoaded 同一套语义: 置了标记就再也不拉了,
-                //    收藏夹/关注列表会一直空着, 用户只能靠刷新按钮救。)
+                // 失败时不保留"已加载"标记 —— 切走再切回来会自动重试。
+                // (与 MineViewModel._foldersLoaded 同一套语义: 置了标记就再也不拉了,
+                // 收藏夹/关注列表会一直空着, 只能靠刷新按钮救。)
                 if (FollowingsError.Length > 0 && Followings.Count == 0) _followingsLoaded = false;
                 break;
             case UserCenterTab.Followers:
@@ -530,7 +518,7 @@ public class UserCenterViewModel : ObservableObject
         switch (Tab)
         {
             case UserCenterTab.Followings:
-                // 搜索结果是用户当前看到的内容: 刷新它, 而不是背后那张隐藏的普通列表。
+                // 搜索结果是当前看到的内容: 刷新它, 而不是背后那张隐藏的普通列表。
                 if (HasFollowingsSearch)
                 {
                     StartFollowingsSearch(debounce: false);
@@ -577,9 +565,9 @@ public class UserCenterViewModel : ObservableObject
     /// <summary>
     /// 拉一页动态(游标分页)。
     ///
-    /// ★ "到底"判据: <c>has_more</c> **且** offset 确实前进。
-    ///   只看 has_more 时, 接口返回重复页就会一直认为"还有下一页" —— 底部转圈永远不消失
-    ///   (与 UserSpaceViewModel.LoadImagesPageAsync 同款判断)。
+    /// "到底"判据: <c>has_more</c> 且 offset 确实前进。
+    /// 只看 has_more 时, 接口返回重复页就会一直认为"还有下一页" —— 底部转圈永远不消失
+    /// (与 UserSpaceViewModel.LoadImagesPageAsync 同款判断)。
     /// </summary>
     private async Task LoadDynamicsAsync(bool reset)
     {
@@ -635,7 +623,7 @@ public class UserCenterViewModel : ObservableObject
         }
         finally
         {
-            // ★ 必须走 finally: 见类注释的坑 ①
+            // 必须走 finally: 见类注释的不变量 ①
             if (gen == _gen)
             {
                 DynamicsLoading = false;
@@ -649,8 +637,8 @@ public class UserCenterViewModel : ObservableObject
     /// <summary>
     /// 拉一页关注列表(页码分页, 每页 50)。
     ///
-    /// ★ "到底"判据用接口给的 **total**: 关注 2790+ 的账号不能靠"本页是否满 50"猜
-    ///   (降级路径会按 17/22 这种零头分页, 早早就误判成到底)。
+    /// "到底"判据用接口给的 total: 关注 2790+ 的账号不能靠"本页是否满 50"猜
+    /// (降级路径会按 17/22 这种零头分页, 早早就误判成到底)。
     /// </summary>
     private async Task LoadFollowingsAsync(bool reset)
     {
@@ -688,8 +676,8 @@ public class UserCenterViewModel : ObservableObject
             AppendFollowingsPage(list);
             _followingsPage = page + 1;
 
-            // ★ 到底判据: 有 total 用 total; 没有 total 时退回"本页是否满页"。
-            //   空页也必须停 —— 否则滚到底会无限重试同一页(转圈不消失)。
+            // 到底判据: 有 total 用 total; 没有 total 时退回"本页是否满页"。
+            // 空页也必须停 —— 否则滚到底会无限重试同一页(转圈不消失)。
             FollowingsHasMore = list.Count > 0 &&
                                (_followingsTotal > 0
                                    ? Followings.Count < _followingsTotal
@@ -712,10 +700,10 @@ public class UserCenterViewModel : ObservableObject
     /// <summary>
     /// 批量追加一页关注列表。
     ///
-    /// ★ 一页 50 条, 每条 CollectionChanged 都要重算 FollowingsSummary / SummaryText / 空态与
-    ///   错误遮罩(见构造函数里的订阅) —— 几百次属性通知全压在 UI 线程上, 就是"进关注页卡一下"。
-    ///   这里批量期间压住逐条通知, 结束后统一补一次。
-    /// ★ 调用前必须先把 <c>_followingsTotal</c> 更新好: 摘要行显示的是"已加载 N / 总数"。
+    /// 一页 50 条, 每条 CollectionChanged 都要重算 FollowingsSummary / SummaryText / 空态与
+    /// 错误遮罩(见构造函数里的订阅) —— 几百次属性通知全压在 UI 线程上, 就是"进关注页卡一下"。
+    /// 这里批量期间压住逐条通知, 结束后统一补一次。
+    /// 调用前必须先把 <c>_followingsTotal</c> 更新好: 摘要行显示的是"已加载 N / 总数"。
     /// </summary>
     private void AppendFollowingsPage(IReadOnlyList<FollowUser> page)
     {
@@ -747,7 +735,7 @@ public class UserCenterViewModel : ObservableObject
 
     /// <summary>
     /// 300ms 防抖后调「搜索关注明细」接口(与动态页左栏同一套做法)。
-    /// ★ 不做本地过滤: 关注可能有几千人, 本地过滤只能搜到已加载的几十/几百人。
+    /// 不做本地过滤: 关注可能有几千人, 本地过滤只能搜到已加载的几十/几百人。
     /// </summary>
     private async Task RunFollowingsSearchAsync(bool debounce = true)
     {
@@ -783,7 +771,7 @@ public class UserCenterViewModel : ObservableObject
         _followingsSearchCts = cts;
         try
         {
-            // 手动刷新/错误重试不需要再等防抖, 否则用户会觉得按钮没反应。
+            // 手动刷新/错误重试不需要再等防抖, 否则会觉得按钮没反应。
             if (debounce) await Task.Delay(300, cts.Token);
             if (cts.IsCancellationRequested) return;
 
@@ -825,9 +813,9 @@ public class UserCenterViewModel : ObservableObject
     /// <summary>
     /// 拉一页粉丝列表(页码分页, 每页 20 —— 服务端硬上限, 见 ApiClient.FollowerPageSize)。
     ///
-    /// ★ 注意: 该接口对**非本人**只返回前 100 位粉丝(B 站的服务端限制)。
-    ///   看自己的粉丝时不受限; 看别人的 UP 主页时列表会停在 100 —— 这是服务端的规矩,
-    ///   不是翻页出了 bug。
+    /// 注意: 该接口对非本人只返回前 100 位粉丝(B 站的服务端限制)。
+    /// 看自己的粉丝时不受限; 看别人的 UP 主页时列表会停在 100 —— 这是服务端的规矩,
+    /// 不是翻页出了 bug。
     /// </summary>
     private async Task LoadFollowersAsync(bool reset)
     {

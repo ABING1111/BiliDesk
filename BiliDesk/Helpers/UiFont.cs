@@ -10,7 +10,7 @@ using BiliDesk.Services;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// 全局「界面字体」(2026-11-14 新增): 用户可选系统已安装字体, 也可导入 .ttf/.otf/.ttc 字体文件。
+/// 全局「界面字体」: 可选系统已安装字体, 也可导入 .ttf/.otf/.ttc 字体文件。
 /// 弹幕跟随同一字体; 图标字体不受影响(它们是元素上的局部值, 优先级高于窗口继承)。
 ///
 /// ## 生效链路(与 UiScale / WheelScroll 同一套路: 配置驱动的静态值)
@@ -23,8 +23,8 @@ namespace BiliDesk.Helpers;
 ///   空串          = 内置默认字体(<see cref="DefaultFamily"/>);
 ///   普通字体名    = 系统已安装字体(存 FontFamily.Source, 如 "Microsoft YaHei UI");
 ///   "file:目录名" = 导入的字体文件(存在 AppPaths.FontDir 下的独立子目录里)。
-///   ★ 为什么不用两个字段(字体名 + 文件路径): 两个字段迟早出现"名说是系统字体、路径却指着文件"
-///     的矛盾(见 SettingsStore.AcrylicBackground 那段教训); 单字段天然互斥。
+///   为什么不用两个字段(字体名 + 文件路径): 两个字段迟早出现"名说是系统字体、路径却指着文件"
+///   的矛盾; 单字段天然互斥。
 ///
 /// ## 导入文件的生命周期
 ///   每次导入复制到 fonts/&lt;文件名&gt;_&lt;时间戳&gt;/ 独立子目录 —— 用唯一目录名而不是覆盖同名文件:
@@ -38,7 +38,7 @@ namespace BiliDesk.Helpers;
 ///   下中文仍可读。导入字体无法与系统字体拼进同一个 FontFamily(位置 URI 不同), 靠 WPF 的
 ///   逐字形自动回退(GlobalUserInterface 复合字体)兜底 CJK —— 这正是"只写 Segoe UI 也能显示中文"的机制。
 ///
-/// ## 文字回退(2026-11-25)
+/// ## 文字回退
 ///   回退栈末尾再拼 <see cref="ScriptFallback"/>(Tahoma): WPF 的自动回退**不覆盖**阿拉伯/希伯来/
 ///   波斯/亚美尼亚 —— 不显式写进栈, 这些文字会"有宽度、无字形"(字幕弹层因此出现过空白选项,
 ///   详见该常量的说明)。中文/拉丁/日文先命中前面的族, 不受影响。
@@ -54,16 +54,12 @@ public static class UiFont
     public const string CjkFallback = "Microsoft YaHei UI, Microsoft YaHei, " + ScriptFallback;
 
     /// <summary>
-    /// 中英文之外的文字回退(Tahoma), 必须**显式**列进 FontFamily 才生效。
-    /// ★★★ 2026-11-25 修「部分视频字幕面板存在一个空白选项」: B 站给有些视频下发的 lan_doc 是
-    ///   **阿拉伯文**(如「العربية」), 而默认栈里的族都没有这批脚本的字形 —— 更糟的是 WPF 的
-    ///   自动回退(GlobalUserInterface)对阿拉伯/希伯来/波斯/亚美尼亚**不生效**(泰文/韩文/印度系
-    ///   反而能回退), 于是"按正确步进留白、一个字形都不画": 条目只剩后面拼的「 · AI」。
-    ///   实测(12 DIP): 旧栈下「العربية」宽 84.0、着墨 0; 栈末加 Tahoma 后宽 31.5、着墨 114
-    ///   (着墨 = 渲染位图里非背景像素数, 见 .probes/bd-probe-subtitle-rtl)。
-    /// ★ 为什么是 Tahoma: Win10/11 自带, 覆盖阿拉伯/希伯来/亚美尼亚, 且抢不走中文与拉丁
-    ///   (前面的族先命中, 观感不变 —— 实测中文/英文/日文宽度与着墨一字不差)。
-    /// ★ 同一个栈也用于字幕浮层与弹幕(UiFont.Current): RTL 字幕内容同样受益。
+    /// 中英文之外的文字回退(Tahoma), 必须显式列进 FontFamily 才生效。
+    /// B 站给有些视频下发的 lan_doc 是阿拉伯文(如「العربية」), 而默认栈里的族都没有这批脚本的字形;
+    /// WPF 的自动回退(GlobalUserInterface)对阿拉伯/希伯来/波斯/亚美尼亚也不生效(泰文/韩文/印度系
+    /// 反而能回退), 于是字幕面板会出现空白选项(条目只剩后面拼的「 · AI」)。
+    /// 为什么是 Tahoma: Win10/11 自带, 覆盖阿拉伯/希伯来/亚美尼亚, 且抢不走中文与拉丁
+    /// (前面的族先命中, 观感不变)。同一个栈也用于字幕浮层与弹幕(UiFont.Current)。
     /// </summary>
     public const string ScriptFallback = "Tahoma";
 
@@ -91,9 +87,9 @@ public static class UiFont
     /// <summary>
     /// 默认字体栈(相对 <see cref="DefaultFontBase"/> 的族名列表):
     ///   首选内置西文/常用字族 → 内置全量中文回退 → 系统中文回退 → 文字回退。
-    /// ★ 用「子目录 + #族名」写法, WPF 会把同一子目录下的多个字重文件聚合成一个族;
-    ///   单个文件的族名必须与字体内部的族名一致(不能只写文件里没有的别名)。
-    /// ★ 精简便携版(HasBuiltinFonts=false)没有那两套字体资源, 栈从系统中文开始。
+    /// 用「子目录 + #族名」写法, WPF 会把同一子目录下的多个字重文件聚合成一个族;
+    /// 单个文件的族名必须与字体内部的族名一致(不能只写文件里没有的别名)。
+    /// 精简便携版(HasBuiltinFonts=false)没有那两套字体资源, 栈从系统中文开始。
     /// </summary>
     public const string DefaultFamilyList = HasBuiltinFonts
         ? "./DouyinSans/#DouyinSans, ./HarmonyOS/#HarmonyOS Sans SC, Microsoft YaHei UI, Microsoft YaHei, " + ScriptFallback
@@ -106,9 +102,9 @@ public static class UiFont
         "Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI, Microsoft YaHei, " + ScriptFallback;
 
     /// <summary>
-    /// 默认字体(所有窗口与弹幕的兜底)。★ 单一来源: FluentWindow 与设置页「默认」项的预览都引用它。
-    /// ★ 惰性构造并缓存: 没有 WPF Application 的宿主(单元测试)解析不了 pack URI, 此时回落系统栈;
-    ///   等真正有了 Application 再访问, 仍能拿到内置字体 —— 不把"早期失败"永久钉死。
+    /// 默认字体(所有窗口与弹幕的兜底)。单一来源: FluentWindow 与设置页「默认」项的预览都引用它。
+    /// 惰性构造并缓存: 没有 WPF Application 的宿主(单元测试)解析不了 pack URI, 此时回落系统栈;
+    /// 等真正有了 Application 再访问, 仍能拿到内置字体 —— 不把"早期失败"永久钉死。
     /// </summary>
     public static FontFamily DefaultFamily
     {
@@ -189,7 +185,7 @@ public static class UiFont
     /// <summary>
     /// 按存储值落定当前字体。由 SettingsStore 在 Load 末尾与 SetUiFont 里调用 ——
     /// 与 CardWall/UiScale/WheelScroll 那几处静态同步是同一类(配置驱动的静态值必须显式同步)。
-    /// ★ 传进来的值应当已经过 <see cref="SanitizeStored"/>; 这里再兜一层解析失败回落默认。
+    /// 传进来的值应当已经过 <see cref="SanitizeStored"/>; 这里再兜一层解析失败回落默认。
     /// </summary>
     public static void SetFromSettings(string? stored)
     {
@@ -225,10 +221,10 @@ public static class UiFont
 
     /// <summary>
     /// 系统里是否装着这个名字的字体。
-    /// ★ 判据是"在系统字体列表里按 Source 匹配", 不是 new FontFamily(name).FamilyTypefaces ——
-    ///   实测(探针 bd-probe-uifont)未知族名的 FamilyTypefaces 也返回非空的回退集, 判不出来。
-    /// ★ 列表懒加载 + 进程级缓存(与设置页下拉共用): 只有存了自定义系统字体的用户
-    ///   才会在启动时付一次枚举开销, 默认配置(空串)一个系统调用都不发。
+    /// 判据是"在系统字体列表里按 Source 匹配", 不是 new FontFamily(name).FamilyTypefaces ——
+    /// 未知族名的 FamilyTypefaces 也返回非空的回退集, 判不出来。
+    /// 列表懒加载 + 进程级缓存(与设置页下拉共用): 只有存了自定义系统字体的用户
+    /// 才会在启动时付一次枚举开销, 默认配置(空串)一个系统调用都不发。
     /// </summary>
     private static bool IsSystemFont(string name)
     {
@@ -266,7 +262,7 @@ public static class UiFont
     /// <summary>
     /// 导入一个字体文件: 复制到 fonts 下的独立子目录并验证可加载。
     /// 成功返回存储值("file:目录名"), 失败返回 null(调用方弹 Toast)。
-    /// ★ 只支持 .ttf/.otf/.ttc; .ttc(集合)含多个族时取第一个可加载的。
+    /// 只支持 .ttf/.otf/.ttc; .ttc(集合)含多个族时取第一个可加载的。
     /// </summary>
     public static string? ImportFile(string sourcePath, out string display)
     {
@@ -369,7 +365,7 @@ public static class UiFont
 
     /// <summary>
     /// 图标/符号字体黑名单: 它们没有正常文字字形, 选成界面字体会满屏豆腐块。
-    /// ★ 只排这几个确定的; 不按"字形覆盖率"启发式过滤 —— 误杀用户想用的字体比留几个怪字体更糟。
+    /// 只排这几个确定的; 不按"字形覆盖率"启发式过滤 —— 误杀用户想用的字体比留几个怪字体更糟。
     /// </summary>
     private static readonly HashSet<string> IconFonts = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -379,7 +375,7 @@ public static class UiFont
     private static IReadOnlyList<(string Source, string Display)>? _systemFonts;
 
     /// <summary>
-    /// 系统已安装字体(按显示名排序)。★ 懒加载 + 进程级缓存: 枚举全部字体要上百毫秒,
+    /// 系统已安装字体(按显示名排序)。懒加载 + 进程级缓存: 枚举全部字体要上百毫秒,
     /// 只在第一次展开设置页的字体下拉时付一次, 不拖启动、也不卡设置页打开。
     /// </summary>
     public static IReadOnlyList<(string Source, string Display)> SystemFonts => _systemFonts ??= LoadSystemFonts();

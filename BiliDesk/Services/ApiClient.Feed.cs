@@ -14,8 +14,7 @@ namespace BiliDesk.Services;
 
 /// <summary>
 /// 哔哩哔哩 API 客户端: 带浏览器 UA、Cookie、WBI 签名与风控降级逻辑。
-/// ★ 2026-11-07 由单文件拆成 17 个 partial 分片(纯移动、零逻辑改动),
-///   分片清单与动机见 ApiClient.Core.cs 头部说明。
+/// 本类拆成 17 个 partial 分片, 分片清单与动机见 ApiClient.Core.cs 头部说明。
 /// </summary>
 public partial class ApiClient
 {
@@ -30,37 +29,23 @@ public partial class ApiClient
     }
 
     /// <summary>
-    /// 分区内容(**B站现行分区页的数据源**)。原生分区页走这个。
+    /// 分区内容(B站现行分区页的数据源)。原生分区页走这个。
     ///
-    /// ★★★ 2026-10-17 整体重做(用户报"分区视频数据有问题, 重新做该功能")。
+    /// 不能用 <c>ranking/v2?rid=旧tid</c>(美食=211): 返回的是约 564 天前的陈旧榜单。
+    /// 现行分区页用的是 <c>region/feed/rcmd</c> + v2 tid(美食=1020), 中位年龄只有 3~9 天。
     ///
-    ///   根因: 旧实现走 <c>ranking/v2?rid=旧tid</c>(美食=211)。实测那个组合返回的是
-    ///   **约 564 天前**的陈旧榜单 —— 20 个分区里中位年龄普遍 560~580 天, 这就是
-    ///   "数据有问题" 的直接来源。而 B站网页版现行分区页(/c/food/)用的是
-    ///   <c>region/feed/rcmd</c> + **v2 tid**(美食=1020), 实测中位年龄只有 3~9 天,
-    ///   与用户截图里的内容完全一致。
+    /// 接口: <c>GET /x/web-interface/region/feed/rcmd?display_id={n}&amp;request_cnt={20}
+    /// &amp;from_region={v2tid}&amp;device=web&amp;plat=30</c>, 数据在 <c>data.archives[]</c>。
     ///
-    ///   接口: <c>GET /x/web-interface/region/feed/rcmd?display_id={n}&amp;request_cnt={20}
-    ///   &amp;from_region={v2tid}&amp;device=web&amp;plat=30</c>, 数据在 <c>data.archives[]</c>。
-    ///
-    ///   实测(2026-10-17, 带 buvid 设备指纹):
-    ///     · <c>from_region</c> 只认 **v2 tid**(1001~1031); 传旧 tid(211/1/3…)一律 -400。
-    ///     · <c>request_cnt</c> 上限 20: 21 起返回 62013「暂时没有更多内容了」。
-    ///     · <c>display_id</c> 是**游标**, 从 1 递增即可持续翻页: 美食 25 页 = 500 条不重复,
-    ///       页间重复率随深度上升(第 20 页仍有 2 条新的), 说明服务端在滚动推荐池。
-    ///     · 条目字段(aid/bvid/cid/title/cover/duration/pubdate/stat{view,like,danmaku}/author{mid,name})
-    ///       与 popular 的**语义**同构, 但**字段名有两处不同**: 封面是 <c>cover</c> 而不是 <c>pic</c>,
-    ///       UP 主是 <c>author{}</c> 而不是 <c>owner{}</c>。
-    ///       <see cref="ParseVideoItem"/> 两种都认 —— 只认前者的话分区页会"标题正常、封面全灰、
-    ///       UP 主名空白"(探针 bd-probe-zone 抓着这个 bug)。
-    ///
-    ///   ★ 为什么要设备指纹(buvid): 不带 cookie 时, 鬼畜/vlog/小剧场 会返回
-    ///     62013「暂时没有更多内容了」(空列表), 带上就正常 —— 又是一处"看起来像接口没数据、
-    ///     其实是风控认不出设备"的坑。所以 <see cref="GetJsonAsync"/> 默认就带指纹。
-    ///
-    ///   ★ 为什么不做"热门+最新混合"了(旧实现的思路): 既然这个接口本身就是
-    ///     "按分区 + 按质量 + 近期" 的推荐流, 混入就不需要了 —— 旧的混合是为了绕开
-    ///     ranking 全是陈年榜单的问题, 换源之后那个问题的前提不存在了。
+    /// 约束与接口细节:
+    ///   · <c>from_region</c> 只认 v2 tid(1001~1031); 传旧 tid(211/1/3…)一律 -400。
+    ///   · <c>request_cnt</c> 上限 20: 21 起返回 62013「暂时没有更多内容了」。
+    ///   · <c>display_id</c> 是游标, 从 1 递增即可持续翻页(服务端在滚动推荐池, 越深重复率越高)。
+    ///   · 条目字段与 popular 语义同构, 但封面是 <c>cover</c> 而不是 <c>pic</c>,
+    ///     UP 主是 <c>author{}</c> 而不是 <c>owner{}</c>。<see cref="ParseVideoItem"/> 两种都认 ——
+    ///     只认前者的话分区页会"标题正常、封面全灰、UP 主名空白"。
+    ///   · 不带设备指纹(buvid)时, 鬼畜/vlog/小剧场 会返回 62013 空列表, 带上就正常 ——
+    ///     属于风控认不出设备, 所以 <see cref="GetJsonAsync"/> 默认就带指纹。
     /// </summary>
     /// <param name="tid">**v2 分区 id**(见 <see cref="PartitionCatalog"/>), 不是旧 tid。</param>
     /// <param name="page">游标, 从 1 开始。同一个分区连续翻页时才递增。</param>
@@ -69,9 +54,9 @@ public partial class ApiClient
         try
         {
             await EnsureBuvidAsync();
-            // ★ 这里**不用** GetVideoListAsync: 它把非 0 码压成一句 message, 拿不到**码**本身,
-            //   而本接口恰恰需要区分 62013「暂时没有更多内容了」与真正的失败(见下)。
-            //   字符串匹配 message 也能凑合, 但服务端改文案就会悄悄失效 —— 直接看码才可靠。
+            // 这里不用 GetVideoListAsync: 它把非 0 码压成一句 message, 拿不到码本身,
+            // 而本接口恰恰需要区分 62013「暂时没有更多内容了」与真正的失败(见下)。
+            // 字符串匹配 message 也能凑合, 但服务端改文案就会悄悄失效 —— 直接看码才可靠。
             var (code, msg, data) = await GetJsonAsync(
                 "https://api.bilibili.com/x/web-interface/region/feed/rcmd",
                 new Dictionary<string, string>
@@ -84,9 +69,8 @@ public partial class ApiClient
                     ["plat"] = "30"
                 });
 
-            // ★ 62013 = **正常的翻到底**, 不是错误: 翻译成"成功但空列表", 让页面能区分
-            //   "到头了"与"请求失败", 而不是在列表底部弹一句吓人的报错(旧实现就是这么错的,
-            //   探针 bd-probe-zone 抓着这个 bug)。
+            // 62013 = 正常的翻到底, 不是错误: 翻译成"成功但空列表", 让页面能区分
+            // "到头了"与"请求失败", 而不是在列表底部弹一句吓人的报错。
             if (code == 62013) return (true, null, new List<VideoItem>());
             if (code != 0 || data == null)
                 return (false, msg ?? $"请求失败 (code {code})", null);
@@ -117,31 +101,21 @@ public partial class ApiClient
     ///   · Web —— 浏览器网页版「为你推荐」(wbi/index/top/feed/rcmd), 单次最多 30 条;
     ///   · App —— B 站手机客户端首页推荐流(app.bilibili.com/x/v2/feed/index), 每次 10 条。
     ///
-    /// ★ 历史提醒(别丢掉): 2026-10-03 曾把 App 选项整体删除, 因为实测它对第三方客户端
-    ///   可能返回全站通用热门池(100 条里命中关注的 UP 只有 1~2 个、平均播放量 66~103 万;
-    ///   网页 rcmd 平均只有 17 万、内容明显更垂直)。现在按用户要求恢复, 默认仍是 Web,
-    ///   设置页也如实写明 "App 端可能更通用" —— 不宣称 App 更准。
+    /// 注意: App 端推荐对第三方客户端可能返回全站通用热门池(100 条里命中关注的 UP 只有 1~2 个、
+    /// 平均播放量 66~103 万; 网页 rcmd 平均只有 17 万、内容明显更垂直)。默认仍是 Web,
+    /// 设置页也如实写明 "App 端可能更通用" —— 不宣称 App 更准。
     ///
     /// 失败时自动重试一次; 仍不成功则降级返回热门, 保证首页不会是空列表。
     ///
-    /// ★★★ 2026-11-08 补上网页版翻页游标(参数以前全是写死的 `fresh_idx=1 / brush=1`)。
+    /// 网页版翻页游标(由 <see cref="RecommendCursor"/> 维护状态机: reset=true 换一批(brush+1),
+    /// reset=false 带着游标往下翻; 失败不推进游标, 重试复用同一组参数):
+    ///   · 服务端本身就在轮换推荐池(写死第 1 页连打 20 次结果全部唯一), 所以"加载更多等于没加载"
+    ///     不是参数写死造成的;
+    ///   · fresh_idx / fetch_row 让服务端知道读到第几页了, 推荐会沿阅读轨迹往深处推
+    ///     (平均播放量更低、更垂直);
+    ///   · last_showlist 是唯一能让服务端主动避开"刚给你看过的"的手段, 依赖客户端如实上报上一屏。
     ///
-    ///   ★★ 先说**实测事实**, 免得后来人按错误的前提改代码(探针 bd-probe-rcmd 有完整数据):
-    ///     服务端**本身就在轮换推荐池** —— 用写死第 1 页的旧参数连打 20 次(560 条),
-    ///     结果全部唯一、相邻页零重复。所以"加载更多等于没加载"这个现象**不是**参数写死造成的,
-    ///     当初据此做的推断是错的。
-    ///
-    ///   那游标的意义在哪(仍然值得加):
-    ///     · fresh_idx / fetch_row 让服务端知道"读到第几页了", 推荐会沿阅读轨迹往深处推,
-    ///       而不是每次都给一轮"新鲜的随机池"(实测新游标组平均播放量更低、更垂直);
-    ///     · last_showlist 是**唯一**能让服务端主动避开"刚给你看过的"的手段 ——
-    ///       它依赖客户端如实上报上一屏, 这是本次新增的能力。
-    ///
-    ///   现在由 <see cref="RecommendCursor"/> 维护状态机: reset=true 换一批(brush+1),
-    ///   reset=false 带着游标往下翻。**失败不推进游标**, 重试复用同一组参数。
-    ///
-    /// ★ 返回值 <c>fallback</c>: true 表示这次是**降级到热门**的结果。
-    ///   以前降级是静默的 —— 界面挂着"推荐"标题却给热门内容, 用户根本看不出发生了什么。
+    /// 返回值 <c>fallback</c>: true 表示这次是降级到热门的结果, 界面要如实说明。
     /// </summary>
     /// <param name="reset">true = 刷新(换一批); false = 带着游标继续翻下一页</param>
     public async Task<(bool ok, string? err, List<VideoItem>? items, bool fallback)> GetRecommendAsync(
@@ -155,8 +129,8 @@ public partial class ApiClient
             if (Svc.Settings.RecommendSource == RecommendSource.App)
                 return await GetAppRecommendAsync(reset);
 
-            // ★ 游标是**单例状态**: ApiClient 是全局单例, 翻页序列必须跨调用连续。
-            //   放在这里而不是 ViewModel, 是因为"请求成功才推进"这件事只有请求方知道。
+            // 游标是单例状态: ApiClient 是全局单例, 翻页序列必须跨调用连续。
+            // 放在这里而不是 ViewModel, 是因为"请求成功才推进"这件事只有请求方知道。
             var cursor = _recommendCursor;
             if (reset) cursor.Reset();
 
@@ -164,9 +138,9 @@ public partial class ApiClient
             if (!ok || items == null || items.Count == 0)
             {
                 // 重试一次。
-                // ★ 这里**故意不**清 _buvid3/_buvid4: 设备指纹是推荐系统认人的凭据,
-                //   清掉它们等于"失败一次就换一台新设备重来", 会让推荐模型重新冷启动
-                //   —— 与"让推荐更准"正相反。真正需要刷新的是 WBI 密钥(会过期)。
+                // 这里故意不清 _buvid3/_buvid4: 设备指纹是推荐系统认人的凭据,
+                // 清掉它们等于"失败一次就换一台新设备重来", 会让推荐模型重新冷启动
+                // —— 与"让推荐更准"正相反。真正需要刷新的是 WBI 密钥(会过期)。
                 _wbiKeys = null;
                 await EnsureBuvidAsync();
                 (ok, err, items) = await GetWebRecommendCoreAsync(cursor);
@@ -234,9 +208,9 @@ public partial class ApiClient
 
     /// <summary>
     /// 重置推荐游标(登录态变化 / 推荐来源切换时调用; 下一次请求重新从开头开始)。
-    /// ★ Web 用 Rewind 而不是 Reset: 只归位、**不动刷子** —— "换一批"由紧接着那次
-    ///   reset: true 的请求自己完成, 两处都推进刷子会让它一次跳 2。
-    /// ★ App 同步归零 idx: 旧来源的游标对新来源没有意义。
+    /// Web 用 Rewind 而不是 Reset: 只归位、不动刷子 —— "换一批"由紧接着那次
+    /// reset: true 的请求自己完成, 两处都推进刷子会让它一次跳 2。
+    /// App 同步归零 idx: 旧来源的游标对新来源没有意义。
     /// </summary>
     public void ResetRecommendCursor()
     {
@@ -245,11 +219,11 @@ public partial class ApiClient
     }
 
     /// <summary>
-    /// 推荐游标的当前状态(只读快照, 供探针/诊断使用, 不参与任何业务判断)。
+    /// 推荐游标的当前状态(只读快照, 供诊断使用, 不参与任何业务判断)。
     ///
-    /// ★ 为什么要把这个状态暴露出来: 游标是否**真的**跟着请求推进, 光看返回内容看不出来 ——
-    ///   实测服务端本身就在轮换推荐池, 即便参数写死成第 1 页, 连续请求也拿不到重复内容。
-    ///   也就是说"内容有变化"**不能**当作"游标生效"的证据。这里给探针一个直接观测点。
+    /// 为什么要把这个状态暴露出来: 游标是否真的跟着请求推进, 光看返回内容看不出来 ——
+    /// 服务端本身就在轮换推荐池, 即便参数写死成第 1 页, 连续请求也拿不到重复内容。
+    /// 也就是说"内容有变化"不能当作"游标生效"的证据, 这里提供一个直接观测点。
     /// </summary>
     public (int FreshIdx, int Brush, int FetchRow, string LastShowList) RecommendCursorState
         => (_recommendCursor.FreshIdx, _recommendCursor.Brush,
@@ -280,7 +254,7 @@ public partial class ApiClient
                 }
             }
 
-            // ★ 成功才推进游标(失败时不动, 重试复用同一组参数 —— 见 RecommendCursor 的说明)。
+            // 成功才推进游标(失败时不动, 重试复用同一组参数 —— 见 RecommendCursor 的说明)。
             var aids = new List<long>(items.Count);
             foreach (var it in items)
             {
@@ -319,13 +293,13 @@ public partial class ApiClient
     /// <summary>
     /// B 站官方 App 首页推荐流(app.bilibili.com/x/v2/feed/index)。
     ///
-    /// ★ 与网页端那套完全不是一个模型:
-    ///   1. **靠 idx 游标翻页**(见 <see cref="AppRecommendCursor"/>): 把上一批最小的 idx
+    /// 与网页端那套完全不是一个模型:
+    ///   1. 靠 idx 游标翻页(见 <see cref="AppRecommendCursor"/>): 把上一批最小的 idx
     ///      带回去才拿得到"下一段"; 不带游标时服务端窗口几乎不动。
     ///      `pull` 要和 idx 配套(刷新 = pull=true 且不带 idx; 翻页 = pull=false 带 idx)。
-    ///   2. **只给 avid 不给 bvid**(items[].param / player_args.aid), bvid 由
+    ///   2. 只给 avid 不给 bvid(items[].param / player_args.aid), bvid 由
     ///      UrlParser.AvToBv 本地换算, 省掉"每条一次 view 接口"的开销。
-    ///   3. 播放量/弹幕数给的是**已格式化好的文本**("149.1万"), 只能反解回近似数值 ——
+    ///   3. 播放量/弹幕数给的是已格式化好的文本("149.1万"), 只能反解回近似数值 ——
     ///      够用来排序和显示, 但没有网页端那么精确。
     ///
     /// 参数坑(实测): 参数表里出现过的 `appver` 会让服务端直接 -400(整套参数被拒),
@@ -380,13 +354,11 @@ public partial class ApiClient
             {
                 foreach (var e in arr.EnumerateArray())
                 {
-                    // ★ 游标要取**最小**的 idx(= 这一批读到推荐池最深处的位置), 而不是最大的。
-                    //   idx 在一批里是从大到小排的; 服务端的语义是"给我 idx 小于这个值的内容",
-                    //   所以带回去的必须是**最深**的那个, 下一批才真的往下走 10 条。
-                    //   (实测: 记录最大 idx 时, 每批只前进 1, 等于反复重读同一小段;
-                    //    记录最小 idx 时, 每批稳定前进 10。)
-                    //   注意要遍历**全部**条目: 直播/横幅这些非 av 项同样占着流里的位置,
-                    //   跳过它们会让游标偏浅, 下一批又从那段中间重来。
+                    // 游标要取最小的 idx(= 这一批读到推荐池最深处的位置), 而不是最大的。
+                    // idx 在一批里是从大到小排的; 服务端的语义是"给我 idx 小于这个值的内容",
+                    // 所以带回去的必须是最深的那个, 下一批才真的往下走 10 条。
+                    // 注意要遍历全部条目: 直播/横幅这些非 av 项同样占着流里的位置,
+                    // 跳过它们会让游标偏浅, 下一批又从那段中间重来。
                     var idx = GetLongLoose(e, "idx");
                     if (idx > 0) indices.Add(idx);
 
@@ -395,7 +367,7 @@ public partial class ApiClient
                 }
             }
 
-            // ★ 成功才推进游标(失败时不动, 重试复用同一组参数 —— 见 AppRecommendCursor 的说明)。
+            // 成功才推进游标(失败时不动, 重试复用同一组参数 —— 见 AppRecommendCursor 的说明)。
             cursor.OnLoaded(indices);
             return (true, null, items);
         }
@@ -502,10 +474,10 @@ public partial class ApiClient
     /// <summary>
     /// 从 `data.userfeature` 里取服务端回显的 fresh_idx / fresh_idx_1h。
     ///
-    /// ★ 这个字段是**字符串里套 JSON**(实测形如
-    ///   `"{\"enter_rank\":1500,\"fresh_idx\":3,\"fresh_idx_1h\":3,...}"`), 不是对象,
-    ///   直接 TryGetProperty 会拿不到。解析失败就返回 0(游标退回本地自增), 不能抛 ——
-    ///   它只是让翻页更准的补充信息, 拿不到不该影响整页。
+    /// 这个字段是字符串里套 JSON(形如
+    /// `"{\"enter_rank\":1500,\"fresh_idx\":3,\"fresh_idx_1h\":3,...}"`), 不是对象,
+    /// 直接 TryGetProperty 会拿不到。解析失败就返回 0(游标退回本地自增), 不能抛 ——
+    /// 它只是让翻页更准的补充信息, 拿不到不该影响整页。
     /// </summary>
     private static void ParseUserFeature(JsonElement data, out int freshIdx, out int freshIdx1h)
     {
@@ -577,7 +549,7 @@ public partial class ApiClient
     }
 
     /// <summary>
-    /// 在**已关注的 UP**里按名字搜索(2026-11-06 动态页搜索用)。
+    /// 在已关注的 UP 里按名字搜索(动态页搜索用)。
     ///
     /// 为什么用这条而不是全局 `search_type=bili_user`:
     ///   · 动态页左栏只需要"我关注的 UP", 全局搜索会返回没关注的人;
@@ -658,8 +630,8 @@ public partial class ApiClient
         {
             u.VerifyType = GetInt(ov, "type");
             u.VerifyDesc = GetStr(ov, "desc");
-            // ★ 归一化: 接口对"没认证"的用户下发的是 **127**, 不是 -1。
-            //   不归一化的话界面上每个人名字旁边都会多一个认证勾(与搜索页同一处处理)。
+            // 归一化: 接口对"没认证"的用户下发的是 127, 不是 -1。
+            // 不归一化的话界面上每个人名字旁边都会多一个认证勾(与搜索页同一处处理)。
             if (u.VerifyType is not (0 or 1)) u.VerifyType = -1;
         }
         return u.Mid > 0 && !string.IsNullOrEmpty(u.Name) ? u : null;
@@ -678,15 +650,15 @@ public partial class ApiClient
                 OwnerMid = e.TryGetProperty("owner", out var om) ? GetLong(om, "mid") : 0,
                 Duration = VideoItem.FormatSeconds(GetInt(e, "duration")),
                 Pubdate = GetLong(e, "pubdate"),
-                // ★ aid: 推荐接口把它放在 `id` 里(不是 `aid`)。翻页游标的 last_showlist
-                //   要的是 `av_{aid}`, 缺了它那一项就只能留空, 服务端避重效果打折。
+                // aid: 推荐接口把它放在 `id` 里(不是 `aid`)。翻页游标的 last_showlist
+                // 要的是 `av_{aid}`, 缺了它那一项就只能留空, 服务端避重效果打折。
                 Aid = GetLong(e, "id"),
             };
             if (string.IsNullOrEmpty(item.Bvid)) return null;
 
             // 是否已关注该 UP 主(卡片 UP 名右边的「已关注」标签)。
-            // ★ 主字段 is_followed(0/1); rcmd_reason.reason_type == 1 是同义的推荐理由,
-            //   两处实测不一定同时给, 任一命中即算已关注 —— 少一个就漏标签, 多判成"未关注"则无害。
+            // 主字段 is_followed(0/1); rcmd_reason.reason_type == 1 是同义的推荐理由,
+            // 两处不一定同时给, 任一命中即算已关注 —— 少一个就漏标签, 多判成"未关注"则无害。
             item.IsAuthorFollowed = GetInt(e, "is_followed") == 1;
             if (!item.IsAuthorFollowed && e.TryGetProperty("rcmd_reason", out var reason)
                 && reason.ValueKind == JsonValueKind.Object)
@@ -746,22 +718,21 @@ public partial class ApiClient
             item.Bvid = GetStr(e, "bvid");
             if (string.IsNullOrEmpty(item.Bvid)) return null;
             item.Title = GetStr(e, "title").StripHtml();
-            // ★★ 封面字段名两个接口不一致(2026-10-17 修 "分区页卡片全灰、UP 主名空白"):
-            //   popular/ranking/newlist/related 用 `pic` + `owner{mid,name}`,
-            //   而 region/feed/rcmd(分区流) 用 `cover` + `author{mid,name}`。
-            //   以前只认前者, 于是分区页拿到了标题和时间、封面却是空的 —— 卡片一片灰。
-            //   两种都认, 谁在就用谁(实测没有哪个接口两个字段同时给且含义不同)。
+            // 封面字段名两个接口不一致:
+            // popular/ranking/newlist/related 用 `pic` + `owner{mid,name}`,
+            // 而 region/feed/rcmd(分区流) 用 `cover` + `author{mid,name}`。
+            // 两种都认, 谁在就用谁(没有哪个接口两个字段同时给且含义不同)。
             item.Cover = UrlUtil.Normalize(GetStr(e, "pic"));
             if (item.Cover.Length == 0) item.Cover = UrlUtil.Normalize(GetStr(e, "cover"));
 
             // UP 主名 + mid: 卡片下方的 UP 主名要能点进他的主页。
-            // ★ 三种下发写法都要认(实测 2026-10-15):
+            // 三种下发写法都要认:
             //   · 热门/排行/收藏: owner{ name, mid } 嵌一层;
             //   · 分区流(region/feed/rcmd): author{ name, mid } 嵌一层;
-            //   · 空间投稿(arc/search 的 vlist): author + mid **平铺**, 没有 owner 这一层 ——
+            //   · 空间投稿(arc/search 的 vlist): author + mid 平铺, 没有 owner 这一层 ——
             //     只读 owner 的话这里的 Author 会一直是空串, 卡片上就只剩一个孤零零的"·"。
-            // ★ mid 一律走 GetLongLoose: 动态接口实测把 mid 当字符串下发("1255510247"),
-            //   这里用 GetLong 会静默读成 0(见 GetLongLoose 的说明)。
+            // mid 一律走 GetLongLoose: 动态接口把 mid 当字符串下发("1255510247"),
+            // 这里用 GetLong 会静默读成 0(见 GetLongLoose 的说明)。
             var owner = e.TryGetProperty("owner", out var o) ? o
                       : e.TryGetProperty("author", out var a) ? a
                       : default;
@@ -776,8 +747,8 @@ public partial class ApiClient
             if (item.OwnerMid <= 0) item.OwnerMid = GetLongLoose(e, "upMid");
 
             // 时长: `duration` 的单位是**秒**; 空间投稿给的是 "03:57" 这种成品文本(`length`)。
-            // ★ 读不到时**留空串**而不是 FormatSeconds(0) 的 "--:--": 空串由界面隐藏角标,
-            //   "--:--" 是一个看起来像数据的假值(空间页每张卡都挂这个)。
+            // 读不到时留空串而不是 FormatSeconds(0) 的 "--:--": 空串由界面隐藏角标,
+            // "--:--" 是一个看起来像数据的假值(空间页每张卡都挂这个)。
             item.Duration = GetInt(e, "duration") > 0
                 ? VideoItem.FormatSeconds(GetInt(e, "duration"))
                 : GetStr(e, "length");
@@ -801,8 +772,7 @@ public partial class ApiClient
             if (item.Pubdate <= 0) item.Pubdate = GetLong(e, "created");
 
             // aid: 卡片右上角「稍后再看」的选中态靠它判断(WatchLaterState.Contains(item.Aid)),
-            //   漏解析的话热门/排行这些页的按钮永远不亮、加入后也不变成对勾
-            //   (2026-11-15 用户报"热门页和排行榜页没有选中态", 实测两个接口都给顶层 aid)。
+            //   漏解析的话热门/排行这些页的按钮永远不亮、加入后也不变成对勾。
             //   顺序: 顶层 aid -> stat.aid(部分接口放这里) -> 按 bvid 本地换算兜底。
             //   搜索接口那种真没有 aid 的条目换算后为 0, 卡片侧会再补查一次详情(见 VideoCard.ResolveAidAsync)。
             item.Aid = GetLongSafe(e, "aid");
@@ -818,12 +788,12 @@ public partial class ApiClient
     }
 
     /// <summary>
-    /// 视频标签(tag) —— 2026-11-20, issue #98:「视频详情页面看不到 tag」。
+    /// 视频标签(tag) —— issue #98。
     ///
-    /// ★ 走 <c>/x/tag/archive/tags</c>(实测匿名 + 不带 WBI 也返回 code=0),
-    ///   而不是 <c>/x/web-interface/view</c> 或 <c>view/detail</c>: 前者本来就不含标签,
-    ///   后者会把整份详情再拉一遍, 白付一次请求。
-    /// ★ 失败只影响标签区(界面直接隐藏), 不能连累已经加载好的标题/简介。
+    /// 走 <c>/x/tag/archive/tags</c>(匿名 + 不带 WBI 也返回 code=0),
+    /// 而不是 <c>/x/web-interface/view</c> 或 <c>view/detail</c>: 前者本来就不含标签,
+    /// 后者会把整份详情再拉一遍, 白付一次请求。
+    /// 失败只影响标签区(界面直接隐藏), 不能连累已经加载好的标题/简介。
     /// </summary>
     public async Task<(bool ok, string? err, List<string> data)> GetVideoTagsAsync(string bvid)
     {
@@ -861,9 +831,9 @@ public partial class ApiClient
     /// <summary>
     /// 视频详情。
     ///
-    /// ★ 2026-10-01 由裸 <c>Task&lt;VideoDetail?&gt;</c> 改为 (ok, err, data):
-    ///   原来只有"拿到"和"没拿到"两种结果, 调用方分不清"接口报错"与"这个 BV 不存在",
-    ///   失败时只能默默给一个通用提示。现在把原因带出来。
+    /// 返回 (ok, err, data) 而不是裸 <c>VideoDetail?</c>:
+    /// 后者只有"拿到"和"没拿到"两种结果, 调用方分不清"接口报错"与"这个 BV 不存在",
+    /// 失败时只能给一个通用提示。现在把原因带出来。
     /// </summary>
     public async Task<(bool ok, string? err, VideoDetail? data)> GetVideoAsync(string bvid)
     {
@@ -888,7 +858,7 @@ public partial class ApiClient
                 Desc = GetStr(d, "desc"),
                 DurationSec = GetInt(d, "duration")
             };
-            // 简介富文本分段(2026-12-19): 同一份 view 响应里的 desc_v2 顺带带回,
+            // 简介富文本分段: 同一份 view 响应里的 desc_v2 顺带带回,
             // 让简介里的 @提及能按接口标注染强调色/点进主页(零额外请求)。
             if (d.TryGetProperty("desc_v2", out var descV2))
                 detail.DescSegments = VideoDescParser.ParseSegments(descV2);
@@ -903,28 +873,25 @@ public partial class ApiClient
                 detail.ViewCount = GetLong(st, "view");
                 detail.LikeCount = GetLong(st, "like");
                 detail.DanmakuCount = GetLong(st, "danmaku");
-                // 「评论」tab 的小标签(2026-11-22): 同一个 stat 里就有, 不用再请求一次
+                // 「评论」tab 的小标签: 同一个 stat 里就有, 不用再请求一次
                 detail.ReplyCount = GetLong(st, "reply");
-                // 操作栏要显示计数(2026-09-26 改成"图标 + 数量"那套)
+                // 操作栏要显示计数(图标 + 数量)
                 detail.CoinCount = GetLong(st, "coin");
                 detail.FavoriteCount = GetLong(st, "favorite");
             }
-            // ★★ 这里以前写的是 `GetInt(d, "coin") == 1`, 而 view 接口**没有**这个字段
-            //   (data.stat.coin 是全站投币总数, 不是本人的状态) ? 恒为 false,
-            //   于是"投过币、重开视频后投币键还是灰的"(2026-10-13)。
-            //   真实状态改由 <see cref="GetCoinCountAsync"/> 单独查询, 调用方在拿到 aid 后拉一次。
+            // view 接口没有"本人是否投币"这个字段(data.stat.coin 是全站投币总数, 不是本人的状态),
+            // 所以不能在这里判断。真实状态由 <see cref="GetCoinCountAsync"/> 单独查询,
+            // 调用方在拿到 aid 后拉一次。
             detail.Aid = GetLong(d, "aid");
             detail.Pubdate = GetLong(d, "pubdate");
 
             // 多分P: 全部解析, 不只取第一页。
             //
-            // ★ 以前这里只取 pages[0].cid 用于播放, 于是"克拉克森的农场 1-5季"
-            //   (BV1JMbw62E72, 单稿件 40 个 P) 只能看第 1 P, 界面上又没有合集入口可点,
-            //   用户那边表现为"这个视频无法选集"(2026-10-11)。分P 列表跟合集一样
-            //   是 view 接口**顺带**给的, 解析它零额外请求 —— 没有理由不收。
+            // 不能只取 pages[0].cid 用于播放: 多 P 稿件(如单稿件 40 个 P)会只能看第 1 P,
+            // 表现为"这个视频无法选集"。分P 列表跟合集一样是 view 接口顺带给的, 解析它零额外请求。
             //
-            // ★ duration 的单位是**秒**(实测 P1 = 5395 ≈ 90 分钟正片)。这跟番剧分集的
-            //   duration(毫秒)正好相反, 见 ParseBangumiDetail 的对照说明。
+            // duration 的单位是秒(如 5395 ≈ 90 分钟正片)。这跟番剧分集的
+            // duration(毫秒)正好相反, 见 ParseBangumiDetail 的对照说明。
             if (d.TryGetProperty("pages", out var pages) && pages.ValueKind == JsonValueKind.Array
                 && pages.GetArrayLength() > 0)
             {
@@ -946,9 +913,9 @@ public partial class ApiClient
             }
             if (detail.Cid == 0) detail.Cid = GetLong(d, "cid");
 
-            // 合集: view 接口顺带就给了 ugc_season, 解析它**零额外请求** ——
+            // 合集: view 接口顺带就给了 ugc_season, 解析它零额外请求 ——
             // 播放器要在"简介"旁边常驻一个合集入口, 不能为它再挂一次 network round-trip。
-            // ★ 不在合集里的视频**根本没有 ugc_season 这个键**(不是 null), 所以判存在性。
+            // 不在合集里的视频根本没有 ugc_season 这个键(不是 null), 所以判存在性。
             if (d.TryGetProperty("ugc_season", out var ugc) &&
                 ugc.ValueKind == JsonValueKind.Object)
             {

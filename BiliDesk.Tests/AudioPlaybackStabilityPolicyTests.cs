@@ -3,7 +3,7 @@ using Xunit;
 
 namespace BiliDesk.Tests;
 
-/// <summary>2026-12-15, issue #171 的稳定性策略回归。</summary>
+/// <summary>issue #171 的稳定性策略回归。</summary>
 public class AudioPlaybackStabilityPolicyTests
 {
     [Theory]

@@ -4,7 +4,7 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 播完页「相关推荐」网格的纯换算(2026-12-05)。
+/// 播完页「相关推荐」网格的纯换算。
 ///
 /// 背景: 网格按视频区宽度分 2/3/4 列, 条数 = 列数 × 2 行且最多 8 条。
 /// 这里钉死三条不变量:
@@ -132,7 +132,7 @@ public class EndPagePolicyTests
     [Fact]
     public void 未布局时按窄留白算()
     {
-        // ★ 脏值必须走窄档: 宽留白会把内容挤出去(而 ScrollViewer 关了横向滚动 ⇒ 直接被裁)。
+        // 脏值必须走窄档: 宽留白会把内容挤出去(而 ScrollViewer 关了横向滚动 ⇒ 直接被裁)。
         Assert.Equal(EndPagePolicy.NarrowHorizontalPadding, EndPagePolicy.HorizontalPaddingFor(double.NaN));
         Assert.Equal(EndPagePolicy.NarrowHorizontalPadding, EndPagePolicy.HorizontalPaddingFor(0));
     }
@@ -158,7 +158,7 @@ public class EndPagePolicyTests
     [Fact]
     public void 最小窗口下内容宽度比旧版宽()
     {
-        // ★ 这是"右侧被截断"的回归护栏: 旧版恒定 48+48, 320 宽只剩 224。
+        // 这是"右侧被截断"的回归护栏: 恒定 48+48 时 320 宽只剩 224。
         var old = 320 - EndPagePolicy.WideHorizontalPadding * 2;
         var now = EndPagePolicy.ContentWidthFor(320);
         Assert.True(now > old, $"窄窗内容宽度必须比旧版宽: 旧 {old} / 现 {now}");

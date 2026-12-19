@@ -46,17 +46,17 @@ public sealed class ImageUnsupportedException : Exception
 /// <summary>
 /// 图片查看器专用的原图加载器: 体积上限 + 尺寸校验 + 限幅解码 + 取消/超时。
 ///
-/// ★ 为什么不直接复用 <see cref="CoverLoader"/>: 它的职责是"给界面喂图", 下载时**没有
-///   体积上限**(原图多大都先落盘), 也不保留编码字节。查看器要的是"超限直接拒绝、原图字节
-///   可在本次查看里复用"; 两者混在一起会让卡片墙的缓存预算与图片查看器的上限互相牵制。
+/// 为什么不直接复用 <see cref="CoverLoader"/>: 它的职责是"给界面喂图", 下载时没有
+/// 体积上限(原图多大都先落盘), 也不保留编码字节。查看器要的是"超限直接拒绝、原图字节
+/// 可在本次查看里复用"; 两者混在一起会让卡片墙的缓存预算与图片查看器的上限互相牵制。
 ///
-/// ★ 磁盘缓存刻意与 <see cref="CoverLoader"/> / <see cref="ImageDownloader"/> 用**同一个键**
-///   (<c>AppPaths.CacheDir/Hashing.Md5Hex(url) + ".jpg"</c>): 已经下载过的图直接复用,
-///   "保存"也能命中缓存, 不必再走一次网络。
+/// 磁盘缓存刻意与 <see cref="CoverLoader"/> / <see cref="ImageDownloader"/> 用同一个键
+/// (<c>AppPaths.CacheDir/Hashing.Md5Hex(url) + ".jpg"</c>): 已经下载过的图直接复用,
+/// "保存"也能命中缓存, 不必再走一次网络。
 ///
-/// ★ 体积检查分两道: 先看响应头 <c>Content-Length</c> 直接拒绝; 头缺失或撒谎时,
-///   边读边计数、超过上限立刻中止。尺寸检查在解码前用 WIC 只读元数据完成, 不会为了
-///   拒绝一张 1 亿像素的图先把它解出来。
+/// 体积检查分两道: 先看响应头 <c>Content-Length</c> 直接拒绝; 头缺失或撒谎时,
+/// 边读边计数、超过上限立刻中止。尺寸检查在解码前用 WIC 只读元数据完成, 不会为了
+/// 拒绝一张 1 亿像素的图先把它解出来。
 /// </summary>
 public static class OriginalImageLoader
 {

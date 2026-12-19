@@ -7,9 +7,9 @@ namespace BiliDesk.Tests;
 /// <summary>
 /// App 端推荐流游标(app.bilibili.com/x/v2/feed/index)的纯逻辑。
 ///
-/// ★ 钉三条不变量:
+/// 钉三条不变量:
 ///   1. 刷新 = pull=true 且不带 idx; 加载更多 = pull=false 且带 idx;
-///   2. 一批里取**最小** idx(推荐池最深处), 不是最大;
+///   2. 一批里取最小 idx(推荐池最深处), 不是最大;
 ///   3. 失败/空批次不推进游标 —— 否则会跳过一段永远补不回来的内容。
 /// </summary>
 public class AppRecommendCursorTests

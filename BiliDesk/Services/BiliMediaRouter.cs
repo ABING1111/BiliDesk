@@ -13,11 +13,11 @@ namespace BiliDesk.Services;
 /// <summary>
 /// 正文里的 B 站媒体链接 → 应用内播放/页面。
 ///
-/// ★ 为什么单独一层: 评论区、简介、图文正文、私信分享的链接都汇到
-///   <see cref="LinkLauncher.OpenInBrowser"/>, 那里只该决定"这个链接交给谁" ——
-///   具体的播放器调用(还要取番剧集表、跟随短链重定向)放在这里, 入口才读得懂。
-/// ★ 认不出来的一律返回 false, 由调用方回落原来的内置浏览器:
-///   解析失败、接口失败、短链断网时用户至少还能看到网页, 不会"点了没反应"。
+/// 为什么单独一层: 评论区、简介、图文正文、私信分享的链接都汇到
+/// <see cref="LinkLauncher.OpenInBrowser"/>, 那里只该决定"这个链接交给谁" ——
+/// 具体的播放器调用(还要取番剧集表、跟随短链重定向)放在这里, 入口才读得懂。
+/// 认不出来的一律返回 false, 由调用方回落内置浏览器:
+/// 解析失败、接口失败、短链断网时至少还能看到网页, 不会"点了没反应"。
 /// </summary>
 public static class BiliMediaRouter
 {
@@ -84,7 +84,7 @@ public static class BiliMediaRouter
             return;
         }
 
-        // 导航器还没登记(启动早期/探针宿主): 退回内置浏览器, 至少能看到页面
+        // 导航器还没登记(启动早期/测试宿主): 退回内置浏览器, 至少能看到页面
         LinkLauncher.OpenWebBrowser("https://www.bilibili.com/bangumi/play/ss" + seasonId, owner);
     }
 
@@ -133,8 +133,8 @@ public static class BiliMediaRouter
     /// <summary>
     /// 短链(b23.tv / bili2233.cn)专用客户端。
     ///
-    /// ★ 不复用 ApiClient 的 HttpClient: 那个带 15s 超时与 B 站接口的 Cookie/指纹,
-    ///   跟一次短链跳转只需要 5 秒、只认最终地址。
+    /// 不复用 ApiClient 的 HttpClient: 那个带 15s 超时与 B 站接口的 Cookie/指纹,
+    /// 跟一次短链跳转只需要 5 秒、只认最终地址。
     /// </summary>
     private static readonly HttpClient ShortLinkHttp = CreateShortLinkHttp();
 

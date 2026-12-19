@@ -8,7 +8,7 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// libmpv 选项/媒体源构造的契约测试（阶段 B，2026-12-19）。
+/// libmpv 选项/媒体源构造的契约测试。
 ///
 /// 锁住的是"不用真跑 mpv 就能确定"的那部分：
 ///   · 禁止读用户配置/内置 OSD/键鼠绑定、关 ytdl、带 UA+Referer（阶段 A 实测的必要条件）；

@@ -8,7 +8,7 @@ namespace BiliDesk.Tests;
 
 /// <summary>
 /// Release JSON 里的 assets 解析, 以及 Atom 备用源"按发版约定拼地址"那条兜底路径。
-/// 这些字段缺失/变形以前会让整条检查更新失败, 现在必须安静地退化成"没有可下载的候选"。
+/// 这些字段缺失/变形会让整条检查更新失败, 必须安静地退化成"没有可下载的候选"。
 /// </summary>
 public class UpdateAssetTests
 {
@@ -98,7 +98,7 @@ public class UpdateAssetTests
         var version = new Version(9, 9, 9);
         var assets = UpdateChecker.BuildConventionalAssets("v9.9.9", version);
 
-        // 2026-12-19 起三件: 安装器 + 完整便携包(带内置字体) + 精简便携包(不嵌字体)
+        // 三件: 安装器 + 完整便携包(带内置字体) + 精简便携包(不嵌字体)
         Assert.Equal(3, assets.Count);
         Assert.Equal("BiliDesk-9.9.9-setup.exe", assets[0].Name);
         Assert.EndsWith("/releases/download/v9.9.9/BiliDesk-9.9.9-setup.exe", assets[0].Url);

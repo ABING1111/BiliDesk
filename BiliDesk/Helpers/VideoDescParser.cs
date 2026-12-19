@@ -6,17 +6,17 @@ using BiliDesk.Models;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// 视频简介富文本解析: view 接口的 <c>desc_v2</c> → <see cref="VideoDescSegment"/> 列表(2026-12-19)。
+/// 视频简介富文本解析: view 接口的 <c>desc_v2</c> → <see cref="VideoDescSegment"/> 列表。
 ///
-/// ★ 为什么不能只拿 <c>desc</c> 纯文本自己扫 @:
-///   真实接口里 <c>desc_v2</c> 已经把简介切好段并标了类型, 例如
-///   BV1DAmDzFEtQ: <c>desc="模板参考：@晓晨Momore"</c>,
-///   <c>desc_v2=[{raw_text:"模板参考：",type:1,biz_id:0},{raw_text:"晓晨Momore",type:2,biz_id:396961753}]</c>;
-///   type=2 的那段是**真 @ 提及**, biz_id 就是对方 mid(可点进主页)。
-///   而 "本作品使用@LibTV制作" 这类接口标成 type=1 的普通文字, 自己扫 @ 会把
-///   "LibTV制作" 整串误染成提及 —— 所以有结构化段时以接口为准, 不再二次扫描。
-/// ★ type=2 的 <c>raw_text</c> **不带 @**(真实响应实测), 渲染时由
-///   <see cref="MentionDisplayText"/> 补回; 若哪天接口带了 @ 也不会重复加。
+/// 为什么不能只拿 <c>desc</c> 纯文本自己扫 @:
+/// 真实接口里 <c>desc_v2</c> 已经把简介切好段并标了类型, 例如
+/// BV1DAmDzFEtQ: <c>desc="模板参考：@晓晨Momore"</c>,
+/// <c>desc_v2=[{raw_text:"模板参考：",type:1,biz_id:0},{raw_text:"晓晨Momore",type:2,biz_id:396961753}]</c>;
+/// type=2 的那段是真 @ 提及, biz_id 就是对方 mid(可点进主页)。
+/// 而 "本作品使用@LibTV制作" 这类接口标成 type=1 的普通文字, 自己扫 @ 会把
+/// "LibTV制作" 整串误染成提及 —— 所以有结构化段时以接口为准, 不再二次扫描。
+/// type=2 的 <c>raw_text</c> 不带 @(真实响应实测), 渲染时由
+/// <see cref="MentionDisplayText"/> 补回; 若哪天接口带了 @ 也不会重复加。
 /// </summary>
 public static class VideoDescParser
 {

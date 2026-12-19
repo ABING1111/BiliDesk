@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace BiliDesk.Models;
 
-// ★ 2026-11-07 由 Models.cs 拆分而来(纯移动、零逻辑改动)。本文件: 番剧 / 追番(PGC): 条目 / 剧集 / 详情
+// 本文件: 番剧 / 追番(PGC): 条目 / 剧集 / 详情
 
 /// <summary>番剧卡片(追番列表 / 推荐列表共用)。</summary>
 public sealed class BangumiItem
@@ -28,9 +28,9 @@ public sealed class BangumiItem
 
     /// <summary>
     /// 分类的中文名。
-    /// ★ 不直接用 <see cref="SeasonTypeName"/>: 推荐接口(index/result)那个字段是空的,
+    /// 不直接用 <see cref="SeasonTypeName"/>: 推荐接口(index/result)那个字段是空的,
     ///   只有"我的追番 / 我的追剧"接口才给 —— 几个列表显示的却是同一批东西, 所以一律走这里。
-    /// ★ 影视页要用到 2/3/5/7 这几个非番剧类型, 不能再只判"4 = 国创, 其余番剧"。
+    /// 影视页要用到 2/3/5/7 这几个非番剧类型, 不能再只判"4 = 国创, 其余番剧"。
     /// </summary>
     public string SeasonTypeText => !string.IsNullOrEmpty(SeasonTypeName)
         ? SeasonTypeName
@@ -52,7 +52,7 @@ public sealed class BangumiItem
 
     /// <summary>
     /// 是不是"追剧"类(电影 / 纪录片 / 电视剧 / 综艺)。
-    /// ★ 影视页与详情页的追剧按钮都靠它决定文案与追番缓存类型: 对电影说"追番"会很怪,
+    /// 影视页与详情页的追剧按钮都靠它决定文案与追番缓存类型: 对电影说"追番"会很怪,
     ///   而且「我的追剧」接口是 type=2, 用错类型永远查不到。
     /// </summary>
     public bool IsTeleplay => SeasonType is 2 or 3 or 5 or 7;
@@ -74,7 +74,7 @@ public sealed class BangumiItem
 
     /// <summary>
     /// 观看进度文案("看到第 12 话")。
-    /// ★ 只有真的看到一半的剧才会给这个值, 其余是空串 —— 所以界面按"有才显示"处理,
+    /// 只有真的看到一半的剧才会给这个值, 其余是空串 —— 所以界面按"有才显示"处理,
     ///   空的时候退回 <see cref="IndexShow"/>, 而不是留一个空行。
     /// </summary>
     public string Progress { get; set; } = "";
@@ -91,7 +91,7 @@ public sealed class BangumiItem
 
     /// <summary>
     /// 海报右下角那块小角标。
-    /// ★ 影视类优先显示评分(与 B 站影视页一致); 番剧保持原来的"看到第 N 话 / 更新至第 N 话",
+    /// 影视类优先显示评分(与 B 站影视页一致); 番剧保持"看到第 N 话 / 更新至第 N 话",
     ///   因为追番用户更关心更新进度而不是分数。
     /// </summary>
     public string CardBadgeText => IsTeleplay && !string.IsNullOrWhiteSpace(Score)
@@ -103,12 +103,12 @@ public sealed class BangumiItem
 }
 
 /// <summary>
-/// 影视页的一个栏目(标题 + 一批 PGC 条目) —— 2026-11-28 新增。
+/// 影视页的一个栏目(标题 + 一批 PGC 条目)。
 ///
-/// ★ 为什么用一个栏目对象而不是在 ViewModel 里摆五份 ObservableCollection:
+/// 为什么用一个栏目对象而不是在 ViewModel 里摆五份 ObservableCollection:
 ///   影视页的栏目结构一样(标题 + 条数 + 海报墙), 只有数据不同。用一份
 ///   <c>ItemsControl</c> 套栏目模板, 以后加/减栏目只改数据, 不用复制五段 XAML。
-/// ★ 条目在写进栏目之前就已经填好, 所以这里不需要变更通知; 刷新时整份替换集合即可。
+/// 条目在写进栏目之前就已经填好, 所以这里不需要变更通知; 刷新时整份替换集合即可。
 /// </summary>
 public sealed class MediaSection
 {
@@ -153,7 +153,7 @@ public sealed class BangumiEpisode
     /// <summary>
     /// 是不是当前选中 / 正在播放的那一集(选集列表据此高亮)。
     ///
-    /// ★ 这一集对象本身被 ItemsControl 绑定着, 所以**不能**靠"换引用"来改选中态 ——
+    /// 这一集对象本身被 ItemsControl 绑定着, 所以不能靠"换引用"来改选中态 ——
     ///   换引用等于换一行, 高亮会跟着闪一下。这里让同一个对象自己报属性变更,
     ///   与 VideoItem.IsSelected 同一套路(Models 这一层刻意不依赖 WPF, 用的就是 INotifyPropertyChanged)。
     /// </summary>
@@ -223,7 +223,7 @@ public sealed class BangumiDetail
     /// <summary>更新时间说明("每日17:00更新一集")</summary>
     public string Renewal { get; set; } = "";
 
-    /// <summary>首播日期("2022-01-01")</summary>
+    /// <summary>首播日期(格式 yyyy-MM-dd)</summary>
     public string PublishDate { get; set; } = "";
 
     /// <summary>追番人数</summary>
@@ -242,16 +242,16 @@ public sealed class BangumiDetail
 }
 
 /// <summary>
-/// 进播放器时带进去的**番剧选集表**(2026-11-19)。
+/// 进播放器时带进去的番剧选集表。
 ///
-/// ★ 为什么播放器需要它: PGC 的分集表只存在于 <c>/pgc/view/web/season</c>, 而播放器加载
+/// 为什么播放器需要它: PGC 的分集表只存在于 <c>/pgc/view/web/season</c>, 而播放器加载
 ///   单个视频走的是 <c>/x/web-interface/view</c> —— 那条路只会给出 <c>ugc_season</c>(UGC
 ///   合集), 番剧根本不会带分集表。所以"在播放器里选集 / 播完自动下一集"必须由选集页
 ///   把整季的集表递进来。
-/// ★ 播放器收到后把它**合成**成一份 <see cref="SeasonInfo"/> 喂给现有的合集面板
+/// 播放器收到后把它合成成一份 <see cref="SeasonInfo"/> 喂给现有的合集面板
 ///   (见 PlayerWindow.BuildBangumiSeason), 于是高亮当前集 / 打开时滚到当前 / 点击换集
 ///   / 连播链全部复用, 不必再写第二套选集 UI。
-/// ★ 这个对象**不进** Setter 语义: 它只描述"这一季有哪些集", 当前在第几集由播放器用
+/// 这个对象不进 Setter 语义: 它只描述"这一季有哪些集", 当前在第几集由播放器用
 ///   cid/bvid 自己定位(见 SeasonEpisode / FindCurrentEpisode)。
 /// </summary>
 public sealed class BangumiPlaylist

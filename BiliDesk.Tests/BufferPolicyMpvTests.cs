@@ -4,7 +4,7 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// BufferPolicy → mpv 逐文件缓存选项映射（2026-12-19, 阶段 D）。
+/// BufferPolicy → mpv 逐文件缓存选项映射。
 ///
 /// 锁住的口径：
 ///   ① 点播/聆听用 Resolve（1000 / 2000 / 手动值），直播用 ResolveLiveCaching（自动 3000 + 断流加深）；

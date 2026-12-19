@@ -9,12 +9,12 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 字号 / 行距缩放(2026-12-05)的**纯逻辑**与**契约**测试。
+/// 字号 / 行距缩放的纯逻辑与契约测试。
 ///
 /// 背景: 这套功能的生效机制是"XAML 写 <c>{DynamicResource FsN}</c> / <c>{DynamicResource LhN}</c>,
-/// 运行时由 <see cref="UiTextScale"/> 往字典里写值"。这带来一个**静默失效**的风险:
+/// 运行时由 <see cref="UiTextScale"/> 往字典里写值"。这带来一个静默失效的风险:
 /// 写了 XAML 里没在 <see cref="UiTextScale.TextSizes"/> / <see cref="UiTextScale.LineHeightBases"/>
-/// 里登记过的键 —— WPF 查不到键**不报错**, 直接回落属性默认值。表现是"某一处字号不跟着设置变",
+/// 里登记过的键 —— WPF 查不到键不报错, 直接回落属性默认值。表现是"某一处字号不跟着设置变",
 /// 肉眼极难发现是哪一处。所以这里把两边对起来数。
 /// </summary>
 public class UiTextScaleTests
@@ -56,8 +56,8 @@ public class UiTextScaleTests
     [Fact]
     public void 缺失或坏值回落默认档而不是下限()
     {
-        // ★ 这是最容易写错的一处: 直接用 ClampPercent 会把"从没设置过"的 0 夹到 85,
-        //   于是新用户拿到**比默认更小**的字号 —— 正好与"提升可读性"相反。
+        // 这是最容易写错的一处: 直接用 ClampPercent 会把"从没设置过"的 0 夹到 85,
+        // 于是新用户拿到比默认更小的字号 —— 正好与"提升可读性"相反。
         Assert.Equal(UiTextScale.DefaultPercent, UiTextScale.NormalizeStored(0));
         Assert.Equal(UiTextScale.DefaultPercent, UiTextScale.NormalizeStored(-1));
         Assert.Equal(120, UiTextScale.NormalizeStored(120));
@@ -118,8 +118,8 @@ public class UiTextScaleTests
     [Fact]
     public void 字号键不含小数点()
     {
-        // ★ {DynamicResource Fs9.5} 里的点会被当成资源路径的一部分, 查不到且**不报错**。
-        //   所以键一律用"十分之一字号"的整数形式: 9.5 → Fs95, 12 → Fs120。
+        // {DynamicResource Fs9.5} 里的点会被当成资源路径的一部分, 查不到且不报错。
+        // 所以键一律用"十分之一字号"的整数形式: 9.5 → Fs95, 12 → Fs120。
         Assert.Equal("Fs95", UiTextScale.FontKey(9.5));
         Assert.Equal("Fs120", UiTextScale.FontKey(12));
         Assert.Equal("Fs125", UiTextScale.FontKey(12.5));
@@ -131,7 +131,7 @@ public class UiTextScaleTests
     public void 行高键与限高键用同一个基准()
     {
         // 限高必须是"同一基准 × 行数", 否则第三行会露出半行再被裁掉。
-        // ★ 行高键按**基准像素**命名: 19px → Lh190; 限高 2 行 → Mh19x2。
+        // 行高键按基准像素命名: 19px → Lh190; 限高 2 行 → Mh19x2。
         Assert.Equal("Lh190", UiTextScale.LineHeightKey(19));
         Assert.Equal("Mh19x2", UiTextScale.ClampHeightKey(19, 2));
         Assert.Equal("Mh19x4", UiTextScale.ClampHeightKey(19, 4));
@@ -152,7 +152,7 @@ public class UiTextScaleTests
     // ------------------------------------------------------------ 与 XAML 的契约
 
     /// <summary>
-    /// ★ 契约: XAML 里用到的每个 Fs 键都必须在 <see cref="UiTextScale.TextSizes"/> 里。
+    /// 契约: XAML 里用到的每个 Fs 键都必须在 <see cref="UiTextScale.TextSizes"/> 里。
     /// 漏登记 = 那处字号静默不生效。
     /// </summary>
     [Fact]
@@ -176,7 +176,7 @@ public class UiTextScaleTests
     }
 
     /// <summary>
-    /// ★ 契约: XAML 里用到的每个 Lh 键都必须在 <see cref="UiTextScale.LineHeightBases"/> 里。
+    /// 契约: XAML 里用到的每个 Lh 键都必须在 <see cref="UiTextScale.LineHeightBases"/> 里。
     /// </summary>
     [Fact]
     public void XAML里的行高键都已登记()
@@ -201,7 +201,7 @@ public class UiTextScaleTests
     }
 
     /// <summary>
-    /// ★ 契约: 每个 Mh 键的"基准"必须是已登记的行高基准, 且行数合理。
+    /// 契约: 每个 Mh 键的"基准"必须是已登记的行高基准, 且行数合理。
     /// 基准对不上 = 限高与行高各算各的, 第三行会露出半行。
     /// </summary>
     [Fact]
@@ -225,8 +225,8 @@ public class UiTextScaleTests
     }
 
     /// <summary>
-    /// ★ 契约: 文字元素不再有**字面量** FontSize(图标字体除外)。
-    /// 字面量 = 用户改字号时它原地不动, 是"某些字不跟着变"这类 bug 的唯一来源。
+    /// 契约: 文字元素不再有字面量 FontSize(图标字体除外)。
+    /// 字面量 = 改字号时它原地不动, 是"某些字不跟着变"这类 bug 的唯一来源。
     /// </summary>
     [Fact]
     public void 文字字号没有残留字面量()
@@ -265,7 +265,7 @@ public class UiTextScaleTests
     }
 
     /// <summary>
-    /// ★ 契约: 窗口基准字号必须走令牌(FluentWindow 里 SetResourceReference)。
+    /// 契约: 窗口基准字号必须走令牌(FluentWindow 里 SetResourceReference)。
     /// 322 个 TextBlock 没写 FontSize, 全靠这一层 —— 它退回字面量的话,
     /// 那批文字会原地不动。
     /// </summary>
@@ -278,10 +278,9 @@ public class UiTextScaleTests
     }
 
     /// <summary>
-    /// ★ 契约: <see cref="UiTextScale.BaseKey"/> 必须与字典里真实存在的键一致。
-    /// 这条是真机探针抓到的回归: 曾经把 BaseKey 手写成常量 "Fs12", 而实际键是 "Fs120"
-    /// (十分之一字号), WPF 查不到键**不报错**、静默回落 12 —— 表现是"继承了窗口字号的
-    /// 那 322 个 TextBlock 完全不受字号设置影响", 单看代码完全看不出来。
+    /// 契约: <see cref="UiTextScale.BaseKey"/> 必须与字典里真实存在的键一致。
+    /// BaseKey 若写成常量 "Fs12" 而实际键是 "Fs120"(十分之一字号), WPF 查不到键不报错、
+    /// 静默回落 12 —— 继承了窗口字号的那 322 个 TextBlock 就完全不受字号设置影响。
     /// </summary>
     [Fact]
     public void 基准字号键与字典键形式一致()
@@ -292,7 +291,7 @@ public class UiTextScaleTests
     }
 
     /// <summary>
-    /// ★ 契约: 换行文本必须有行高令牌(否则行距设置对它无效)。
+    /// 契约: 换行文本必须有行高令牌(否则行距设置对它无效)。
     /// 只查 TextBlock —— TextBox 没有 LineHeight 这个依赖属性。
     /// </summary>
     [Fact]
@@ -315,14 +314,11 @@ public class UiTextScaleTests
     }
 
     /// <summary>
-    /// ★★★ 契约: 三个**只读富文本框**必须在构造时给 Document 绑行距令牌。
+    /// 契约: 三个只读富文本框必须在构造时给 Document 绑行距令牌。
     ///
-    /// 这是"设置页切换行距没变化"的根因(2026-12-05): CommentText / MessageText / LinkText
-    /// 都继承 RichTextBox, 而 RichTextBox **没有** LineHeight 依赖属性 —— 它不在继承链上
-    /// (真机反射核对: RichTextBox 没有, TextBlock/Paragraph/FlowDocument 有)。
-    /// 所以 XAML 里那批 LineHeight 令牌完全覆盖不到评论区/私信/简介正文,
-    /// 也就是"用户真正在读的那些字"全都不受行距设置影响。
-    ///
+    /// CommentText / MessageText / LinkText 都继承 RichTextBox, 而 RichTextBox 没有 LineHeight
+    /// 依赖属性(它不在继承链上: TextBlock/Paragraph/FlowDocument 有, RichTextBox 没有),
+    /// 所以 XAML 里那批 LineHeight 令牌覆盖不到评论区/私信/简介正文, 切换行距没变化。
     /// 行距只能设在 FlowDocument / Paragraph 上, 且 Block.LineHeight 是 Inherits=True,
     /// 所以给 Document 设一次就够了(后建的段落会自动继承)。
     /// </summary>
@@ -350,12 +346,11 @@ public class UiTextScaleTests
     }
 
     /// <summary>
-    /// ★ 契约: 行高基准必须覆盖**全部设计字号**算出来的值。
+    /// 契约: 行高基准必须覆盖全部设计字号算出来的值。
     ///
     /// 行高令牌按基准像素命名(Lh190 = 19px), 基准 = 设计字号 × 1.55 取整。
     /// 若某个字号算出的基准没登记在 <see cref="UiTextScale.LineHeightBases"/> 里,
-    /// 那个键查不到 —— WPF **不报错**, 只是静默回落默认行距, 表现是"某几处行距没反应"。
-    /// 实测漏过 15 / 26 / 28 / 43(对应 9.5 / 17 / 18 / 28 号字)。
+    /// 那个键查不到 —— WPF 不报错, 只是静默回落默认行距, 表现是"某几处行距没反应"。
     /// </summary>
     [Fact]
     public void 行距基准覆盖全部设计字号()
@@ -372,7 +367,7 @@ public class UiTextScaleTests
     }
 
     /// <summary>
-    /// ★ 契约: <see cref="UiTextScale.DesignSizeOf"/> 必须能把"渲染字号"反推回设计字号。
+    /// 契约: <see cref="UiTextScale.DesignSizeOf"/> 必须能把"渲染字号"反推回设计字号。
     ///
     /// 行高键由**设计字号**算出。若拿运行时 FontSize(已乘倍率)去算, 会得到不存在的键
     /// (Fs140 在 110% 下是 15.4 → 算出 Lh240, 而正确键是 Lh220), 于是静默失效。
@@ -385,10 +380,10 @@ public class UiTextScaleTests
             var rendered = UiTextScale.Scale(size, UiTextScale.DefaultPercent);
             Assert.Equal(size, UiTextScale.DesignSizeOf(rendered));
         }
-        // ★ 不要断言 DesignSizeOf(14) == 14: 入参语义是"**已经乘过倍率**的字号",
-        //   而当前倍率是 110% —— 14 在这个倍率下不对应任何设计字号(14 / 1.1 = 12.7),
-        //   落到兜底的"最近档位"是 12.5, 这是**正确**行为而不是 bug。
-        //   要验"未绑令牌"的情形, 得把倍率也设成 100%:
+        // 不要断言 DesignSizeOf(14) == 14: 入参语义是"已经乘过倍率的字号",
+        // 而当前倍率是 110% —— 14 在这个倍率下不对应任何设计字号(14 / 1.1 = 12.7),
+        // 落到兜底的"最近档位"是 12.5, 这是正确行为而不是 bug。
+        // 要验"未绑令牌"的情形, 得把倍率也设成 100%:
         var saved = UiTextScale.Percent;
         try
         {
@@ -406,10 +401,10 @@ public class UiTextScaleTests
     }
 
     /// <summary>
-    /// ★ 契约: 播完页头部是单行组(UP 信息 + 动作栏), 连播卡片**固定在右上角**。
+    /// 契约: 播完页头部是单行组(UP 信息 + 动作栏), 连播卡片固定在右上角。
     ///
     /// 卡片一旦回到头部那一行里, 窄窗下它要么把动作栏顶掉、要么整组掉到第二行 ——
-    /// 位置随内容宽度乱跳, 正是用户报的"有的时候跑到下方"。
+    /// 位置随内容宽度乱跳。
     /// </summary>
     [Fact]
     public void 动作栏单行成组且连播卡片固定在右上角()
@@ -428,7 +423,7 @@ public class UiTextScaleTests
         Assert.Contains("x:Name=\"EndBtnCoin\"", xaml);
         Assert.Contains("x:Name=\"EndBtnFavorite\"", xaml);
 
-        // ★ 卡片必须是覆盖层: 贴右上角, 且**不在**头部那一行里。
+        // 卡片必须是覆盖层: 贴右上角, 且不在头部那一行里。
         var cardMatch = Regex.Match(xaml, @"<Border x:Name=""EndAutoPanel""[^>]*>");
         Assert.True(cardMatch.Success, "找不到 <Border x:Name=\"EndAutoPanel\">");
         Assert.Contains("HorizontalAlignment=\"Right\"", cardMatch.Value);
@@ -444,11 +439,10 @@ public class UiTextScaleTests
     }
 
     /// <summary>
-    /// ★ 契约: 头部宽度自适应必须**实测**宽度, 不能写死常量; 卡片让位必须走专用方法。
+    /// 契约: 头部宽度自适应必须实测宽度, 不能写死常量; 卡片让位必须走专用方法。
     ///
-    /// 旧实现 `reserved = 44 + 12 + 14 + 92 + 16 + 310` 是按 12px 基准字号手算的。
-    /// 字号设置上线后(默认 110%)关注按钮与动作栏标签都变宽了, 常量失准 ⇒ 留给 UP 名的
-    /// 宽度算多了 ⇒ 名字撑大 ⇒ 整行挤不下。这正是用户报的 bug 的成因。
+    /// 按 12px 基准字号手算的常量(`reserved = 44 + 12 + 14 + 92 + 16 + 310`)在默认 110%
+    /// 字号下会失准: 关注按钮与动作栏标签都变宽了 ⇒ 留给 UP 名的宽度算多了 ⇒ 名字撑大 ⇒ 整行挤不下。
     /// </summary>
     [Fact]
     public void 头部宽度按实测组宽预留()
@@ -468,7 +462,7 @@ public class UiTextScaleTests
     }
 
     /// <summary>
-    /// ★ 契约: 播完页固定居中、禁止滚动；高度不足时减少推荐行数，不缩放控件。
+    /// 契约: 播完页固定居中、禁止滚动；高度不足时减少推荐行数，不缩放控件。
     /// </summary>
     [Fact]
     public void 播完页内容固定居中且禁止滚动()
@@ -497,10 +491,10 @@ public class UiTextScaleTests
     }
 
     /// <summary>
-    /// ★ 契约: 相关视频卡片那一栏**不显示弹幕数**(2026-12-05 用户要求)。
+    /// 契约: 相关视频卡片那一栏不显示弹幕数。
     ///
     /// 只钉"RelatedList 那张卡的模板里没有 DanmakuCountText" —— 视频信息那一行的
-    /// 「N 弹幕」与首页卡片的弹幕角标(DanmakuBadgeText)都**不该**被顺带改掉。
+    /// 「N 弹幕」与首页卡片的弹幕角标(DanmakuBadgeText)都不该被顺带改掉。
     /// </summary>
     [Fact]
     public void 相关视频卡片不显示弹幕数()
@@ -514,7 +508,7 @@ public class UiTextScaleTests
         Assert.True(end > start, "RelatedList 没有闭合");
 
         var template = xaml[start..end];
-        // ★ 只查**绑定**, 不查注释 —— 模板里留着说明"为什么去掉"的注释是好事。
+        // 只查绑定, 不查注释 —— 模板里留着说明"为什么去掉"的注释是好事。
         Assert.DoesNotContain("{Binding DanmakuCountText", template);
         // 播放量与 UP 主必须还在(只去弹幕数, 不误伤别的元信息)。
         Assert.Contains("ViewCountText", template);

@@ -25,22 +25,21 @@ namespace BiliDesk.Views;
 
 public partial class PlayerWindow : FluentWindow
 {
-    // ------------------------------------------------------------ 进度条拖动(2026-11-20 重做)
+    // ------------------------------------------------------------ 进度条拖动
 
     /// <summary>
-    /// 进度条左键按下: **按住轨道任意位置**即进入拖动。
+    /// 进度条左键按下: 按住轨道任意位置即进入拖动。
     ///
-    /// ★ 为什么要自己接管, 而不是继续用 WPF 的 <c>IsMoveToPointEnabled</c>:
-    ///   那个属性只解决"点一下轨道直接跳过去", 按住后**拖不动** —— 指针离开滑块那 11px
-    ///   范围就不再产生 DragDelta, 想微调只能反复点。用户要的是"按住哪都能拖着走"
-    ///   (与网页播放器一致)。WPF 的 Track 只把拖动交给 Thumb, 没有"整轨拖动"模式,
-    ///   所以按下/移动/松开这条链由这里全权负责。
+    /// 为什么要自己接管, 而不是继续用 WPF 的 <c>IsMoveToPointEnabled</c>:
+    /// 那个属性只解决"点一下轨道直接跳过去", 按住后拖不动 —— 指针离开滑块那 11px
+    /// 范围就不再产生 DragDelta, 想微调只能反复点。WPF 的 Track 只把拖动交给 Thumb,
+    /// 没有"整轨拖动"模式, 所以按下/移动/松开这条链由这里全权负责。
     ///
-    /// ★ 由此带来的三个约定(改这里时别丢):
-    ///   ① <b>拖动期间不发 seek</b>: 只把指针位置换算成 Value + 气泡。拖动中反复 seek
+    /// 由此带来的三个约定(改这里时别丢):
+    ///   ① 拖动期间不发 seek: 只把指针位置换算成 Value + 气泡。拖动中反复 seek
     ///      会打断正在飞的解复用器, 表现是"越拖越卡、最后无限缓冲"。
-    ///   ② <b>松手才发一次 seek</b>(见 <see cref="FinishProgressScrub"/>)。
-    ///   ③ <b>捕获鼠标</b>: 指针拖出轨道(甚至拖到控制栏外)时事件仍回到这里,
+    ///   ② 松手才发一次 seek(见 <see cref="FinishProgressScrub"/>)。
+    ///   ③ 捕获鼠标: 指针拖出轨道(甚至拖到控制栏外)时事件仍回到这里,
     ///      否则拖到边缘就"断了", 松手也收不到 Up —— 进度条会卡在 _isSeeking 上永不恢复。
     /// </summary>
     private void OnProgressSliderPreviewMouseDown(object sender, MouseButtonEventArgs e)
@@ -60,8 +59,8 @@ public partial class PlayerWindow : FluentWindow
 
         // 立刻把滑块移到指针处并亮气泡: 按下的那一刻就该看到"要跳到哪",
         // 而不是等第一次 MouseMove —— 原地按住不动时用户会以为没反应。
-        // ★ 长度未知时也照样让滑块跟手(否则按下毫无反馈), 只是松手时不会发 seek ——
-        //   判据在 FinishProgressScrub 里(那里才需要 EngineLengthMs 做换算)。
+        // 长度未知时也照样让滑块跟手(否则按下毫无反馈), 只是松手时不会发 seek ——
+        // 判据在 FinishProgressScrub 里(那里才需要 EngineLengthMs 做换算)。
         TrackProgressFromPointer(e.GetPosition(ProgressSlider));
 
         ProgressSlider.CaptureMouse();
@@ -82,8 +81,8 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 鼠标捕获丢失(拖出窗口后松开、Alt+Tab、弹窗抢焦点…): 同样要收尾。
     ///
-    /// ★ 没有这条的话, 上面那条 Up 收不到时 _isSeeking 会一直为真 —— 进度条不再回写、
-    ///   控制栏不再自动隐藏, 整个播放器像"卡住了"。这是必须的兜底。
+    /// 没有这条的话, 上面那条 Up 收不到时 _isSeeking 会一直为真 —— 进度条不再回写、
+    /// 控制栏不再自动隐藏, 整个播放器像"卡住了"。这是必须的兜底。
     /// </summary>
     private void OnProgressSliderLostMouseCapture(object sender, MouseEventArgs e)
     {
@@ -94,11 +93,10 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 结束一次拖动: 收气泡、放捕获, 值真的变了才发 seek。
     ///
-    /// ★ 必须先把 <c>_isSeeking</c> 放掉再发 seek: SeekTo → MarkSeekIssued 会按
-    ///   "不在拖动中"的路径钉滑块与时间文字(见 Playback.cs 里的判断), 顺序反了那次钉值会被吞掉。
-    /// ★ 与旧实现(Thumb.DragCompleted)的差别: 旧版要区分"点轨道"(WPF 先改 Value 再算拖动)
-    ///   与"真拖动", 靠 DragDelta 是否来过判定; 现在两者是同一条路, 按下就已经把滑块移到指针处,
-    ///   所以只需比较"松手时的值 vs 按下时的值"。
+    /// 必须先把 <c>_isSeeking</c> 放掉再发 seek: SeekTo → MarkSeekIssued 会按
+    /// "不在拖动中"的路径钉滑块与时间文字(见 Playback.cs 里的判断), 顺序反了那次钉值会被吞掉。
+    /// 点轨道与真拖动是同一条路: 按下就已经把滑块移到指针处,
+    /// 所以只需比较"松手时的值 vs 按下时的值"。
     /// </summary>
     private void FinishProgressScrub()
     {
@@ -118,7 +116,7 @@ public partial class PlayerWindow : FluentWindow
         if (_mpv == null || EngineLengthMs <= 0) return;
 
         var targetMs = (long)Math.Round(value / 1000.0 * EngineLengthMs);
-        // ★ 走统一入口: 由它按片源类型决定"一步到位 / 看门狗重建"。
+        // 走统一入口: 由它按片源类型决定"一步到位 / 看门狗重建"。
         SeekTo(targetMs);
         // 拖动结束后**不要**立刻 SyncProgressNow: 此刻 EngineTimeMs 通常还只是 seek 的
         // 受理回执(目标值), 写入记录会得到一条"从没真正播放过"的进度(issue #93)。
@@ -133,8 +131,8 @@ public partial class PlayerWindow : FluentWindow
     /// 直接按控件宽度做比例, 两端各会偏掉半个滑块(约 3.5px), 长视频里看不出来,
     /// 但短视频(几十秒铺满整条)上就明显了。取模板里的 PART_Track 拿真实尺寸最准。
     ///
-    /// ★ 进度条拖动 / 时刻气泡 / 松手时的 seek / 章节刻度全部走这一套公式,
-    ///   任何一处单独按控件宽度算都会让"气泡说到 12:34、实际跳到 12:31"。
+    /// 进度条拖动 / 时刻气泡 / 松手时的 seek / 章节刻度全部走这一套公式,
+    /// 任何一处单独按控件宽度算都会让"气泡说到 12:34、实际跳到 12:31"。
     /// </summary>
     private (double offset, double usable) TrackMetrics()
     {
@@ -157,10 +155,10 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 把"指针在进度条内的横坐标"换算成量程值(0~1000), 同步滑块并更新气泡。
     ///
-    /// ★ 换算用 <see cref="TrackMetrics"/> 的真实行程(滑块中心从 halfThumb 走到 width-halfThumb),
-    ///   与时刻气泡、以及松手时的 seek 全部同一套公式 ——
-    ///   否则"气泡说到 12:34、实际跳到 12:31"这种偏差在长视频里非常刺眼。
-    /// ★ 指针拖出轨道时夹到两端: 拖过头就是"跳到片头/片尾", 而不是失控。
+    /// 换算用 <see cref="TrackMetrics"/> 的真实行程(滑块中心从 halfThumb 走到 width-halfThumb),
+    /// 与时刻气泡、以及松手时的 seek 全部同一套公式 ——
+    /// 否则"气泡说到 12:34、实际跳到 12:31"这种偏差在长视频里非常刺眼。
+    /// 指针拖出轨道时夹到两端: 拖过头就是"跳到片头/片尾", 而不是失控。
     /// </summary>
     private void TrackProgressFromPointer(Point p)
     {
@@ -171,9 +169,9 @@ public partial class PlayerWindow : FluentWindow
         var value = Helpers.ProgressScrub.ValueFromPointer(
             p.X, offset, usable, ProgressSlider.Minimum, ProgressSlider.Maximum);
 
-        // ★ 必须走 _updatingSlider 闸门: 直接赋 Value 会触发 OnProgressValueChanged,
-        //   那条路在"非拖动"时会把值当跳转发 seek(拖动期间由 _isSeeking 挡住, 但放闸后
-        //   的最后一帧可能漏出去)。这里明确表示"这是拖动写进去的, 别当跳转"。
+        // 必须走 _updatingSlider 闸门: 直接赋 Value 会触发 OnProgressValueChanged,
+        // 那条路在"非拖动"时会把值当跳转发 seek(拖动期间由 _isSeeking 挡住, 但放闸后
+        // 的最后一帧可能漏出去)。这里明确表示"这是拖动写进去的, 别当跳转"。
         _updatingSlider = true;
         try { ProgressSlider.Value = value; }
         finally { _updatingSlider = false; }
@@ -185,13 +183,13 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 更新"进度条上方的时间气泡"。
     ///
-    /// ★ 目的: 拖动时画面还停在原地, 用户只能从轨道上大致猜位置; 给一个精确的目标时间,
-    ///   才知道自己正要跳到哪(长视频里尤其重要 —— 1 小时 23 分的视频, 轨道上 1% 就是 50 秒)。
-    ///   2026-11-07 扩展: **鼠标悬停**在轨道上也显示 —— 还没按下去就能看到"这个点是几分钟"。
-    /// ★ 两路输入共用本方法: 拖动(显示将要跳到的时间)与悬停(显示鼠标指的位置)。
-    ///   本质都是"轨道上这个点是什么时间", 没必要两套浮层。
-    /// ★ 拖动期间**不发 seek**: 发 seek 会打断正在飞的解复用器(表现: 无限缓冲),
-    ///   真正的跳转等松手(见 FinishProgressScrub)。悬停本来就不改 Value, 天然不涉及。
+    /// 目的: 拖动时画面还停在原地, 需要给一个精确的目标时间才知道正要跳到哪
+    /// (长视频里尤其重要 —— 1 小时 23 分的视频, 轨道上 1% 就是 50 秒)。
+    /// 鼠标悬停在轨道上也显示 —— 还没按下去就能看到"这个点是几分钟"。
+    /// 两路输入共用本方法: 拖动(显示将要跳到的时间)与悬停(显示鼠标指的位置),
+    /// 本质都是"轨道上这个点是什么时间"。
+    /// 拖动期间不发 seek: 发 seek 会打断正在飞的解复用器(表现: 无限缓冲),
+    /// 真正的跳转等松手(见 FinishProgressScrub)。悬停本来就不改 Value。
     /// </summary>
     /// <param name="sliderValue">进度条量程上的值(0~1000): 拖动时 = 当前 Value, 悬停时 = 鼠标位置反推值</param>
     private void UpdateProgressDragHint(double sliderValue)
@@ -208,15 +206,15 @@ public partial class PlayerWindow : FluentWindow
         var targetMs = (long)Math.Round(sliderValue / 1000.0 * EngineLengthMs);
         targetMs = Math.Clamp(targetMs, 0, EngineLengthMs);
 
-        // 时间读数有两个宿主(2026-12-04): 带图形态压在画面底部居中, 回退形态在图框下方。
-        // ★ 两个都写: 由 SetThumbFrameVisible 决定此刻哪个可见, 这里不该关心。
+        // 时间读数有两个宿主: 带图形态压在画面底部居中, 回退形态在图框下方。
+        // 两个都写: 由 SetThumbFrameVisible 决定此刻哪个可见, 这里不该关心。
         var clock = FormatClock(TimeSpan.FromMilliseconds(targetMs));
         ProgressHintText.Text = clock;
         if (ProgressHintTimeOverlay != null) ProgressHintTimeOverlay.Text = clock;
-        // 章节名(2026-11-21): 气泡第二行, 指针落在某一章里才显示。
-        // ★ 用同一个 targetMs 查: 气泡说的章与实际会跳到的地方永远一致(与时间行的理由相同)。
-        // ★ 2026-12-04: 底板改透明后, 章名外面套了一层深色胶囊(ProgressHintChapterChip),
-        //   所以要切的是**胶囊**的可见性 —— 只切里面的 TextBlock 会留下一个空胶囊。
+        // 章节名: 气泡第二行, 指针落在某一章里才显示。
+        // 用同一个 targetMs 查: 气泡说的章与实际会跳到的地方永远一致(与时间行的理由相同)。
+        // 底板是透明的, 章名外面套了一层深色胶囊(ProgressHintChapterChip),
+        // 所以要切的是胶囊的可见性 —— 只切里面的 TextBlock 会留下一个空胶囊。
         if (ProgressHintChapter != null)
         {
             var chapter = ChapterAt(targetMs);
@@ -226,19 +224,14 @@ public partial class PlayerWindow : FluentWindow
                 chip.Visibility = chapter.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        // 画面预览(2026-11-29): 按同一个 targetMs 取该时刻的雪碧图帧。
-        // ★ 必须在 Measure 之前调用: 有预览时气泡会多出 192×108 的图框, 先定好尺寸,
-        //   下面的 Measure/定位才会把气泡摆在正确的高度与位置(否则图一上屏就压到轨道上)。
+        // 画面预览: 按同一个 targetMs 取该时刻的雪碧图帧。
+        // 必须在 Measure 之前调用: 有预览时气泡会多出 192×108 的图框, 先定好尺寸,
+        // 下面的 Measure/定位才会把气泡摆在正确的高度与位置(否则图一上屏就压到轨道上)。
         UpdateProgressThumbnail(targetMs);
 
-        // ★★★ 2026-11-29 修「鼠标移上去, 气泡/预览图先闪到右下角再归位」:
-        //   根因是 **Collapsed 的 FrameworkElement 调 Measure() 得到的是 0×0**
-        //   (WPF 对不可见元素不做测量)。原顺序是先 Measure 再 Visibility=Visible,
-        //   于是第一帧拿 w=0/h=0 去算位置 → x=centerX、y=-6, 气泡从指针的右下角冒出来;
-        //   直到下一次 MouseMove(元素已可见、Measure 正常)才用真实尺寸纠正, 肉眼就是"闪一下再归位"。
-        //   修法: 先让它**可见但透明**(opacity=0), 此时 Measure 拿到真实尺寸并算准位置,
-        //   落位后再点亮 opacity —— 定位在同一帧内完成, 中间态看不到。
-        //   老的「时长气泡」一直是同一处代码, 所以这个 bug 之前也有。
+        // Collapsed 的 FrameworkElement 调 Measure() 得到的是 0×0(WPF 对不可见元素不做测量),
+        // 所以先让它可见但透明(opacity=0), 此时 Measure 拿到真实尺寸并算准位置,
+        // 落位后再点亮 opacity —— 定位在同一帧内完成, 不会出现"先闪到右下角再归位"。
         var wasHidden = ProgressHint.Visibility != Visibility.Visible;
         if (wasHidden)
         {
@@ -251,8 +244,8 @@ public partial class PlayerWindow : FluentWindow
         var w = ProgressHint.DesiredSize.Width;
         var h = ProgressHint.DesiredSize.Height;
 
-        // ★ 水平位置**用滑块的真实行程**而不是直接按控件宽度反推: Thumb 在模板里是个 11px 的圆点,
-        //   Value 0 对应的中心在 x=半宽 处(见 TrackMetrics)。按控件宽度反推会让气泡与滑块差半个圆点。
+        // 水平位置用滑块的真实行程而不是直接按控件宽度反推: Thumb 在模板里是个 11px 的圆点,
+        // Value 0 对应的中心在 x=半宽 处(见 TrackMetrics)。按控件宽度反推会让气泡与滑块差半个圆点。
         var (offset, usable) = TrackMetrics();
         var ratio = Math.Clamp(sliderValue / 1000.0, 0, 1);
         var centerX = offset + usable * ratio;
@@ -280,8 +273,8 @@ public partial class PlayerWindow : FluentWindow
     private void HideProgressDragHint()
     {
         if (_closing || ProgressHint == null) return;
-        // ★ 拖动中不能收: 悬停(MouseLeave)与拖动(松手)之外, 还有"拖动期间鼠标
-        //   恰好滑出了轨道边界"这条交叉路径 —— 拖动未结束气泡必须留着。
+        // 拖动中不能收: 悬停(MouseLeave)与拖动(松手)之外, 还有"拖动期间鼠标
+        // 恰好滑出了轨道边界"这条交叉路径 —— 拖动未结束气泡必须留着。
         if (_isSeeking) return;
         ProgressHint.Visibility = Visibility.Collapsed;
     }
@@ -289,10 +282,10 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 时长刚变为有效(视频加载完成)时, 若指针正压在进度条上, 立刻按**真实时长**重画气泡+缩略图。
     ///
-    /// ★ 治的病:"刚点开视频、还在缓冲时就把光标移到进度条" —— 那时 <c>EngineLengthMs</c> 还是 0,
-    ///   <see cref="UpdateProgressDragHint"/> 会早退, 悬停等于没发生; 视频加载完成后如果用户不再动鼠标,
-    ///   气泡要么不出现、要么停在旧时长上, 缩略图也没有机会补画 —— 表现为"时间气泡有了、缩略图没有"。
-    ///   在 <see cref="OnLengthChanged"/> 里补这一下: 加载完成那一刻主动按指针位置重算, 图也就跟着出来。
+    /// 刚点开视频、还在缓冲时就把光标移到进度条: 那时 <c>EngineLengthMs</c> 还是 0,
+    /// <see cref="UpdateProgressDragHint"/> 会早退; 加载完成后若不再动鼠标, 气泡要么不出现、
+    /// 要么停在旧时长上, 缩略图也没有机会补画。
+    /// 在 <see cref="OnLengthChanged"/> 里补这一下: 加载完成那一刻主动按指针位置重算, 图也就跟着出来。
     /// </summary>
     private void RefreshProgressHintAtPointerIfHovering()
     {
@@ -305,17 +298,16 @@ public partial class PlayerWindow : FluentWindow
         UpdateProgressDragHint(ratio * 1000);
     }
 
-    // ------------------------------------------------------------ 进度条悬停提示(2026-11-07)
+    // ------------------------------------------------------------ 进度条悬停提示
 
     /// <summary>
     /// 进度条上的鼠标移动: 拖动中跟手更新, 否则按"悬停"显示指针位置对应的时间。
     ///
-    /// ★ 事件挂在 Slider 上而不是轨道 Grid 上: Slider 的命中区比那条 3px 的白轨道大得多
-    ///   (模板里 Height=14 的透明 Grid), 挂 Slider 才能覆盖"压在轨道附近"的全部区域。
-    /// ★ 拖动中**也走这里**(2026-11-20 起): 指针被捕获在 Slider 上, 拖出轨道后事件仍会来,
-    ///   由 <see cref="TrackProgressFromPointer"/> 换算目标值 —— 这正是"按住任意位置拖"的核心。
-    ///   旧版这里 `if (_isSeeking) return`, 因为那时拖动由 Thumb 自己管、鼠标位置不等于目标值;
-    ///   现在拖动本身就是"指针位置 = 目标位置", 这条早退反而会让拖出轨道后画面跟不上。
+    /// 事件挂在 Slider 上而不是轨道 Grid 上: Slider 的命中区比那条 3px 的白轨道大得多
+    /// (模板里 Height=14 的透明 Grid), 挂 Slider 才能覆盖"压在轨道附近"的全部区域。
+    /// 拖动中也走这里: 指针被捕获在 Slider 上, 拖出轨道后事件仍会来,
+    /// 由 <see cref="TrackProgressFromPointer"/> 换算目标值 —— 拖动本身就是"指针位置 = 目标位置",
+    /// 不能在这里因 _isSeeking 早退, 否则拖出轨道后画面跟不上。
     /// </summary>
     private void OnProgressSliderMouseMove(object sender, MouseEventArgs e)
     {
@@ -340,19 +332,19 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>鼠标离开进度条: 收气泡(拖动中除外 —— 那时气泡归拖动管)。</summary>
     private void OnProgressSliderMouseLeave(object sender, MouseEventArgs e)
     {
-        // ★ 拖动中不收: 见 HideProgressDragHint 里的说明(拖动期间气泡只归拖动路径管)。
+        // 拖动中不收: 见 HideProgressDragHint 里的说明(拖动期间气泡只归拖动路径管)。
         if (!_isSeeking) HideProgressDragHint();
     }
 
-    // ------------------------------------------------------------ 音量条"靠近才展开"(2026-11-14)
+    // ------------------------------------------------------------ 音量条"靠近才展开"
 
     /// <summary>
     /// 音量滑杆展开后的宿主宽度 = 滑杆 74 + 左侧 7px 间隙 + 右侧 2px 余量。
-    /// ★ 必须与 XAML 里 Slider 的 Width=74 / Margin="7,0,0,0" 对齐:
-    ///   宿主比内容窄会裁掉滑块右端, 宽了则收起/展开之间多一截空白。
-    /// ★ 那 2px 余量是给**按压动画**的(2026-11-20): 白点按住时放大到 1.2 倍(11 → 13.2),
-    ///   在音量满格时圆心贴着右端, 放大后右缘会超出滑杆 1.1px。宿主带 ClipToBounds,
-    ///   不预留就会被切平一条边 —— 而那正好是用户按住滑块的时候, 最容易被看见。
+    /// 必须与 XAML 里 Slider 的 Width=74 / Margin="7,0,0,0" 对齐:
+    /// 宿主比内容窄会裁掉滑块右端, 宽了则收起/展开之间多一截空白。
+    /// 那 2px 余量是给按压动画的: 白点按住时放大到 1.2 倍(11 → 13.2),
+    /// 在音量满格时圆心贴着右端, 放大后右缘会超出滑杆 1.1px。宿主带 ClipToBounds,
+    /// 不预留就会被切平一条边。
     /// </summary>
     private const double VolumeExpandedWidth = 83;
 
@@ -371,8 +363,8 @@ public partial class PlayerWindow : FluentWindow
         // 拖动中则留着 —— 捕获还在滑条上, 松手时 OnVolumeDragCompleted 会按指针位置
         // 决定收起滑杆并隐藏卡片; 拖出界时卡片也仍然是"当前音量"的正确反馈。
         if (VolumeSlider == null || !VolumeSlider.IsMouseCaptureWithin) HideVolumePctHint();
-        // ★ 拖动中不收起: 鼠标拖到轨道边缘稍微出界一下, 滑杆就缩回去的话,
-        //   手指还在按着却已经没有可拖的东西了(捕获还在 Slider 上, 但视觉上整个消失)。
+        // 拖动中不收起: 鼠标拖到轨道边缘稍微出界一下, 滑杆就缩回去的话,
+        // 手指还在按着却已经没有可拖的东西了(捕获还在 Slider 上, 但视觉上整个消失)。
         if (VolumeSlider != null && VolumeSlider.IsMouseCaptureWithin) return;
         AnimateVolumeHost(0);
     }
@@ -380,19 +372,18 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 吃掉音量热区上的左键。
     ///
-    /// ★ 热区收起时比图标宽(72px, 见 XAML), 那一带是透明的; 不拦的话点击会一路冒泡到
-    ///   VideoAreaRoot, 被当成"单击视频"→ 暂停/播放。在空白处想点一下却把视频暂停了,
-    ///   是很典型的"莫名其妙"反馈。滑块自己的点击由 Slider 内部处理并标记 Handled,
-    ///   根本走不到这里, 所以不会误伤拖动。
+    /// 热区收起时比图标宽(72px, 见 XAML), 那一带是透明的; 不拦的话点击会一路冒泡到
+    /// VideoAreaRoot, 被当成"单击视频"→ 暂停/播放。滑块自己的点击由 Slider 内部处理并标记 Handled,
+    /// 根本走不到这里, 所以不会误伤拖动。
     /// </summary>
     private void OnVolumeAreaMouseDown(object sender, MouseButtonEventArgs e) => e.Handled = true;
 
     /// <summary>
     /// 拖完音量再判一次要不要收起。
     ///
-    /// ★ 为什么需要: 鼠标是按着拖出去的(松手在热区外), MouseLeave 那一刻还握着鼠标捕获,
-    ///   上面故意没收起 —— 松手之后不会再有第二次 MouseLeave, 滑杆就永远展着了。
-    ///   这里用 DragCompleted 收尾: 指针确实不在热区里才收。
+    /// 为什么需要: 鼠标是按着拖出去的(松手在热区外), MouseLeave 那一刻还握着鼠标捕获,
+    /// 上面故意没收起 —— 松手之后不会再有第二次 MouseLeave, 滑杆就永远展着了。
+    /// 这里用 DragCompleted 收尾: 指针确实不在热区里才收。
     /// </summary>
     private void OnVolumeDragCompleted(object sender, RoutedEventArgs e)
     {
@@ -404,7 +395,7 @@ public partial class PlayerWindow : FluentWindow
         }
     }
 
-    // ------------------------------------------------------------ 音量条悬停百分比(2026-11-20)
+    // ------------------------------------------------------------ 音量条悬停百分比
 
     /// <summary>
     /// 音量滑条的 Thumb 宽度, 与 PlayerSlider 模板里的白点一致。
@@ -432,10 +423,10 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 摆出音量百分比卡片。
     ///
-    /// ★ 卡片挂在玻璃面板的 StackPanel 里而不是 VolumeSliderHost 里: 宿主为宽度动画带了
-    ///   ClipToBounds, 气泡放在里面会被裁掉(连展开中的滑杆一起)。
-    /// ★ 先 Visible 再 Measure: Collapsed 的元素量不到尺寸(DesiredSize 为 0),
-    ///   第一次悬停时卡片会以左边缘而不是中心对准光标。
+    /// 卡片挂在玻璃面板的 StackPanel 里而不是 VolumeSliderHost 里: 宿主为宽度动画带了
+    /// ClipToBounds, 气泡放在里面会被裁掉(连展开中的滑杆一起)。
+    /// 先 Visible 再 Measure: Collapsed 的元素量不到尺寸(DesiredSize 为 0),
+    /// 第一次悬停时卡片会以左边缘而不是中心对准光标。
     /// </summary>
     /// <param name="sliderX">鼠标在滑条内的横坐标(像素)</param>
     /// <param name="ratio">鼠标在轨道上的比例(0~1)</param>
@@ -493,9 +484,9 @@ public partial class PlayerWindow : FluentWindow
         if (v > 0) _lastNonZeroVolume = v;
         _volumeCache = v;
         UpdateListenVolumeButton();
-        // ★ 音量继承: 拖滑块这条路也要落盘(2026-11-12)。
-        //   SetVolume 里已经存过一次, 这里是**直接拖滑块**的路径 —— 那条路不经过 SetVolume。
-        //   两个入口都存, 才不会出现"滚轮调的继承了、拖滑块调的没继承"。
+        // 音量继承: 拖滑块这条路也要落盘。
+        // SetVolume 里已经存过一次, 这里是直接拖滑块的路径 —— 那条路不经过 SetVolume。
+        // 两个入口都存, 才不会出现"滚轮调的继承了、拖滑块调的没继承"。
         Svc.Settings.SetPlayerVolume(v);
         // seek 静音期间(与 SetVolume 同一套约定): 新值记为恢复目标, 声音保持静音直到画面就绪。
         // 这里不能直接写 EngineVolume —— 否则拖一下滑块就绕过静音, 声音又跑到画面前面去了。
@@ -522,45 +513,43 @@ public partial class PlayerWindow : FluentWindow
     private DispatcherTimer? _speedOsdTimer;
 
     /// <summary>
-    /// 滚轮调音量: 上滑 +5, 下滑 -5; **长按倍速期间改为切档**(上滑加速 / 下滑减速), 与 ↑/↓ 同语义。
+    /// 滚轮调音量: 上滑 +5, 下滑 -5; 长按倍速期间改为切档(上滑加速 / 下滑减速), 与 ↑/↓ 同语义。
     ///
-    /// ★ 2026-11-21: 长按倍速期间滚轮不再调音量 —— 手势里注意力都在"现在几倍速",
-    ///   滚轮顺手切档比挪到方向键自然。判据同样用 _isFastForwarding(手势态)而不是
-    ///   "浮层是否可见": 松手后的「已恢复 x」淡出期间浮层还亮着, 那时滚轮必须已经回到音量。
+    /// 长按倍速期间滚轮不再调音量: 手势里注意力都在"现在几倍速", 滚轮顺手切档比挪到方向键自然。
+    /// 判据用 _isFastForwarding(手势态)而不是"浮层是否可见": 松手后的「已恢复 x」淡出期间
+    /// 浮层还亮着, 那时滚轮必须已经回到音量。
     ///
     /// 为什么用 PreviewMouseWheel 而不是 MouseWheel:
-    /// 滚轮是**隧道**事件, Preview 那条从根往叶走, 挂了就能在底部控制栏的 Slider、
+    /// 滚轮是隧道事件, Preview 那条从根往叶走, 挂了就能在底部控制栏的 Slider、
     /// 清晰度 Popup 的 ListBox 之前拿到事件; 否则鼠标压在控制栏上滚轮就没反应。
     /// 只挂视频区(和覆盖它的那层浮动窗口, 见 HookOverlayKeyboard) ——
     /// 鼠标在右侧信息面板/评论区时, 滚轮该滚那个列表。
     ///
-    /// ⚠ **必须同时挂到 VideoView 的 ForegroundWindow**: 覆盖窗口虽是主窗口的子 HWND,
+    /// 必须同时挂到 VideoView 的 ForegroundWindow: 覆盖窗口虽是主窗口的子 HWND,
     /// 但仍是独立 HwndSource(airspace), 鼠标压在画面上时滚轮事件根本进不了主窗口的 WPF 树 ——
-    /// 用户报的"滚轮调音量不灵敏"就是这个: 只有压在控制栏那一小条上才有效。
-    /// 与键盘失灵、鼠标侧键失灵是同一个坑。
+    /// 只有压在控制栏那一小条上才有效。与键盘失灵、鼠标侧键失灵是同一个坑。
     ///
-    /// 步进用**累计**而不是"每个事件至少一步": 标准鼠标一格 ±120, 而触控板/精密滚轮会给
-    /// 一串 ±1~±40 的小值 —— 后者按"每事件至少一步"算, 轻轻一划就跳十几个百分点,
-    /// 反过来显得"太灵/乱跳"。累计到一整格才走一步, 两种设备的手感就都对了。
+    /// 步进用累计而不是"每个事件至少一步": 标准鼠标一格 ±120, 而触控板/精密滚轮会给
+    /// 一串 ±1~±40 的小值 —— 按"每事件至少一步"算, 轻轻一划就跳十几个百分点。
+    /// 累计到一整格才走一步, 两种设备的手感就都对了。
     /// </summary>
     private void OnVideoAreaMouseWheel(object sender, MouseWheelEventArgs e)
     {
         if (_mpv == null || _closing || e.Delta == 0) return;
 
-        // ★★ 2026-11-03 修"自定义倍速弹层里滚轮会调音量":
-        //   弹层是独立 HWND, 但它的滚轮事件仍会冒到视频区这层 PreviewMouseWheel 上
-        //   (与"点弹层空白处会漏一个 Up"是同一套 airspace 特性)。
-        //   弹层开着时滚轮属于弹层自己 —— 倍速列表要滚动、自定义输入要正常操作,
-        //   这里必须直接放行(不设 Handled, 让 ListBox 的 ScrollViewer 接住),
-        //   同时清掉累计量, 免得回到视频区时突然跳一格音量。
+        // 弹层是独立 HWND, 但它的滚轮事件仍会冒到视频区这层 PreviewMouseWheel 上
+        // (与"点弹层空白处会漏一个 Up"是同一套 airspace 特性)。
+        // 弹层开着时滚轮属于弹层自己 —— 倍速列表要滚动、自定义输入要正常操作,
+        // 这里必须直接放行(不设 Handled, 让 ListBox 的 ScrollViewer 接住),
+        // 同时清掉累计量, 免得回到视频区时突然跳一格音量。
         if (AnyPlayerPopupOpen)
         {
             _wheelAccum = 0;
             return;
         }
 
-        // ★★ 播完页可见时滚轮属于页面(推荐网格放不下要能竖滚), 不是调音量。
-        //   放行(不设 Handled)让页内 ScrollViewer 接住 —— 与"弹层开着"同一条处理。
+        // 播完页可见时滚轮属于页面(推荐网格放不下要能竖滚), 不是调音量。
+        // 放行(不设 Handled)让页内 ScrollViewer 接住 —— 与"弹层开着"同一条处理。
         if (_endPageVisible)
         {
             _wheelAccum = 0;
@@ -577,9 +566,9 @@ public partial class PlayerWindow : FluentWindow
             _wheelAccum -= notches * 120;
             if (_isFastForwarding)
             {
-                // ★ 2026-11-21: 长按倍速期间滚轮切档, 与 ↑/↓ 共用 TryStepFastForwardSpeed ——
-                //   弹幕时钟、控制栏倍速指示、浮层高亮由它一并同步。
-                //   攒了几格也只走**一档**: 三档是循环的, 一次滚两档会让人分不清方向。
+                // 长按倍速期间滚轮切档, 与 ↑/↓ 共用 TryStepFastForwardSpeed ——
+                // 弹幕时钟、控制栏倍速指示、浮层高亮由它一并同步。
+                // 攒了几格也只走一档: 三档是循环的, 一次滚两档会让人分不清方向。
                 TryStepFastForwardSpeed(Math.Sign(notches));
             }
             else
@@ -599,19 +588,18 @@ public partial class PlayerWindow : FluentWindow
     /// 应用侧的音量权威值(0~100)。
     ///
     /// 为什么不直接读 EngineVolume(反编译 LibVLCSharp 3.8.0 确认):
-    /// getter 是纯原生调用 libvlc_audio_get_volume, **没有 aout(音频输出)时返回 -1**;
+    /// getter 是纯原生调用 libvlc_audio_get_volume, 没有 aout(音频输出)时返回 -1;
     /// setter 在无 aout 时也是静默丢弃。aout 的生命周期跟媒体流走 ——
     /// 长视频走远端 DASH 双流, 起播/缓冲/拖动/换清晰度期间 aout 可能尚未就绪或刚被重建,
-    /// 这时拿 EngineVolume 当滚轮基数, 基数就是 -1/旧值, 步进全乱(用户报的"长视频滚轮调音量不灵敏")。
-    /// 短视频是本地合流文件, aout 几乎秒建, 所以从来感觉不到 —— 时长相关性由此而来。
+    /// 这时拿 EngineVolume 当滚轮基数, 基数就是 -1/旧值, 步进全乱(表现为长视频滚轮调音量不灵敏)。
+    /// 短视频是本地合流文件, aout 几乎秒建, 所以只有长视频才明显。
     /// 滚轮/键盘/滑块一律以本字段为基数, 原生侧只在 SetVolume 里单向写、在 Playing(aout 就绪)时补写。
     /// </summary>
     private int _volumeCache = 80;
 
     /// <summary>
     /// 设置音量: 同步 LibVLC 与滑块, 并弹出音量提示。
-    /// 统一入口是必要的 —— 之前 ↑↓/静音键各自改一遍 EngineVolume 和 VolumeSlider.Value,
-    /// 再加一条滚轮路径就会变成三份容易走偏的代码。
+    /// 统一入口是必要的 —— 滚轮/键盘/静音/滑块都走这里, 避免各自改一遍 EngineVolume 和 VolumeSlider.Value。
     /// </summary>
     private void SetVolume(int volume, bool showHint = true)
     {
@@ -621,9 +609,9 @@ public partial class PlayerWindow : FluentWindow
         if (v > 0) _lastNonZeroVolume = v;
         _volumeCache = v;
         UpdateListenVolumeButton();
-        // ★ 音量继承: 用户每调一次就落盘, 下一个视频/下一次打开都用它。
-        //   放在这里而不是各处调用点 —— SetVolume 是滚轮/键盘/滑块的唯一入口。
-        //   SetPlayerVolume 内部有"值没变就不写"的短路, 连滚到同一值不会反复写盘。
+        // 音量继承: 每调一次就落盘, 下一个视频/下一次打开都用它。
+        // 放在这里而不是各处调用点 —— SetVolume 是滚轮/键盘/滑块的唯一入口。
+        // SetPlayerVolume 内部有"值没变就不写"的短路, 连滚到同一值不会反复写盘。
         Svc.Settings.SetPlayerVolume(v);
         // seek 静音期间用户调音量: 把新值记为"恢复目标", 声音仍保持静音直到画面就绪 ——
         // 若直接写 EngineVolume 会立刻出声(又变成画面没到声音先到), 而且恢复时还会覆盖用户的值。
@@ -656,11 +644,9 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 把两条音量滑杆都写到同一个值(控制栏那条 + 聆听面板那条)。
     ///
-    /// ★★★ 2026-12-12 修"听视频时滚轮调音量, 面板里的滑条不动":
-    ///   `SetVolume` 原来只写 <see cref="VolumeSlider"/>(控制栏那条), 而聆听态下控制栏是
-    ///   **收起**的 —— 用户看到的只有面板里那条, 于是滚轮明明改了音量, 滑条纹丝不动,
-    ///   观感就是"滚轮没生效"。
-    /// ★ 聆听面板那条要压住 ValueChanged(否则会被当成用户拖动, 反过来再调一次音量)。
+    /// 聆听态下控制栏是收起的, 看到的只有面板里那条滑杆; 只写 <see cref="VolumeSlider"/> 的话
+    /// 滚轮改了音量而面板滑条纹丝不动, 观感就是"滚轮没生效"。
+    /// 聆听面板那条要压住 ValueChanged(否则会被当成用户拖动, 反过来再调一次音量)。
     /// </summary>
     private void SyncVolumeSliders(int v)
     {
@@ -675,22 +661,17 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
-    /// 浮出音量提示。调音量时画面之外没有任何反馈(音量条在底部偶尔还是自动隐藏的),
-    /// 所以给一个"音量 65%"的短提示; 连续调节时只重置计时器, 不重播淡入动画,
-    /// 否则每滚一格都闪一下。
-    /// </summary>
-    /// <summary>
     /// 浮出倍速提示(长按快进开始 / 恢复时调用)。
     ///
-    /// ★ 与音量提示的差别(所以没有复用 ShowVolumeHint):
-    ///   音量是"调一下、闪一下、自己淡出"; 倍速提示必须在**整个长按期间一直挂着** ——
-    ///   用户按住的那几秒里要始终知道"现在是几倍速、松手会回去"。
-    ///   松手时再调一次本方法(<c>hold=false</c>), 文案换成"已恢复 1.0x"并淡出。
+    /// 与音量提示的差别(所以没有复用 ShowVolumeHint):
+    /// 音量是"调一下、闪一下、自己淡出"; 倍速提示必须在整个长按期间一直挂着 ——
+    /// 按住的那几秒里要始终知道"现在是几倍速、松手会回去"。
+    /// 松手时再调一次本方法(<c>hold=false</c>), 文案换成"已恢复 1.0x"并淡出。
     ///
-    /// ★ 2026-11-21: <paramref name="hold"/> 同时决定「倍速选择」那一块显不显示 ——
-    ///   长按期间显示(↑/↓ 可切档), 松手后收起, 提示缩回一个小胶囊。
-    ///   文案由调用方给(开始 = 「倍速播放中」, 结束 = 「已恢复 x」), 档位高亮由
-    ///   <see cref="SyncSpeedOsdChips"/> 按 `_fastForwardTarget` 现算。
+    /// <paramref name="hold"/> 同时决定「倍速选择」那一块显不显示 ——
+    /// 长按期间显示(↑/↓ 可切档), 松手后收起, 提示缩回一个小胶囊。
+    /// 文案由调用方给(开始 = 「倍速播放中」, 结束 = 「已恢复 x」), 档位高亮由
+    /// <see cref="SyncSpeedOsdChips"/> 按 `_fastForwardTarget` 现算。
     /// </summary>
     /// <param name="text">提示文案, 如 "倍速播放中" / "已恢复 1.0x"</param>
     /// <param name="hold">true = 常显不自动淡出(长按期间, 并显示倍速选择); false = 显示一下自己淡出</param>
@@ -709,16 +690,11 @@ public partial class PlayerWindow : FluentWindow
         // 上一次的淡出可能还没跑完, 从当前值补最稳, 不会出现"提示淡到一半卡住")
         SpeedOsd.Visibility = Visibility.Visible;
         SpeedOsd.BeginAnimation(OpacityProperty, null);
-        // ★★★ 淡入动画**绝不能写 FillBehavior=Stop**(2026-10-14 修"缓存中长按 2x,
-        //   缓存结束后倍速提示消失"): XAML 里 SpeedOsd 的基准值是 `Opacity="0"`,
-        //   而 Stop 语义是"播完动画把属性还原成**基准值**" —— 于是 120ms 淡入一结束,
-        //   Opacity 立刻掉回 0, 提示虽然 Visibility=Visible 却整块透明。
-        //   探针 bd-probe-speedosd 实测: 第一次显示 +180ms 后 Opacity=0.00。
-        //   ★ 这解释了为什么"第二次显示是好的": 上一次淡出的 Completed 里写了
-        //     `Opacity = 1`, 把基准值改成了 1, 之后所有淡入的 Stop 都还原到 1。
-        //     ⇒ 只有**每个进程的第一次显示**中招, 与"缓存期间长按"完全对得上
-        //       (缓存期间恰好是打开视频后的第一次长按)。
-        //   ★ 与 ShowVolumeHint 保持一致: 它的淡入也没写 FillBehavior(默认 Hold)。
+        // 淡入动画绝不能写 FillBehavior=Stop: XAML 里 SpeedOsd 的基准值是 `Opacity="0"`,
+        // 而 Stop 语义是"播完动画把属性还原成基准值" —— 于是 120ms 淡入一结束,
+        // Opacity 立刻掉回 0, 提示虽然 Visibility=Visible 却整块透明。
+        // 上一次淡出的 Completed 里写了 `Opacity = 1`, 把基准值改成了 1, 所以只有每个进程的
+        // 第一次显示会中招。与 ShowVolumeHint 保持一致: 它的淡入也没写 FillBehavior(默认 Hold)。
         SpeedOsd.BeginAnimation(OpacityProperty,
             new DoubleAnimation(Math.Min(1.0, SpeedOsd.Opacity), 1, TimeSpan.FromMilliseconds(120)));
 
@@ -737,8 +713,8 @@ public partial class PlayerWindow : FluentWindow
             {
                 // 淡出期间用户可能又按住了(ShowSpeedHint 已重开): 那时不能藏
                 if (_closing || _speedOsdTimer != null) return;
-                // ★ 摘动画 + 归位(2026-10-13 清理动画 bug 时的同款问题):
-                //   DoubleAnimation 默认 Hold 会把 Opacity 钉在 0, 下次常显就整块透明。
+                // 摘动画 + 归位: 淡出用了 FillBehavior=Stop, 不摘动画、不归位的话
+                // Opacity 可能被钉在 0, 下次常显就整块透明。
                 SpeedOsd.BeginAnimation(OpacityProperty, null);
                 SpeedOsd.Opacity = 1;
                 SpeedOsd.Visibility = Visibility.Collapsed;
@@ -748,16 +724,15 @@ public partial class PlayerWindow : FluentWindow
         _speedOsdTimer.Start();
     }
 
-    // ------------------------------------------------------------ 长按倍速: ↑/↓ 与滚轮切档(2026-11-21)
+    // ------------------------------------------------------------ 长按倍速: ↑/↓ 与滚轮切档
 
     /// <summary>
     /// 长按倍速期间按 ↑/↓ 或滚轮切档。返回 true 表示"这次输入归倍速管, 不要再落到音量"。
     ///
-    /// ★ 只在 <see cref="_isFastForwarding"/> 为真时接管: 其余时候 ↑/↓ 与滚轮必须保持
-    ///   "调音量"的原语义(见 OnPreviewKeyDown / OnVideoAreaMouseWheel 里的注释)
-    ///   —— 这正是用户特别指出要处理的争用。
-    /// ★ 切档后只改"当前加速倍速"(_fastForwardTarget), **不动** _rateBeforeFastForward:
-    ///   松手要恢复的仍是按住之前那个正常倍速。
+    /// 只在 <see cref="_isFastForwarding"/> 为真时接管: 其余时候 ↑/↓ 与滚轮必须保持
+    /// "调音量"的原语义(见 OnPreviewKeyDown / OnVideoAreaMouseWheel 里的注释)。
+    /// 切档后只改"当前加速倍速"(_fastForwardTarget), 不动 _rateBeforeFastForward:
+    /// 松手要恢复的仍是按住之前那个正常倍速。
     /// </summary>
     private bool TryStepFastForwardSpeed(int direction)
     {
@@ -767,9 +742,9 @@ public partial class PlayerWindow : FluentWindow
         if (Math.Abs(next - _fastForwardTarget) > 0.001f)
         {
             _fastForwardTarget = next;
-            // ★ 2026-11-28(issue #131): 切档**当场**写回配置(内存 + 异步落盘)。
-            //   不放在 StopFastForward 收尾里写: 关窗/换片/失焦这些路径可能根本不走完整收尾,
-            //   用户"切到 3x 然后 Alt+Tab"就会白切一次。Save 是异步合并写, 滚轮连切三档也只落一次。
+            // issue #131: 切档当场写回配置(内存 + 异步落盘)。
+            // 不放在 StopFastForward 收尾里写: 关窗/换片/失焦这些路径可能根本不走完整收尾,
+            // 切到 3x 后 Alt+Tab 就会白切一次。Save 是异步合并写, 滚轮连切三档也只落一次。
             Svc.Settings.SetFastForwardRate(next);
             // 与 StartFastForward 同序: 先让弹幕时钟按新倍速落定, 再真正 SetRate
             SyncDanmakuClockRate(next);
@@ -783,10 +758,9 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
-    /// 按当前加速倍速刷新 OSD 的三行档位(2026-11-21 第二版)。
+    /// 按当前加速倍速刷新 OSD 的三行档位。
     ///
-    /// 视觉: 当前档 14px 粗体全亮; 上下两档 10px、透明度 0.35 —— 参考图那种
-    ///   "中间亮、上下淡"的轮盘感, 同时把浮层高度从 ~90px 收到 ~50px(用户反馈太高)。
+    /// 视觉: 当前档 14px 粗体全亮; 上下两档 10px、透明度 0.35 —— "中间亮、上下淡"的轮盘感。
     /// 动效: <paramref name="animate"/>=true 时对透明度做 140ms 过渡, 切档像"淡入淡出";
     ///   首次显示(hold=true)要 animate=false 直接落位, 否则会把上一次的残留透明度播一遍。
     /// </summary>
@@ -802,11 +776,10 @@ public partial class PlayerWindow : FluentWindow
         if (text == null) return;
         var active = Math.Abs(_fastForwardTarget - rate) <= 0.001f;
 
-        // ★ 字号/行高按全局字号倍率换算(2026-12-05), 但**不用 DynamicResource**:
-        //   这两个属性每次切档都会被这里整份覆盖, 资源引用会被局部值永久压掉。
-        //   这里只取"当前倍率下的数值", 所以用 UiTextScale.Scale 而不是 BindFontSize。
-        //   ★ 为什么这个 HUD 也要跟着缩放: 它是长按快进的提示, 与旁边那些浮层(音量/倍速)
-        //     属于同一套视觉语言; 只缩界面文字而让 HUD 停在 10px, 在 130% 档会显得突兀。
+        // 字号/行高按全局字号倍率换算, 但不用 DynamicResource:
+        // 这两个属性每次切档都会被这里整份覆盖, 资源引用会被局部值永久压掉。
+        // 这里只取"当前倍率下的数值", 所以用 UiTextScale.Scale 而不是 BindFontSize。
+        // HUD 属于长按快进的提示, 与旁边那些浮层(音量/倍速)同一套视觉语言, 所以要跟着缩放。
         var pct = Helpers.UiTextScale.Percent;
         text.FontSize = Helpers.UiTextScale.Scale(active ? 14 : 10, pct);
         text.FontWeight = active ? FontWeights.Bold : FontWeights.Normal;
@@ -860,9 +833,8 @@ public partial class PlayerWindow : FluentWindow
                 // 淡出期间用户又调了一次 -> ShowVolumeHint 已经重开计时器并重播淡入,
                 // 这时绝对不能把浮层藏掉(表现就是"滚轮调音量提示闪一下就不见了")
                 if (_closing || _volumeOsdTimer != null) return;
-                // ★ 摘动画 + 归位(2026-10-13 修): 原来这里是裸 Collapsed,
-                //   而 DoubleAnimation 默认 FillBehavior=Hold ⇒ Opacity 被钉死在 0,
-                //   下次滚轮时浮层虽 Visible 却整块透明 —— 提示像"消失"了一样。
+                // 摘动画 + 归位: 动画会把 Opacity 钉死在 0,
+                // 下次滚轮时浮层虽 Visible 却整块透明 —— 提示像"消失"了一样。
                 VolumeOsd.BeginAnimation(OpacityProperty, null);
                 VolumeOsd.Opacity = 1;
                 VolumeOsd.Visibility = Visibility.Collapsed;
@@ -889,10 +861,10 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 立刻收掉倍速浮层(手势被外部打断时用: 失焦 / 鼠标移出 / 换片)。
     ///
-    /// ★ 与 <see cref="ShowSpeedHint"/>(hold: false) 的区别: 不亮「已恢复」, 直接收起 ——
-    ///   打断发生时用户多半已经不在看这个窗口, 再补一次收场提示只会在切回来时变成残影。
-    /// ★ 必须"摘动画 + 归位": XAML 里 SpeedOsd 的基准 Opacity 是 0(见 ShowSpeedHint 里
-    ///   那段 FillBehavior 的说明), 只 Collapsed 会让下一次淡入整块透明。
+    /// 与 <see cref="ShowSpeedHint"/>(hold: false) 的区别: 不亮「已恢复」, 直接收起 ——
+    /// 打断发生时用户多半已经不在看这个窗口, 再补一次收场提示只会在切回来时变成残影。
+    /// 必须"摘动画 + 归位": XAML 里 SpeedOsd 的基准 Opacity 是 0(见 ShowSpeedHint 里
+    /// 那段 FillBehavior 的说明), 只 Collapsed 会让下一次淡入整块透明。
     /// </summary>
     private void HideSpeedOsd()
     {
@@ -906,7 +878,7 @@ public partial class PlayerWindow : FluentWindow
         if (SpeedOsdSelector != null) SpeedOsdSelector.Visibility = Visibility.Collapsed;
     }
 
-    // ------------------------------------------------------------ 倍速(预设 + 自定义, 2026-11-03)
+    // ------------------------------------------------------------ 倍速(预设 + 自定义)
 
     /// <summary>允许的最低/最高倍速。范围写在这里一处, 输入夹取与预设列表都引用它。</summary>
     private const float MinPlaybackRate = 0.25f;
@@ -994,9 +966,9 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 唯一的倍速应用入口(预设 / 自定义共用)。
-    /// ★ 顺序: 先让弹幕时钟按新倍速落定当前值, 再真正 SetRate ——
-    ///   反过来先 SetRate 的话, SyncDanmakuClockRate 内部那句 DanmakuClock() 会
-    ///   用**旧速率**外推(而媒体已经按新速率跑了), 那一下就是用户看到的"顿一下"。
+    /// 顺序: 先让弹幕时钟按新倍速落定当前值, 再真正 SetRate ——
+    /// 反过来先 SetRate 的话, SyncDanmakuClockRate 内部那句 DanmakuClock() 会
+    /// 用旧速率外推(而媒体已经按新速率跑了), 表现为"顿一下"。
     /// </summary>
     private void ApplyPlaybackRate(float rate, bool closePopup)
     {
@@ -1004,9 +976,9 @@ public partial class PlayerWindow : FluentWindow
         // 保留两位小数: 避免自定义输入留下 1.1499999 这种值, 显示与存储都不好看
         rate = Math.Clamp(MathF.Round(rate, 2), MinPlaybackRate, MaxPlaybackRate);
 
-        // ★★ 2026-12-15(issue #171 第 1 条): 倍速没变就**不要**再调 SetRate。
-        //   libvlc 每次 SetRate 都会丢掉整个音频输出缓冲(原生 "flushing buffers"),
-        //   停顿 0.25~0.5s —— 点当前档位/重复回车本来不该有这一下。
+        // issue #171 第 1 条: 倍速没变就不要再调 SetRate。
+        // libvlc 每次 SetRate 都会丢掉整个音频输出缓冲(原生 "flushing buffers"),
+        // 停顿 0.25~0.5s —— 点当前档位/重复回车本来不该有这一下。
         try
         {
             var currentRate = EngineRate;
@@ -1079,37 +1051,36 @@ public partial class PlayerWindow : FluentWindow
         popup.HorizontalOffset = target.ActualWidth - w;
     }
 
-    // ------------------------------------------------------------ 弹层开关: 点一下展开, 再点一下收起(2026-11-14)
+    // ------------------------------------------------------------ 弹层开关: 点一下展开, 再点一下收起
 
     /// <summary>
     /// 各弹层最近一次"被入口按钮点击收起"的时刻(Environment.TickCount64)。
     /// 判定逻辑见 <see cref="Helpers.PopupToggle"/>。
     ///
-    /// ★ 为什么用 IsOpen 的依赖属性变更回调记时刻, 而不是订阅 Closed 事件:
-    ///   本项目实测(见 <see cref="AnyPlayerPopupOpen"/> 里的探针记录)Closed 事件可能**晚于**
-    ///   IsOpen 的实际收起(视频区那次晚了 20ms)。等 Closed 记时刻的话, Click 到达时时刻可能
-    ///   还没记上, 抑制窗口就成了死代码 —— 2026-10-13 第一版正是栽在这里。
-    ///   DP 变更回调与 IsOpen 赋值**同步**触发, 不受事件先后影响。
-    /// ★ 为什么只记"光标正压在入口按钮上"的那次收起: 那才是"再点一下收起"。
-    ///   点别处/选条目/Esc 引起的收起不记 —— 否则"点别处收起后立刻点入口"会被误吞一下。
+    /// 为什么用 IsOpen 的依赖属性变更回调记时刻, 而不是订阅 Closed 事件:
+    /// Closed 事件可能晚于 IsOpen 的实际收起(视频区那次晚了 20ms), 等 Closed 记时刻的话,
+    /// Click 到达时时刻可能还没记上, 抑制窗口就成了死代码。
+    /// DP 变更回调与 IsOpen 赋值同步触发, 不受事件先后影响。
+    /// 为什么只记"光标正压在入口按钮上"的那次收起: 那才是"再点一下收起"。
+    /// 点别处/选条目/Esc 引起的收起不记 —— 否则"点别处收起后立刻点入口"会被误吞一下。
     /// </summary>
     private readonly Dictionary<Popup, long> _popupClosedTicks = new();
 
     /// <summary>
     /// 经 DependencyPropertyDescriptor.AddValueChanged 登记的 IsOpen 订阅, 关窗时逐一摘除。
-    /// ★ 必须摘: AddValueChanged 把回调挂在**进程级静态**的描述符上, 不摘的话关闭后的
-    ///   PlayerWindow 会被它一直引用、永远无法 GC(与当年 ThemeChanged 多订阅一次是同一种泄漏,
-    ///   见构造函数里的说明)。播放器是"看完就关、下次新建"的, 漏一个就永久漏一个窗口。
+    /// 必须摘: AddValueChanged 把回调挂在进程级静态的描述符上, 不摘的话关闭后的
+    /// PlayerWindow 会被它一直引用、永远无法 GC(同 ThemeChanged 多订阅一次的泄漏,
+    /// 见构造函数里的说明)。播放器是"看完就关、下次新建"的, 漏一个就永久漏一个窗口。
     /// </summary>
     private readonly List<(Popup Popup, System.ComponentModel.DependencyPropertyDescriptor Descriptor, EventHandler Handler)> _popupToggleHooks = new();
 
     /// <summary>
     /// 给一个弹层 + 它的入口按钮登记「点一下展开, 再点一下收起」(构造函数里五个弹层各调一次)。
     ///
-    /// ★ 两层防线, 覆盖 WPF 自动收起的两种时序:
-    ///   ① 按钮的 PreviewMouseLeftButtonDown 到达时弹层**还开着** → 直接收起并吞掉这一下
+    /// 两层防线, 覆盖 WPF 自动收起的两种时序:
+    ///   ① 按钮的 PreviewMouseLeftButtonDown 到达时弹层还开着 → 直接收起并吞掉这一下
     ///     (Handled ⇒ Click 不再触发)。这条路不依赖任何时间戳, 是确定性收起;
-    ///   ② WPF 在按钮收到 MouseDown **之前**就已自动收起(更常见的时序: 弹层握着鼠标捕获,
+    ///   ② WPF 在按钮收到 MouseDown 之前就已自动收起(更常见的时序: 弹层握着鼠标捕获,
     ///     外部点击先触发收起, 再把 Down 重投给按钮) → Click 照样触发,
     ///     由 <see cref="TogglePlayerPopup"/> 用收起时刻认出"这一下就是收起它的点击", 不重开。
     /// </summary>
@@ -1200,16 +1171,15 @@ public partial class PlayerWindow : FluentWindow
             foreach (var (qn, label) in _qualities)
                 QualityList.Items.Add(new ListBoxItem { Tag = qn, Content = label });
             if (actualQn > 0) _currentQn = actualQn;
-            // ★★★ 按钮上的文字必须按"**接口实际给的**档位"或"用户的偏好"来取,
-            //   **绝不能**对 _currentQn 直接调 QnToLabel(2026-10-04 修):
-            //   「默认画质 = 自动」时 _currentQn 是发给接口的请求上界(现在是 120/4K,
-            //   见 QualityPreference.HighestQn), 而 QnToLabel 只认**真实流**里的档位名。
-            //   于是本地文件/起播失败(actualQn == 0)
-            //   这些"没有实际档位可显示"的路径上, 按钮会写成一个用户根本没有的档位。
-            //   这里只显示**确实在播的那一档**: 有实际档位就说它, 没有(本地文件)就说用户的偏好,
-            //   两者都不会把"请求用的内部值"当成画质名报给用户。
-            // ★ 优先用 _qualities 里的标签: 直播的档位名来自 g_qn_desc(原画/蓝光/超清…),
-            //   与点播的 QnToLabel 不是同一套 qn; 查不到才回落到点播的映射。
+            // 按钮上的文字必须按"接口实际给的档位"或"用户的偏好"来取,
+            // 绝不能对 _currentQn 直接调 QnToLabel:
+            // 「默认画质 = 自动」时 _currentQn 是发给接口的请求上界(120/4K,
+            // 见 QualityPreference.HighestQn), 而 QnToLabel 只认真实流里的档位名。
+            // 本地文件/起播失败(actualQn == 0)这些没有实际档位可显示的路径上,
+            // 直接调会把请求用的内部值当成画质名报出来。
+            // 这里只显示确实在播的那一档: 有实际档位就说它, 没有(本地文件)就说用户的偏好。
+            // 优先用 _qualities 里的标签: 直播的档位名来自 g_qn_desc(原画/蓝光/超清…),
+            // 与点播的 QnToLabel 不是同一套 qn; 查不到才回落到点播的映射。
             string? actualLabel = null;
             foreach (var (q, l) in _qualities)
             {
@@ -1236,65 +1206,54 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
-    /// 清晰度 / 弹幕区域 / 倍速弹层是否**有任意一个开着**。
+    /// 清晰度 / 弹幕区域 / 倍速等弹层是否有任意一个开着。
     ///
-    /// ★ 为什么需要它(2026-10-13 用户报"点清晰度 → 点空白处收起 → 视频变 2 倍速"):
-    ///   这几个 Popup 是 <c>StaysOpen="False"</c>, 而 Popup 是**独立 HWND**。
-    ///   实测(探针 bd-probe-coin, 真实 Win32 鼠标点击, 时间戳):
-    ///     <code>
-    ///     12:14:38.955  VIDEO UP                ← 只有 Up, 没有 Down!
-    ///     12:14:38.975  *** POPUP CLOSED ***    ← Closed 晚 20ms
-    ///     </code>
-    ///   ⇒ 三个"当前状态"信号在 Up 到达时**全部不可用**:
-    ///     · <c>Popup.IsOpen</c> 已被 WPF 自己的收起逻辑置成 false;
-    ///     · <c>Mouse.LeftButton</c> 已回报 Released;
-    ///     · <c>Popup.Closed</c> 还没来。
-    ///   ⇒ 第一版写在 Closed 里的时间窗是**死代码**(等它记上, Up 早跑完了),
-    ///     第二版的 IsOpen 判据同样挡不住这一次 Up。
-    ///
-    ///   ★ 真正可靠的判据是**手势配对**: 关闭弹层那一次点击, 它的 Down 被弹层 HWND
-    ///     吃掉, 只有 Up 漏进视频区 —— 也就是"没有配对 Down 的 Up"。
-    ///     这种 Up 一律丢弃即可, 且**不依赖任何事件顺序**。
+    /// 为什么需要它: 这几个 Popup 是 <c>StaysOpen="False"</c>, 而 Popup 是独立 HWND。
+    /// 点空白处关闭弹层那一下, 只有 Up 漏进视频区(没有配对的 Down), 且 Up 到达时
+    /// 三个"当前状态"信号全部不可用: <c>Popup.IsOpen</c> 已被 WPF 置成 false,
+    /// <c>Mouse.LeftButton</c> 已回报 Released, <c>Popup.Closed</c> 还要晚约 20ms 才来。
+    /// 可靠判据是手势配对: 关闭弹层那一次点击的 Down 被弹层 HWND 吃掉, 只有 Up 漏进来 ——
+    /// 没有配对 Down 的 Up 一律丢弃, 不依赖任何事件顺序。
     /// </summary>
     private bool AnyPlayerPopupOpen
         => (QualityPopup != null && QualityPopup.IsOpen)
         || (DanmakuAreaPopup != null && DanmakuAreaPopup.IsOpen)
         || (SpeedPopup != null && SpeedPopup.IsOpen)
         || (SubtitlePopup != null && SubtitlePopup.IsOpen)
-        // 发弹幕输入面板(2026-12-12)同样算"浮层开着": 面板就在视频浮层里,
+        // 发弹幕输入面板同样算"浮层开着": 面板就在视频浮层里,
         // 点外部收起那一下由 OnPreviewMouseDown 吞掉; 这里兜住"漏进来的 Up"。
         || IsDanmakuSendPanelOpen
-        // 章节弹层(2026-11-21)同样算"浮层开着": 否则点弹层里的条目会被视频区当成
-        // 一次单击 → 顺手把视频暂停(见上面那段手势判定的实测记录)。
+        // 章节弹层同样算"浮层开着": 否则点弹层里的条目会被视频区当成
+        // 一次单击 → 顺手把视频暂停。
         || (ChapterPopup != null && ChapterPopup.IsOpen);
 
     /// <summary>
-    /// 视频区手势是否已经由一次 **Down** 正式起步。
+    /// 视频区手势是否已经由一次 Down 正式起步。
     ///
-    /// ★ 唯一可靠的弹层余波判据(见 <see cref="AnyPlayerPopupOpen"/> 里的实测记录):
-    ///   弹层开着时按下的那一下不算视频区手势(它属于浮层), 所以这里必须为 false;
-    ///   否则随后漏进来的 Up 会被当成一次完整的"单击", 于是**收起清晰度列表会把视频暂停**,
-    ///   更糟的是漏进来的 Down 会起长按计时器 → 500ms 后 SetRate(2.0) 无故快进。
+    /// 唯一可靠的弹层余波判据(见 <see cref="AnyPlayerPopupOpen"/> 的说明):
+    /// 弹层开着时按下的那一下不算视频区手势(它属于浮层), 所以这里必须为 false;
+    /// 否则随后漏进来的 Up 会被当成一次完整的"单击", 收起清晰度列表会把视频暂停,
+    /// 更糟的是漏进来的 Down 会起长按计时器 → 500ms 后 SetRate(2.0) 无故快进。
     /// </summary>
     private bool _videoGestureActive;
 
     /// <summary>
     /// 最近一次"点弹幕空降时间点"的时刻(<c>Environment.TickCount64</c>, -1 = 还没有)。
     ///
-    /// ★ 为什么需要(2026-12-12 探针实测): 从别的程序切回来时, 覆盖层窗口会因为这次点击
-    ///   被激活, <see cref="OnOverlayActivated"/> 的"激活点击补偿"会在按下之后才起跑;
-    ///   等它的 40ms 轮询看到左键已松开, 就补一次播放/暂停 —— 表现为
-    ///   "点了弹幕时间点, 视频跳过去又立刻暂停"。在按下里调 StopActivationClickCompensation
-    ///   只能撤掉**已经起跑**的那一份, 挡不住之后才被激活的那一份。
-    ///   因此补偿的两处入口都再看一眼这个时间窗(见 <see cref="JustHandledDanmakuSeek"/>)。
+    /// 为什么需要: 从别的程序切回来时, 覆盖层窗口会因为这次点击被激活,
+    /// <see cref="OnOverlayActivated"/> 的"激活点击补偿"会在按下之后才起跑;
+    /// 等它的 40ms 轮询看到左键已松开, 就补一次播放/暂停 —— 表现为
+    /// "点了弹幕时间点, 视频跳过去又立刻暂停"。在按下里调 StopActivationClickCompensation
+    /// 只能撤掉已经起跑的那一份, 挡不住之后才被激活的那一份。
+    /// 因此补偿的两处入口都再看一眼这个时间窗(见 <see cref="JustHandledDanmakuSeek"/>)。
     /// </summary>
     private long _danmakuSeekHandledAt = -1;
 
     /// <summary>
-    /// 视频区**右键**手势是否已由一次 Down 正式起步(右键那条线的 <see cref="_videoGestureActive"/>)。
+    /// 视频区右键手势是否已由一次 Down 正式起步(右键那条线的 <see cref="_videoGestureActive"/>)。
     ///
-    /// ★ 为什么右键要单独一份而不是复用上面那个: 两者是**并行的两条手势**,
-    ///   用户完全可能左键按着拖、中途点右键; 共用一个标记会互相把对方的"配对"抹掉。
+    /// 为什么右键要单独一份而不是复用上面那个: 两者是并行的两条手势,
+    /// 完全可能左键按着拖、中途点右键; 共用一个标记会互相把对方的"配对"抹掉。
     /// </summary>
     private bool _rightGestureActive;
 
@@ -1310,7 +1269,7 @@ public partial class PlayerWindow : FluentWindow
         if (QualityList.SelectedItem is not ListBoxItem li || li.Tag is not int qn) return;
         QualityPopup.IsOpen = false;
         if (qn == _currentQn || _switchingQuality) return;
-        // ★ 直播与点播是两条完全不同的切流路径: 直播没有 cid/进度, 也不能走 DASH 重建。
+        // 直播与点播是两条完全不同的切流路径: 直播没有 cid/进度, 也不能走 DASH 重建。
         if (_isLive)
         {
             _ = SwitchLiveQualityAsync(qn);
@@ -1321,9 +1280,8 @@ public partial class PlayerWindow : FluentWindow
 
     // ------------------------------------------------------------ 音质
 
-    // ★ 2026-11-14 用户要求: 播放器控制栏不再提供音质切换, 音轨偏好统一在「设置 → 播放」
-    //   里选(设置页本来就有这一项, 改完下次取流生效)。原来那套「按钮 + 弹层 + 重新取流」
-    //   的代码一并删掉了, 免得留下"点了没反应"或两个入口各说各话。
+    // 播放器控制栏不提供音质切换, 音轨偏好统一在「设置 → 播放」里选(改完下次取流生效),
+    // 避免出现两个入口各说各话。
 
     /// <summary>切换清晰度: 记住播放进度, 换流后自动恢复</summary>
     private async Task SwitchQualityAsync(int qn)
@@ -1354,15 +1312,15 @@ public partial class PlayerWindow : FluentWindow
             if (string.IsNullOrEmpty(url) && backups.Count > 0) url = backups[0];
             if (string.IsNullOrEmpty(url))
             {
-                // 以前这里只有一句写死的"该清晰度暂时不可用" —— 而真正的原因(大会员/付费专属 /
-                // 网络失败 / 该档无源)在 API 层就被丢掉了, 用户只能反复换档试。
+                // 优先显示 API 层给出的真实原因(大会员/付费专属 / 网络失败 / 该档无源),
+                // 不要只丢一句写死的"该清晰度暂时不可用"。
                 Svc.Toast.Show(string.IsNullOrEmpty(playErr) ? "该清晰度暂时不可用" : playErr);
                 HideLoading();
                 return;
             }
-            // ★ 菜单只增不减(2026-11-20): ≤720P 走 durl, 它的 accept_quality 只到 720P。
-            //   直接替换会把 1080P/4K 从菜单里抹掉, 用户切一次低档就再也切不回去。
-            //   合并保留本视频已经见过的全部档位, 新列表只做补充。
+            // 菜单只增不减: ≤720P 走 durl, 它的 accept_quality 只到 720P。
+            // 直接替换会把 1080P/4K 从菜单里抹掉, 切一次低档就再也切不回去。
+            // 合并保留本视频已经见过的全部档位, 新列表只做补充。
             var mergedQualities = QualityMenuPolicy.Merge(_qualities, qualities);
             _qualities.Clear();
             _qualities.AddRange(mergedQualities);
@@ -1380,16 +1338,16 @@ public partial class PlayerWindow : FluentWindow
             _lastAudioUrl = local != null ? null : audioUrl;
             // 「听视频」的音轨地址跟着新档位更新 —— 不清的话切完清晰度再进出聆听态,
             // 用的还是旧档那条音轨(可能码率不同、甚至已过期)。
-            // ★ 必须取 **audioUrl** 而不是 _lastAudioUrl: 后者在本地合流那条路上是 null
-            //   (单文件源不挂 input-slave), 而音轨本身是好的。理由同 LoadVideoAsync 里那段。
+            // 必须取 audioUrl 而不是 _lastAudioUrl: 后者在本地合流那条路上是 null
+            // (单文件源不挂 input-slave), 而音轨本身是好的。理由同 LoadVideoAsync 里那段。
             _listenAudioUrl = audioUrl;
             // 地址保鲜信息随新档位一起更新(否则会拿上一条地址的 deadline 做判断)
             RememberPlayUrlFreshness(url, backups);
-            // 必须先 Stop: LibVLC 3 里已有 input 在播时 play() 会被**直接忽略**,
-            // 不 Stop 的话新 Media 根本不会起播 —— 这就是"切换清晰度没反应"
+            // 必须先 Stop: LibVLC 3 里已有 input 在播时 play() 会被直接忽略,
+            // 不 Stop 的话新 Media 根本不会起播 —— 表现为"切换清晰度没反应"
             try { EngineStop(); } catch { }
-            // ★ 聆听态下切清晰度: 仍然只播音轨(用户此刻要的是声音, 不该突然出画面再切回去)。
-            //   没有可用音轨时退回整路播放, 至少不会什么都不播。
+            // 聆听态下切清晰度: 仍然只播音轨(不该突然出画面再切回去)。
+            // 没有可用音轨时退回整路播放, 至少不会什么都不播。
             if (_isListenMode && !string.IsNullOrEmpty(_listenAudioUrl))
                 PlayMedia(BuildMedia(_listenAudioUrl!, null));
             else
@@ -1409,11 +1367,11 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
-    /// 直播切换清晰度(2026-11-13)。
+    /// 直播切换清晰度。
     ///
-    /// ★ 与点播 <see cref="SwitchQualityAsync"/> 的区别:
+    /// 与点播 <see cref="SwitchQualityAsync"/> 的区别:
     ///   · 直播没有 cid/总时长/进度, 重新取流后直接从当前直播位置播(服务端给的就是实时流);
-    ///   · **不能停弹幕连接** —— 右侧聊天记录要连续; 只清画面上在飞的滚动弹幕(媒体时间会归零);
+    ///   · 不能停弹幕连接 —— 右侧聊天记录要连续; 只清画面上在飞的滚动弹幕(媒体时间会归零);
     ///   · 直播只有一路流(没有 DASH 音轨/合流缓存), 不碰点播那套状态。
     /// </summary>
     private async Task SwitchLiveQualityAsync(int qn)
@@ -1449,7 +1407,7 @@ public partial class PlayerWindow : FluentWindow
             // 新 input 的媒体时间从 0 开始: 在飞的弹幕时间轴对不上, 清掉(右侧聊天列表保留)。
             ResetLiveDanmakuLayer();
 
-            // ★ LibVLC 3 里已有 input 在播时 play() 会被忽略, 必须先 Stop(与点播切清晰度同款)。
+            // LibVLC 3 里已有 input 在播时 play() 会被忽略, 必须先 Stop(与点播切清晰度同款)。
             try { EngineStop(); } catch { }
             if (!PlayLiveStream(url, _liveRoomId))
             {
@@ -1470,25 +1428,25 @@ public partial class PlayerWindow : FluentWindow
         }
     }
 
-    // ------------------------------------------------------------ 浮层配色(2026-12-13)
+    // ------------------------------------------------------------ 浮层配色
 
     /// <summary>
     /// 取一支播放器浮层配色笔刷(见 Themes/Colors.*.xaml 的 PlayerChrome*)。
     ///
-    /// ★ 为什么需要它: XAML 里的颜色可以写 `DynamicResource` 自动跟随, 但**代码里算出来的**
-    ///   那几处(播放/暂停矢量图标、弹幕与字幕开关的灰态、章节刻度)拿不到动态刷新,
-    ///   只能在每次重算时现取一次。
-    /// ★ 找不到资源时退回 <paramref name="fallback"/> 而不是抛异常: 播放器是核心路径,
-    ///   宁可颜色难看一档, 也不能因为一次资源查找失败让整个窗口起不来。
+    /// 为什么需要它: XAML 里的颜色可以写 `DynamicResource` 自动跟随, 但代码里算出来的
+    /// 那几处(播放/暂停矢量图标、弹幕与字幕开关的灰态、章节刻度)拿不到动态刷新,
+    /// 只能在每次重算时现取一次。
+    /// 找不到资源时退回 <paramref name="fallback"/> 而不是抛异常: 播放器是核心路径,
+    /// 宁可颜色难看一档, 也不能因为一次资源查找失败让整个窗口起不来。
     /// </summary>
     private Brush PlayerChromeBrush(string key, Brush fallback)
         => TryFindResource(key) as Brush ?? fallback;
 
     /// <summary>
     /// 播放器浮层配色变了(设置里切了「跟随主题 / 深色 / 浅色」)。
-    /// ★ XAML 那边靠 DynamicResource 自动刷新; 这里只补**代码取色**的那几处。
-    /// ★ 章节刻度已改成"固定深色底衬 + AccentBrush 动态资源芯"(2026-12-19), 不再缓存主题笔刷;
-    ///   但重绘一遍仍无害, 且底部进度线的刻度会一起刷新。
+    /// XAML 那边靠 DynamicResource 自动刷新; 这里只补代码取色的那几处。
+    /// 章节刻度是"固定深色底衬 + AccentBrush 动态资源芯", 不缓存主题笔刷;
+    /// 但重绘一遍仍无害, 且底部进度线的刻度会一起刷新。
     /// </summary>
     private void OnPlayerChromeChanged()
     {
@@ -1496,14 +1454,14 @@ public partial class PlayerWindow : FluentWindow
         UpdatePlayButton();
         UpdateDanmakuButton();
         UpdateSubtitleButton();
-        // 顶栏那颗太阳/月亮跟着换(2026-12-16): 图标表达的是"当前播放器主题", 配色一变就得同步。
+        // 顶栏那颗太阳/月亮跟着换: 图标表达的是"当前播放器主题", 配色一变就得同步。
         UpdatePlayerThemeButton();
         RenderChapterMarks();
         // 视频区边带(letterbox)是原生 GDI 笔刷, 不会跟 DynamicResource 走, 必须显式对齐。
         ApplyVideoBackdropTint();
-        // ★ 聆听态(2026-12-13): 画布底色取的是 PlayerChromeListenSurfaceBrush, 而"强制浅色/
-        //   强制深色"会替换覆盖字典里的**笔刷实例** —— XAML 里的 DynamicResource 会自动跟上,
-        //   但代码里赋给 VideoAreaRoot.Background 的那个旧引用不会。播放键图标的颜色同理。
+        // 聆听态: 画布底色取的是 PlayerChromeListenSurfaceBrush, 而"强制浅色/强制深色"
+        // 会替换覆盖字典里的笔刷实例 —— XAML 里的 DynamicResource 会自动跟上,
+        // 但代码里赋给 VideoAreaRoot.Background 的那个旧引用不会。播放键图标的颜色同理。
         if (_isListenMode)
         {
             EnsureListenOverlayBackdropOpaque();

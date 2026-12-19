@@ -30,11 +30,9 @@ public partial class PlayerWindow : FluentWindow
 
     // ---------------------------------------- 最大化 / 还原: 视频区白块
     //
-    // ★★ 2026-11-03: 这里的"最大化/还原期间压黑视频区"整套已删除。
-    //   白块的根因是 LibVLCSharp 的 Static 宿主窗口在尺寸剧变时重绘白底,
-    //   现在由 VideoBackdropInterop.EnsureLetterboxVideoHost 在原生层治掉
-    //   (WS_CLIPCHILDREN + WM_ERASEBKGND/WM_PAINT 填近黑), 不再需要 WPF 黑布。
-    //   ★ 别再复活 ArmMaximizeCover / OnMaximizeSettle / OnSystemCommand 那一套。
+    // 白块的根因是 LibVLCSharp 的 Static 宿主窗口在尺寸剧变时重绘白底,
+    // 由 VideoBackdropInterop.EnsureLetterboxVideoHost 在原生层治掉
+    // (WS_CLIPCHILDREN + WM_ERASEBKGND/WM_PAINT 填近黑), 不需要 WPF 黑布覆盖。
 
     /// <summary>收藏状态只有这一个入口 —— 分散着改很容易出现两边显示不一致</summary>
     private void SetFavorited(bool favorited)
@@ -42,17 +40,15 @@ public partial class PlayerWindow : FluentWindow
         _isFavorited = favorited;
         UpdateActionCounts();
     }
-    // "关闭"按钮已随顶栏改版删除(2026-09-26): 关播放器统一走 Esc/鼠标侧键的 HandleBackRequest。
+    // 没有"关闭"按钮: 关播放器统一走 Esc/鼠标侧键的 HandleBackRequest。
 
     private async void OnRetryClick(object sender, RoutedEventArgs e)
     {
         FailOverlay.Visibility = Visibility.Collapsed;
-        // ★ 2026-11-14(issue #81): 卡顿放弃时, 旧 input 可能还停在"假播放"状态
-        //   (VLC 认为还在播, 实际读线程已经死了)。LibVLC 3 里**已有 input 时 play()
-        //   会被直接忽略** —— 不先 Stop 的话用户点了「重试」什么也不会发生。
-        //   ★★★ 2026-12-16(issue #185): 这里**不能**再用同步 Stop —— 用户点"重试"时,
-        //   对面往往正是那条卡死的 input, 同步 Stop 会把 UI 线程钉在 `vlc_join` 上
-        //   (点一下重试反而彻底冻住)。改走后台 + 超时(见 StopPlayerGuardedAsync)。
+        // issue #81: 卡顿放弃时, 旧 input 可能还停在"假播放"状态(VLC 认为还在播, 实际读线程已死)。
+        // LibVLC 3 里已有 input 时 play() 会被直接忽略 —— 不先 Stop 点「重试」不会有反应。
+        // issue #185: 不能用同步 Stop: 对面往往正是那条卡死的 input, 同步 Stop 会把 UI 线程
+        // 钉在 `vlc_join` 上。改走后台 + 超时(见 StopPlayerGuardedAsync)。
         if (!_isLocalPlayback)
         {
             try
@@ -90,7 +86,7 @@ public partial class PlayerWindow : FluentWindow
         UpdateCommentComposer();
         // 直播弹幕发送区同理: 登录态变化时立即刷新输入框/按钮
         UpdateLiveDanmakuComposer();
-        // 点播发弹幕入口(2026-12-12): 登录态 / 片源类型变化时一起刷新
+        // 点播发弹幕入口: 登录态 / 片源类型变化时一起刷新
         UpdateDanmakuSendComposer();
     }
 
@@ -108,12 +104,11 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 查询真实的投币状态并刷新按钮点亮态。
     ///
-    /// ★ 为什么必须单独查一次: 详情接口(view)**不给**"本人是否投过币"这个信息
-    ///   (见 <see cref="ApiClient.GetCoinCountAsync"/> 里那段实测记录), 所以换片之后
-    ///   `_isCoined` 不能继续取自详情 —— 那正是"投过币、重开视频后键还是灰的"的根因。
-    /// ★ 与 <see cref="RefreshLikeStateAsync"/> 同构: 失败时保持原状(不把已点亮的刷成灰),
-    ///   只记一笔便于排查。
-    /// ★ 只在已登录且是点播时查: 本地文件/直播没有投币这回事, 查了也是白问一次接口。
+    /// 必须单独查一次: 详情接口(view)不提供"本人是否投过币"这个信息
+    /// (见 <see cref="ApiClient.GetCoinCountAsync"/>), 换片后 `_isCoined` 不能继续取自详情,
+    /// 否则投过币的视频重开后按钮仍是灰的。
+    /// 与 <see cref="RefreshLikeStateAsync"/> 同构: 失败时保持原状(不把已点亮的刷成灰), 只记一笔便于排查。
+    /// 只在已登录且是点播时查: 本地文件/直播没有投币。
     /// </summary>
     private async Task RefreshCoinStateAsync()
     {
@@ -126,11 +121,11 @@ public partial class PlayerWindow : FluentWindow
 
     private async void OnLikeClick(object sender, RoutedEventArgs e)
     {
-        // ★ 长按已经触发三连时, 松手这一刻还会再走一次 Click —— 不能让它把刚点上的赞取消掉。
-        //   用时间戳而不是布尔标记: 长按后鼠标移出按钮再松手时 Click 根本不触发,
-        //   布尔标记会留在原地把**下一次**正常点赞吞掉(见 OnTripleButtonPreviewMouseDown)。
+        // 长按已触发三连时, 松手这一刻还会再走一次 Click —— 不能让它把刚点上的赞取消掉。
+        // 用时间戳而不是布尔标记: 长按后鼠标移出按钮再松手时 Click 根本不触发,
+        // 布尔标记会留在原地把下一次正常点赞吞掉(见 OnTripleButtonPreviewMouseDown)。
         if (_tripleComboAt != 0 && Environment.TickCount64 - _tripleComboAt < 1500) return;
-        // ★ 长按中途松手(超过点击阈值、但没到 2 秒): 只取消长按, 不点赞。
+        // 长按中途松手(超过点击阈值、但没到 2 秒): 只取消长按, 不点赞。
         if (ConsumeLikePressCancel()) return;
         if (!Svc.Session.HasLogin) { Svc.Toast.Show("点赞需要先登录"); return; }
         if (string.IsNullOrEmpty(_currentBvid)) return;
@@ -149,9 +144,8 @@ public partial class PlayerWindow : FluentWindow
         }
         else
         {
-            // ★ 风控提示已经是一整句可照做的指引(见 ApiClient.FriendlyRiskMessage),
-            //   再套一层"操作失败: "只会把话拉长、把重点埋掉。这里按前缀判断, 只在
-            //   普通错误上加动作名。
+            // 风控提示已经是一整句可照做的指引(见 ApiClient.FriendlyRiskMessage),
+            // 再套一层"操作失败: "只会把话拉长、把重点埋掉。按前缀判断, 只在普通错误上加动作名。
             var m = err ?? "未知错误";
             Svc.Toast.Show(m.StartsWith("B 站风控", StringComparison.Ordinal)
                 ? m : "操作失败: " + m);
@@ -162,8 +156,8 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 长按总时长(ms): 按住满 2 秒触发三连。
-    /// ★ 分两段(2026-11-12 用户要求, 与 B 站实测一致):
-    ///   前 <see cref="LikeConfirmMs"/> 只用于**确认长按意图**(不显示任何动画),
+    /// 分两段(与 B 站行为一致):
+    ///   前 <see cref="LikeConfirmMs"/> 只用于确认长按意图(不显示任何动画),
     ///   确认之后才进入 <see cref="LikeProgressMs"/> 的进度环动画, 扫满才触发三连。
     /// </summary>
     private const int LikeLongPressMs = 2000;
@@ -175,12 +169,11 @@ public partial class PlayerWindow : FluentWindow
     private const int LikeProgressMs = LikeLongPressMs - LikeConfirmMs;
 
     /// <summary>
-    /// 超过这个按住时长再松手, 就按"长按取消"处理, **不再点赞**。
-    /// ★ 用户按下看到进度环起来, 中途(比如 1 秒)松手只是想放弃这次三连 ——
-    ///   以前这条路径会走按钮的 Click 变成点赞, 用户反馈"取消长按反而点了个赞"。
-    /// ★ 必须与 <see cref="LikeConfirmMs"/> 对齐: 确认期(0.5 秒)内根本没有可见反馈,
-    ///   若在这里设更小的阈值(原 300ms), 按住 300~500ms 松手会变成"环没出现、赞也没点上"
-    ///   的无声死区。取消区 = 进度环可见区, 用户看到的和代码判定的一致。
+    /// 超过这个按住时长再松手, 就按"长按取消"处理, 不再点赞。
+    /// 按下看到进度环起来后中途松手只是想放弃这次三连, 不能走按钮的 Click 变成点赞。
+    /// 必须与 <see cref="LikeConfirmMs"/> 对齐: 确认期(0.5 秒)内没有可见反馈,
+    /// 若阈值更小, 按住 300~500ms 松手会变成"环没出现、赞也没点上"的无声死区。
+    /// 取消区 = 进度环可见区, 看到的和代码判定的一致。
     /// </summary>
     private const int LikeClickMaxMs = LikeConfirmMs;
 
@@ -199,8 +192,8 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 最近一次"长按取消"的时刻(TickCount64); 0 = 没有待消费的取消。
     /// 只用来吞掉长按松手后紧跟的那一次 Click, 语义同 <see cref="_tripleComboAt"/>。
-    /// ★ 用时间戳而不是布尔标记: 按住后**移出按钮**再松手时 Click 根本不触发,
-    ///   布尔标记会永久留在原地, 把下一次键盘 L 点赞也吞掉(实测会"点赞没反应")。
+    /// 用时间戳而不是布尔标记: 按住后移出按钮再松手时 Click 根本不触发,
+    /// 布尔标记会永久留在原地, 把下一次键盘 L 点赞也吞掉。
     /// </summary>
     private long _likePressCancelAt;
 
@@ -212,13 +205,13 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 长按点赞按钮: 按住满 <see cref="LikeLongPressMs"/> 触发三连。
-    /// 分两段(2026-11-12 用户要求, 与 B 站实测一致):
-    ///   前 <see cref="LikeConfirmMs"/> **静默确认**(不显示任何动画);
+    /// 分两段(与 B 站行为一致):
+    ///   前 <see cref="LikeConfirmMs"/> 静默确认(不显示任何动画);
     ///   确认之后进度环才从 0 扫到满(<see cref="LikeProgressMs"/>), 扫满触发三连。
     /// 中途(超过 <see cref="LikeClickMaxMs"/>)松手 = 取消长按, 不触发按钮的 Click。
     ///
-    /// ★ 为什么用 Preview 事件: Button 会在 MouseLeftButtonDown 里捕获鼠标, 普通事件虽然
-    ///   也能收到, 但 Preview 一定先到, 不会因为模板/内部元素把事件标记处理掉而漏掉按下。
+    /// 为什么用 Preview 事件: Button 会在 MouseLeftButtonDown 里捕获鼠标, Preview 一定先到,
+    /// 不会因为模板/内部元素把事件标记处理掉而漏掉按下。
     /// </summary>
     private void OnTripleButtonPreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
@@ -237,9 +230,9 @@ public partial class PlayerWindow : FluentWindow
 
     private void OnTripleButtonPreviewMouseUp(object sender, MouseButtonEventArgs e)
     {
-        // ★ 按住不到 LikeClickMaxMs 才算"点击"; 超过一律按"取消长按"处理。
-        //   Click 在 Up 之后才触发, 所以这里先落时间戳, 各按钮的 Click 再取走它。
-        //   (Click 没触发时时间戳会自行过期, 见 ConsumeLikePressCancel)
+        // 按住不到 LikeClickMaxMs 才算"点击"; 超过一律按"取消长按"处理。
+        // Click 在 Up 之后才触发, 所以这里先落时间戳, 各按钮的 Click 再取走它。
+        // (Click 没触发时时间戳会自行过期, 见 ConsumeLikePressCancel)
         if (_likeDownTick != 0 && Environment.TickCount64 - _likeDownTick >= LikeClickMaxMs)
             _likePressCancelAt = Environment.TickCount64;
         CancelLikePressProgress();
@@ -247,9 +240,9 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 取走"这一次松手属于长按取消"的标记 —— 只对紧随其后的那一次 Click 生效。
-    /// ★ 时间窗 1 秒: Click 是同步跟在 MouseUp 后面的, 留足余量即可;
-    ///   超时说明那次 Click 根本没发生(鼠标移出了按钮), 标记必须自行作废,
-    ///   否则会吞掉下一次正常点赞(例如键盘 L)。
+    /// 时间窗 1 秒: Click 是同步跟在 MouseUp 后面的, 留足余量即可;
+    /// 超时说明那次 Click 根本没发生(鼠标移出了按钮), 标记必须自行作废,
+    /// 否则会吞掉下一次正常点赞(例如键盘 L)。
     /// </summary>
     private bool ConsumeLikePressCancel()
     {
@@ -287,22 +280,22 @@ public partial class PlayerWindow : FluentWindow
     // ------------------------------------------------------------ 三连演出(约 1.8s)
 
     /// <summary>
-    /// 一键三连的演出序列, 总时长约 1.8 秒(与用户实测的"动画约 1.5~2 秒"对齐):
+    /// 一键三连的演出序列, 总时长约 1.8 秒:
     ///   0ms     进度条满格 + 脉冲一次(亮 → 暗 → 亮)
     ///   350ms   进度条转投币金
     ///   700ms   进度条转收藏蓝
     ///   1050ms  「一键三连」徽章缩放浮现
     ///   1650ms  徽章淡出 + 进度条淡出
     ///
-    /// ★ 演出与真实请求**并行**: 按钮点亮仍由 RunTripleComboAsync 的成功结果驱动,
-    ///   所以失败时不会出现"动画说成功、按钮却没亮"的假象 —— 动画只负责节奏, 状态以接口为准。
+    /// 演出与真实请求并行: 按钮点亮仍由 RunTripleComboAsync 的成功结果驱动,
+    /// 失败时不会出现"动画说成功、按钮却没亮"的假象 —— 动画只负责节奏, 状态以接口为准。
     /// </summary>
     private async Task PlayTripleComboShowAsync()
     {
         if (_likePressAdorner == null) return;
-        // ★ 三连演出时**三个按钮依次弹跳** + 进度环换色:
-        //   0ms 点赞红弹跳 → 350ms 投币金弹跳 → 700ms 收藏蓝弹跳 ——
-        //   这是"三连时三个按钮都播放动画"的实现(而不是给投币/收藏各自加长按入口)。
+        // 三连演出时三个按钮依次弹跳 + 进度环换色:
+        // 0ms 点赞红弹跳 → 350ms 投币金弹跳 → 700ms 收藏蓝弹跳 ——
+        // 这是"三连时三个按钮都播放动画"的实现(而不是给投币/收藏各自加长按入口)。
         SetLikePressProgressColor(ActionLikeColor);
         PulseLikePressProgress();
         // 整个按钮弹一下(1 → 1.08 → 1), 比只弹图标盒明显得多, 三个按钮各弹一次
@@ -387,8 +380,8 @@ public partial class PlayerWindow : FluentWindow
     /// 开始长按: 先进入 <see cref="LikeConfirmMs"/> 的静默确认阶段(**不显示任何动画**),
     /// 确认后才由 <see cref="OnLikePressProgressTick"/> 显示进度环并扫满。
     ///
-    /// ★ 环用 Adorner 画(见 PressRingAdorner): 不参与按钮布局, 画到按钮边界上也不会把按钮撑大。
-    /// ★ 逐帧算而不是 DoubleAnimation: 松手/移出时要能**立即**停住。
+    /// 环用 Adorner 画(见 PressRingAdorner): 不参与按钮布局, 画到按钮边界上也不会把按钮撑大。
+    /// 逐帧算而不是 DoubleAnimation: 松手/移出时要能立即停住。
     /// </summary>
     private void StartLikePressProgress()
     {
@@ -463,7 +456,7 @@ public partial class PlayerWindow : FluentWindow
                 var brush = new SolidColorBrush(accent);
                 if (brush.CanFreeze) brush.Freeze();
                 _likePressAdorner.Stroke = brush;
-                // ★ 必须先清掉淡出动画: HoldEnd 会把 Opacity 钉在 0(见 StartLikePressProgress)
+                // 必须先清掉淡出动画: HoldEnd 会把 Opacity 钉在 0(见 StartLikePressProgress)
                 _likePressAdorner.BeginAnimation(UIElement.OpacityProperty, null);
                 _likePressAdorner.Opacity = 0.95;
             }
@@ -572,12 +565,12 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 一键三连: 点赞 + 投币 2 枚 + 收藏到默认收藏夹。
     ///
-    /// ★ 每一步都先看本地状态: 已赞/已投币/已收藏就跳过, 三项都完成时直接提示"已经三连过了"，
-    ///   不白发请求、也不重复投币(投币**不可撤销**)。
-    /// ★ 收藏目标: 优先"已经收录了本视频"的夹(说明服务端已有状态, 只同步本地),
-    ///   否则找标题含「默认」的夹, 再否则用列表第一个 —— 与网页端"一键收藏到默认夹"一致。
-    /// ★ 任何一步失败都不中断后面两步: 三连是三个独立动作, 能完成几个算几个, 最后用一条
-    ///   提示把第一个失败原因带出来(风控文案已经由 ApiClient 翻译成可照做的指引)。
+    /// 每一步都先看本地状态: 已赞/已投币/已收藏就跳过, 三项都完成时直接提示"已经三连过了",
+    /// 不白发请求、也不重复投币(投币不可撤销)。
+    /// 收藏目标: 优先"已经收录了本视频"的夹(说明服务端已有状态, 只同步本地),
+    /// 否则找标题含「默认」的夹, 再否则用列表第一个 —— 与网页端"一键收藏到默认夹"一致。
+    /// 任何一步失败都不中断后面两步: 三连是三个独立动作, 能完成几个算几个, 最后用一条
+    /// 提示把第一个失败原因带出来(风控文案已经由 ApiClient 翻译成可照做的指引)。
     /// </summary>
     private async Task RunTripleComboAsync()
     {
@@ -618,8 +611,8 @@ public partial class PlayerWindow : FluentWindow
             {
                 var coinCount = 2;
                 var (ok, err) = await Svc.Api.CoinVideoAsync(_aid, 2, _currentBvid);
-                // ★ 有些稿件(活动稿/特殊稿)只允许投 1 枚, 服务端回 "非法的投币数量";
-                //   三连的语义是"投币", 枚数不是重点 —— 降级到 1 枚再试一次, 成功就照常继续。
+                // 有些稿件(活动稿/特殊稿)只允许投 1 枚, 服务端回 "非法的投币数量";
+                // 三连的语义是"投币", 枚数不是重点 —— 降级到 1 枚再试一次, 成功就照常继续。
                 if (!ok && err != null && err.Contains("数量", StringComparison.Ordinal))
                 {
                     coinCount = 1;
@@ -680,12 +673,10 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 投币按钮: 弹出数量选择对话框(形态照 B 站官方那个投币弹窗, 见 <see cref="CoinWindow"/>)。
     ///
-    /// ★ 为什么要有"选数量"这一步: 投币**不可撤销**, 而单视频上限是 2 枚 —— 原来写死投 1 枚,
-    ///   想投 2 枚的用户只能去官方端补。
-    /// ★ 用模态窗而不是 Popup: 播放器视频区有单击暂停 / 双击全屏手势, Popup 的"点外部关闭"
-    ///   会把那一次点击漏进视频区(与收藏夹选择窗同一个理由)。
-    /// ★ 已投过就不再弹: 投币没有"取消"语义, 让用户进到对话框里再撞服务端的"超过投币上限"
-    ///   只会白跑一趟。
+    /// 为什么要有"选数量"这一步: 投币不可撤销, 而单视频上限是 2 枚, 固定投 1 枚会让想投 2 枚的人无从选择。
+    /// 用模态窗而不是 Popup: 播放器视频区有单击暂停 / 双击全屏手势, Popup 的"点外部关闭"
+    /// 会把那一次点击漏进视频区(与收藏夹选择窗同一个理由)。
+    /// 已投过就不再弹: 投币没有"取消"语义, 进到对话框再撞服务端的"超过投币上限"只会白跑一趟。
     /// </summary>
     private void OnCoinClick(object sender, RoutedEventArgs e)
     {
@@ -733,19 +724,18 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
-    /// 操作栏的"图标 + 数量/文字"刷新。**唯一决定这六个按钮颜色与图标形态的地方。**
+    /// 操作栏的"图标 + 数量/文字"刷新。唯一决定这六个按钮颜色与图标形态的地方。
     ///
-    /// 2026-10-06 按设计稿「播放页_v4」重构, 规则:
-    ///   · **未激活一律是灰**(TextSecondaryBrush), 颜色只在用户动过之后才出现;
-    ///   · 每个动作有**固定色相**, 不跟主题强调色走(红=情绪 / 金=货币 / 蓝=收进我的库 / 绿=拿走)。
-    ///     用户把主题色改成绿时, "点赞"跟着变绿会立刻毁掉这套分工 —— 所以色值写死在这里。
-    ///   · 数字与文字 TextBlock 的前景**必须显式绑**到按钮 Foreground: 全局隐式 TextBlock 样式
-    ///     带 Foreground setter(优先级高于继承), 不绑的话变色的只有图标(项目里反复踩的坑)。
-    ///   · 「稍后再看」的两层文字在这里一处切换 —— 散在触发器里改必然出现
-    ///     "图标点亮了文字没换"这种半状态(2026-10-06 改回两行布局时恢复)。
+    /// 规则(设计稿「播放页_v4」):
+    ///   · 未激活一律是灰(TextSecondaryBrush), 颜色只在动过之后才出现;
+    ///   · 每个动作有固定色相, 不跟主题强调色走(红=情绪 / 金=货币 / 蓝=收进我的库 / 绿=拿走),
+    ///     所以色值写死在这里。
+    ///   · 数字与文字 TextBlock 的前景必须显式绑到按钮 Foreground: 全局隐式 TextBlock 样式
+    ///     带 Foreground setter(优先级高于继承), 不绑的话变色的只有图标。
+    ///   · 「稍后再看」的两层文字在这里一处切换 —— 散在触发器里改会出现"图标点亮了文字没换"的半状态。
     /// </summary>
     /// <summary>
-    /// 操作栏单行 / 3×2 回退(2026-12-19 重排): 只按全局字号档位切换,
+    /// 操作栏单行 / 3×2 回退: 只按全局字号档位切换,
     /// 不按单个视频的计数长度换行 —— 同一档位下六颗按钮的位置永远稳定。
     /// </summary>
     private void ApplyActionBarLayout()
@@ -776,17 +766,16 @@ public partial class PlayerWindow : FluentWindow
         ApplyActionVisual(BtnFavorite, _isFavorited, ActionSaveColor);
         ApplyActionVisual(BtnWatchLater, _isInWatchLater, ActionSaveColor);
         // 「稍后再看」的两层文字随点亮态互换(稍后再看 ↔ 已添加)。
-        // ★ 宽度由 XAML 里的双层叠放兜住(两层叠在同一格, 宽度取最大值), 切换只做透明度过渡,
-        //   所以整排按钮不会被推着走 —— 两行布局下这套是必需的(2026-10-06 改回两行时恢复)。
+        // 宽度由 XAML 里的双层叠放兜住(两层叠在同一格, 宽度取最大值), 切换只做透明度过渡,
+        // 所以整排按钮不会被推着走 —— 两行布局下这套是必需的。
         if (LaterLabelOff != null)
         {
             LaterLabelOff.Opacity = _isInWatchLater ? 0 : 1;
             LaterLabelOn.Opacity = _isInWatchLater ? 1 : 0;
         }
         // 未点过的三个按钮也要走一次: 换片后要把上一次残留的色相清回灰。
-        // ★ 下载的绿色终态由 _cacheDownloaded 决定(它只在换片时复位, 见 ResetForNewMedia)——
-        //   不能在这里无条件刷成灰: 本方法会被点赞/收藏等**同一片内**的操作反复调用,
-        //   那样用户一下载完、随手点个赞, 绿色就没了。
+        // 下载的绿色终态由 _cacheDownloaded 决定(它只在换片时复位, 见 ResetForNewMedia)——
+        // 不能在这里无条件刷成灰: 本方法会被点赞/收藏等同一片内的操作反复调用, 否则一下载完绿色就没了。
         ApplyActionVisual(BtnCoin, _isCoined, ActionCoinColor);
         ApplyActionVisual(BtnShare, false, ActionNeutralColor);
         ApplyActionVisual(BtnCache, _cacheDownloaded, ActionDownloadColor);
@@ -816,9 +805,9 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 把一个操作按钮刷成"点亮(用该动作的色相)"或"未点亮(灰)"。
     ///
-    /// ★ 这里**直接操作控件**而不是靠 Style 触发器: hover 预览(.v4)需要在鼠标悬停时
-    ///   临时借用色相, 而"取消点赞后鼠标还悬停着 → 按钮当场又变红"这个坑(v4 稿第 04 节)
-    ///   要求"取消后短暂锁住 hover"。这套时序逃不出代码, 所以统一放在这里。
+    /// 这里直接操作控件而不是靠 Style 触发器: hover 预览(.v4)需要在鼠标悬停时临时借用色相,
+    /// 而"取消点赞后鼠标还悬停着 → 按钮当场又变红"要求"取消后短暂锁住 hover",
+    /// 这套时序逃不出代码, 所以统一放在这里。
     /// </summary>
     private void ApplyActionVisual(Button? btn, bool on, Color? accent)
     {
@@ -827,8 +816,8 @@ public partial class PlayerWindow : FluentWindow
         {
             var own = new SolidColorBrush(accent.Value);
             // 冻结笔刷: 这个色相是常量, 冻结后 WPF 渲染时可以少走一次可变检查。
-            // ★ 只冻结**自己新建**的这一个(2026-11-08): 主题笔刷是共享的可变实例,
-            //   冻结它会让后续换肤的 ColorAnimation 直接抛异常(实测 TextSecondaryBrush 被冻死)。
+            // 只冻结自己新建的这一个: 主题笔刷是共享的可变实例,
+            // 冻结它会让后续换肤的 ColorAnimation 直接抛异常(TextSecondaryBrush 曾被冻死)。
             if (own.CanFreeze) own.Freeze();
             btn.Foreground = own;
         }
@@ -853,8 +842,8 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 这个按钮有没有"hover 预览"。
-    /// ★ 下载(和分享)没有: 下载的结果是**一次性**的, 鼠标扫过去就预先把按钮染绿等于
-    ///   谎报"已经下载好了"。设计稿 v4 里 .act.dl 也刻意没有 hover 预览。
+    /// 下载(和分享)没有: 下载的结果是一次性的, 鼠标扫过去就预先把按钮染绿等于
+    /// 谎报"已经下载好了"。设计稿 v4 里 .act.dl 也刻意没有 hover 预览。
     /// </summary>
     private bool HasHoverPreview(Button btn)
         => !ReferenceEquals(btn, BtnCache) && !ReferenceEquals(btn, BtnShare);
@@ -875,10 +864,9 @@ public partial class PlayerWindow : FluentWindow
     /// 操作按钮的 hover 预览(设计稿 v4 第 03 节): 鼠标上来先把该动作的色相透出来,
     /// 让用户"不用点就知道点了会怎样"; 底色由模板的 DataTrigger 负责(同色相浅底)。
     ///
-    /// ★ 已在点亮态的按钮不需要预览 —— 它本来就是那个颜色, 变过去等于没变。
-    /// ★★ 取消后 750ms 内不预览(hover 锁, 见 _actionHoverLockUntil): 取消的那一刻鼠标
-    ///    必然还停在这个按钮上, 不给锁的话按钮会当场又变回红色, 用户以为自己没取消成功,
-    ///    于是再点一次(这就是设计稿里 v3 的那个隐藏 bug)。
+    /// 已在点亮态的按钮不需要预览 —— 它本来就是那个颜色, 变过去等于没变。
+    /// 取消后 750ms 内不预览(hover 锁, 见 _actionHoverLockUntil): 取消的那一刻鼠标
+    /// 必然还停在这个按钮上, 不给锁的话按钮会当场又变回红色, 看起来像没取消成功而再点一次。
     /// </summary>
     private void OnActionButtonHover(object sender, MouseEventArgs e)
     {
@@ -908,18 +896,17 @@ public partial class PlayerWindow : FluentWindow
     /// 作用在图标盒子上而不是内部 Path: Path 自身没有 ScaleTransform, 直接缩放会和
     /// 别的动画/布局打架; 图标盒子是纯容器, 缩放它最干净。
     ///
-    /// ★★★ 每次都必须**新建** ScaleTransform, 不能复用现有的那一个。
-    ///   原因见 XAML 里 ActionIconBox 的注释: 样式 Setter 里的 Freezable 会被 WPF **冻结**,
-    ///   对冻结对象 BeginAnimation 会直接抛
-    ///     "无法在 System.Windows.Media.ScaleTransform 上激活 ScaleX 属性, 因为该对象已密封或已冻结"
-    ///   —— 用户看到的就是"点一下点赞就弹错误框"(2026-10-06 实测踩到)。
-    ///   新建一个 ScaleTransform 的开销可以忽略(一次点击一次), 而它从根上避开了冻不冻的问题。
+    /// 每次都必须新建 ScaleTransform, 不能复用现有的那一个。
+    /// 原因见 XAML 里 ActionIconBox 的注释: 样式 Setter 里的 Freezable 会被 WPF 冻结,
+    /// 对冻结对象 BeginAnimation 会直接抛
+    ///   "无法在 System.Windows.Media.ScaleTransform 上激活 ScaleX 属性, 因为该对象已密封或已冻结"
+    /// —— 表现为"点一下点赞就弹错误框"。新建开销可以忽略, 从根上避开了冻不冻的问题。
     /// </summary>
     /// <summary>
     /// 整个按钮弹一下(1 → 1.08 → 1, 360ms)。
-    /// ★ 三连演出要求"三个按钮都播放动画": 只弹图标盒(PlayActionPop)幅度太小, 远看几乎察觉不到;
-    ///   缩放整个按钮更明显, 而且 RenderTransform 不参与布局, 不会把旁边的按钮挤走。
-    /// ★ 每次都新建 ScaleTransform(与 PlayActionPop 同一个理由: 样式里的 Freezable 可能被冻结)。
+    /// 三连演出要求"三个按钮都播放动画": 只弹图标盒(PlayActionPop)幅度太小, 远看几乎察觉不到;
+    /// 缩放整个按钮更明显, 而且 RenderTransform 不参与布局, 不会把旁边的按钮挤走。
+    /// 每次都新建 ScaleTransform(与 PlayActionPop 同一个理由: 样式里的 Freezable 可能被冻结)。
     /// </summary>
     private void PlayButtonPop(Button? btn)
     {
@@ -943,9 +930,9 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 给按钮闪一圈自己的色环(完整圆角描边, 450ms 淡出后自动摘掉)。
-    /// ★ 三连演出里点赞本身已经有一圈进度环; 投币/收藏没有, 只靠弹跳几乎看不出动画,
-    ///   所以给它们各补一圈同色相的闪光, 让"三个按钮都在播放动画"一眼可见。
-    /// ★ 每次新建 Adorner, 动画结束后从 AdornerLayer 摘掉(短生命周期, 不会越挂越多)。
+    /// 三连演出里点赞本身已经有一圈进度环; 投币/收藏没有, 只靠弹跳几乎看不出动画,
+    /// 所以给它们各补一圈同色相的闪光, 让"三个按钮都在播放动画"一眼可见。
+    /// 每次新建 Adorner, 动画结束后从 AdornerLayer 摘掉(短生命周期, 不会越挂越多)。
     /// </summary>
     private void FlashButtonRing(Button? btn, Color color)
     {

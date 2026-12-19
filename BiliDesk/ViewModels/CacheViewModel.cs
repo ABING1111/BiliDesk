@@ -21,10 +21,8 @@ namespace BiliDesk.ViewModels;
 /// 下完即可离线播放。再做一份私有缓存等于同一份文件存两遍, 既费磁盘又容易两边不同步。
 /// 所以这一页的职责就是"看见 + 播 + 删": 列目录、在应用内播放、打开所在位置、删除、看总占用。
 ///
-/// ★ 2026-12-04 改版:
-///   · 每一条已下载文件显示**封面**(来自 <see cref="DownloadedVideoStore"/> 的下载记录);
-///   · 顶部新增「正在下载」区, 数据来自 <see cref="DownloadProgressService"/>;
-///   · 正在下载的任务可以「中断下载」。
+/// 每一条已下载文件显示封面(来自 <see cref="DownloadedVideoStore"/> 的下载记录);
+/// 顶部有「正在下载」区(数据来自 <see cref="DownloadProgressService"/>), 任务可以中断/暂停/继续。
 /// </summary>
 public class CacheViewModel : ObservableObject
 {
@@ -33,7 +31,7 @@ public class CacheViewModel : ObservableObject
     /// <summary>正在下载的任务(新的在前)。</summary>
     public ObservableCollection<ActiveDownloadItem> ActiveDownloads { get; } = new();
 
-    /// <summary>已暂停/失败的下载任务(2026-12-13): 只有断点, 文件还没落定。</summary>
+    /// <summary>已暂停/失败的下载任务: 只有断点, 文件还没落定。</summary>
     public ObservableCollection<CacheEntry> PausedDownloads { get; } = new();
 
     private bool _loading;
@@ -75,9 +73,9 @@ public class CacheViewModel : ObservableObject
                              ActiveDownloads.Count == 0 && PausedDownloads.Count == 0;
 
     /// <summary>
-    /// 首屏骨架(2026-12-13): 正在扫描目录、而且一个已完成文件都没有。
-    /// ★ 判据直接用 <see cref="SkeletonPolicy.ShouldShow"/> —— 与其它页面同一份逻辑,
-    ///   "刷新时旧列表还在就别遮"这条在这里同样成立(重扫目录时旧条目会先留着)。
+    /// 首屏骨架: 正在扫描目录、而且一个已完成文件都没有。
+    /// 判据直接用 <see cref="SkeletonPolicy.ShouldShow"/> —— 与其它页面同一份逻辑,
+    /// "刷新时旧列表还在就别遮"在这里同样成立(重扫目录时旧条目会先留着)。
     /// </summary>
     public bool ShowSkeleton => SkeletonPolicy.ShouldShow(Loading, Items.Count);
 
@@ -94,8 +92,8 @@ public class CacheViewModel : ObservableObject
 
     /// <summary>缓存目录的实际路径(直接显示出来, 用户点"打开文件夹"之前就知道文件在哪)。
     /// 名字不能叫 Directory —— 会和 System.IO.Directory 撞名, 同文件里调用静态方法就会报 CS0120。
-    /// ★ 只读计算属性不会自己通知: 页面实例是长期缓存的, 绑定求值一次就把旧路径记死了,
-    ///   所以设置里改下载位置后必须由 <see cref="OnDownloadDirChanged"/> 显式抛 PropertyChanged。</summary>
+    /// 只读计算属性不会自己通知: 页面实例是长期缓存的, 绑定求值一次就把旧路径记死了,
+    /// 所以设置里改下载位置后必须由 <see cref="OnDownloadDirChanged"/> 显式抛 PropertyChanged。</summary>
     public string CacheDirectory => AppPaths.DownloadDir;
 
     public ICommand RefreshCommand { get; }
@@ -114,7 +112,7 @@ public class CacheViewModel : ObservableObject
 
     public CacheViewModel()
     {
-        // 骨架(2026-12-13): 扫描完把条目填进来时, Loading 可能已经先置回 false,
+        // 骨架: 扫描完把条目填进来时, Loading 可能已经先置回 false,
         // 只靠 Loading 的通知会漏掉"数据刚到位"这一拍 ⇒ 集合变化也要重算一次。
         Items.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowSkeleton));
 
@@ -133,7 +131,7 @@ public class CacheViewModel : ObservableObject
         Svc.Settings.DownloadDirChanged += OnDownloadDirChanged;
 
         // 下载任务变化: 只在"有任务"或"刚有任务结束"时刷新。
-        // ★ 订阅本身不摘: VM 与主窗口同生命周期, 摘了反而会在切页后漏掉任务。
+        // 订阅本身不摘: VM 与主窗口同生命周期, 摘了反而会在切页后漏掉任务。
         SubscribeProgress();
     }
 
@@ -209,8 +207,8 @@ public class CacheViewModel : ObservableObject
         RaiseEmpty();
 
         // 3) 有任务结束 = 磁盘上可能多了一个成品文件: 稍等一下再重扫目录。
-        //    ★ 不能立刻扫: 下载器是先 Dispose 任务、再 File.Move/写记录,
-        //      这里如果抢在前面, 会扫到一个"还不存在"的目录状态。
+        //    不能立刻扫: 下载器是先 Dispose 任务、再 File.Move/写记录,
+        //    这里如果抢在前面, 会扫到一个"还不存在"的目录状态。
         if (removedAny) QueueReloadAfterDownload();
     }
 
@@ -262,7 +260,7 @@ public class CacheViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 暂停(2026-12-13): 与中断不同, **保留断点**, 稍后可在离线页「继续」。
+    /// 暂停: 与中断不同, 保留断点, 稍后可在离线页「继续」。
     /// </summary>
     private void PauseDownload(ActiveDownloadItem item)
     {
@@ -362,7 +360,7 @@ public class CacheViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 把队列里"已暂停/失败"的任务列出来(2026-12-13)。
+    /// 把队列里"已暂停/失败"的任务列出来。
     /// 它们只有 .part 断点, 不会出现在已完成文件列表里, 所以单独一块, 带「继续」入口。
     /// </summary>
     private void SyncPausedDownloads()
@@ -446,8 +444,8 @@ public class CacheViewModel : ObservableObject
                     Bytes = f.Length,
                     SizeText = FormatSize(f.Length),
                     TimeText = f.LastWriteTime.ToString("yyyy-MM-dd HH:mm"),
-                    // ★ 封面用下载记录里的**远端地址**: CoverLoader 只认 http(s),
-                    //   本地 sidecar 路径贴上去会走网络下载而失败。
+                    // 封面用下载记录里的远端地址: CoverLoader 只认 http(s),
+                    // 本地 sidecar 路径贴上去会走网络下载而失败。
                     Cover = meta?.Cover ?? "",
                     QualityText = meta?.QualityLabel ?? "",
                     AudioText = meta?.AudioLabel ?? "",
@@ -478,7 +476,7 @@ public class CacheViewModel : ObservableObject
             _ = LoadAsync();
             return;
         }
-        // 走播放器窗口的本地播放分支(不查接口), 并带上随包弹幕/字幕/分轨音轨(2026-12-13)
+        // 走播放器窗口的本地播放分支(不查接口), 并带上随包弹幕/字幕/分轨音轨
         Svc.Player.PlayDownloadedFile(entry.FilePath, entry.Name);
     }
 
@@ -501,7 +499,7 @@ public class CacheViewModel : ObservableObject
         }
 
         // 文件没了, 对应的封面记录也一并清掉(否则 downloads.json 会越积越多),
-        // 并顺手清理随包弹幕/字幕/封面与分轨音轨(2026-12-13)
+        // 并顺手清理随包弹幕/字幕/封面与分轨音轨
         Svc.DownloadedVideos.DeleteSidecars(entry.FilePath);
         Svc.DownloadedVideos.Remove(entry.FilePath);
         if (!string.IsNullOrEmpty(entry.TaskId)) DownloadQueueStore.Instance.Remove(entry.TaskId);

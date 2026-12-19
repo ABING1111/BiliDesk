@@ -8,43 +8,26 @@ using System.Windows.Documents;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// 全局「字号 / 行距」缩放(2026-12-05 新增)。
+/// 全局「字号 / 行距」缩放。
 ///
-/// ## 它和 UiScale(软件缩放) 的区别 —— 最容易搞混的一点, 先读这段
-///   · <see cref="UiScale"/>  = **整窗按比例放大**(LayoutTransform): 字、控件、间距、图片一起变大,
-///     可见内容变少。它解决的是"整体太小", 对"字挤在一起、读着累"无能为力 ——
-///     因为字号与行距的**比例**没变。
-///   · 本类 = **只放大文字本身**(字号 + 行距按同一倍率放大), 控件与间距不动。
-///     它解决的是"可读性": 字更大、行更松, 一屏能放下的条目数几乎不变。
-///   两个设置**互不干扰、可以叠加**: 系统 125% + 软件缩放 110% + 字号 120% 是合法组合。
+/// 与 <see cref="UiScale"/>(整窗按比例放大, 字、控件、间距、图片一起变大)不同,
+/// 本类只放大文字本身(字号 + 行距按同一倍率放大), 控件与间距不动, 一屏能放下的条目数几乎不变。
+/// 两个设置互不干扰、可以叠加: 系统 125% + 软件缩放 110% + 字号 120% 是合法组合。
 ///
-/// ## 生效机制: 运行时令牌字典 + DynamicResource(2026-12-05)
-///   XAML 里所有**文字**字号写成 <c>FontSize="{DynamicResource Fs12}"</c>,
-///   行距写成 <c>LineHeight="{DynamicResource Lh12}"</c>, 而不是字面量 <c>FontSize="12"</c>。
-///   本类在启动与用户改档时**改写那本字典里的值**(基准值 × 倍率), 所有 DynamicResource
-///   引用自动重新解析 —— 不遍历可视树, 也不重建任何窗口。
+/// 生效机制: 运行时令牌字典 + DynamicResource。XAML 里文字字号写成
+/// <c>FontSize="{DynamicResource Fs12}"</c>、行距写成 <c>LineHeight="{DynamicResource Lh12}"</c>;
+/// 本类在启动与改档时改写字典里的值(基准值 × 倍率), 所有引用自动重新解析, 不遍历可视树。
+/// 不用"遍历窗口逐个改 FontSize": 那是 O(可视节点数) 且会漏掉按需创建的窗口(播放器/对话框)。
+/// 不用 Style Setter + Binding: WPF 禁止 <c>Setter.Value</c> 用 Binding, DynamicResource 是唯一动态来源。
+/// 字典在运行时新建并挂进 MergedDictionaries 末尾(同 ThemeService 的可变笔刷字典):
+/// XAML 里的 ResourceDictionary 经 Application.Resources 只拿得到合并后的值, 拿不到可写实例。
 ///
-///   ★ 为什么不用"遍历所有窗口逐个改 FontSize": 那是 O(可视节点数), 而且**漏掉未创建的窗口**
-///     (播放器/各种对话框都是按需 new 的), 必然出现"设置页变了、播放器还是老字号"。
-///   ★ 为什么不用 Style Setter + Binding: WPF 明确禁止 <c>Setter.Value</c> 用 Binding
-///     (抛 "A 'Binding' cannot be set on the 'Value' property of type 'Setter'")。
-///     DynamicResource 是 Setter.Value 唯一支持的动态来源。
-///   ★ 为什么字典是**运行时建的**而不是一个 Themes/*.xaml: 那本字典必须能被本类**写**。
-///     XAML 里的 ResourceDictionary 是 BAML 解析产物, 通过 Application.Resources 拿到的
-///     只是"合并后的值", 拿不到字典实例本身(见 <see cref="DictionaryKey"/> 的注释)。
-///     运行时 new 一本再挂进 MergedDictionaries 的末尾 —— 与 ThemeService 那本可变笔刷
-///     字典是同一套做法(那本也是运行时建的, 理由相同)。
+/// 图标字体不参与缩放: "Segoe Fluent Icons / Segoe MDL2 Assets" 按方块尺寸设计,
+/// 放大字号会把图标顶出容器(20×20 的格子里塞 26px 字形), 这类元素保留字面量字号。
 ///
-/// ## 图标字体**不参与**缩放
-///   "Segoe Fluent Icons / Segoe MDL2 Assets" 那批字形按**方块尺寸**设计, 放大字号会把图标
-///   顶出容器(20×20 的格子里塞 26px 字形)。所以那类元素保留字面量字号, 转换时按
-///   FontFamily 排除(全项目 154 处, 一处都没动)。
-///
-/// ## 档位与默认值
-///   五档(紧凑 90 / 标准 100 / 大 110 / 更大 120 / 超大 130), 默认 **110**:
-///   原界面正文大量使用 11~12.5px, 在 125% 缩放的 1080p 屏上偏小(用户反馈"读着累")。
-///   110% 把 11→12.1、12→13.2、12.5→13.8, 落在常规桌面应用的正文档位;
-///   再大就会让封面上的时长胶囊、卡片标题这类紧凑元素被顶破。
+/// 五档(紧凑 90 / 标准 100 / 大 110 / 更大 120 / 超大 130), 默认 110:
+/// 正文大量使用 11~12.5px, 在 125% 缩放的 1080p 屏上偏小; 110% 把 11→12.1、12→13.2、
+/// 12.5→13.8, 再大就会让封面上的时长胶囊、卡片标题这类紧凑元素被顶破。
 /// </summary>
 public static class UiTextScale
 {
@@ -74,12 +57,12 @@ public static class UiTextScale
 
     /// <summary>
     /// 老配置兼容: 0 / 负数(字段缺失或手改坏)一律回落默认档, 其余夹取。
-    /// ★ 与 SettingsStore 里 <c>s.UiScalePercent &lt;= 0 ? 100 : ...</c> 同一思路。
+    /// 与 SettingsStore 里 <c>s.UiScalePercent &lt;= 0 ? 100 : ...</c> 同一思路。
     /// </summary>
     public static int NormalizeStored(int percent) => percent <= 0 ? DefaultPercent : ClampPercent(percent);
 
     /// <summary>
-    /// 基准值 × 倍率。**取一位小数**:
+    /// 基准值 × 倍率。取一位小数:
     /// 11 × 1.1 = 12.100000000000001 这种二进制浮点误差会让相邻两档算出"看起来一样"的值,
     /// 取到 0.1 既够精细(WPF 支持小数 DIP), 又让比较与日志可读。
     /// </summary>
@@ -93,20 +76,18 @@ public static class UiTextScale
 
     /// <summary>
     /// 字号 → 令牌键。9.5 → "Fs95", 12 → "Fs12", 13.5 → "Fs135"。
-    /// ★ 键里**不能有点**: XAML 的 <c>{DynamicResource Fs9.5}</c> 会把点当成路径的一部分,
-    ///   查不到键且**不报错**(静默回落属性默认值) —— 这类错极难定位, 所以统一用整数形式。
+    /// 键里不能有点: XAML 的 <c>{DynamicResource Fs9.5}</c> 会把点当成路径的一部分,
+    /// 查不到键且不报错(静默回落属性默认值), 所以统一用整数形式。
     /// </summary>
     public static string FontKey(double size) => "Fs" + Suffix(size);
 
     /// <summary>
-    /// 行距 → 令牌键。参数是**设计基准像素值**(不是字号)。
+    /// 行距 → 令牌键。参数是设计基准像素值(不是字号)。
     ///
-    /// ★★ 为什么 Lh 令牌按"基准像素"命名, 而不是像 Fs 那样按字号命名:
-    ///   代码里原本就有一批**手工调过的**行高(消息列表预览 17px、动态正文 21/22px、
-    ///   弹幕提示 12px…) —— 它们是按具体版式定的紧行高, 与"字号 × 某个系数"算出来的
-    ///   不是同一个值(17/12.5 = 1.36, 不是 1.55)。若按字号命名, 转换时就得把它们
-    ///   改写成 1.55 倍, 等于把设计师定好的紧行距全部放松 —— 那是回归, 不是改进。
-    ///   按基准像素命名后, 这些值原样保留(只跟着字号倍率一起放大), 语义清晰。
+    /// Lh 令牌按"基准像素"而不是按字号命名: 项目里有一批手工调过的行高(消息列表预览 17px、
+    /// 动态正文 21/22px、弹幕提示 12px…), 它们与"字号 × 1.55"算出的不是同一个值
+    /// (17/12.5 = 1.36)。若按字号命名, 转换时就得把它们改写成 1.55 倍, 等于放松定好的紧行距。
+    /// 按基准像素命名后, 这些值原样保留(只跟着字号倍率一起放大)。
     /// </summary>
     public static string LineHeightKey(double basePixels) => "Lh" + Suffix(basePixels);
 
@@ -141,23 +122,14 @@ public static class UiTextScale
         => percent <= 0 ? DefaultLineSpacing : ClampLineSpacing(percent);
 
     /// <summary>
-    /// 行高令牌的**基准值表**(像素)。每一项对应一个 <c>Lh&lt;基准&gt;</c> 令牌。
-    ///
-    /// ★★ 为什么 Lh 令牌按"基准像素"而不是按字号命名(本功能最容易做错的一处):
-    ///   项目里本来就有一批**手工调过的**行高 —— 消息预览 17px、动态正文 21/22px、
-    ///   弹幕提示 12px… 它们按具体版式定的紧行高, 与"字号 × 1.55"算出来的不是同一个值
-    ///   (17 / 12.5 = 1.36)。若按字号命名, 转换时就得把它们改写成 1.55 倍 ——
-    ///   等于把作者定好的紧行距全部放松, 那是**回归**, 不是改进。
-    ///   按基准像素命名后, 这些值原样保留(只跟着字号/行距倍率一起放大)。
-    ///
-    /// ★ 每个基准都由 <see cref="DefaultLineHeightBase"/> 或 XAML 里的手工值产生;
-    ///   单测 <c>UiTextScaleTests</c> 会核对"XAML 里出现的每个 Lh 键都在这里"。
+    /// 行高令牌的基准值表(像素)。每一项对应一个 <c>Lh&lt;基准&gt;</c> 令牌。
+    /// 每个基准都由 <see cref="DefaultLineHeightBase"/> 或 XAML 里的手工值产生;
+    /// 单测 <c>UiTextScaleTests</c> 会核对"XAML 里出现的每个 Lh 键都在这里", 漏登记时
+    /// 对应的 Lh 键查不到, WPF 会静默回落属性默认值(行距设置对它们无效)。
     /// </summary>
     public static readonly IReadOnlyList<double> LineHeightBases = new[]
     {
-        // ★ 2026-12-05 补齐 15 / 26 / 28 / 43: 它们是 9.5 / 17 / 18 / 28 号字按 1.55 算出来的
-        //   基准, 原先漏登记。漏了不会报错 —— 那几档字号算出的 Lh 键查不到, WPF 静默回落
-        //   属性默认值(行距设置对它们无效)。单测 <c>行距基准覆盖全部设计字号</c> 钉住这件事。
+        // 15 / 26 / 28 / 43 是 9.5 / 17 / 18 / 28 号字按 1.55 算出的基准, 单测「行距基准覆盖全部设计字号」钉住。
         12.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 25.0, 26.0, 28.0,
         29.0, 31.0, 34.0, 37.0, 40.0, 43.0, 47.0,
     };
@@ -165,8 +137,8 @@ public static class UiTextScale
     /// <summary>
     /// 按字号算"默认行距基准"(未缩放, 取整)。1.55 是中文正文的常规行高(1.5~1.6),
     /// 比 WPF 的自然行距(约 1.33)松 —— 这正是"可读性更好"的主要来源。
-    /// ★ 只用于**没手工定过行高**的多行文本; 定过的保留原值(见 <see cref="LineHeightBases"/>)。
-    /// ★ 取整是为了让基准落在有限的几个令牌上(否则 12.5 号字会算出一个 19.375 的键)。
+    /// 只用于没手工定过行高的多行文本; 定过的保留原值(见 <see cref="LineHeightBases"/>)。
+    /// 取整是为了让基准落在有限的几个令牌上(否则 12.5 号字会算出一个 19.375 的键)。
     /// </summary>
     public static double DefaultLineHeightBase(double size)
         => Math.Round(size * LineHeightRatio, 0, MidpointRounding.AwayFromZero);
@@ -177,15 +149,14 @@ public static class UiTextScale
     /// <summary>
     /// 多行文本的"限行高度"令牌键: <c>Mh19x2</c> = 行高基准 19px 的 2 行高度。
     ///
-    /// ★ 参数是**行高基准**(不是字号): 必须与同一元素上的 <c>Lh</c> 令牌用同一个基准,
-    ///   否则两者会各算各的 —— 例如正文行高是 19 而限高按 12.5×1.55×2=38.8 算,
-    ///   2 行实际只要 38, 限高却给 38.8, 第三行会露出半行再被裁掉(正是要避免的现象)。
-    /// ★ 与 Lh 键的差异: Lh 用"十分之一"的整数形式(Lh190 = 19px), 因为行高可能是小数;
-    ///   限高只用在"基准 × 行数"上, 基准已取整, 所以直接用整数(Mh19x2)更短也更易读。
+    /// 参数是行高基准(不是字号): 必须与同一元素上的 <c>Lh</c> 令牌用同一个基准,
+    /// 否则两者会各算各的 —— 例如正文行高是 19 而限高按 12.5×1.55×2=38.8 算,
+    /// 2 行实际只要 38, 限高却给 38.8, 第三行会露出半行再被裁掉。
+    /// 与 Lh 键的差异: Lh 用"十分之一"的整数形式(Lh190 = 19px), 因为行高可能是小数;
+    /// 限高只用在"基准 × 行数"上, 基准已取整, 所以直接用整数(Mh19x2)更短也更易读。
     ///
-    /// ★ 为什么需要它: 卡片限行一直写的是 <c>MaxHeight="44"</c> 这种**绝对像素**,
-    ///   字号/行距变大后"2 行"的实际高度也变大 ⇒ 44 会在第二行中间切开,
-    ///   看起来像渲染坏了(见 MessagesPage.xaml 里那段注释)。改成令牌后永远是整行。
+    /// 为什么需要它: 卡片限行写 <c>MaxHeight="44"</c> 这种绝对像素时, 字号/行距变大后
+    /// "2 行"的实际高度也变大 ⇒ 44 会在第二行中间切开(见 MessagesPage.xaml 里那段注释)。
     /// </summary>
     public static string ClampHeightKey(double basePixels, int lines)
         => "Mh" + ((int)Math.Round(basePixels, MidpointRounding.AwayFromZero))
@@ -193,9 +164,9 @@ public static class UiTextScale
            + "x" + lines.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// XAML 里用到的**全部文字字号**(升序)。新增字号必须同步这里 ——
+    /// XAML 里用到的全部文字字号(升序)。新增字号必须同步这里 ——
     /// 否则不会给它建令牌, 那处 DynamicResource 会静默回落默认值(12)。
-    /// ★ 由单测 <c>UiTextScaleTests</c> 与全部 XAML 里出现的 Fs/Lh 键对齐, 漏加会红。
+    /// 由单测 <c>UiTextScaleTests</c> 与全部 XAML 里出现的 Fs/Lh 键对齐, 漏加会红。
     /// </summary>
     public static readonly IReadOnlyList<double> TextSizes = new[]
     {
@@ -208,10 +179,9 @@ public static class UiTextScale
 
     /// <summary>
     /// 正文基准字号对应的令牌键(窗口级 FontSize 绑它)。
-    /// ★ 必须用 <see cref="FontKey"/> 算, 不能手写字面量 —— 键的形式是"十分之一字号"
-    ///   (12 → Fs120), 手写 "Fs12" 会查不到, 而 WPF 对查不到的 DynamicResource
-    ///   **不报错**, 只是静默回落属性默认值。真机探针就是这样抓到过一次
-    ///   (继承字号的文本在 110%→130% 之间一动不动)。
+    /// 必须用 <see cref="FontKey"/> 算, 不能手写字面量 —— 键的形式是"十分之一字号"
+    /// (12 → Fs120), 手写 "Fs12" 会查不到, 而 WPF 对查不到的 DynamicResource 不报错,
+    /// 只是静默回落属性默认值(表现为继承字号的文本在改档时一动不动)。
     /// </summary>
     public static string BaseKey => FontKey(BaseSize);
 
@@ -219,20 +189,18 @@ public static class UiTextScale
     public static string BaseLineHeightKey => LineHeightKey(DefaultLineHeightBase(BaseSize));
 
     /// <summary>
-    /// 把一个**代码创建**的文字元素绑到字号令牌上(等价于 XAML 里的
+    /// 把一个代码创建的文字元素绑到字号令牌上(等价于 XAML 里的
     /// <c>FontSize="{DynamicResource FsN}"</c>)。
     ///
-    /// ★ 为什么需要它: 项目里有一批 TextBlock / Run 是在 C# 里 new 出来的(卡片右键菜单图标、
-    ///   动态图集的"更多"、Markdown 正文块、下载窗的档位行…), 它们写的是局部值
-    ///   `FontSize = 13`。局部值优先级最高, **既不继承窗口字号、也不受 XAML 令牌影响** ——
-    ///   不显式绑令牌的话, 那批文字永远停在设计字号上(表现是"菜单/正文没跟着变大")。
-    /// ★ 用 SetResourceReference 而不是直接赋算出的数值: 前者在用户改档时会自动重新解析,
-    ///   后者需要每个调用点自己订阅 Changed(必漏)。
-    /// ★ 参数收 <see cref="DependencyObject"/>: <see cref="TextBlock"/> 是 FrameworkElement,
-    ///   <see cref="Run"/> 是 FrameworkContentElement, 两者都有 SetResourceReference 但**没有
-    ///   公共基类**(除了 DependencyObject), 所以这里分两种走。它们用的都是
-    ///   <see cref="TextElement.FontSizeProperty"/> 这同一个附加属性
-    ///   (TextBlock 只是 AddOwner, 键完全一致)。
+    /// 为什么需要它: 项目里有一批 TextBlock / Run 是在 C# 里 new 出来的(卡片右键菜单图标、
+    /// 动态图集的"更多"、Markdown 正文块、下载窗的档位行…), 它们写的是局部值
+    /// `FontSize = 13`。局部值优先级最高, 既不继承窗口字号、也不受 XAML 令牌影响 ——
+    /// 不显式绑令牌的话, 那批文字永远停在设计字号上。
+    /// 用 SetResourceReference 而不是直接赋算出的数值: 前者在改档时会自动重新解析。
+    /// 参数收 <see cref="DependencyObject"/>: <see cref="TextBlock"/> 是 FrameworkElement,
+    /// <see cref="Run"/> 是 FrameworkContentElement, 两者没有公共基类(除 DependencyObject),
+    /// 所以分两种走; 它们用的是同一个附加属性 <see cref="TextElement.FontSizeProperty"/>
+    /// (TextBlock 只是 AddOwner, 键完全一致)。
     /// </summary>
     public static void BindFontSize(DependencyObject element, double baseSize)
     {
@@ -258,64 +226,50 @@ public static class UiTextScale
     }
 
     /// <summary>
-    /// 按**行数**给代码创建的 TextBlock 绑限高(等价于 XAML 的 <c>MaxHeight="{DynamicResource Mh19x2}"</c>)。
+    /// 按行数给代码创建的 TextBlock 绑限高(等价于 XAML 的 <c>MaxHeight="{DynamicResource Mh19x2}"</c>)。
     /// </summary>
     public static void BindMaxLines(TextBlock block, double baseSize, int lines)
         => block.SetResourceReference(FrameworkElement.MaxHeightProperty,
                                       ClampHeightKey(DefaultLineHeightBase(baseSize), lines));
 
     /// <summary>
-    /// 给**只读富文本框**(<see cref="RichTextBox"/> 的子类)绑行距 —— 评论 / 私信 / 简介正文用。
+    /// 给只读富文本框(<see cref="RichTextBox"/> 的子类)绑行距 —— 评论 / 私信 / 简介正文用。
     ///
-    /// ★★★ 这是"设置页切换行距没变化"的根因所在, 动手前先读完这段:
-    ///   <see cref="RichTextBox"/> **没有** <c>LineHeight</c> 依赖属性(它不在继承链上;
-    ///   TextElement 也没有)。真机反射核对:
-    ///     RichTextBox  LineHeight: 没有    LineStackingStrategy: 没有
-    ///     TextBlock    LineHeight: 有      LineStackingStrategy: 有
-    ///     Paragraph    LineHeight: 有(声明在 Block 上)  LineStackingStrategy: 有
-    ///   ⇒ 所以给 CommentText 写 <c>LineHeight="{DynamicResource Lh190}"</c> 是**编译不过**的,
-    ///     而 XAML 里那批 TextBlock 的令牌完全覆盖不到这三处正文。行距只能设在
-    ///     <see cref="FlowDocument"/> / <see cref="Paragraph"/> 上。
+    /// <see cref="RichTextBox"/> 没有 <c>LineHeight</c> 依赖属性(TextElement 也没有;
+    /// 只有 TextBlock 与声明在 Block 上的 Paragraph 有), 所以给 CommentText 写
+    /// <c>LineHeight="{DynamicResource Lh190}"</c> 编译不过, XAML 里 TextBlock 的令牌也覆盖不到
+    /// 这三处正文, 行距只能设在 <see cref="FlowDocument"/> / <see cref="Paragraph"/> 上。
     ///
-    /// ★ 为什么设在 Document 上而不是每个 Paragraph:
-    ///   <c>Block.LineHeight</c> 的元数据是 <c>Inherits=True</c>, 而
-    ///   <c>FlowDocument.LineHeightProperty</c> 与 <c>Block.LineHeightProperty</c> 是
-    ///   **同一个 DP**(OwnerType 都是 Block, 实测 ReferenceEquals 为 True)。
-    ///   所以给 Document 设一次, 之后 Rebuild 新建的每个 Paragraph 都自动继承 ——
-    ///   实测"先设 Document、后加段落"读到的就是 Document 的值。
-    ///   若逐个段落设, 三个控件里所有建段落的地方都得记得写一遍(迟早漏)。
+    /// 设在 Document 上而不是每个 Paragraph: <c>Block.LineHeight</c> 的元数据是 <c>Inherits=True</c>,
+    /// 且 <c>FlowDocument.LineHeightProperty</c> 与 <c>Block.LineHeightProperty</c> 是同一个 DP
+    /// (OwnerType 都是 Block), 给 Document 设一次后新建的每个 Paragraph 都自动继承。
     ///
-    /// ★ 为什么**不**设 LineStackingStrategy=BlockLineHeight(虽然它能让"紧凑"档更有效):
-    ///   实测 MaxHeight(默认)下, 行距四档 90/100/115/130 的高度是
-    ///     65.4 / 72.6 / 83.4 / 94.5 px(评论区 Fs140) —— 严格递增, 紧凑档**本来就生效**,
-    ///   因为紧凑档的令牌行高 1.395 × 字号 仍大于中文字体自然行高 1.193 × 字号(实测默认字体栈)。
-    ///   而 BlockLineHeight 会把行框**钉死**在 LineHeight 上: 评论/私信里内联的表情图片
-    ///   (边长 = 字号 × 1.55, 比紧凑档行高还高 2.2px)会被**裁掉**。实测:
-    ///     MaxHeight       行框 24px / 表情 24px → 不裁
-    ///     BlockLineHeight 行框 21.8px / 表情 24px → 表情被裁
-    ///   为了那一点点紧凑效果裁掉表情不值得, 所以保持默认策略。
+    /// 不设 LineStackingStrategy=BlockLineHeight: 默认 MaxHeight 下四档行距的高度严格递增,
+    /// 紧凑档本来就生效(令牌行高 1.395 × 字号仍大于中文字体自然行高 1.193 × 字号);
+    /// 而 BlockLineHeight 把行框钉死在 LineHeight 上, 会把评论/私信里内联的表情图片
+    /// (边长 = 字号 × 1.55, 比紧凑档行高还高约 2.2px)裁掉。
     /// </summary>
     /// <param name="box">只读富文本框(CommentText / MessageText / LinkText)</param>
     public static void BindRichTextLineHeight(RichTextBox box)
     {
-        // ★ 用 SetResourceReference 绑令牌而不是写算出的数值: 用户改行距/字号时字典一变,
-        //   Document 上的这个引用会自动重新解析(实测真实可视树里会跟随), 不需要订阅 Changed。
+        // 用 SetResourceReference 绑令牌而不是写算出的数值: 改行距/字号时字典一变,
+        // Document 上的这个引用会自动重新解析, 不需要订阅 Changed。
         box.Document.SetResourceReference(Block.LineHeightProperty,
                                           LineHeightKey(DefaultLineHeightBase(DesignSizeOf(box.FontSize))));
     }
 
     /// <summary>
-    /// 从控件**当前渲染字号**反推它的**设计字号**(即 XAML 里那个 Fs 令牌的基准值)。
+    /// 从控件当前渲染字号反推它的设计字号(即 XAML 里那个 Fs 令牌的基准值)。
     ///
-    /// ★★★ 为什么不能直接用 <c>box.FontSize</c> 当设计字号(2026-12-05):
-    ///   FontSize 是**已经乘过倍率**的值。默认 110% 档下, XAML 写 <c>Fs140</c> 的控件
-    ///   FontSize 实际是 15.4。若拿 15.4 去算行高基准, 得到 <c>DefaultLineHeightBase(15.4)=24</c>,
-    ///   键是 <c>Lh240</c> —— 而真正该用的是 <c>Lh220</c>(14 × 1.55 = 21.7 → 22)。
-    ///   查不到的键 WPF **不报错**, 只是静默回落默认行距, 表现又是"行距设置没反应"。
+    /// 为什么不能直接用 <c>box.FontSize</c> 当设计字号:
+    /// FontSize 是已经乘过倍率的值。默认 110% 档下, XAML 写 <c>Fs140</c> 的控件
+    /// FontSize 实际是 15.4。若拿 15.4 去算行高基准, 得到 <c>DefaultLineHeightBase(15.4)=24</c>,
+    /// 键是 <c>Lh240</c> —— 而真正该用的是 <c>Lh220</c>(14 × 1.55 = 21.7 → 22)。
+    /// 查不到的键 WPF 不报错, 只是静默回落默认行距, 表现又是"行距设置没反应"。
     ///
-    /// ★ 反推方式: 在 <see cref="TextSizes"/> 里找"按当前倍率缩放后等于 FontSize"的那一项。
-    ///   用**同一个 Scale 函数**比对, 所以取整误差天然一致(14 → 15.4 在 110% 下能精确命中)。
-    ///   找不到就按 <see cref="Percent"/> 除回去再取最近的档 —— 字体/主题把字号顶掉时兜底。
+    /// 反推方式: 在 <see cref="TextSizes"/> 里找"按当前倍率缩放后等于 FontSize"的那一项。
+    /// 用同一个 Scale 函数比对, 所以取整误差天然一致(14 → 15.4 在 110% 下能精确命中)。
+    /// 找不到就按 <see cref="Percent"/> 除回去再取最近的档 —— 字体/主题把字号顶掉时兜底。
     /// </summary>
     public static double DesignSizeOf(double renderedFontSize)
     {
@@ -342,9 +296,9 @@ public static class UiTextScale
     // ------------------------------------------------------------ 运行时字典
 
     /// <summary>
-    /// 令牌字典在应用资源里的**内部标识**。
-    /// ★ 它不是给 XAML 用的 x:Key, 而是本类在 <c>Application.Resources</c> 里
-    ///   给自己那本字典留的一个定位标记(见 <see cref="EnsureInitialized"/>)。
+    /// 令牌字典在应用资源里的内部标识。
+    /// 它不是给 XAML 用的 x:Key, 而是本类在 <c>Application.Resources</c> 里
+    /// 给自己那本字典留的一个定位标记(见 <see cref="EnsureInitialized"/>)。
     /// </summary>
     private const string DictionaryKey = "__BiliDeskFontSizeTokens";
 
@@ -370,14 +324,14 @@ public static class UiTextScale
     public static event Action? Changed;
 
     /// <summary>
-    /// 保证令牌字典已经建好并挂上。**幂等**, 可以在任何时机反复调。
+    /// 保证令牌字典已经建好并挂上。幂等, 可以在任何时机反复调。
     ///
-    /// ★ 调用点(三处, 都是"必须有令牌才能解析"的边界):
-    ///   ① <see cref="Services.SettingsStore.Load"/> 末尾 —— 启动时按配置落定;
-    ///   ② <see cref="Views.FluentWindow"/> 构造函数 —— 兜住探针/测试宿主
-    ///      (它们 <c>new App()</c> 但**不跑**完整启动流程, 没有 Load);
-    ///   ③ <see cref="SetPercent"/> 自己。
-    /// ★ 没有它时 DynamicResource 会静默回落默认值, 表现是"字号设置不起作用"。
+    /// 调用点(三处, 都是"必须有令牌才能解析"的边界):
+    /// ① <see cref="Services.SettingsStore.Load"/> 末尾 —— 启动时按配置落定;
+    /// ② <see cref="Views.FluentWindow"/> 构造函数 —— 兜住测试宿主
+    /// (它们 <c>new App()</c> 但不跑完整启动流程, 没有 Load);
+    /// ③ <see cref="SetPercent"/> 自己。
+    /// 没有它时 DynamicResource 会静默回落默认值, 表现是"字号设置不起作用"。
     /// </summary>
     public static void EnsureInitialized()
     {
@@ -409,7 +363,7 @@ public static class UiTextScale
 
     /// <summary>
     /// 设置行距倍率并重算全部行距令牌。与 <see cref="SetPercent"/> 同一套路。
-    /// ★ 字号与行距是**两个独立设置**(用户可能只想让字大、不想更松), 但共用同一本字典。
+    /// 字号与行距是两个独立设置(可能只想让字大、不想更松), 但共用同一本字典。
     /// </summary>
     public static void SetLineSpacing(int percent)
     {
@@ -427,23 +381,20 @@ public static class UiTextScale
     ///
     /// 三类令牌:
     ///   ① <c>FsN</c>  = 字号 N × 字号倍率;
-    ///   ② <c>LhN</c>  = 基准行高 N × **字号倍率** × **行距倍率**;
+    ///   ② <c>LhN</c>  = 基准行高 N × 字号倍率 × 行距倍率;
     ///   ③ <c>MhNxK</c> = 某字号 K 行的限高(= 该字号行高 × K + 半像素余量)。
     ///
-    /// ★ ② 为什么也要乘字号倍率: 行高是**绝对像素**, 只放松行距而不跟着字号放大,
-    ///   结果就是"字变大了、行距没变 ⇒ 行与行贴在一起", 正好与可读性的目标相反。
-    /// ★ ② 的基准值来自 <see cref="LineHeightBases"/>, 是设计时定好的那批紧行高,
-    ///   不是"字号 × 系数"重算出来的(理由见该字段的注释)。
+    /// ② 也要乘字号倍率: 行高是绝对像素, 只放松行距而不跟着字号放大, 结果就是"字变大了、
+    /// 行距没变 ⇒ 行与行贴在一起", 正好与可读性的目标相反。
+    /// ② 的基准值来自 <see cref="LineHeightBases"/>, 是设计时定好的那批紧行高,
+    /// 不是"字号 × 系数"重算出来的(理由见该字段的注释)。
     ///
-    /// ★★★ 2026-12-05 修「切换字号时卡一下」—— 两处优化, 都由真机探针量出来:
-    ///   ① <c>BeginInit/EndInit</c> 包住整批写入。逐键写时, **每写一个键** WPF 都要
-    ///      通知全可视树重新解析该键的 DynamicResource: 118 键 × 一次树遍历。
-    ///      探针实测(400 个令牌化文本的窗口)写字典 **126.0 ms → 9.2 ms**, 快 13 倍。
-    ///      EndInit 时一次性提交, 值照样正常落地(单测与探针都核对过)。
-    ///   ② 值没变就**跳过**。改行距时字号键一个都没变、改字号时 84 个 Mh 键全都要变 ——
-    ///      但"字号只影响 Fs"这类重叠是常态: 只写真正变了的键, 实测写字典再降到 6.0 ms。
-    ///      跳过判断必须在 BeginInit **期间**读旧值(实测期间可以正常读)。
-    ///   ★ 不能只做 ② 不做 ①: 首次填充时所有键都是新的(全部要写), 那时只有 BeginInit 能救。
+    /// 两处性能优化:
+    /// ① <c>BeginInit/EndInit</c> 包住整批写入。逐键写时每写一个键 WPF 都要通知全可视树
+    /// 重新解析该键的 DynamicResource(118 键 × 一次树遍历); EndInit 时一次性提交。
+    /// ② 值没变就跳过(判断必须在 BeginInit 期间读旧值): 改行距时字号键不变,
+    /// 改字号时 Mh 键全变, 只写真正变了的键。
+    /// 不能只做 ② 不做 ①: 首次填充时所有键都是新的(全部要写), 那时只有 BeginInit 能救。
     /// </summary>
     private static void Fill()
     {
@@ -452,7 +403,7 @@ public static class UiTextScale
 
         var spacing = ClampLineSpacing(LineSpacingPercent) / 100.0;
 
-        // ★ BeginInit/EndInit: 批量提交, 避免每个键各触发一次全树重新解析(见上方注释 ①)。
+        // BeginInit/EndInit: 批量提交, 避免每个键各触发一次全树重新解析(见上方注释 ①)。
         dict.BeginInit();
         try
         {
@@ -470,8 +421,8 @@ public static class UiTextScale
                 var lineHeight = Scale(basePx * spacing, Percent);
                 for (var lines = 1; lines <= 6; lines++)
                 {
-                    // ★ 多给 0.5 的余量: 行高是理论值, 实际行框会因字体度量多出零点几像素,
-                    //   不留余量时最后一行可能被切掉一像素(看起来像"半个字")。
+                    // 多给 0.5 的余量: 行高是理论值, 实际行框会因字体度量多出零点几像素,
+                    // 不留余量时最后一行可能被切掉一像素(看起来像"半个字")。
                     Put(dict, ClampHeightKey(basePx, lines),
                         Math.Round(lineHeight * lines + 0.5, 1, MidpointRounding.AwayFromZero));
                 }
@@ -484,10 +435,10 @@ public static class UiTextScale
     }
 
     /// <summary>
-    /// 写入一个令牌, **值没变就跳过**(见 <see cref="Fill"/> 的注释 ②)。
-    /// ★ 比较用容差而不是 <c>==</c>: 两处都经过 <see cref="Scale"/> 取一位小数,
-    ///   理论上相等, 但浮点字面量比较不该赌这一点。
-    /// ★ 只在 BeginInit 期间调用 —— 那里的读取是"已提交的旧值", 正是要比较的对象。
+    /// 写入一个令牌, 值没变就跳过(见 <see cref="Fill"/> 的注释 ②)。
+    /// 比较用容差而不是 <c>==</c>: 两处都经过 <see cref="Scale"/> 取一位小数,
+    /// 理论上相等, 但浮点字面量比较不该赌这一点。
+    /// 只在 BeginInit 期间调用 —— 那里的读取是"已提交的旧值", 正是要比较的对象。
     /// </summary>
     private static void Put(ResourceDictionary dict, string key, double value)
     {

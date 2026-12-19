@@ -14,39 +14,31 @@ namespace BiliDesk.Services;
 
 /// <summary>
 /// 哔哩哔哩 API 客户端: 带浏览器 UA、Cookie、WBI 签名与风控降级逻辑。
-/// ★ 2026-11-07 由单文件拆成 17 个 partial 分片(纯移动、零逻辑改动),
-///   分片清单与动机见 ApiClient.Core.cs 头部说明。
+/// 按职责拆成多个 partial 分片, 分片清单与动机见 ApiClient.Core.cs 头部说明。
 /// </summary>
 public partial class ApiClient
 {
 
     /// <summary>
-    /// 短视频的"本地合流"时长阈值(毫秒)。**只对极短片**(≤60 秒)生效。
+    /// 短视频的"本地合流"时长阈值(毫秒)。只对极短片(≤60 秒)生效。
     ///
-    /// 为什么短视频要特殊处理: B 站的 DASH 把画面和声音分成两个文件, 播放器只能用
-    /// LibVLC 的 `input-slave` 把音轨挂上去 —— 那是**两个各自独立的输入**(各自解复用、
-    /// 各自时钟、各自 EOF)。实测(2026-09-25, 同一个 76.5 秒视频跳到 60s):
-    ///   · 画面恢复要 1383ms(单个本地文件只要 470ms);
-    ///   · 旧版 mp4 demux 还会漏读 fMP4 的最后一段, 结尾固定少 1911ms(没声音 + 进度条提前满格);
-    ///     ★ 2026-11-05 已查明那是 libvlc mp4 demux 的 bug, 现由 Media 级
-    ///     `:demux=avformat` 修掉(见 PlayerWindow.BuildMedia), 不再是合流的理由。
-    ///   ⇒ 本地合流如今只剩"seek 更快更准"这一个收益, 而"下完再播"会把起播变成下载:
-    ///     3 分钟 1080P 约 20MB, 慢线路要十几秒, 用户看到的就是"点开一直转圈"
-    ///     (2026-10-30 用户报"视频加载慢/卡住")。
-    /// ⇒ 只保留最划算的一档: ≤60 秒且 ≤8MB(见 ShortVideoCache.WorthCaching)才预下,
-    ///   1~2 秒就能下完; 超过就**直接远端双流起播**, 不为"跳转更准"牺牲起播速度。
+    /// B 站的 DASH 把画面和声音分成两个文件, 播放器只能用 LibVLC 的 `input-slave` 把音轨挂上去 ——
+    /// 那是两个各自独立的输入(各自解复用、时钟、EOF), 远距离 seek 恢复比单个本地文件慢得多。
+    /// 本地合流的收益是 seek 更快更准; 但"下完再播"会把起播变成下载(3 分钟 1080P 约 20MB, 慢线路要十几秒),
+    /// 所以只保留最划算的一档: ≤60 秒且 ≤8MB(见 ShortVideoCache.WorthCaching)才预下, 超过直接远端双流起播。
+    /// (fMP4 尾段漏读问题已由 Media 级 `:demux=avformat` 修掉, 见 PlayerWindow.BuildMedia, 不再是合流的理由。)
     /// </summary>
     private const long ShortVideoRemuxThresholdMs = 60_000;
 
     /// <summary>
-    /// 清晰度目录(可选请求)的最长等待时间。它只影响菜单, **绝不能**让起播陪它一起等:
+    /// 清晰度目录(可选请求)的最长等待时间。它只影响菜单, 绝不能让起播陪它一起等:
     /// 主 durl 地址已经拿到时, 目录晚到/被限流(GetJsonAsync 的 -412 退避最长 4.5s)
     /// 都不该拖住第一帧。超时就直接用 durl 自己的 accept_quality 兜底。
     /// </summary>
     private static readonly TimeSpan QualityCatalogTimeout = TimeSpan.FromSeconds(2);
 
     /// <summary>
-    /// 动态导航接口的**增量**查询(2026-11-06 新动态红点用)。
+    /// 动态导航接口的增量查询(新动态红点用)。
     ///
     /// 接口仍是 feed/nav(扁平、轻量), 与综合动态列表(feed/all, 见 ApiClient.Dynamic.cs)分开:
     ///   · 可以带 `update_baseline` —— 接口会按这个基线返回 `update_num`(基线以上的新动态数),
@@ -129,7 +121,7 @@ public partial class ApiClient
                 authorName = GetStr(auName, "name");
             if (authorName.Length == 0) authorName = GetStr(e, "uname");
 
-            // 头像(2026-11-07): 与 author.name 同一个对象里的 author.face; 扁平形态偶尔
+            // 头像: 与 author.name 同一个对象里的 author.face; 扁平形态偶尔
             // 把它放在顶层 face, 一并兜底。Normalize 统一 http→https,
             // 与 portal 解析(GetRecentUpdatedUpsAsync)里对 face 的处理保持一致。
             var authorFace = "";
@@ -190,25 +182,18 @@ public partial class ApiClient
                 item.PubDateApprox = item.Pubdate > 0;
             }
         }
-        // ★ 原文**一律留一份**(即使已经算出了时间戳): 卡片上直接显示的就是它
-        //   (用户 2026-10-15 定: 直接显示用接口原文, 悬浮才看精确时间 —— 见 VideoItem.PubText);
-        //   Pubdate 那份是给悬停提示和"按时间排序"之类用的。
+        // 原文一律留一份(即使已经算出了时间戳): 卡片上直接显示用接口原文, 悬浮才看精确时间
+        // (见 VideoItem.PubText); Pubdate 那份供悬停提示和"按时间排序"等使用。
         item.PubTimeLabel = t;
     }
 
     /// <summary>
-    /// 把动态接口的 `pub_time` **文本**换算成大致的时间戳。
+    /// 把动态接口的 `pub_time` 文本换算成大致的时间戳。
     ///
-    /// 实测采集到的写法(2026-10-15, 6 页样本):
-    ///   "刚刚" / "27分钟前" / "2小时前" / "昨天 18:54" / 更早的会是 "09-20"、"2025-09-20 14:30" 这类。
-    ///   —— 接口**只给这个展示文本, 不给时间戳**。
-    ///
-    /// ★ 前三类是**相对文本**, 只能拿本机当前时间反推: 服务端渲染那一刻算出来的东西,
-    ///   与本机时钟差几分钟属于正常范围, 不必为它做时钟校准。
-    /// ★ 那为什么还要换算(而不是干脆不要 Pubdate): 卡片上**直接显示**用的确实是原文
-    ///   (见 VideoItem.PubText, 用户 2026-10-15 定稿); 换算出来的 Pubdate 只供**悬停提示**
-    ///   和"按时间排序"这类需要真正时间轴的地方用。没有它, 悬停就只能把原文再显示一遍。
-    /// ★ 认不出来返回 0, 由调用方回落原文。
+    /// 接口常见写法: "刚刚" / "27分钟前" / "2小时前" / "昨天 18:54" / 更早的 "09-20"、"yyyy-MM-dd HH:mm"。
+    /// 接口只给这个展示文本, 不给时间戳。相对文本只能拿本机当前时间反推(与本机时钟差几分钟属正常, 不做校准);
+    /// 换算出的 Pubdate 供悬停提示和"按时间排序"使用, 直接显示仍用原文(见 VideoItem.PubText)。
+    /// 认不出来返回 0, 由调用方回落原文。
     /// </summary>
     private static long ParseDynamicTime(string s)
     {
@@ -239,16 +224,15 @@ public partial class ApiClient
             return ToEpoch(d);
         }
 
-        // 绝对日期: "09-20" / "09-20 14:30" / "2025-09-20" / "2025-09-20 14:30"
+        // 绝对日期: "09-20" / "09-20 14:30" / "yyyy-MM-dd" / "yyyy-MM-dd HH:mm"
         string[] patterns = { "MM-dd HH:mm", "MM-dd", "yyyy-MM-dd HH:mm", "yyyy-MM-dd" };
         foreach (var p in patterns)
         {
             if (!DateTime.TryParseExact(s, p, System.Globalization.CultureInfo.InvariantCulture,
                     System.Globalization.DateTimeStyles.None, out var d)) continue;
             // 没带年份的写法按"今年"算(接口用这种写法时指的就是今年)。
-            // ★ 但必须挡住**跨年**: 一月初看到接口给的 "12-31", 按今年算会得到大约
-            //   一年后的时间 —— 那不是"更早的动态", 而是个未来时间(悬停提示会显示 12-31 的
-            //   明年, 排序也会把它排到最前面)。比"现在"还晚就说明指的是去年。
+            // 但必须挡住跨年: 一月初看到接口给的 "12-31", 按今年算会得到未来时间(悬停显示明年、排序排到最前);
+            // 比"现在"还晚就说明指的是去年。
             if (p.StartsWith("MM"))
             {
                 d = new DateTime(now.Year, d.Month, d.Day, d.Hour, d.Minute, 0);
@@ -289,15 +273,14 @@ public partial class ApiClient
     }
 
     /// <summary>
-    /// 按用户**指定档位**打分。返回值 int.MinValue = 这一档被排除(不参与比较)。
+    /// 按指定档位打分。返回值 int.MinValue = 这一档被排除(不参与比较)。
     ///
     /// 降级规则(与画质那边同一套思路):
     ///   · 精确命中指定档 → 最高分(1000 + 档位高度), 保证一定排第一;
-    ///   · 比指定档**低**的可用档 → 500 + 高度, 取其中最高的那条(用户宁可低也不要没有);
-    ///   · 比指定档**高**的可用档 → 100 + 高度, 只有在"低的都没有"时才会用到
-    ///     (例如用户选了 132K, 而这条视频只有无损 —— 有声音总比没声音好)。
-    /// ★ 为什么不直接返回 AudioRank: 那个是"音质绝对值排序", 无法表达"我要 132K, 有 192K 时
-    ///   不要拿 192K 顶上" —— 用户指定档位就是要那个码率(省带宽 / 设备兼容)。
+    ///   · 比指定档低的可用档 → 500 + 高度, 取其中最高的那条(宁可低也不要没有);
+    ///   · 比指定档高的可用档 → 100 + 高度, 只有在"低的都没有"时才会用到
+    ///     (例如选了 132K, 而这条视频只有无损 —— 有声音总比没声音好)。
+    /// 不能直接用 AudioRank: 那个是"音质绝对值排序", 无法表达"指定档位就要那个码率(省带宽/设备兼容)"。
     /// </summary>
     private static int AudioRank(AudioCandidate a, AudioTier wanted)
     {
@@ -316,8 +299,8 @@ public partial class ApiClient
 
     /// <summary>
     /// 把 dash.audio / dash.dolby.audio / dash.flac.audio 里的一段节点收进候选表。
-    /// ★ flac.audio 是**对象**而不是数组(实测), dolby.audio 是数组 —— 两种都认。
-    /// ★ B 站同时给 baseUrl/backupUrl 与 base_url/backup_url, 两套字段都要读。
+    /// flac.audio 是对象而不是数组, dolby.audio 是数组 —— 两种都认。
+    /// B 站同时给 baseUrl/backupUrl 与 base_url/backup_url, 两套字段都要读。
     /// </summary>
     private static void CollectAudioCandidates(List<AudioCandidate> into, JsonElement node,
         bool fromFlac, bool fromDolby)
@@ -361,19 +344,16 @@ public partial class ApiClient
     }
 
     /// <summary>
-    /// 「最近更新的关注 UP」列表(2026-11-06 新动态红点用)。
+    /// 「最近更新的关注 UP」列表(新动态红点用)。
     ///
     /// 接口: GET /x/polymer/web-dynamic/v1/portal
     ///   data.up_list = [{ mid, uname, face, has_update }] —— B 站自己统计的
     ///   "这个 UP 最近有没有更新", 服务端判定, 不依赖本地基准。
     ///
-    /// ★ 为什么需要它(而不是只靠 feed/nav):
-    ///   feed/nav 只返回**近期**动态(通常几天内)。关注 2790 人时, 一个 UP 前天发了视频、
-    ///   用户一直没点开, 它早就被挤出动态流, 红点也就永远亮不起来 —— 这正是
-    ///   "经常收不到 UP 更新的红点提示"的根因之一。
-    ///   portal 的 up_list 覆盖面更广, 用它给"有没有新动态"打底; feed/nav 的 id 用来算条数。
-    /// ★ face 字段要留着: 左栏的未读占位行(还没被分页加载出来的 UP)只能从这里拿头像,
-    ///   缺了它那一格会显示别人的头像(虚拟化回收时旧图没清掉)。
+    /// 需要它而不能只靠 feed/nav: feed/nav 只返回近期动态(通常几天内), 关注人数多时更早的更新会被挤出动态流,
+    /// 红点永远亮不起来。portal 的 up_list 覆盖面更广, 用来给"有没有新动态"打底; feed/nav 的 id 用来算条数。
+    /// face 字段要留着: 左栏的未读占位行(还没被分页加载出来的 UP)只能从这里拿头像,
+    /// 缺了它那一格会显示别人的头像(虚拟化回收时旧图没清掉)。
     /// </summary>
     public async Task<(bool ok, string? err, List<(long mid, string name, string face, bool hasUpdate)>? ups)>
         GetRecentUpdatedUpsAsync()
@@ -413,34 +393,31 @@ public partial class ApiClient
     /// 优先 DASH 流(最高可用清晰度), 视频/音频分离——播放器用 input-slave 合并音轨;
     /// DASH 完全不可用时回退 durl 单流。
     /// 返回 (ok, err, 主 url、备选 urls、时长、可用清晰度列表、实际返回的清晰度、
-    /// 音轨 url(仅 DASH)、以及**短视频的本地合流规格**(非 null 表示播放器可以去下它并
+    /// 音轨 url(仅 DASH)、以及短视频的本地合流规格(非 null 表示播放器可以去下它并
     /// 合成本地文件, 见 ShortVideoCache))。
     ///
-    /// ★ 2026-10-01: 前面补上了 `ok`/`err`。以前这个元组里**一个能说明成败的字段都没有**,
-    ///   调用方只能靠 `url == null` 猜, 于是播放器在失败时只能弹一句"该清晰度暂时不可用" ——
-    ///   而真正的理由(网络失败 / 大会员专属 / 该清晰度无 DASH 也无 durl)在这一层就被丢掉了。
-    ///   现在与本类其它方法统一为 `(bool ok, string? err, ...)` 开头, 失败原因能直接透给用户。
+    /// 以 `(bool ok, string? err, ...)` 开头与本类其它方法一致, 失败原因(网络失败/大会员专属/
+    /// 该清晰度无 DASH 也无 durl)能直接透给调用方。
     /// </summary>
     /// <param name="audioTier">
-    /// 用户指定的音质档位(2026-11-06 播放器音质按钮)。
-    /// null / <see cref="AudioTier.Auto"/> = 走原来的"无损 &gt; 杜比 &gt; 192K &gt; 132K &gt; 64K"排序;
-    /// 指定档位时只取那一档, 该档不可用则降到**不高于它**的最高可用档
+    /// 指定的音质档位(播放器音质按钮)。
+    /// null / <see cref="AudioTier.Auto"/> = 走"无损 &gt; 杜比 &gt; 192K &gt; 132K &gt; 64K"排序;
+    /// 指定档位时只取那一档, 该档不可用则降到不高于它的最高可用档
     /// (见下方选轨分支), 与画质那边的降级规则同一套思路。
     /// </param>
     /// <param name="needFullQualityMenu">
-    /// 首次加载时是否补一份完整的清晰度目录(2026-11-20)。
+    /// 首次加载时是否补一份完整的清晰度目录。
     /// 只在 ≤720P 的 durl 主路上有意义: durl 封顶 720P, 它的 accept_quality 不足以
     /// 支撑菜单(见 <see cref="FetchDashQualityCatalogAsync"/>)。切档不需要传 ——
     /// 播放器会把新取到的档位合并进已有菜单, 见 Helpers.QualityMenuPolicy。
     /// </param>
     /// <param name="forceDash">
-    /// 跳过「≤720P 优先走 durl 合流单流」这条优化, 直接用 DASH 分片流(2026-12-01 卡片悬停预览)。
+    /// 跳过「≤720P 优先走 durl 合流单流」这条优化, 直接用 DASH 分片流(卡片悬停预览)。
     ///
-    /// ★ 为什么预览必须强走 DASH: durl 对长视频是一个**整段巨型 MP4**(实测 52 小时稿件 qn=16
-    ///   单文件 201MB), libvlc 用 avformat 打开这种远端大文件要先探测/扫描索引, 首帧会拖很久
-    ///   甚至一直出不来; 而短视频(如 10MB)同一路径毫秒级就能播 —— 正是"长视频预览卡住、
-    ///   短视频正常"的根因。DASH 是 fMP4 分片, 从第一片就能起播, 与时长无关。
-    ///   预览只输出 480×270 软解画面, 360P 分片完全够用。默认 false, 不影响播放器既有的取流策略。
+    /// 预览必须强走 DASH: durl 对长视频是一个整段巨型 MP4(52 小时稿件 qn=16 单文件约 201MB),
+    /// libvlc 用 avformat 打开这种远端大文件要先探测/扫描索引, 首帧会拖很久甚至出不来;
+    /// 而 DASH 是 fMP4 分片, 从第一片就能起播, 与时长无关。预览只输出 480×270 软解画面, 360P 分片够用。
+    /// 默认 false, 不影响播放器既有的取流策略。
     /// </param>
     public async Task<(bool ok, string? err, string? url, List<string> backups, long durationMs,
         List<(int qn, string label)> qualities, int actualQn, string? audioUrl, DashStreams? remux,
@@ -453,59 +430,47 @@ public partial class ApiClient
         {
             await EnsureBuvidAsync();
 
-            // ★ 音质流的开关同时决定 fnval: 4048 才会带出 dash.flac / dash.dolby。
-            //   原来这段在 DASH 分支里, 现在提前到 durl 分支之前 —— 那里也要用它决定
-            //   清晰度目录请求的 fnval(保持与主 DASH 取流完全一致)。
+            // 音质流的开关同时决定 fnval: 4048 才会带出 dash.flac / dash.dolby。
+            // 放在 durl 分支之前, 清晰度目录请求也要用它决定 fnval(与主 DASH 取流一致)。
             var wantHighQualityStreams = Svc.Settings.PreferHighQualityAudio ||
                 (audioTier != null && AudioPreference.Normalize(audioTier ?? AudioTier.Auto) != AudioTier.Auto);
 
-            // ★★★ 2026-10-17 播放器手术第 1 步: durl 合流单流**按需**优先(仅 ≤720P)。
+            // durl 合流单流按需优先(仅 ≤720P)。
             //
-            //   背景(全部实测, 探针 bd-probe-muxed / muxed2 / muxed5):
-            //   DASH 双流要用 `:input-slave` 把音轨挂到视频流上, 而 libvlc 3.0.20 在
-            //   **带 input-slave 的组合**下, 对 frag-MP4 的远距离 seek 会**内部失败**
-            //   (cannot seek ⇒ 位置掉回开头), 这就是"拖过去又跳回去、画面卡死"的根因。
-            //   durl(fnval=1) 是**音视频已合流的单个 MP4**, 不需要 input-slave; 配
-            //   `:demux=avformat` 后实测来回 7 跳全部准确(偏差 0.9~2.2s)且画面持续推进。
+            // DASH 双流要用 `:input-slave` 把音轨挂到视频流上, 而 libvlc 3.0.20 在带 input-slave 的组合下,
+            // 对 frag-MP4 的远距离 seek 会内部失败(cannot seek ⇒ 位置掉回开头), 表现为"拖过去又跳回去、画面卡死"。
+            // durl(fnval=1) 是音视频已合流的单个 MP4, 不需要 input-slave; 配 `:demux=avformat` 后远距离 seek 准确。
+            // 代价: durl 封顶 720P(带不带 ApplyTryLook 都一样), 只有确实要 ≤720P 时才值得走 durl。
             //
-            //   ★ 代价: durl **封顶 720P**(实测带不带 ApplyTryLook 都一样, bd-probe-muxed3),
-            //     而 DASH 能到 1080P ⇒ 只有用户真的要 ≤720P 时才值得走 durl。
-            //
-            // ★★★ 两个必须避开的坑(都实测踩过, 用户报"几乎所有视频都是 720p"):
-            //   ① **"无条件先试 durl"是错的**: 默认档 1080P 时 durl 只返回 [64,16],
-            //      `actualQn` 变 64, 而播放器用 actualQn 覆盖 `_currentQn`
-            //      (见 FillQualityMenu) ⇒ 之后每条视频都被钉死在 720P。
-            //      ★ 2026-11-20 补: durl 的 accept_quality 只代表**这条通道**(封顶 720P),
-            //      不能当成整条视频的档位目录。首次加载用 FetchDashQualityCatalogAsync
-            //      并行补一份完整目录; 切档则靠播放器合并旧列表(QualityMenuPolicy)。
-            //      这样切到 720P 后 1080P/4K 仍留在菜单里, 不会再"切下去就回不来"。
-            //   ② **AutoQn(=0) 不是最低画质, 而是"自动(最高可用)"**(见 QualityPreference,
-            //      内部换算成 120/4K, 封顶在能正常渲染的最高档)。所以判"是否 ≤720P"必须
-            //      **先排除它** —— 直接写 `qn <= 64` 会把 0 也吃进去, 于是用户默认就落进 durl 那条路。
+            // 两个必须避开的坑:
+            //   ① 不能"无条件先试 durl": 默认档 1080P 时 durl 只返回 [64,16], `actualQn` 变 64,
+            //      播放器又用 actualQn 覆盖 `_currentQn`(见 FillQualityMenu), 之后每条视频都被钉死在 720P。
+            //      durl 的 accept_quality 只代表这条通道(封顶 720P), 不能当成整条视频的档位目录:
+            //      首次加载用 FetchDashQualityCatalogAsync 并行补一份完整目录, 切档靠播放器合并旧列表(QualityMenuPolicy)。
+            //   ② AutoQn(=0) 不是最低画质, 而是"自动(最高可用)"(见 QualityPreference, 内部换算成 120/4K)。
+            //      判"是否 ≤720P"必须先排除它 —— 直接写 `qn <= 64` 会把 0 也吃进去, 默认就落进 durl 那条路。
             var isAuto = qn == QualityPreference.AutoQn;
             if (!isAuto && qn <= 64 && !forceDash)
             {
-                // ★ 目录请求与 durl **并行**: 只在首次加载(needFullQualityMenu)时发,
-                //   起播延迟取两者较慢的那个, 而不是两次请求相加。失败返回空表, 下面回退
-                //   到 durl 自己的 accept_quality, 绝不影响能不能播。
+                // 目录请求与 durl 并行: 只在首次加载(needFullQualityMenu)时发,
+                // 起播延迟取两者较慢的那个, 而不是两次请求相加。失败返回空表, 下面回退
+                // 到 durl 自己的 accept_quality, 不影响能不能播。
                 var catalogTask = needFullQualityMenu
                     ? FetchDashQualityCatalogAsync(bvid, cid, wantHighQualityStreams)
                     : null;
 
                 var (mUrl, mBackups, mQn, mQualities, durMux, lastPlayMsMux, lastPlayCidMux) =
                     await FetchMuxedAsync(bvid, cid, qn);
-                // ★ durl 会**静默降档**(2026-11-20 用户报"点 480P 实际变成 360P"):
-                //   实测同一视频 qn=32 时 durl 返回 accept_quality=[64,16]、quality=16 ——
-                //   它根本没有 480P 单流(480P 往往只在 DASH 里有)。这时直接播就是
-                //   "点了 480 却在放 360"。所以只有 durl 真的给到请求档位(或更高)才用,
-                //   否则落到下面的 DASH 重新按 qn 选流。
+                // durl 会静默降档: 部分视频 qn=32 时 durl 返回 accept_quality=[64,16]、quality=16
+                // (480P 单流往往只在 DASH 里有), 直接播会变成"点了 480 却在放 360"。
+                // 所以只有 durl 真的给到请求档位(或更高)才用, 否则落到下面的 DASH 重新按 qn 选流。
                 var durlHonored = MuxedQualityPolicy.HonorsRequest(qn, mQn, mQualities);
                 if (!string.IsNullOrEmpty(mUrl) && !durlHonored)
                     System.Diagnostics.Trace.WriteLine(
                         $"[Muxed] qn={qn} 被服务端降级到 {mQn}, 改走 DASH 保证清晰度");
                 if (!string.IsNullOrEmpty(mUrl) && durlHonored)
                 {
-                    // ★ 菜单优先级: DASH 目录 > durl 的 accept_quality。
+                    // 菜单优先级: DASH 目录 > durl 的 accept_quality。
                     //   durl 列表只到 720P, 用它会把 1080P/4K 从菜单里抹掉。
                     List<(int qn, string label)> menu;
                     if (catalogTask != null)
@@ -531,10 +496,10 @@ public partial class ApiClient
             }
 
             // ---- DASH: 清晰度不受 html5 平台 720P 限制 ----
-            // ★ 2026-11-06: fnval 从 16 改为 4048(全部 DASH 流), 否则拿不到
-            //   dash.flac(30251 Hi-Res 无损) / dash.dolby(30250 杜比)。
-            //   关闭「优先高音质音轨」时仍用 16, 保持旧行为、避免改变视频流集合 ——
-            //   除非用户在播放器里明确指定了音质档位(那时必须带 4048, 否则选无损等于没选)。
+            // fnval=4048 才带出全部 DASH 流, 否则拿不到
+            // dash.flac(30251 Hi-Res 无损) / dash.dolby(30250 杜比)。
+            // 关闭「优先高音质音轨」时仍用 16, 避免改变视频流集合 ——
+            // 除非在播放器里明确指定了音质档位(那时必须带 4048, 否则选无损等于没选)。
             var ps = new Dictionary<string, string>
             {
                 ["bvid"] = bvid,
@@ -584,25 +549,19 @@ public partial class ApiClient
                             qualities.Add((id, QnToLabel(id)));
                     }
                     qualities.Sort((a, b) => b.qn.CompareTo(a.qn));
-                    // ★ 菜单只列**能正常渲染**的档(2026-11-14): 杜比视界/HDR/8K 在这里挡掉。
-                    //   fnval=4048 是为了音轨(无损/杜比)才带上的, 它顺带把这三档视频流也
-                    //   放进了 dash.video; 但播放器渲染不了它们, 列出来只会让用户点了发现
-                    //   画面发灰/卡死。选流逻辑不受影响(见下面的兜底)。
+                    // 菜单只列能正常渲染的档: 杜比视界/HDR/8K 在这里挡掉。
+                    // fnval=4048 是为了音轨(无损/杜比)才带上的, 它顺带把这三档视频流也
+                    // 放进了 dash.video; 但播放器渲染不了它们, 列出来只会让人点了发现
+                    // 画面发灰/卡死。选流逻辑不受影响(见下面的兜底)。
                     FilterPlayableQualities(qualities);
 
-                    // 选流: 不超过请求 qn 的最高清晰度; **同档优先 HEVC**。
+                    // 选流: 不超过请求 qn 的最高清晰度; 同档优先 HEVC。
                     //
-                    // ★ 为什么同档优先 hevc 而不是 avc(2026-09-28 实测, 见下):
-                    //   同一个视频(限免 4K 样片 BV1NGZtBwELa)同一档清晰度, 服务端同时给
-                    //   avc 与 hevc 两条流, 声明码率差一倍:
-                    //       id=120(4K)    avc 12.60Mbps   hevc 7.03Mbps   (hevc 省 44%)
-                    //       id=112(1080P+) avc  4.17Mbps   hevc 2.63Mbps   (省 37%)
-                    //       id=80 (1080P)  avc  2.67Mbps   hevc 1.34Mbps   (省 50%)
-                    //   同画质(同一档 qn)下 hevc 只要一半左右的数据量。原来"同档优先 avc"等于
-                    //   每次起播/跳转都要多搬 40%~100% 的字节 —— 4K 档最明显, 这正是
-                    //   "缓冲特别久"的主因之一。硬解(VLC 默认 avcodec-hw=any)对 hevc 与 avc
-                    //   同样支持, 所以这不是"拿兼容性换速度"。
-                    //   av01(若有)排在最后: 体积更小但硬解支持面窄, 不主动选。
+                    // 同档优先 hevc 而不是 avc: 同一档清晰度服务端同时给 avc 与 hevc 两条流时,
+                    // hevc 声明码率约为 avc 的一半(如 id=80 1080P: avc 2.67Mbps / hevc 1.34Mbps; 4K 档省 44%),
+                    // 同画质下数据量少一半左右, 显著减少起播/跳转的缓冲。硬解(VLC 默认 avcodec-hw=any)
+                    // 对 hevc 与 avc 同样支持, 不是拿兼容性换速度。
+                    // av01(若有)排在最后: 体积更小但硬解支持面窄, 不主动选。
                     JsonElement best = default; int bestId = 0; int bestRank = -1;
                     foreach (var v in videos.EnumerateArray())
                     {
@@ -616,11 +575,10 @@ public partial class ApiClient
                         }
                     }
                     // 请求的 qn 不可用时取最高档(同档仍按上面的编码优先级挑)
-                    // ★ 兜底也要守住"自动不落进杜比视界/HDR/8K"这条规则(2026-11-07):
-                    //   本分支原来没有任何过滤, 直接取整个列表的最高一条 —— 视频里有 DV 流时
-                    //   会挑中 126。而这条路径的触发条件恰恰是"qn 太低/该档没源", 用户此时
-                    //   最不想要的就是一条渲染不了的高档流。所以先只在"常规档"里挑,
-                    //   整条视频真的只有 DV/HDR/8K 时才退回原来的最高档(宁可播也别什么都不播)。
+                    // 兜底也要守住"自动不落进杜比视界/HDR/8K"这条规则:
+                    // 直接取整个列表的最高一条时, 视频里有 DV 流会挑中 126; 而这条路径的触发条件
+                    // 恰恰是"qn 太低/该档没源", 此时最不想要的就是一条渲染不了的高档流。
+                    // 所以先只在"常规档"里挑, 整条视频真的只有 DV/HDR/8K 时才退回最高档(宁可播也别什么都不播)。
                     if (bestId == 0 && videos.GetArrayLength() > 0)
                     {
                         var foundRegular = false;
@@ -650,14 +608,11 @@ public partial class ApiClient
                     }
                     if (bestId > 0)
                     {
-                        // ★ 线路选择交给 CdnService(2026-10-03 新增, 设置页可配)。
-                        //   它负责三件事: 按用户策略(跟随服务端/手动指定)选线路、
-                        //   剔除 PCDN、候选全被过滤时回退。详细依据见 Services/CdnService.cs。
-                        //
-                        //   以前这里只有一条静态规则"优先非 mcdn", 问题是:
-                        //     · 认不出**伪装域名** —— 实测 B 站给过
-                        //       `mv0bz14m.edge.mountaintoys.cn`(query 里 os=mcdn), 域名看不出
-                        //       PCDN 特征, 旧规则会把它当成正常线路用。
+                        // 线路选择交给 CdnService(设置页可配)。
+                        // 它负责三件事: 按用户策略(跟随服务端/手动指定)选线路、
+                        // 剔除 PCDN、候选全被过滤时回退。详细依据见 Services/CdnService.cs。
+                        // 不能只靠"优先非 mcdn"的静态规则: 认不出伪装域名 ——
+                        // B 站给过 `mv0bz14m.edge.mountaintoys.cn`(query 里 os=mcdn), 域名看不出 PCDN 特征。
                         var cands = new List<string>();
                         var baseUrl = GetStr(best, "baseUrl");
                         if (baseUrl.Length > 0) cands.Add(baseUrl);
@@ -683,11 +638,11 @@ public partial class ApiClient
                     }
                 }
 
-                // ---- 选音轨(2026-11-06: 支持 Hi-Res 无损 / 杜比) ----
+                // ---- 选音轨(支持 Hi-Res 无损 / 杜比) ----
                 // 普通 AAC 在 dash.audio; 高音质在 dash.dolby.audio / dash.flac.audio。
-                // 关闭「优先高音质音轨」时只看 dash.audio, 与旧行为一致。
-                // ★ 但用户在播放器里**明确指定**了音质档位时, 必须把高音质节点也收进来 ——
-                //   否则"选无损"这件事永远只能拿到 192K, 按钮点了等于没点。
+                // 关闭「优先高音质音轨」时只看 dash.audio。
+                // 但在播放器里明确指定了音质档位时, 必须把高音质节点也收进来 ——
+                // 否则"选无损"永远只能拿到 192K, 按钮点了等于没点。
                 var wantHighQuality = Svc.Settings.PreferHighQualityAudio ||
                                       (audioTier != null && AudioPreference.Normalize(audioTier ?? AudioTier.Auto) != AudioTier.Auto);
                 var audioCandidates = new List<AudioCandidate>();
@@ -715,7 +670,7 @@ public partial class ApiClient
                         if (a.Id > 0 && !audioIds.Contains(a.Id)) audioIds.Add(a.Id);
                     audioIds.Sort((a, b) => AudioPreference.LevelOf(b).CompareTo(AudioPreference.LevelOf(a)));
 
-                    // 选轨: 用户指定档位时按"精确命中 → 不高于它的最高可用档 → 最低的更高档"降级;
+                    // 选轨: 指定档位时按"精确命中 → 不高于它的最高可用档 → 最低的更高档"降级;
                     // 自动档则按 Hi-Res > 杜比 > 192K > 132K > 64K; 同档再比带宽。
                     // 音轨虽然只有 0.1~1.5Mbps, 但 DASH 是靠 input-slave 挂进来的:
                     // 它拉不动会连累整个 input 的起播与跳转(见 DashRemuxer 里"音轨 EOF 拖垮 input")。
@@ -725,7 +680,7 @@ public partial class ApiClient
                     foreach (var a in audioCandidates)
                     {
                         var rank = AudioRank(a, wanted);
-                        if (rank == int.MinValue) continue;      // 这一档被用户的指定档位排除了
+                        if (rank == int.MinValue) continue;      // 这一档被指定档位排除了
                         if (bestAudio == null || rank > bestRank ||
                             (rank == bestRank && a.Bandwidth > bestAudio.Bandwidth))
                         {
@@ -734,7 +689,7 @@ public partial class ApiClient
                         }
                     }
                     // 指定档位一个都没命中(比如选了无损但这条视频没有无损): 退回到"最接近"的可用档,
-                    // 绝不让用户落到"没有音轨"这条路上。
+                    // 绝不落到"没有音轨"这条路上。
                     if (bestAudio == null)
                     {
                         foreach (var a in audioCandidates)
@@ -759,7 +714,7 @@ public partial class ApiClient
                 if (!string.IsNullOrEmpty(videoUrl))
                 {
                     // ---- 短视频: 顺带给出"本地合流"所需的规格(播放器后台下载并合成本地文件) ----
-                    // 注意这里**不改播放地址**: 起播仍然用远端 DASH(零等待), 合流是后台在做,
+                    // 注意这里不改播放地址: 起播仍然用远端 DASH(零等待), 合流是后台在做,
                     // 就绪后播放器再切过去。见 ShortVideoRemuxThresholdMs 的说明。
                     DashStreams? remux = null;
                     if (dur > 0 && dur <= ShortVideoRemuxThresholdMs &&
@@ -786,8 +741,7 @@ public partial class ApiClient
             }
 
             // ---- 2. 回退 durl 单流 ----
-            // 手术前 durl 只在这条"兜底"路径上被用到; 现在它同时也是 ≤720P 的**主路**。
-            // 这里仍然保留兜底: DASH 取不到(付费/大会员/该档无源)时, 单流往往还能救回来。
+            // durl 同时也是 ≤720P 的主路; 这里保留兜底: DASH 取不到(付费/大会员/该档无源)时, 单流往往还能救回来。
             var (mUrl2, mBackups2, mQn2, mQualities2, dur2, lastPlayMs2, lastPlayCid2) =
                 await FetchMuxedAsync(bvid, cid, qn);
             if (mUrl2 == null)
@@ -810,14 +764,13 @@ public partial class ApiClient
     /// <summary>
     /// 请求 durl(单流)并挑出可直接播放的那一条, 返回 (url, 备用线路, 实际清晰度, 清晰度列表, 时长)。
     ///
-    /// 两个必须注意的地方:
-    ///   1. **不要带 `platform=html5`**。带上它现在一律返回 `-404 啥都木有`(实测),
-    ///      回退分支以前就是因为这个参数常年跑不通。去掉之后 qn=80 在 pc 平台能正常拿到 durl。
-    ///   2. durl 可能是**多段**(长视频被切片, 每段带 order)。播放器只会播第一条,
-    ///      所以这里要求"必须只有一段"才算可用 —— 宁可让上面回退到 DASH, 也不要给用户
+    /// 三个必须注意的地方:
+    ///   1. 不要带 `platform=html5`。带上它一律返回 `-404 啥都木有`, qn=80 在 pc 平台才能正常拿到 durl。
+    ///   2. durl 可能是多段(长视频被切片, 每段带 order)。播放器只会播第一条,
+    ///      所以这里要求"必须只有一段"才算可用 —— 宁可让上面回退到 DASH, 也不要给出
     ///      一条"播到一半就没了"的地址。
-    ///   3. **可能静默降档**(2026-11-20): 部分视频 durl 没有 480P 单流
-    ///      (实测 qn=32 → quality=16, accept_quality=[64,16])。调用方必须用
+    ///   3. 可能静默降档: 部分视频 durl 没有 480P 单流
+    ///      (qn=32 → quality=16, accept_quality=[64,16])。调用方必须用
     ///      <see cref="MuxedQualityPolicy"/> 校验是否真的给到请求档, 不能直接把这份地址
     ///      当成用户选择的结果。
     /// </summary>
@@ -881,22 +834,21 @@ public partial class ApiClient
         catch
         {
             // 解析失败按"没有可用地址"处理, 交给调用方走降级(报错/回落 durl) ——
-            // 这里刻意不 ReportError: 拿到了 200 但结构不认识属于内容问题, 不该弹窗打扰用户。
+            // 这里刻意不 ReportError: 拿到了 200 但结构不认识属于内容问题, 不该弹窗打扰。
             return (null, backups, 0, qualities, 0, 0, 0);
         }
     }
 
     /// <summary>
-    /// 把一份清晰度列表里**播放器暂时渲染不了**的档位剔掉(杜比视界/HDR/8K), 原地修改并返回它。
+    /// 把一份清晰度列表里播放器暂时渲染不了的档位剔掉(杜比视界/HDR/8K), 原地修改并返回它。
     ///
-    /// ★ 为什么在取流层过滤而不是在 FillQualityMenu 里(2026-11-14):
-    ///   qualities 这份列表同时喂给"菜单可选项"和"按钮上显示的档位名", 只在 UI 层滤一遍
-    ///   会出现"菜单里没有、按钮上还写着杜比视界"的割裂。放在这里, 播放器的三条取流路径
-    ///   (DASH / ≤720P 主路 durl / DASH 失败兜底 durl)一次覆盖, 切档后重新取流也自动生效。
-    /// ★ 判据与"自动选流要跳过的档"同源, 见 <see cref="QualityPreference.IsUnsupportedTier"/>。
-    /// ★ 只动**可选范围**, 不动选流: 整条视频只有这些流时仍按原兜底挑一条播(宁可播也别黑屏)。
-    /// ★ 下载那条路(ApiClient.Download)刻意不走这里 —— 下载是存文件, 不经过播放器渲染,
-    ///   8K/HDR/杜比视界照样可以下。
+    /// 在取流层过滤而不是在 FillQualityMenu 里: qualities 同时喂给"菜单可选项"和"按钮上显示的档位名",
+    /// 只在 UI 层滤会出现"菜单里没有、按钮上还写着杜比视界"的割裂。放在这里, 播放器的三条取流路径
+    /// (DASH / ≤720P 主路 durl / DASH 失败兜底 durl)一次覆盖, 切档后重新取流也自动生效。
+    /// 判据与"自动选流要跳过的档"同源, 见 <see cref="QualityPreference.IsUnsupportedTier"/>。
+    /// 只动可选范围, 不动选流: 整条视频只有这些流时仍按原兜底挑一条播(宁可播也别黑屏)。
+    /// 下载路径(ApiClient.Download)刻意不走这里 —— 下载是存文件, 不经过播放器渲染,
+    /// 8K/HDR/杜比视界照样可以下。
     /// </summary>
     private static List<(int qn, string label)> FilterPlayableQualities(
         List<(int qn, string label)> qualities)
@@ -906,19 +858,16 @@ public partial class ApiClient
     }
 
     /// <summary>
-    /// 只取 DASH 的**清晰度目录**(dash.video[].id), 供播放器清晰度菜单使用。
+    /// 只取 DASH 的清晰度目录(dash.video[].id), 供播放器清晰度菜单使用。
     ///
-    /// ★ 为什么需要它(2026-11-20 用户报"切到 720P 后 1080P 从菜单消失"):
-    ///   ≤720P 为了 seek 可靠走 durl(fnval=1)合流单流, 而 durl **封顶 720P**,
-    ///   它的 accept_quality 只有 [64,16] 这类低档。把那份列表当成菜单, 1080P/4K
-    ///   就会被抹掉, 用户再也切不回去。菜单必须以 DASH 的 dash.video 为准 ——
-    ///   它才是"这个视频实际能拿到哪些档"的完整目录。
-    /// ★ 只解析目录: 不选 CDN、不选音轨、不生成播放地址。与 FetchMuxedAsync 并行跑,
-    ///   且只在"默认画质 ≤720P 的**首次**打开"调用一次(见 needFullQualityMenu);
-    ///   切档由播放器合并旧列表, 不会每次切档都多打请求。
-    /// ★ 固定用 <see cref="QualityPreference.HighestQn"/>(120) 请求: qn 只决定默认选哪条,
-    ///   不决定 dash.video 里列出哪些流(见 ApplyTryLook 的实测矩阵); 用最高请求档能把
-    ///   账号 / 免登录 1080P 能拿到的档位一次问全。失败返回空表, 调用方回退 durl 列表。
+    /// ≤720P 为了 seek 可靠走 durl(fnval=1)合流单流, 而 durl 封顶 720P, 它的 accept_quality 只有 [64,16] 这类低档;
+    /// 把那份列表当成菜单, 1080P/4K 就会被抹掉且切不回去。菜单必须以 DASH 的 dash.video 为准 ——
+    /// 它才是"这个视频实际能拿到哪些档"的完整目录。
+    /// 只解析目录: 不选 CDN、不选音轨、不生成播放地址。与 FetchMuxedAsync 并行跑,
+    /// 且只在"默认画质 ≤720P 的首次打开"调用一次(见 needFullQualityMenu); 切档由播放器合并旧列表。
+    /// 固定用 <see cref="QualityPreference.HighestQn"/>(120) 请求: qn 只决定默认选哪条,
+    /// 不决定 dash.video 里列出哪些流(见 ApplyTryLook); 用最高请求档能一次问全账号 / 免登录 1080P 可用的档位。
+    /// 失败返回空表, 调用方回退 durl 列表。
     /// </summary>
     private async Task<List<(int qn, string label)>> FetchDashQualityCatalogAsync(
         string bvid, long cid, bool wantHighQualityStreams)
@@ -936,8 +885,8 @@ public partial class ApiClient
                 ["fourk"] = "1"
             };
             ApplyTryLook(ps);
-            // ★ riskRetries: 0 —— 目录是可选请求, 命中 -412 时不要退避重试(1.5s→3s),
-            //   否则会白白把首次起播拖长; 直接返回空表交给 durl 列表兜底。
+            // riskRetries: 0 —— 目录是可选请求, 命中 -412 时不要退避重试(1.5s→3s),
+            // 否则会白白把首次起播拖长; 直接返回空表交给 durl 列表兜底。
             var (code, _, data) = await GetJsonAsync(
                 "https://api.bilibili.com/x/player/wbi/playurl", ps, sign: true, riskRetries: 0);
             if (code != 0 || data == null) return catalog;
@@ -958,7 +907,7 @@ public partial class ApiClient
         }
         catch
         {
-            // 目录是"锦上添花": 失败就用 durl 自己的 accept_quality, 绝不影响起播。
+            // 目录是锦上添花: 失败就用 durl 自己的 accept_quality, 不影响起播。
             return new List<(int qn, string label)>();
         }
     }
@@ -966,54 +915,34 @@ public partial class ApiClient
     /// <summary>
     /// 未登录时补上"免登录 1080P"参数(仿 PiliPlus 的做法)。
     ///
-    /// ★★ 这里有一个**只加 try_look 会完全无效**的坑, 实测结论(2026-10-03, 见 .probes/bd-probe-trylook):
+    /// 只加 try_look 或只加 dm_img_* 四个都无效: 必须 try_look=1 与四个 dm_img_* 同时成立才放行
+    /// (未登录 dash.video id 从 [16,32] 变为 [16,32,64,80], 即 720P + 1080P 解锁)。
+    /// try_look 触发"试看"通道, 四个 dm_img_* 是被校验的设备指纹, 四个一个都不能少
+    /// (单独抽掉 dm_img_inter 就会退回 [16,32])。PiliPlus 曾因只发 try_look 导致免登录 1080P 失效(issue #2020)。
     ///
-    ///   必要性矩阵(未登录, 同一视频, 每格重复 2 轮结果一致):
-    ///     都不加                       -> dash.video id = [16,32]           只有 360P/480P
-    ///     **只加 try_look=1**          -> dash.video id = [16,32]           依然只有 360P/480P  ← 无效!
-    ///     **只加 dm_img_* 四个**        -> dash.video id = [16,32]           依然只有 360P/480P  ← 无效!
-    ///     try_look=1 + dm_img_* 四个   -> dash.video id = [16,32,64,80]     ★ 720P + 1080P 解锁
+    /// 实测确认不需要: Cookie(完全无 session 也能解锁)、改 UA / Referer / Origin / env / app-key / x-bili-aurora-zone、
+    /// 把 fnval 从 16 改成 4048、动 fourk / fnver。qn 不决定返回哪些流(qn=16 照样返回 [16,32,64,80]),
+    /// 只决定哪一条带可播放地址。
     ///
-    ///   也就是说这是**两要素同时成立**才放行: try_look 触发"试看"通道, 四个 dm_img_*
-    ///   是被校验的设备指纹。少任何一个都退回 360P/480P —— 而且**四个一个都不能少**
-    ///   (单独抽掉 dm_img_inter 就会立刻退回 [16,32])。
-    ///
-    ///   为什么别的项目里"只发 try_look"也能看到 1080P 的说法靠不住:
-    ///   PiliPlus 是 2026-05-08 才补上 dm_img_* 的(此前只发 try_look), 那次补丁正是为了修
-    ///   它自己 issue #2020「免登录1080p看不了」。照抄它的旧版参数就会复现那个 bug。
-    ///
-    /// 顺带实测确认**不需要**的东西(避免以后有人"顺手加上去"):
-    ///   · 不需要 Cookie(完全无 session 也能解锁)
-    ///   · 不需要改 UA / Referer / Origin / env / app-key / x-bili-aurora-zone
-    ///   · 不需要把 fnval 从 16 改成 4048, 也不需要动 fourk / fnver
-    ///   · qn 不决定返回哪些流(qn=16 照样返回 [16,32,64,80]), 它只决定哪一条带可播放地址
-    ///
-    /// 能力上限: 只到 1080P(id=80)。1080P+(112) / 60帧(116) / 4K(120) / HDR 匿名拿不到,
-    /// 那是账号等级限制, 不是参数问题。番剧(PGC)也不适用 —— 那条接口匿名返回空 dash。
-    ///
-    /// ⚠️ data.quality 在 qn=80 时会返回 64(看起来像只给了 720P), 但 dash.video 里
-    ///    **确实有** id=80 的 1920x1080 流。判断清晰度必须看 dash.video[].id, 不能看它。
-    ///
-    /// ⚠️ 这是一套设备指纹启发式校验, B 站随时可能改判据(历史上已失效过两次)。
-    ///    所以失败要能静默回退 —— 这里只是"多加几个参数", 最坏情况就是退回现在的 360P/480P,
-    ///    不会让播放本身出错。
+    /// 能力上限只到 1080P(id=80); 1080P+(112) / 60帧(116) / 4K(120) / HDR 匿名拿不到(账号等级限制)。
+    /// 番剧(PGC)不适用 —— 那条接口匿名返回空 dash。
+    /// data.quality 在 qn=80 时会返回 64, 但 dash.video 里确实有 id=80 的 1920x1080 流;
+    /// 判断清晰度必须看 dash.video[].id, 不能看它。
+    /// 这是一套设备指纹启发式校验, B 站随时可能改判据, 失败要能静默回退(最坏退回 360P/480P, 不影响播放)。
     /// </summary>
     private static void ApplyTryLook(Dictionary<string, string> ps)
     {
-        // 只在"未登录 + 用户开着该开关"时发。
+        // 只在"未登录 + 开着该开关"时发。
         // 已登录时 B 站按账号等级给流, 发这个参数没有意义(还可能干扰), 所以直接不发。
         if (SessionManager.Instance.HasLogin) return;
         if (!SettingsStore.Instance.NoLogin1080P) return;
 
         ps["try_look"] = "1";
-        // 四个设备指纹参数必须**成组**出现, 缺一不可(见上方必要性矩阵)。
-        // ★★ 2026-10-17 修「退出登录后无法播放」: 必须是**进程内固定的一组**, 不能每次随机。
-        //   上一版用 RandomBase64 每次请求都生成新值 —— 这正是"长驻进程才出问题、
-        //   探针复现不了"的原因: 探针只发一两次请求, 而产品每看一个视频、每切一次清晰度
-        //   都打一次 playurl ⇒ **同一个 buvid 却每次带着一组全新的设备指纹**,
-        //   服务端眼里就是"一台设备在不断更换自己的硬件特征" ⇒ 判为爬虫 ⇒ -412。
-        //   (重新登录后正常, 因为 SESSDATA 给设备特征不一致背了书。)
-        //   取值本身几乎不被校验(形状像指纹即可), 所以固定下来的成本为零。
+        // 四个设备指纹参数必须成组出现, 缺一不可。
+        // 必须是进程内固定的一组, 不能每次随机: 否则同一 buvid 每次请求都带着一组全新的设备指纹,
+        // 服务端眼里就是"一台设备在不断更换硬件特征" ⇒ 判为爬虫 ⇒ -412(退出登录后无法播放的根因)。
+        // 重新登录后正常, 因为 SESSDATA 给设备特征不一致背了书。取值本身几乎不被校验(形状像指纹即可),
+        // 所以固定下来的成本为零。
         ps["dm_img_list"] = "[]";
         ps["dm_img_str"] = StableDeviceFingerprint(16, 64);
         ps["dm_cover_img_str"] = StableDeviceFingerprint(32, 128);
@@ -1027,13 +956,10 @@ public partial class ApiClient
     private static string? _coverImgStrCache;
 
     /// <summary>
-    /// 进程内固定的"设备指纹"随机串: 同一字段每次调用返回**同一个值**。
+    /// 进程内固定的"设备指纹"随机串: 同一字段每次调用返回同一个值。
     ///
-    /// ★ 为什么不能每次都随机(2026-10-17 实测教训, 见 ApplyTryLook):
-    ///   同一 buvid 每次请求都换一组硬件特征, 在服务端看来就是"设备特征不稳定的爬虫",
-    ///   于是稳定 -412。而**探针复现不了**这个 bug —— 它只发一两次请求,
-    ///   只有长驻进程连续取流才会暴露。这与 MEMORY 里
-    ///   "探针的 ApiClient 是全新实例, 用户跑的是长驻进程"那条教训是同一个模式。
+    /// 不能每次都随机(见 ApplyTryLook): 同一 buvid 每次请求都换一组硬件特征,
+    /// 服务端会判为"设备特征不稳定的爬虫"而稳定 -412; 只有长驻进程连续取流才会暴露。
     /// </summary>
     private static string StableDeviceFingerprint(int minLen, int maxLen)
     {

@@ -4,11 +4,11 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 「滚到某一项并居中」的纯换算逻辑(2026-11-28)。
+/// 「滚到某一项并居中」的纯换算逻辑。
 ///
-/// 背景: 100 多集的合集自动连播跳下一集后, 右边列表回到最顶上 —— 换片清空 ItemsSource
-/// 把偏移夹回 0, 而"滚到当前集"只在手动点开面板时做过。修法里"该滚到多少"抽成了
-/// <see cref="SeasonScrollPolicy.CenterOffset"/>, 这里穷举边界: 居中 / 贴顶 / 贴尾 / 入参无效。
+/// 背景: 换片清空 ItemsSource 会把偏移夹回 0, 100 多集的合集自动连播跳下一集后右边列表会
+/// 回到最顶上, 所以需要"该滚到多少"的换算 <see cref="SeasonScrollPolicy.CenterOffset"/>;
+/// 这里穷举边界: 居中 / 贴顶 / 贴尾 / 入参无效。
 /// </summary>
 public class SeasonScrollPolicyTests
 {

@@ -4,7 +4,7 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 播放器信息栏列宽换算的测试(2026-12-10, issue #161)。
+/// 播放器信息栏列宽换算的测试(issue #161)。
 ///
 /// 只覆盖纯逻辑(不碰 WPF): 列宽必须随软件缩放同步放大, 让 InfoPanel 的**逻辑宽度恒为 400**
 /// —— 这是"缩放时内容不被裁切"的充要条件(推导见 <see cref="PlayerInfoPanelWidth"/> 的注释)。

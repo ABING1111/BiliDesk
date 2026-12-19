@@ -21,24 +21,21 @@ public enum DownloadPhase
 }
 
 /// <summary>
-/// 下载进度中心(2026-11-04, issue #38: 同时下载多个视频时进度提示每 1% 闪烁、来回交替)。
+/// 下载进度中心(issue #38: 同时下载多个视频时进度提示每 1% 闪烁、来回交替)。
 ///
-/// 为什么会出问题:
-///   以前每个下载任务都直接往**同一块** Toast 写"下载中 X%"。同时下两个视频时,
-///   两条进度按各自的 1.5 秒节奏轮流覆盖同一个文本框 —— 百分比自然来回跳;
-///   而 MainWindow 每次 Show 又重播一遍"透明度 0 → 1"的淡入, 于是每来一条更新就闪一下。
-///
-/// 现在的做法:
-///   · 任务统一在这里登记, 进度**只存数据、不碰 UI**;
+/// 每个下载任务不能各自往同一块 Toast 写"下载中 X%" —— 同时下两个视频时两条进度会
+/// 轮流覆盖同一个文本框, 百分比来回跳, 而 MainWindow 每次 Show 又重播淡入动画, 每来一条
+/// 更新就闪一下。现在的做法:
+///   · 任务统一在这里登记, 进度只存数据、不碰 UI;
 ///   · 多个任务按开始顺序合并成一条稳定文案(2 个就是 "下载中 2 个 · 45% / 12%");
 ///   · 上报走 300ms 全局节流, 不会每个 80KB 数据块都触发一次界面刷新;
 ///   · UI 侧(DownloadProgressBanner / 离线缓存页)订阅 <see cref="Changed"/>, 自己负责切回 UI 线程。
 ///
-/// ★ 2026-12-04: 任务句柄增加 <see cref="Job.Token"/> / <see cref="Job.Cancel"/>,
-///   离线缓存页据此给"正在下载"的条目提供「中断下载」入口。
+/// 任务句柄带 <see cref="Job.Token"/> / <see cref="Job.Cancel"/>,
+/// 离线缓存页据此给"正在下载"的条目提供「中断下载」入口。
 ///
 /// 生命周期: <see cref="Begin"/> 返回的 <see cref="Job"/> 必须在 finally/using 里 Dispose,
-/// 否则下载失败时进度条会永远停在最后一条(和以前 Toast 卡住是同一类问题)。
+/// 否则下载失败时进度条会永远停在最后一条。
 /// </summary>
 public sealed class DownloadProgressService
 {
@@ -62,8 +59,8 @@ public sealed class DownloadProgressService
     /// <summary>
     /// 当前活动任务的快照(按开始时间从新到旧)。
     ///
-    /// ★ 返回的是**数组副本**: 调用方在遍历时任务可能刚好结束并 Dispose,
-    ///   直接暴露内部 List 会在 foreach 里抛"集合已修改"。
+    /// 返回的是数组副本: 调用方在遍历时任务可能刚好结束并 Dispose,
+    /// 直接暴露内部 List 会在 foreach 里抛"集合已修改"。
     /// </summary>
     public IReadOnlyList<Job> Snapshot()
     {

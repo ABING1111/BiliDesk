@@ -6,38 +6,26 @@
              Background="{DynamicResource AppBackgroundBrush}">
     <UserControl.Resources>
         <!--
-            右栏排版切换的两枚小 chip(动态卡 / 卡片墙)。
-            ★ 2026-11-28(用户要求"胶囊改成圆角矩形, 动态页也同理"): 不再自己抄一份模板。
-            ★ 2026-11-29(用户要求"做成直播页那种矩形圆角按钮"): 改 BasedOn 全局
-              RectChipStyle —— 直播页分区按钮同款: 圆角 8、未选中透明、选中浅强调底 +
-              强调色字。选中态仍**只由 code-behind 写 Tag 驱动**, 两个按钮的亮/灭在一处决定。
-            ★ 绑定必须写 RelativeSource Self: ControlTemplate 的触发器里不写解析不到,
-              改用 TemplatedParent 也会静默失效(2026-10-03 探针实测)。
+            右栏排版切换的两枚小 chip(动态卡 / 卡片墙), 复用全局 RectChipStyle:
+            圆角 8、未选中透明、选中浅强调底 + 强调色字。选中态只由 code-behind 写 Tag 驱动。
+            ControlTemplate 触发器内的绑定必须写 RelativeSource Self, 写 TemplatedParent 会静默失效。
         -->
         <Style x:Key="FeedLayoutChipStyle" TargetType="Button"
                BasedOn="{StaticResource RectChipStyle}" />
 
-        <!-- 关注 UP 行模板(2026-11-06): 普通列表与搜索结果共用。
-             ★ 行本身仍是 Border + 现有选中/红点/角标样式, ListBox 只负责虚拟化;
-               ListBoxItem 的默认选中高亮在下面用空模板关掉。
-             ★★ 2026-11-06 用户反馈"选中时的粉色底衬与头像名字的位置不和谐, 应放到左边去":
-                  原来红点单独占一条 22px 的列(没红点的行也照样留白), 行的左右内边距又是
-                  6 / 12 —— 头像离底衬左缘 28px、右侧只留 12px, 粉色块整体看着往右倒。
-                  现在红点列压到 8px、左右内边距改成 6 / 10 ⇒ 头像离左缘 14px,
-                  与右侧的时间标签视觉上对称, 底衬的重心回到左边。 -->
+        <!-- 关注 UP 行模板: 普通列表与搜索结果共用。
+             行本身是 Border + 选中/红点/角标样式, ListBox 只负责虚拟化,
+             ListBoxItem 的默认选中高亮在下面用空模板关掉。
+             红点列固定 8px 在最左, 内容列左右留白 8 / 10, 让选中底衬的重心靠左、
+             与右侧时间标签视觉对称。 -->
         <DataTemplate x:Key="FollowUserRowTemplate">
-            <!-- ★★ 2026-11-06 用户反馈"选中时的粉色底衬与头像名字的位置不和谐, 应放到左边去":
-                   原来红点单独占一条 22px 的列(没红点的行也照样留白), 行的左右内边距又是
-                   6 / 12 —— 头像离底衬左缘 28px、右侧只留 12px, 粉色块整体看着往右倒。
-                   ★ 现在的结构: **底衬本身不留内边距**, 内边距挪到"内容列"上 ——
-                     红点列固定在最左(0px 起), 头像列从 8px 起, 左右两端的留白
-                     (8 / 10)由内容列自己的 Margin 给出 ⇒ 底衬的重心回到左边,
-                     而且红点紧贴底衬左缘, 一眼就能看到"这一行有更新"。 -->
+            <!-- 底衬本身不留内边距, 留白由内容列的 Margin 给出:
+                 红点列固定在最左(0px 起), 头像列从 8px 起, 左右留白 8 / 10,
+                 底衬重心靠左, 红点紧贴底衬左缘。 -->
             <Border CornerRadius="10" Padding="0" Margin="0,0,0,4" Cursor="Hand"
                     MouseLeftButtonUp="OnSelectUp"
                     ToolTip="只看 TA 的动态">
-                <!-- 右键菜单挂在**整行**上(2026-11-07 用户要求): 原来只挂在头像上,
-                     必须精准右键头像才弹; 现在头像/昵称/时间/行尾空白处右键都能打开。 -->
+                <!-- 右键菜单挂在整行上: 头像/昵称/时间/行尾空白处右键都能打开。 -->
                 <Border.ContextMenu>
                     <ContextMenu>
                         <MenuItem Header="打开 UP 主页" Click="OnVisitClick">
@@ -145,27 +133,21 @@
         </DataTemplate>
 
         <!-- 关注 UP 列表专用 ListBox 样式: 打开虚拟化, 关掉 ListBox 自带选中高亮。
-             ★ 2790+ 关注必须虚拟化, 否则会一次性创建几千个行控件/头像, UI 线程直接卡死。 -->
+             关注数可达数千, 必须虚拟化, 否则会一次性创建几千个行控件/头像卡死 UI 线程。 -->
         <Style x:Key="FollowUserListStyle" TargetType="ListBox">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
             <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
-            <!-- ★ 2026-11-16 用户要求"动态最左侧 UP 主列表也要平滑滚动":
-                 默认 ScrollUnit=Item 时偏移单位是"条", 全局 WheelScroll 的按像素弹簧平滑
+            <!-- ScrollUnit=Pixel: 默认 Item 时偏移单位是"条", 全局 WheelScroll 的按像素弹簧平滑
                  会主动跳过(见 WheelScroll.IsItemScrolling), 一格滚轮 = 瞬移 3 行。
-                 与右栏 FeedListStyle 同款改成 Pixel 后, 偏移是像素, 左栏同样走弹簧平滑,
-                 滚轮距离由设置页「滚轮速度」统一控制。
-                 随之而来的唯一约束: 自动翻页阈值也得按像素算(见 FollowPage.xaml.cs 的
-                 UserAutoLoadThreshold)。 -->
+                 改成像素后左栏同样走弹簧平滑, 滚轮距离由设置页「滚轮速度」控制;
+                 约束: 自动翻页阈值也得按像素算(见 FollowPage.xaml.cs 的 UserAutoLoadThreshold)。 -->
             <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel" />
-            <!-- ★ 2026-11-06 用户报"动态页出现多个可以左右拖动的横条":
-                 虚拟化 ListBox 的 HorizontalScrollBarVisibility 默认是 Auto, 只要有一行
-                 比视口宽一点点(长 UP 名/长文案)就会长出一条水平滚动条; 左栏、动态流、卡片墙
-                 各自一条, 看起来就是"好几个横条", 而且拖它会让内容左右晃动("画面不固定")。
-                 这里一律 Disabled: 行内文本本来就都做了 TextTrimming/TextWrapping,
-                 不需要横向滚动。 -->
+            <!-- 禁用水平滚动条: 虚拟化 ListBox 的 HorizontalScrollBarVisibility 默认是 Auto,
+                 只要有一行比视口宽一点点(长 UP 名/长文案)就会长出水平滚动条, 拖动还会让内容左右晃动。
+                 行内文本都已做 TextTrimming/TextWrapping, 不需要横向滚动。 -->
             <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
             <Setter Property="ScrollViewer.CanContentScroll" Value="True" />
             <Setter Property="ItemContainerStyle">
@@ -196,14 +178,10 @@
             <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
             <!-- 同上: 动态流也不要有横向滚动条(卡片宽度本来就跟视口一致) -->
             <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
-            <!-- ★ 2026-11-07 用户报"动态卡的滚轮没有平滑效果": 默认 ScrollUnit=Item,
-                 一格滚轮 = 3 个条目(3 张整卡), 全局平滑滚轮只认像素偏移, 只能跳过它。
-                 改成按像素滚后, 动态卡与其它页面共用同一套平滑滚轮。
-                 ★ 偏移单位因此从"条"变成像素: 代码后置的 FeedAutoLoadThreshold 已同步改成
-                   800px(原来是 4 个条目), 触底"按项对齐"单独用 4px 的
-                   FeedBottomAlignThreshold —— 与卡片墙那一路(CardWallPanel 本来就是像素滚)
-                   行为一致。
-                 (这个附加属性挂在 ListBox 上、由虚拟化面板通过 ItemsOwner 读取。) -->
+            <!-- ScrollUnit=Pixel: 默认 Item 时一格滚轮 = 3 个条目, 全局平滑滚轮只认像素偏移会跳过它。
+                 偏移单位变成像素后, 代码后置的 FeedAutoLoadThreshold 按 800px 算,
+                 触底"按项对齐"单独用 4px 的 FeedBottomAlignThreshold, 与卡片墙一致。
+                 (该附加属性挂在 ListBox 上, 由虚拟化面板通过 ItemsOwner 读取。) -->
             <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel" />
             <Setter Property="ScrollViewer.CanContentScroll" Value="True" />
             <Setter Property="ItemContainerStyle">
@@ -236,8 +214,7 @@
                     右上角的窗口按钮(最小化/最大化/关闭)浮在内容区之上、占 y=0~44。
                     头部因此撑到 62 高: 标题贴顶(和左侧 logo 同一水平线), 右侧操作按钮
                     贴底 —— 它们的顶边落在 44, 正好让开窗口按钮, 谁也不压谁。
-                    ★ 2026-11-06 用户要求"已读和刷新按钮做成右下角工具列": 头部右侧原来那两个
-                      按钮移到了页面右下角的浮动工具列(见下方 ToolBar), 头部只剩标题。
+                    头部右侧不放操作按钮, 已读/刷新在右下角浮动工具列(见下方 ToolBar)。
                 -->
         <Grid Grid.Row="0" Margin="24,20,24,8" MinHeight="62">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Top">
@@ -265,18 +242,14 @@
                         Command="{Binding LoginCommand}" />
             </StackPanel>
 
-            <!-- ===== 整页骨架(2026-12-13) =====
-                 取代原来的居中大菊花。判据与 ShowFullLoading 一致(见 FollowViewModel.ShowSkeleton):
-                 只在"右栏还没有任何内容"时铺, 切 UP 主时旧内容留着、不遮。
-                 ★ 2026-12-14: 判据再加一层"**首屏还没跑完**"(见 SkeletonPolicy.ShouldCoverPage)。
-                   以前切 UP 主也会满足"内容为空"(reset 分支先清空再请求), 于是整页骨架 +
-                   主体整块 Collapsed, 用户看到"空白一下再刷新"。现在切选择只由下面的
-                   右栏局部骨架表达, 这里专管首屏。 -->
+            <!-- ===== 整页骨架 =====
+                 判据见 FollowViewModel.ShowSkeleton 与 SkeletonPolicy.ShouldCoverPage:
+                 只在首屏且右栏还没有任何内容时铺。切 UP 主只由下面的右栏局部骨架表达,
+                 这里专管首屏, 避免切选择时整页空白一下再刷新。 -->
             <controls:SkeletonHost Kind="ListRow" IsActive="{Binding ShowSkeleton}" />
 
             <!-- ===== 主体: 左 UP 列表 + 右内容 =====
-                 ★ 2026-12-14: 这里绑的 ShowFullLoading 现在**只在首屏**为真(见上面的说明),
-                   所以切 UP / 换排版 / 刷新时左栏与标题不会再整块消失。 -->
+                 ShowFullLoading 只在首屏为真, 切 UP / 换排版 / 刷新时左栏与标题不会整块消失。 -->
             <Grid Visibility="{Binding ShowFullLoading, Converter={StaticResource InvBoolToVis}}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="252" />
@@ -294,28 +267,20 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <!-- 搜索已关注的 UP(2026-11-06): 服务端搜索, 不要求先把 2790 人全部加载下来。
-                         ★ 2026-11-20: 换成统一的 SearchBox(与历史/收藏同一个控件),
-                           并且**宽度与下方 UP 行对齐** —— 由 code-behind 量出行底衬宽度后设置
-                           (见 SyncAllDynamicEntry)。底衬、放大镜、占位符、清除按钮都在控件里,
-                           这里不再拼 TextBox + 两层 TextBlock + 清除按钮。
-                         ★ 2026-11-28(用户要求"搜索关注的 UP 的按钮也改成矩形圆角"):
-                           ShapeRadius=8 —— 与右栏页内搜索、排版 chip、UP 主页排序 chip
-                           同一个圆角基准(设置页输入类控件也是 8)。
-                           ★ 它是**常驻**输入框(没有 Collapsible), 所以只改底衬圆角,
-                             宽度仍由 SyncAllDynamicEntry 精确对齐, 不受影响。 -->
+                    <!-- 搜索已关注的 UP: 服务端搜索, 不要求先把全部关注加载下来。
+                         使用统一的 SearchBox(与历史/收藏同一个控件), 宽度与下方 UP 行对齐 ——
+                         由 code-behind 量出行底衬宽度后设置(见 SyncAllDynamicEntry)。
+                         ShapeRadius=8 与右栏页内搜索、排版 chip、UP 主页排序 chip 同一基准;
+                         它是常驻输入框(没有 Collapsible), 宽度仍由 SyncAllDynamicEntry 精确对齐。 -->
                     <controls:SearchBox x:Name="UserSearchBox" Grid.Row="0" Margin="8,2,0,6"
                                         ShapeRadius="8"
                                         PlaceholderText="搜索已关注的 UP"
                                         Text="{Binding UserSearchText, Mode=TwoWay}" />
 
                     <!-- 全部动态入口: 选中高亮跟 VM.IsAllSelected 走。
-                         ★★★ 2026-11-06 用户报"全部动态和底下的 up 显示不对称":
-                           这个入口在 ListBox **外面**, 而 UP 行在 ListBox **里面** ——
-                           后者的宽度要扣掉垂直滚动条(约 10px), 于是两块粉色底衬
-                           右缘差一截、左缘也差 1px, 看起来就是"上下两行没对齐"。
-                           这里的 Margin/Width 由 code-behind 精确同步(见 SyncAllDynamicEntry);
-                           选中态/悬停态与 UP 行完全同款。 -->
+                         这个入口在 ListBox 外面, UP 行在 ListBox 里面, 后者宽度要扣掉垂直滚动条(约 10px),
+                         所以 Margin/Width 由 code-behind 精确同步(见 SyncAllDynamicEntry),
+                         保证两块底衬上下对齐; 选中态/悬停态与 UP 行同款。 -->
                     <Border x:Name="AllDynamicEntry" Grid.Row="1" CornerRadius="10"
                             Padding="14,10,10,10" Margin="8,4,8,6" Cursor="Hand"
                             HorizontalAlignment="Left" Opacity="0"
@@ -336,9 +301,9 @@
                         <StackPanel Orientation="Horizontal">
                             <Border Width="36" Height="36" CornerRadius="18"
                                     Background="{DynamicResource AccentSoftFillBrush}">
-                                <!-- ★ StaticResource(2026-11-07): 侧边栏同款图标用的就是 StaticResource;
+                                <!-- StaticResource: 侧边栏同款图标用的就是 StaticResource;
                                      DynamicResource 的延迟解析叠上首次加载的"遮罩折叠→恢复"重布局,
-                                     会出现"图案显示不全、加载完才完整"的渲染残留(用户截图)。 -->
+                                     会出现"图案显示不全、加载完才完整"的渲染残留。 -->
                                 <Path Data="{StaticResource DynamicIconGeometry}"
                                       Stroke="{DynamicResource AccentTextBrush}" StrokeThickness="1.6"
                                       Width="18" Height="18" Stretch="Uniform"
@@ -361,9 +326,8 @@
                     </Border>
 
                     <!-- 关注 UP 列表: 虚拟化 ListBox。搜索时切换成搜索结果列表。
-                         ★ 2026-11-06 用户要求"左栏只做一个面板, 不要分有新视频和 UP 多个面板":
-                           有未读但还没分页加载出来的 UP 现在作为**占位行**插在这个列表最前面
-                           (见 FollowViewModel.SyncUnreadPlaceholders), 不再单独开一个面板。 -->
+                         左栏只有一个面板: 有未读但还没分页加载出来的 UP 作为占位行插在列表最前面
+                         (见 FollowViewModel.SyncUnreadPlaceholders)。 -->
                     <Grid Grid.Row="2">
                         <ListBox x:Name="UsersList" Style="{StaticResource FollowUserListStyle}"
                                  Margin="8,0,8,0"
@@ -396,8 +360,7 @@
                                    Visibility="{Binding HasUserSearchError, Converter={StaticResource BoolToVis}}" />
                     </Grid>
 
-                    <!-- 左栏底部状态: 与右栏的 LoadingMore 完全分开。
-                         ★ 2026-11-06 用户要求去掉"已加载 N / 2790"那行统计提示 —— 左下角不再显示。 -->
+                    <!-- 左栏底部状态: 与右栏的 LoadingMore 完全分开, 左下角不显示统计提示。 -->
                     <Grid Grid.Row="3" Margin="8,4,8,0">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
                                     Visibility="{Binding LoadingMoreUsers, Converter={StaticResource BoolToVis}}">
@@ -418,10 +381,8 @@
                 </Grid>
 
                 <!-- ===== 右: 内容(两档排版, 右上角可切) ===== -->
-                <!-- ★ 底部只留 20px 常规间距(2026-11-06 用户要求删掉之前那 96px 的留白):
-                     96px 是为右下角浮动工具列预留的, 但它在列表底部形成一块灰色空带,
-                     看着像"被一个长方形画幅遮挡住了"。工具列浮在内容上是常态(首页同款),
-                     滚到底时它只压住最后一张卡片的右下角。 -->
+                <!-- 底部只留 20px 常规间距: 不再为浮动工具列预留 96px 空白,
+                     工具列浮在内容上是常态(首页同款), 滚到底时只压住最后一张卡片的右下角。 -->
                 <Grid Grid.Column="1" Margin="12,4,24,20">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -429,10 +390,10 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <!-- 右栏标题 + 页内搜索 + 排版切换(用户要求"可以自己切换排版") -->
-                    <!-- ★ 三列: 标题(*) / 搜索按钮(Auto) / 切换按钮(Auto)。
-                         搜索默认收成一枚圆形放大镜, **紧挨在「动态卡」左侧**(2026-11-28 用户要求);
-                         点击后宽度动画展开成胶囊。展开只改自己的 Width, 由左侧 * 列(标题)让位 ——
+                    <!-- 右栏标题 + 页内搜索 + 排版切换 -->
+                    <!-- 三列: 标题(*) / 搜索按钮(Auto) / 切换按钮(Auto)。
+                         搜索默认收成一枚圆形放大镜, 紧挨在「动态卡」左侧, 点击后宽度动画展开成胶囊。
+                         展开只改自己的 Width, 由左侧 * 列(标题)让位 ——
                          它的右缘被 chip 和网格右缘锚定, 所以视觉上是向左生长, 两枚 chip 不会被推走。 -->
                     <Grid Grid.Row="0" Margin="8,0,8,10">
                         <Grid.ColumnDefinitions>
@@ -444,22 +405,20 @@
                         <TextBlock Grid.Column="0" Text="{Binding SelectionTitle}" FontSize="{DynamicResource Fs150}"
                                    FontWeight="SemiBold" VerticalAlignment="Center"
                                    TextTrimming="CharacterEllipsis" />
-                        <!-- 页内搜索(2026-11-25, issue #127): 在**本页已加载的动态**里按关键词筛选
+                        <!-- 页内搜索(issue #127): 在本页已加载的动态里按关键词筛选
                              (标题 / 正文 / UP 名, 转发的连原动态一起看), 不跳搜索页、不请求服务端。
                              与左栏「搜索已关注的 UP」是两件事: 那个搜人, 这个筛内容。
-                             ★ 与左栏同一个 SearchBox(高 34 / 浅灰底), 只是打开 Collapsible:
-                               收起态是一颗 34×34 的浅灰方块, 与左侧输入框同一套底/字色, 不再另起样式。
-                             ★ 2026-11-28(用户要求"胶囊改成圆角矩形"): ShapeRadius=8 ——
-                               与右侧排版 chip、UP 主页排序 chip 同一个圆角基准。 -->
+                             与左栏同一个 SearchBox(高 34 / 浅灰底), 打开 Collapsible:
+                             收起态是一颗 34×34 的浅灰方块, 与左侧输入框同一套底/字色。
+                             ShapeRadius=8 与右侧排版 chip、UP 主页排序 chip 同一圆角基准。 -->
                         <controls:SearchBox x:Name="FeedSearchBox" Grid.Column="1"
                                             Collapsible="True" Margin="0,0,8,0"
                                             VerticalAlignment="Center"
                                             ShapeRadius="8"
                                             PlaceholderText="搜索动态里的视频"
                                             Text="{Binding FeedSearchText, Mode=TwoWay}" />
-                        <!-- 排版切换 chip: 与搜索框**同一视觉**(2026-11-28 用户要求)。
-                             ★ 2026-11-29: 改用 RectChipStyle(直播页分区按钮同款, 圆角 8 /
-                               未选中透明 / 选中浅强调底), 与 UP 主页排序、搜索页排序统一。 -->
+                        <!-- 排版切换 chip: 与搜索框同一视觉, 用 RectChipStyle(直播页分区按钮同款,
+                             圆角 8 / 未选中透明 / 选中浅强调底), 与 UP 主页排序、搜索页排序统一。 -->
                         <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right"
                                     VerticalAlignment="Center">
                             <Button x:Name="BtnLayoutCards" Style="{StaticResource FeedLayoutChipStyle}"
@@ -473,13 +432,11 @@
                         </StackPanel>
                     </Grid>
 
-                    <!-- ===== 关注直播看板(2026-10-31 新增) =====
+                    <!-- ===== 关注直播看板 =====
                          我关注的主播里正在播的, 一行一个: 头像 + 名字 + 直播标题。
-                         ★ 点整行 → 直接进 TA 的直播间(Svc.Player.PlayLive), 不经任何中间页。
-                         ★ **常驻显示**(2026-10-31 用户问"看板在哪里" —— 之前做成"没人在播就整块
-                           隐藏", 结果用户找不到这个功能; 空态改成一行说明文字, 位置固定可预期)。
-                           未登录才整块隐藏(登录了才有"关注"可言)。
-                         ★ 展开态可折叠(点标题行切换), 数据与动态流并行加载。 -->
+                         点整行直接进 TA 的直播间(Svc.Player.PlayLive), 不经任何中间页。
+                         常驻显示: 没人在播时给一行空态说明, 位置固定可预期; 仅未登录时整块隐藏。
+                         展开态可折叠(点标题行切换), 数据与动态流并行加载。 -->
                     <Border Grid.Row="1" Margin="8,0,8,10" Padding="12,10" CornerRadius="10"
                             Background="{DynamicResource PanelBackgroundBrush}"
                             BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1">
@@ -517,12 +474,9 @@
                                     </TextBlock.RenderTransform>
                                 </TextBlock>
                             </Grid>
-                            <!-- 主播列表(竖排, 一行一个); 空态给一行说明 —— 看板常驻后
-                                 "为什么列表是空的"要自己解释清楚, 不然像坏了。
-                                 ★ 必须自带 ScrollViewer + MaxHeight(2026-11-03 修"直播看板无法
-                                   鼠标滚轮滚动"): 看板在 Grid.Row="Auto" 里, 不设上限时它会一直
-                                   撑高把下面的动态流挤扁, 而且滚轮没有可滚目标; 关注的主播一多
-                                   就只能看到前几个。限高之后列表自己滚, 动态流仍占剩余空间。 -->
+                            <!-- 主播列表(竖排, 一行一个); 空态给一行说明, 看板常驻时解释列表为何为空。
+                                 必须自带 ScrollViewer + MaxHeight: 看板在 Grid.Row="Auto" 里,
+                                 不设上限时会一直撑高把下面的动态流挤扁, 滚轮也没有可滚目标。 -->
                             <ScrollViewer Margin="0,8,0,0" MaxHeight="240"
                                           VerticalScrollBarVisibility="Auto"
                                           HorizontalScrollBarVisibility="Disabled"
@@ -614,18 +568,12 @@
                         </Border>
 
                         <!-- 底部状态: 加载中 / 失败重试 / 卡片墙上限 / 已经到底
-                             ★★ 2026-11-06 用户要求"把最下面那个长方形画幅彻底删除":
-                             那个矩形其实是**被裁掉的半张动态卡** —— ListBox 滚到底时按**像素**
-                             停, 最后一张卡只露出顶部一行(头像+标题), 它的白色卡片底色
-                             横贯整个右栏宽度, 看着就像"下面压着一个长方形画幅"。
-                             两处一起改:
-                               ① 底部状态区从 Grid 的独立一行改成**浮在列表之上的浮层**
-                                  (不再占一行高度, 列表能一直铺到面板底边);
-                               ② 滚到底时按**项**对齐(见 FeedScroll_OnScrollChanged 的
-                                  ScrollIntoView), 让最后一张卡完整显示而不是裁一半。 -->
+                             底部状态区浮在列表之上(不占一行高度), 滚到底时按项对齐
+                             (见 FeedScroll_OnScrollChanged 的 ScrollIntoView), 让最后一张卡完整显示,
+                             避免只露出顶部一行的半张卡片像被画幅裁掉。 -->
                         <Grid Grid.Row="1">
                             <!-- 默认动态卡: 虚拟化 ListBox, 只创建可见卡片。
-                                 ★ 不加外部 ScrollViewer, 否则虚拟化会失效。 -->
+                                 不加外部 ScrollViewer, 否则虚拟化会失效。 -->
                             <ListBox x:Name="FeedList" Style="{StaticResource FeedListStyle}"
                                      Margin="4,0,8,0"
                                      ItemsSource="{Binding FeedItems}"
@@ -656,30 +604,19 @@
                                 </ListBox.ItemTemplate>
                             </ListBox>
 
-                            <!-- ===== 右栏局部骨架(2026-12-14) =====
-                                 ★★★ 用户报"选 UP 主时画面突然空白一下再刷新":
-                                   原来"切选择"被当成了"首屏加载" —— reset 分支先清空集合再发请求,
-                                   整页判定为"没有内容" ⇒ 上面那个主体 Grid 整块 Collapsed +
-                                   整页骨架铺满, 接口回来再整块重画。
-                                 ★ 现在首屏与切选择分开: 整页骨架只在**首屏**铺(ShowSkeleton),
-                                   之后换 UP / 换排版 / 刷新都只在这里铺**内容区局部骨架**,
-                                   左栏、标题、排版按钮全程留在原地不动。
-                                 ★ Panel.ZIndex=4: 压在两个列表之上, 但在页内搜索空态(6)与
-                                   底部状态浮层(5)之下 —— 骨架不该盖住"已到底/加载更多"这些提示。
-                                 ★ 本控件 IsHitTestVisible=False 且是叠加浮层, 不进滚动流,
-                                   真实列表的 extent 与滚动偏移全程不动(见 SkeletonHost 的说明)。
-                                 ★ Kind 跟随当前排版(FeedSkeletonKind): 卡片墙铺视频卡,
-                                   动态卡铺**专用动态卡骨架**(SkeletonDynamicCard, 与 DynamicCard
-                                   同构: MaxWidth=720 居中 + 圆头像 + 整宽 16:9 封面 + 三等分操作栏),
-                                   不会出现"骨架 4 列、内容 5 列"。
-                                 ★★ 2026-12-14: 动态卡这一路以前借的是通用 ListRow, 扁行 84 高
-                                   ⇒ 一屏铺十几条, 而真实动态卡一屏只有 2~3 张 ⇒ 骨架消失时
-                                   高度骤变。用户原话"骨架屏与动态卡的实际位置不符, 加载出来很割裂"。 -->
+                            <!-- ===== 右栏局部骨架 =====
+                                 首屏与切选择分开: 整页骨架只在首屏铺(ShowSkeleton), 之后换 UP / 换排版 / 刷新
+                                 只在这里铺内容区局部骨架, 左栏、标题、排版按钮留在原地。
+                                 Panel.ZIndex=4: 压在两个列表之上, 但在页内搜索空态(6)与底部状态浮层(5)之下。
+                                 IsHitTestVisible=False 且是叠加浮层, 不进滚动流, 真实列表的 extent 与滚动偏移不动。
+                                 Kind 跟随当前排版(FeedSkeletonKind): 卡片墙铺视频卡; 动态卡铺专用动态卡骨架
+                                 (SkeletonDynamicCard, 与 DynamicCard 同构: MaxWidth=720 居中 + 圆头像 +
+                                 整宽 16:9 封面 + 三等分操作栏), 避免与真实动态卡高度骤变造成加载割裂。 -->
                             <controls:SkeletonHost Kind="{Binding FeedSkeletonKind}"
                                                    IsActive="{Binding ShowFeedSwitching}"
                                                    Panel.ZIndex="4" />
 
-                            <!-- 页内搜索空态(2026-11-25, issue #127): 有筛选词、但已加载的动态里
+                            <!-- 页内搜索空态(issue #127): 有筛选词、但已加载的动态里
                                  一条都没命中。浮在列表区域中央, 不占布局高度。 -->
                             <StackPanel x:Name="FeedSearchEmptyHint" HorizontalAlignment="Center" VerticalAlignment="Center"
                                         Panel.ZIndex="6" IsHitTestVisible="False"
@@ -696,13 +633,9 @@
                             </StackPanel>
 
                             <!-- 底部状态浮层: 盖在列表底部, 不占高度。
-                                 ★★★ 2026-11-06 用户报"底部状态区加载一遍后会出现椭圆一样的东西
-                                 且一直显示不会自动隐藏" —— 那是**这个 Border 本身**:
-                                 它有 Padding="12,6" + 背景色 + 圆角, 即使里面四个子项
-                                 全是 Collapsed, 它照样渲染成一个 24×12 的小圆角块(看着像椭圆),
-                                 而且永远在那儿。⇒ 整个浮层必须跟着内容一起消失。
-                                 ★ 用一个 Bool 统一控制: 四个子项里**只要有一个可见**就显示浮层,
-                                 否则整个 StackPanel 收起来(Visibility=Collapsed, 不占任何空间)。 -->
+                                 Border 有 Padding + 背景色 + 圆角, 子项全 Collapsed 时仍会渲染出小圆角块,
+                                 所以整个浮层必须跟着内容一起消失: 四个子项里只要有一个可见就显示,
+                                 否则整个 StackPanel Collapsed(不占空间)。 -->
                             <StackPanel x:Name="FeedStatusOverlay" Grid.Row="1"
                                         HorizontalAlignment="Center" VerticalAlignment="Bottom"
                                         Margin="0,0,0,10" Panel.ZIndex="5">
@@ -757,7 +690,7 @@
                                         <TextBlock Text="卡片墙最多显示 300 条，切换「动态卡」继续浏览"
                                                    Style="{StaticResource MetaTextStyle}"
                                                    Visibility="{Binding ShowWallLimitHint, Converter={StaticResource BoolToVis}}" />
-                                        <!-- ★ 绑 ShowEndOfFeed(而不是 HasMore 取反): 到底了之后往上滚,
+                                        <!-- 绑 ShowEndOfFeed(而不是 HasMore 取反): 到底了之后往上滚,
                                              这句提示要跟着消失 —— 它是"到底了"的瞬时反馈, 不是常驻横幅。 -->
                                         <TextBlock Text="已经到底啦" Style="{StaticResource MetaTextStyle}"
                                                    Visibility="{Binding ShowEndOfFeed, Converter={StaticResource BoolToVis}}" />
@@ -770,12 +703,10 @@
             </Grid>
         </Grid>
 
-        <!-- ===== 右下角浮动工具列(播放页 + 全部已读 + 回到顶部/刷新, 2026-11-06) =====
-             用户要求"已读和刷新按钮做成右下角工具列"。原来这两个按钮在页面头部右侧,
-             现在浮到右下角, 与首页/分区页同一套观感(FloatingIconButtonStyle)。
-             ★ 用 Panel.ZIndex 浮在内容之上, 不占独立列 —— 占列的话右栏滚动条会被挤到
-               按钮左边, 看着没贴到窗口右缘。
-             ★ 未登录时只隐藏「已读 / 刷新」: 播放页入口跟登录无关, 不能一起收掉。 -->
+        <!-- ===== 右下角浮动工具列(播放页 + 全部已读 + 回到顶部/刷新) =====
+             浮在右下角, 与首页/分区页同一套观感(FloatingIconButtonStyle)。
+             用 Panel.ZIndex 浮在内容之上, 不占独立列 —— 占列的话右栏滚动条会被挤到按钮左边。
+             未登录时只隐藏「已读 / 刷新」: 播放页入口跟登录无关, 不能一起收掉。 -->
         <StackPanel x:Name="ToolBar" Grid.Row="1" Panel.ZIndex="20"
                     HorizontalAlignment="Right" VerticalAlignment="Bottom"
                     Margin="0,0,20,20">
@@ -792,11 +723,8 @@
                         </Style.Triggers>
                     </Style>
                 </StackPanel.Style>
-                <!-- 全部已读: 有红点时出现。
-                     ★★ 2026-11-07 用户最终拍板"已读图案变成打勾即可":
-                       之前先后用过 E73E(裸对勾字形)与"信封+内嵌对勾"矢量, 均不满意。
-                       现在就是一个居中的矢量对勾 —— Path 自己画的, 任何 Windows 版本
-                       都长这个样子, 不依赖字体字形。 -->
+                <!-- 全部已读: 有红点时出现。居中的矢量对勾由 Path 自己画,
+                     任何 Windows 版本都长这个样子, 不依赖字体字形。 -->
                 <Button x:Name="BtnMarkAllRead" Style="{StaticResource FloatingIconButtonStyle}"
                         Command="{Binding MarkAllReadCommand}"
                         ToolTip="全部已读(清空所有 UP 的新视频红点)"

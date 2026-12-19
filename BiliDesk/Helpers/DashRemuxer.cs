@@ -6,48 +6,33 @@ using System.Text;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// 把 B 站 DASH 的两路分片流(视频/音频各一个 .m4s)**纯拷贝**合成一个本地 mp4。
+/// 把 B 站 DASH 的两路分片流(视频/音频各一个 .m4s)纯拷贝合成一个本地 mp4。
 ///
-/// 为什么需要它 —— 2026-09-25 的实测对照(同一个 76.5 秒视频, 都跳到 60s 处):
-/// <code>
-///   方案                                  画面恢复    冻结最久   位置回跳   结尾缺失
-///   durl 单文件(现状·短视频 720P)          380ms      499ms      0         260ms
-///   纯视频远端 DASH(无音轨)                491ms      499ms      0         1911ms
-///   远端双流 DASH+input-slave(现状 1080P)  1383ms     577~800ms  1         1911ms
-///   本地 MPD + VLC adaptive(方案B)         3805ms     3319ms     3         770ms
-/// </code>
-/// 结论: **只有"单一输入"(一个本地 mp4)能同时拿到快跳转与完整结尾** —— 远端双流那套
-/// `input-slave` 的跳转只作用在主输入上, 画面恢复明显更慢。
+/// 为什么需要它: 只有"单一输入"(一个本地 mp4)能同时拿到快跳转与完整结尾 —— 远端双流
+///   `input-slave` 的跳转只作用在主输入上, 画面恢复明显更慢。结尾缺失(1911ms)的根因
+///   其实是 libvlc 自带 mp4 demux 读不出 B 站 fMP4 最后一个分片的 bug, 已用 Media 级
+///   `:demux=avformat` 修掉(见 PlayerWindow.BuildMedia); 合流如今只剩"seek 更快更准"的收益。
 ///
-/// ★ 2026-11-05 更正: 表里的"结尾缺失 1911ms"后来查明**不是 input-slave 的固有缺陷**,
-///   而是 libvlc 自带 mp4 demux 读不出 B 站 fMP4 最后一个分片的 bug。现在远端双流已用
-///   Media 级 `:demux=avformat` 修掉结尾缺失(见 PlayerWindow.BuildMedia), 因此合流如今
-///   只剩"seek 更快更准"这一个收益。本类保留, 但不再以"补结尾"为理由。
+/// 产出必须是"普通 MP4"(完整样本表), 不是分片 MP4: 没有索引的分片 MP4 跳转时只能靠
+///   解复用器边扫边定位, 落点不保证落在同步样本上, 会跳转花屏 + 音轨不同步。
+///   B 站单流文件(durl)是普通 MP4(ftyp+moov+free+mdat), moov 里是完整 stbl
+///   (stts/ctts/stss/stsc/stsz/stco), 解复用器据此能精确跳到关键帧。样本数据仍是原字节
+///   拷贝、不重编码, 只是把 trun 的样本表翻译成 stts/ctts/stss/stsc/stsz/stco。
 ///
-/// ★ **产出必须是"普通 MP4"(完整样本表), 不是分片 MP4** —— 这是踩了两轮才定下来的:
-///   第一版把两路的 moof/mdat 按时间交错、拼成分片 MP4。数据是对的(32 个分片的样本字节
-///   逐字节校验一致, data_offset、mfhd 序号、elst 也都补齐了), 但真机上**跳转花屏 + 音轨
-///   不同步**。原因是没有索引的分片 MP4 在跳转时只能靠解复用器边扫边定位, 落点不保证落在
-///   同步样本上。B 站自己那份能完美跳转的单流文件(durl)是**普通 MP4**: `ftyp+moov+free+mdat`,
-///   moov 里是完整的 `stbl`(stts/ctts/stss/stsc/stsz/stco), 解复用器据此能精确跳到关键帧。
-///   所以这里把分片"展开"成普通 MP4: 样本数据仍是**原字节拷贝、不重编码**, 只是把 trun 里的
-///   样本表翻译成 stts/ctts/stss/stsc/stsz/stco。
-///
-/// 六个"不经手就会错"的点(前四个是分片版踩出来的, 后两个是展开时必须守住的):
-///   1. **样本数据只搬不改**: 每个分片的样本在源文件里是连续的(起点 = moof 起点 + trun.data_offset,
+/// 六个"不经手就会错"的点:
+///   1. 样本数据只搬不改: 分片样本在源文件里连续(起点 = moof 起点 + trun.data_offset,
 ///      长度 = 各样本 size 之和), 整段拷贝即可。
-///   2. **tfdt / 样本时长用 mdhd 的媒体时间基换算秒**(视频 16000 / 音频 44100), 不是 mvhd 的 1000 ——
+///   2. tfdt / 样本时长用 mdhd 的媒体时间基换算秒(视频 16000 / 音频 44100), 不是 mvhd 的 1000,
 ///      用错会把两路的交错顺序整体排错。
-///   3. 两路各自 trak 的 track_id **原本都是 1**, 合进同一 moov 必须把音频改成 2。
-///   4. **`elst` 必须原样保留 `media_time`**(视频 1600 / 音频 0): 拿 B 站自己的单流文件比对过,
-///      那是它有意的 0.1 秒音画对位(视频首个样本的 cts 偏移正好是 1600)。只有 `segment_duration`
-///      (源文件里是占位的 0) 要补成该轨的真实时长。
-///   5. **同步样本表(stss)只能由样本标志推**: 视频每个分片的第 1 个样本是同步样本
-///      (`first_sample_flags=0x02000000`, 即 non-sync 位为 0), 其余用 tfhd 的默认标志
-///      (`0x01010000`, non-sync 位为 1)。**这份表就是跳转能不能准的关键**, 少了它只能靠猜。
-///   6. **写 moov 需要知道 mdat 里每个分片的位置, 而 moov 在 mdat 前面** —— 所以先算布局,
-///      用占位偏移组一遍 moov 拿到长度(长度只取决于表的条目数, 与偏移值无关), 再填真实偏移重建。
-///      两次长度必须一致, 不一致说明中间有依赖偏移长度的东西, 直接放弃(宁可回落到远端播放)。
+///   3. 两路 trak 的 track_id 原本都是 1, 合进同一 moov 必须把音频改成 2。
+///   4. elst 必须保留 media_time(视频 1600 / 音频 0): 那是 B 站有意的 0.1 秒音画对位
+///      (视频首个样本的 cts 偏移正好 1600); 只把占位的 segment_duration 补成该轨真实时长。
+///   5. stss 只能由样本标志推: 视频每个分片的第 1 个样本是同步样本
+///      (`first_sample_flags=0x02000000`, non-sync 位为 0), 其余用 tfhd 默认标志
+///      (`0x01010000`, non-sync 位为 1)。这份表是跳转能不能准的关键。
+///   6. moov 在 mdat 前面, 写 moov 前需要知道 mdat 里每个分片的位置: 先用占位偏移组一遍
+///      moov 拿到长度(只取决于表的条目数, 与偏移值无关), 再填真实偏移重建。两次长度必须
+///      一致, 不一致说明有依赖偏移长度的东西, 直接放弃(宁可回落到远端播放)。
 /// </summary>
 public static class DashRemuxer
 {
@@ -99,10 +84,10 @@ public static class DashRemuxer
             }
             var mdatPayload = offset;
 
-            // ★ 2026-11-14: 支持 >4GB 的输出(4K 长视频整段下载)。
+            // 支持 >4GB 的输出(4K 长视频整段下载)。
             //   ISO 14496-12 里 mdat 的 32 位 size 放不下时要改成 largesize(16 字节头);
             //   同理 stco 里的绝对偏移超过 uint.MaxValue 时要换成 co64(8 字节/条)。
-            //   这两件事必须**成对**判断: 只换 mdat 不换 co64, 解复用器会读到截断的偏移。
+            //   这两件事必须成对判断: 只换 mdat 不换 co64, 解复用器会读到截断的偏移。
             var largeMdat = NeedsLargeMdat(mdatPayload);
 
             // 2) 占位偏移组一遍 moov, 只为拿长度
@@ -240,10 +225,10 @@ public static class DashRemuxer
         /// <summary>
         /// moov 里 <c>mvex/trex</c> 声明的轨道缺省样本时长/大小(按 track id 索引)。
         ///
-        /// ★ ISO/IEC 14496-12 的**缺省链**是三级:
-        ///   trun.sample_duration → tfhd.default_sample_duration → **trex.default_sample_duration**。
+        /// ISO/IEC 14496-12 的缺省链是三级:
+        ///   trun.sample_duration → tfhd.default_sample_duration → trex.default_sample_duration。
         ///   B 站的音频流(CBR, 每帧 1024 采样)只给到第三级: trun 里不带 sample_duration、
-        ///   tfhd 也不带 default_sample_duration(实测某视频 46 个音频分片里 44 个如此)。
+        ///   tfhd 也不带 default_sample_duration。
         ///   少了这一级回落, 每个样本的时长都算成 0 → 合流直接失败("音频流: 样本时长为 0"),
         ///   下载只好退到 durl 单流 —— 而 durl 对多数视频只给 360P, 于是"选了 1080P 却拿到 360P"。
         /// </summary>
@@ -429,11 +414,10 @@ public static class DashRemuxer
             var frag = new Frag { Track = t };
 
             long defDur = 0, defSize = 0;
-            // ★ 缺省的样本标志: 同步位(non'sync, 0x00010000)默认置上 ⇒ **非同步**。
-            //   B 站的 tfhd 里**没有** default_sample_flags(实测 flags=0x020000 只有
-            //   default-base-is-moof), 以前这里留 0 ⇒ 每个样本都被当成同步样本,
-            //   stss 会把几乎所有样本都列进去(B 站自己的单流文件只有 46 个关键帧,
-            //   我们那份是 6602 个)⇒ 同步表失去意义, 跳转精度也受影响。
+            // 缺省的样本标志: 同步位(non'sync, 0x00010000)默认置上 ⇒ 非同步。
+            //   B 站的 tfhd 里没有 default_sample_flags(flags=0x020000 只有
+            //   default-base-is-moof), 若这里留 0 ⇒ 每个样本都被当成同步样本,
+            //   stss 会把几乎所有样本都列进去 ⇒ 同步表失去意义, 跳转精度也受影响。
             var defFlags = 0x0001_0000;
             long tfdt = -1, dataOffset = 0;
             var sampleCount = 0;
@@ -518,7 +502,7 @@ public static class DashRemuxer
             if (tfdt < 0) { error = "缺 tfdt"; return null; }
             if (sampleCount <= 0) { error = "缺 trun 或样本数为 0"; return null; }
 
-            // ★ trex 兜底(缺省链的最后一级): tfhd 没带 default_sample_duration 时,
+            // trex 兜底(缺省链的最后一级): tfhd 没带 default_sample_duration 时,
             //   用 moov 里 mvex/trex 声明的那个。B 站的音频流只有这一级 ——
             //   trun 不带 sample_duration、tfhd 也不带, 少了它每个样本时长都是 0,
             //   合流会以"音频流: 样本时长为 0"失败, 下载只好退到 360P 的 durl 单流。
@@ -622,26 +606,23 @@ public static class DashRemuxer
         // elst.segment_duration: 源文件里是占位的 0, 补成真实时长(与 B 站自己的单流文件一致)。
         // **media_time 绝不动**: 那是 B 站有意的 0.1 秒音画对位(视频首个样本 cts 偏移正好 1600)。
         //
-        // ★★★ 只补 **media_time >= 0** 的那条(2026-10-03, "整条视频没声音"的根因):
-        //   B 站 DASH 的音频 init 段里 elst 有**两条**编辑, 第一条是 media_time = -1 的
-        //   **空编辑**(empty edit, 对位垫片): 官方单流文件里它只有 ~11ms, 对播放无感。
-        //   旧逻辑"把第一条的 segment_duration 补成全片时长"作用在这条空编辑上, 等于宣告
+        // 只补 media_time >= 0 的那条("整条视频没声音"的根因):
+        //   B 站 DASH 的音频 init 段里 elst 有两条编辑, 第一条是 media_time = -1 的
+        //   空编辑(empty edit, 对位垫片), 官方单流文件里它只有 ~11ms, 对播放无感。
+        //   若把第一条的 segment_duration 补成全片时长, 就等于宣告
         //   "音频前 23.9 秒全是静默编辑期" —— 解复用器照办, 全片直到结尾都不出声。
-        //   (视频的 elst 只有一条 media_time=2133 的正常编辑, 所以画面一直正常 ——
-        //    症状是"有画面没声音", 与本例吻合。)
-        //   正确做法与官方单流一致: media_time = -1 的空编辑保持**原样**(时长是占位就让它
-        //   留着占位), 只补 media_time >= 0 的主编辑段。找到哪条主编辑需要记录它的偏移,
-        //   见 ParseMoov 里 ElstMediaTimeNeg 标记。
+        //   正确做法与官方单流一致: media_time = -1 的空编辑保持原样, 只补 media_time >= 0
+        //   的主编辑段。找到哪条主编辑需要记录它的偏移, 见 ParseMoov 里 ElstMediaTimeNeg 标记。
         if (t.ElstSegDurOffset >= 0 && movieDuration > 0)
         {
             if (t.ElstVersion == 0) WriteU32(trak, t.ElstSegDurOffset, (uint)movieDuration);
             else WriteU64(trak, t.ElstSegDurOffset, (ulong)movieDuration);
         }
-        // ★★ 主编辑的 media_time 也要补: 该轨前面有"空编辑"(media_time = -1, 视频轨用它
-        //   做 46ms 音画对位)时, 主编辑的 media_time 要指向**该轨末尾**
+        // 主编辑的 media_time 也要补: 该轨前面有空编辑(media_time = -1, 视频轨用它
+        //   做 46ms 音画对位)时, 主编辑的 media_time 要指向该轨末尾
         //   (B 站自己的单流文件就是 225366 这种值, 不是 0)。
         //   少了这一步, 解复用器会把这条编辑当成"从媒体 0 处裁一段" ⇒ 视频轨只读得到
-        //   开头几个包(实测 6761 个样本只读出 2 个), 画面直接没了 —— 而音频轨没有空编辑,
+        //   开头几个包, 画面直接没了 —— 而音频轨没有空编辑,
         //   它的 media_time 保持 0 才是对的, 所以条件里必须带上"有前置空编辑"。
         if (t.ElstMediaTimeOffset >= 0 && t.ElstFirstEntryIsEmpty
             && t.ElstMainMediaTime == 0 && movieDuration > 0)
@@ -753,7 +734,7 @@ public static class DashRemuxer
             parts.Add(MakeFullBox("stss", 0, sb));
         }
 
-        // ★ stsc 的条目是 **12 字节**: first_chunk + samples_per_chunk +
+        // stsc 的条目是 12 字节: first_chunk + samples_per_chunk +
         //   sample_description_index(ISO/IEC 14496-12 的 SampleToChunkBox 就是三个字段;
         //   B 站自己的单流文件与 ffmpeg 产出的文件也都是 12 字节 —— 写成 8 字节会让
         //   解复用器整张表错位)。

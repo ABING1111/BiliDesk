@@ -14,8 +14,7 @@ namespace BiliDesk.Services;
 
 /// <summary>
 /// 哔哩哔哩 API 客户端: 带浏览器 UA、Cookie、WBI 签名与风控降级逻辑。
-/// ★ 2026-11-07 由单文件拆成 17 个 partial 分片(纯移动、零逻辑改动),
-///   分片清单与动机见 ApiClient.Core.cs 头部说明。
+/// 本类按职责拆成多个 partial 分片, 分片清单与动机见 ApiClient.Core.cs 头部说明。
 /// </summary>
 public partial class ApiClient
 {
@@ -39,13 +38,11 @@ public partial class ApiClient
     }
 
     /// <summary>
-    /// 线路选择已迁到 <see cref="CdnService"/>(2026-10-03)。
+    /// 线路选择在 <see cref="CdnService"/>。
     ///
-    /// 以前这里是两个静态方法(IsPcdnHost / PickFastestHost): 只按"域名里有没有 mcdn"
-    /// 换一下顺序。现在换成 CdnService, 因为它要额外负责:
-    ///   · 手动指定 / 跟随服务端两种策略(★ 2026-11-21 起"自动测速"已删除);
-    ///   · 认出**伪装域名**的 PCDN(实测 `mv0bz14m.edge.mountaintoys.cn` 带 os=mcdn,
-    ///     只看域名会漏 —— 旧规则的漏洞);
+    /// 不能只按"域名里有没有 mcdn"换顺序: CdnService 负责
+    ///   · 手动指定 / 跟随服务端两种策略;
+    ///   · 认出伪装域名的 PCDN(如 `mv0bz14m.edge.mountaintoys.cn` 带 os=mcdn, 只看域名会漏);
     ///   · 候选全被过滤时的回退。
     /// 逻辑集中在一处, 设置页改设置 -> 下次取流生效, 不需要动这里。
     /// </summary>
@@ -64,13 +61,12 @@ public partial class ApiClient
             ? v.GetInt64() : 0;
 
     /// <summary>
-    /// 浮点也能取的 int/long(2026-10-31 修"部分视频评论区整页解析失败")。
+    /// 浮点也能取的 int/long。
     ///
-    /// ★ 某些评论字段(实测 like)会被服务端下发成 **小数**(如 12.0):
-    ///   GetInt/GetLong 对浮点调 GetInt32()/GetInt64() 会抛
-    ///   "One of the identified items was in an invalid format",
-    ///   而 ParseComment 外层只有一个大 try —— 一条评论抛异常, **整页评论全部丢掉**。
-    ///   数值字段一律走这里, 按"先整后浮再截断"取值。
+    /// 某些评论字段(如 like)会被服务端下发成小数(如 12.0): GetInt/GetLong 对浮点调
+    /// GetInt32()/GetInt64() 会抛 "One of the identified items was in an invalid format",
+    /// 而 ParseComment 外层只有一个大 try —— 一条评论抛异常, 整页评论全部丢掉。
+    /// 数值字段一律走这里, 按"先整后浮再截断"取值。
     /// </summary>
     private static int GetIntSafe(JsonElement e, string name)
     {
@@ -87,12 +83,12 @@ public partial class ApiClient
     }
 
     /// <summary>
-    /// 数字**或数字字符串**都能取(动态接口把 mid/rid 当字符串下发: "mid": "1255510247")。
+    /// 数字或数字字符串都能取(动态接口把 mid/rid 当字符串下发: "mid": "1255510247")。
     ///
-    /// ★ 为什么必须单独有一个: 动态接口里 `author.mid` 实测是**字符串**,
-    ///   走 GetLong 会得 0 —— 表现为"点头像进不了主页""左栏未读角标永远不亮"(都按 mid 匹配)。
-    ///   只给确认会用字符串下发的字段用它, 别的字段继续用 GetLong, 免得把"脏字符串当数字"
-    ///   这种本该暴露的问题也一并咽下去。
+    /// 动态接口里 `author.mid` 是字符串, 走 GetLong 会得 0 —— 表现为"点头像进不了主页"
+    /// "左栏未读角标永远不亮"(都按 mid 匹配)。
+    /// 只给确认会用字符串下发的字段用它, 别的字段继续用 GetLong,
+    /// 免得把"脏字符串当数字"这种本该暴露的问题也一并咽下去。
     /// </summary>
     private static long GetLongLoose(JsonElement e, string name)
     {
@@ -106,10 +102,10 @@ public partial class ApiClient
     /// <summary>
     /// 这个收藏夹是不是账号的「默认收藏夹」。
     ///
-    /// ★ 只按**标题**判断: 默认夹的名字固定是「默认收藏夹」, 且 B 站不允许改名/删除它。
-    ///   不用 attr 位掩码是因为文档对 bit0 的语义有两种说法(0=默认 / 1=默认),
-    ///   押错一边的后果是"要么默认夹能被删, 要么所有夹都不能删", 两种都不能接受。
-    /// ★ 默认夹不允许删除(服务端也会拒绝), 界面据此隐藏/禁用删除入口。
+    /// 只按标题判断: 默认夹的名字固定是「默认收藏夹」, 且 B 站不允许改名/删除它。
+    /// 不用 attr 位掩码是因为文档对 bit0 的语义有两种说法(0=默认 / 1=默认),
+    /// 押错一边的后果是"要么默认夹能被删, 要么所有夹都不能删", 两种都不能接受。
+    /// 默认夹不允许删除(服务端也会拒绝), 界面据此隐藏/禁用删除入口。
     /// </summary>
     private static bool IsDefaultFavFolder(string title)
         => string.Equals(title, "默认收藏夹", StringComparison.Ordinal);

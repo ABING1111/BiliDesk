@@ -16,7 +16,7 @@ public static class Hashing
     /// <summary>
     /// MD5 的小写十六进制串。
     ///
-    /// ★ **不是用于安全** —— 只是拿 URL/参数当缓存键与签名串, 与 B 站服务端的约定一致,
+    /// 不是用于安全 —— 只是拿 URL/参数当缓存键与签名串, 与 B 站服务端的约定一致,
     /// 换算法会直接导致签名不通过、缓存全部失效。别"顺手升级"成 SHA256。
     /// </summary>
     public static string Md5Hex(string s)

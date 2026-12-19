@@ -82,8 +82,8 @@ public partial class DynamicDetailView : UserControl
         if (w <= 0) return;
         var h = Math.Min(w * 9 / 16, maxHeight);
         // 高度被设过之后重排会再触发一次 SizeChanged, 差值判断让它在第二轮停下。
-        // ★ NaN 必须单独判: 没设过 Height 时 Height 是 NaN, 而 NaN > 0.5 是 false ——
-        //   只写差值判断会让首次设高被自己挡掉(探针实测: 高度一直停在角标那 20px)。
+        // NaN 必须单独判: 没设过 Height 时 Height 是 NaN, 而 NaN > 0.5 是 false ——
+        // 只写差值判断会让首次设高被自己挡掉(高度一直停在角标那 20px)。
         if (double.IsNaN(host.Height) || Math.Abs(host.Height - h) > 0.5) host.Height = h;
     }
 
@@ -224,7 +224,7 @@ public partial class DynamicDetailView : UserControl
         if (_composerOpen) CommentDraft.Focus();
     }
 
-    // ------------------------------------------------------------ 表情(2026-11-22)
+    // ------------------------------------------------------------ 表情
 
     /// <summary>头行的「表情」按钮: 展开/收起输入框下方的表情墙。未登录不展开(拉回来是空列表)。</summary>
     private void OnComposerEmoteClick(object sender, RoutedEventArgs e)
@@ -240,10 +240,10 @@ public partial class DynamicDetailView : UserControl
 
     /// <summary>
     /// 点了一个表情: 把短代码插到输入框的**光标处**。
-    /// ★ CommentDraft 绑的是 UpdateSourceTrigger=PropertyChanged, 赋 Text 会同步
-    ///   CommentSectionViewModel.ComposerText —— 所以"发布"按钮的可用性会自己跟上,
-    ///   不需要额外通知(与消息页私信输入框同一套做法)。
-    /// ★ 光标位置要显式复位: 直接赋 Text 会把 CaretIndex 归 0, 用户接着打字就会打到句首。
+    /// CommentDraft 绑的是 UpdateSourceTrigger=PropertyChanged, 赋 Text 会同步
+    /// CommentSectionViewModel.ComposerText —— 所以"发布"按钮的可用性会自己跟上,
+    /// 不需要额外通知(与消息页私信输入框同一套做法)。
+    /// 光标位置要显式复位: 直接赋 Text 会把 CaretIndex 归 0, 接着打字就会打到句首。
     /// </summary>
     private void OnEmotePicked(object? sender, MsgEmote emote)
     {
@@ -287,10 +287,10 @@ public partial class DynamicDetailView : UserControl
     /// <summary>
     /// Enter 发布, Shift+Enter 换行。
     ///
-    /// ★ 必须挂 <b>PreviewKeyDown</b>(隧道)而不是 KeyDown: 输入框 AcceptsReturn=True,
-    ///   Enter 会在 TextBox 自己的 KeyDown 里先被吃掉并插入换行, 冒泡到 UserControl
-    ///   的处理器时已经晚了 —— 表现就是"按 Enter 只换行, 评论发不出去"。
-    ///   与播放器评论输入框(PlayerWindow.OnCommentDraftPreviewKeyDown)同一套做法。
+    /// 必须挂 <b>PreviewKeyDown</b>(隧道)而不是 KeyDown: 输入框 AcceptsReturn=True,
+    /// Enter 会在 TextBox 自己的 KeyDown 里先被吃掉并插入换行, 冒泡到 UserControl
+    /// 的处理器时已经晚了 —— 表现就是"按 Enter 只换行, 评论发不出去"。
+    /// 与播放器评论输入框(PlayerWindow.OnCommentDraftPreviewKeyDown)同一套做法。
     /// </summary>
     private void OnComposerKeyDown(object sender, KeyEventArgs e)
     {

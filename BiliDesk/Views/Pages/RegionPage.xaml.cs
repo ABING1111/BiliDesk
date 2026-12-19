@@ -15,15 +15,12 @@ namespace BiliDesk.Views.Pages;
 /// 卡片容器走 DeferredFill 分帧挂载(和首页同一套) —— 分区流一次 20 条, 但要能一路翻下去,
 /// 不靠分帧的话每补一页都会在一次布局里同步生成 20 张卡(首页当年"点一下卡一下"的成因)。
 ///
-/// ★★★ 2026-10-02 重构(用户报"分区第一次进入后还是卡一秒"): 与首页同款问题 —— 旧实现
-///   `WireFill` 每次都 Dispose+重建 DeferredFill, `OnUnloaded` 还 `ItemsSource=null` 把整墙拆掉,
-///   于是每次进分区/换分区/从别的页回来都要**重新生成几十上百张卡**。
-///   新做法: DeferredFill **只建一次、永驻**, 换分区时靠 DeferredFill 自己监听到 Items 的
-///   Reset(Clear)重建内容; 离开本页**不拆墙**(内存换流畅, 和首页同一取舍)。
+/// 第一次进入/换分区/从别的页回来都不该卡顿: DeferredFill 只建一次、永驻, 换分区时靠它自己
+/// 监听到 Items 的 Reset(Clear) 重建内容; 离开本页不拆墙(内存换流畅, 和首页同一取舍),
+/// 不能每次 Dispose+重建 DeferredFill 或把 ItemsSource 置 null 拆掉整墙, 那会重新生成几十上百张卡。
 ///
-/// ★★★ 2026-10-17 增补"滚到底自动补下一页"(用户要求重做分区功能)。
-///   旧的分区接口不支持翻页, 本页因此只有"刷新"没有"加载更多"; 换源之后 display_id 是真游标,
-///   于是接上和首页/搜索/稍后再看同一套自动加载。闸门见 <see cref="OnListScrollChanged"/>。
+/// 滚到底自动补下一页: display_id 是真游标, 接上与首页/搜索/稍后再看同一套自动加载。
+/// 闸门见 <see cref="OnListScrollChanged"/>。
 /// </summary>
 public partial class RegionPage : UserControl
 {
@@ -51,7 +48,7 @@ public partial class RegionPage : UserControl
         var sameRegion = vm.RegionName == name && vm.Tid == tid && vm.HasItems;
         if (!sameRegion)
         {
-            // ★ 换分区 = 换了一整批内容: 连续补页额度重开(见 AutoFillGuard)。
+            // 换分区 = 换了一整批内容: 连续补页额度重开(见 AutoFillGuard)。
             _autoFillGuard.Reset();
             await vm.OpenAsync(name, tid);   // LoadAsync 结束时 PropertyChanged(Loading=false) 会触发挂载
             ListScroll.ScrollToTop();        // 换分区 = 换一整批内容, 停在原来的滚动位置毫无意义
@@ -65,7 +62,7 @@ public partial class RegionPage : UserControl
         _hookedVm = vm;
         _hookedVm.PropertyChanged += OnVmPropertyChanged;
 
-        // 分区列表纳入全局屏蔽(以前这里怎么屏蔽都不生效)
+        // 分区列表纳入全局屏蔽
         FilterService.Instance.Attach(vm.Items, isActive: () => IsVisible);
     }
 
@@ -77,8 +74,8 @@ public partial class RegionPage : UserControl
     }
 
     /// <summary>
-    /// 保证卡片墙挂上了分帧填充器。**只建一次**, 之后换分区靠 DeferredFill 监听 Items 的
-    /// Reset 自己重建内容 —— 不再每次 Dispose+重建(那正是"进分区卡一下"的元凶)。
+    /// 保证卡片墙挂上了分帧填充器。只建一次, 之后换分区靠 DeferredFill 监听 Items 的
+    /// Reset 自己重建内容 —— 不能每次 Dispose+重建(那正是"进分区卡一下"的元凶)。
     /// </summary>
     private void EnsureFill(RegionViewModel vm)
     {
@@ -95,9 +92,8 @@ public partial class RegionPage : UserControl
     /// <summary>
     /// 连续自动补页的闸门(见 <see cref="AutoFillGuard"/>)。
     ///
-    /// ★★★ 2026-11-28: 原来这里是 `_autoFillCount++ / finally { _autoFillCount--; }` ——
-    ///   await 一结束就减回去, 计数器只等于"在飞请求数", **永远到不了上限 5**,
-    ///   连续补页没有刹车。改成只增不减, 由用户滚动 / 换分区来重置。
+    /// 计数只增不减(跨 await 有效), 由用户滚动 / 换分区来重置。不能在 await 结束后减回去:
+    /// 那样计数器只等于"在飞请求数", 永远到不了上限 5, 连续补页没有刹车。
     /// </summary>
     private readonly AutoFillGuard _autoFillGuard = new();
 
@@ -107,14 +103,14 @@ public partial class RegionPage : UserControl
     /// <summary>
     /// 列表滚到接近底部(或内容不足一屏)就自动翻下一页 —— 与首页/搜索页同一套写法。
     ///
-    /// ★ 计数已挪进 <see cref="AutoFillGuard"/>(它跨 await 有效), 事件处理器只负责派发。
+    /// 计数在 <see cref="AutoFillGuard"/> 里(它跨 await 有效), 事件处理器只负责派发。
     /// </summary>
     private void OnListScrollChanged(object sender, ScrollChangedEventArgs e)
     {
         UpdateTopRefresh(sender as ScrollViewer);
         if (sender is not ScrollViewer sv) return;
-        // ★ 先把布局变化那一类挡掉: 卡片墙补锚点的程序化滚动也带 VerticalChange,
-        //   不能拿它给连续补页"充值"(见 AutoFillGuard)。
+        // 先把布局变化那一类挡掉: 卡片墙补锚点的程序化滚动也带 VerticalChange,
+        // 不能拿它给连续补页"充值"(见 AutoFillGuard)。
         if (_autoLoadThrottle.ShouldSkipLayoutChange(e, () => _ = MaybeAutoLoadAsync(sv))) return;
         if (Math.Abs(e.VerticalChange) > 0.5) _autoFillGuard.Reset();
         _ = MaybeAutoLoadAsync(sv);
@@ -126,7 +122,7 @@ public partial class RegionPage : UserControl
         if (sv == null) return;
         if (DataContext is not RegionViewModel vm) return;
         if (!vm.HasMore || vm.Loading || vm.LoadingMore) return;
-        // ★ 连续补页上限(见 AutoFillGuard)。
+        // 连续补页上限(见 AutoFillGuard)。
         if (!_autoFillGuard.CanFill) return;
         // 分帧填充进行中: 每补一批 ScrollableHeight 都在长, 这时判"内容不够一屏"是错的,
         // 会带着空列表去拉下一页; 等填充完(补帧引发的 ScrollChanged 会再来)再判。
@@ -140,7 +136,7 @@ public partial class RegionPage : UserControl
 
         if (!_autoLoadThrottle.TryEnter()) return;
 
-        // ★ 只累加、不在 finally 里回退 —— 回退就等于没有上限。
+        // 只累加、不在 finally 里回退 —— 回退就等于没有上限。
         _autoFillGuard.OnFilled();
         await vm.LoadMoreAsync();
     }
@@ -149,7 +145,7 @@ public partial class RegionPage : UserControl
     private void OnFilterApplied()
     {
         if (!IsLoaded || !IsVisible) return;
-        // ★ 屏蔽刚筛掉一批内容: 这是"内容变短"的新前提, 连续补页额度重开一次。
+        // 屏蔽刚筛掉一批内容: 这是"内容变短"的新前提, 连续补页额度重开一次。
         _autoFillGuard.Reset();
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(async () =>
         {
@@ -165,8 +161,8 @@ public partial class RegionPage : UserControl
     /// <summary>
     /// 二合一按钮: 顶部 = 刷新本分区, 下滑 = 回到顶部。
     /// 刷新沿用原路径: 回到游标 1 重拉第一页, 并把列表滚回顶部。
-    /// ★ 由页面(而不是 VM)来做"滚回顶部": 刷新会把整批内容换成服务端此刻的快照, 停在
-    ///   原来的滚动位置毫无意义; 而滚动位置是视图的事(首页 OnTopRefreshClick 同款分工)。
+    /// 由页面(而不是 VM)来做"滚回顶部": 刷新会把整批内容换成服务端此刻的快照, 停在
+    /// 原来的滚动位置毫无意义; 而滚动位置是视图的事(首页 OnTopRefreshClick 同款分工)。
     /// </summary>
     private void OnTopRefreshClick(object sender, RoutedEventArgs e)
     {
@@ -177,7 +173,7 @@ public partial class RegionPage : UserControl
         }
 
         if (DataContext is not RegionViewModel vm) return;
-        // ★ 刷新 = 整批换内容: 连续补页额度重开。
+        // 刷新 = 整批换内容: 连续补页额度重开。
         _autoFillGuard.Reset();
         ListScroll.ScrollToTop();
         _ = vm.RefreshAsync();

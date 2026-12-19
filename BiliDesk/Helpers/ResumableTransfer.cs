@@ -12,9 +12,8 @@ using BiliDesk.Services;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// 把一条媒体流下到本地文件, 支持**断点续传**。
+/// 把一条媒体流下到本地文件, 支持断点续传。
 ///
-/// 与旧实现(每次 FileMode.Create 从头写)的差别:
 ///   · 已有 .part 且长度 &gt; 0 时发 <c>Range: bytes=N-</c>, 并用 <c>If-Range: ETag</c>
 ///     要求服务端只在资源未变时才续传 —— 换片源/换 CDN 后接着写会把两种字节拼在一起;
 ///   · 206 必须校验 <c>Content-Range</c> 的起始偏移与总长; 200 表示服务端忽略了 Range,
@@ -22,7 +21,7 @@ namespace BiliDesk.Helpers;
 ///   · 416 只在"本地已完整"时才当成功, 否则从头重下;
 ///   · 写入后 <c>Flush</c> 再关句柄, 由调用方原子改名 —— 看得见的文件一定是完整的。
 ///
-/// ★ 传输过程中**不落盘签名 URL / Cookie**, 断点只记字节数与 ETag。
+/// 传输过程中不落盘签名 URL / Cookie, 断点只记字节数与 ETag。
 /// </summary>
 public static class ResumableTransfer
 {
@@ -138,7 +137,7 @@ public static class ResumableTransfer
                 }
 
                 var etag = response.Headers.ETag?.Tag;
-                // ★ 立刻把 ETag 交给调用方落盘: 用户可能中途暂停/断电, 没有 ETag 就只能从头重下。
+                // 立刻把 ETag 交给调用方落盘: 中途暂停/断电时, 没有 ETag 就只能从头重下。
                 if (!string.IsNullOrEmpty(etag)) etagObserved?.Invoke(etag);
                 // 206 时 Content-Length 是"剩余长度"而不是总长, 总长要从 Content-Range 取
                 long? totalBytes = null;

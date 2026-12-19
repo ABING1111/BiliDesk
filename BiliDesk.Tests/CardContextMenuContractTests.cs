@@ -5,23 +5,22 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 卡片右键菜单的契约测试(issue #84, 2026-11-16)。钉住两个曾经踩过的坑:
+/// 卡片右键菜单的契约测试(issue #84)。钉住两个容易踩的坑:
 ///
-/// ① **页面追加项插不进去**: 收藏页 / 稍后再看页往卡片菜单里追加「移出收藏」「移出稍后再看」,
-///    走 <c>ExtraMenuItems</c> → ApplyExtraMenuItems。2026-11-09 的内存优化把菜单改成
-///    "第一次右键才建"(BuildMenu) 之后, ApplyExtraMenuItems 改成从字段 _menu 取目标菜单 ——
-///    而 BuildMenu 里调用它时 _menu 还没被赋值(方法没返回), 于是每次都早退,
-///    两个页面追加的菜单项一条都插不进去。
+/// ① 页面追加项插不进去: 收藏页 / 稍后再看页往卡片菜单里追加「移出收藏」「移出稍后再看」,
+///    走 <c>ExtraMenuItems</c> → ApplyExtraMenuItems。菜单改成"第一次右键才建"(BuildMenu) 之后,
+///    ApplyExtraMenuItems 从字段 _menu 取目标菜单 —— 而 BuildMenu 里调用它时 _menu 还没被赋值
+///    (方法没返回), 于是每次都早退, 两个页面追加的菜单项一条都插不进去。
 ///
-/// ② **要点两下才弹**: 菜单懒建 ⇒ 第一次右键时 ContextMenu 还是 null。WPF 的 ContextMenuService
+/// ② 要点两下才弹: 菜单懒建 ⇒ 第一次右键时 ContextMenu 还是 null。WPF 的 ContextMenuService
 ///    是 class handler, 执行顺序在实例 handler 之前, 它那一趟取到 null 就直接放弃弹出
 ///    (见 PopupControlService.RaiseContextMenuOpeningEvent: TargetElement 为 null 时 return false)。
 ///    所以懒建的那一趟必须自己 e.Handled + IsOpen, 否则"第一次只是把菜单挂上, 第二次才弹"。
 ///    DynamicCard 还会在 DataContextChanged 里清掉 _menu(虚拟化复用), 因此每换一条数据都要重来一次。
 ///
-/// ★ 为什么用源码契约测试而不是 UI 测试: 本测试工程按约定不引用 WPF(被测对象全是纯逻辑类),
-///   而这两条 bug 恰恰只发生在"控件构造/事件时序"上 —— 端到端验证靠探针(构造真实卡片与页面,
-///   走 PopupControlService 的右键入口读实际 IsOpen 与菜单项)。这里钉住结构, 防止退化。
+/// 为什么用源码契约测试而不是 UI 测试: 本测试工程按约定不引用 WPF(被测对象全是纯逻辑类),
+/// 而这两条 bug 恰恰只发生在"控件构造/事件时序"上 —— 端到端验证靠构造真实卡片与页面,
+/// 走 PopupControlService 的右键入口读实际 IsOpen 与菜单项。这里钉住结构, 防止退化。
 /// </summary>
 public class CardContextMenuContractTests
 {
@@ -39,8 +38,8 @@ public class CardContextMenuContractTests
 
     /// <summary>
     /// 截出某个方法的源码(从签名到方法体收尾的 4 空格缩进大括号)。
-    /// ★ 不能只按 "方法名(" 定位: 声明处和调用处长得一样(_menu ??= BuildMenu())。
-    ///   这里取"右括号后面紧跟 4 空格缩进的方法体大括号"的那一处 —— 只有声明满足。
+    /// 不能只按 "方法名(" 定位: 声明处和调用处长得一样(_menu ??= BuildMenu())。
+    /// 这里取"右括号后面紧跟 4 空格缩进的方法体大括号"的那一处 —— 只有声明满足。
     /// </summary>
     private static string MethodSource(string source, string file, string name)
     {

@@ -14,9 +14,9 @@ namespace BiliDesk.Views.Pages;
 /// <summary>
 /// 消息页互动卡片(回复我的 / @我的 / 收到的赞)弹出的评论卡片宿主。
 ///
-/// ★ 卡片本身(<see cref="CommentCardView"/>)只做展示与事件转发, 所有操作都回到这里:
+/// 卡片本身(<see cref="CommentCardView"/>)只做展示与事件转发, 所有操作都回到这里:
 ///   赞/踩/删/展开回复走 ApiClient, 回复打开来源页, 头像打开 UP 主主页。
-/// ★ 与播放器里那份 ICommentCardHost 的差别: 这里没有右栏评论列表可同步, 也没有
+/// 与播放器里那份 ICommentCardHost 的差别: 这里没有右栏评论列表可同步, 也没有
 ///   播放器的 _aid, 所以 oid/type 全部来自这条消息(<see cref="MsgFeedItem.SubjectId"/>
 ///   与 <see cref="MsgFeedItem.CommentType"/>)。
 /// </summary>
@@ -163,7 +163,7 @@ internal sealed class MsgFeedCommentCardHost : ICommentCardHost
 
     /// <summary>
     /// 卡片里的"回复"按钮:
-    ///  · 视频评论 → 打开**内置播放器**并定位到这条评论, 直接弹出回复输入框(2026-12-04 用户要求);
+    ///  · 视频评论 → 打开内置播放器并定位到这条评论, 直接弹出回复输入框;
     ///  · 其它类型(动态/专栏等播放器不支持) → 打开来源页的 <c>#reply&lt;rpid&gt;</c> 网页定位。
     /// </summary>
     public void Reply(CommentItem item)
@@ -204,20 +204,20 @@ internal sealed class MsgFeedCommentCardHost : ICommentCardHost
         return (hashAt >= 0 ? uri[..hashAt] : uri) + "#reply" + _item.CommentId;
     }
 
-    // ---- 消息页卡片: 卡片内联回复 + 打开出处(2026-12-04) ----
+    // ---- 消息页卡片: 卡片内联回复 + 打开出处 ----
 
     bool ICommentCardHost.SupportsInlineReply => true;
 
     bool ICommentCardHost.SupportsOpenSource => true;
 
-    /// <summary>消息页没有正在播放的视频: 评论里的时间点保持普通文字(2026-12-12)。</summary>
+    /// <summary>消息页没有正在播放的视频: 评论里的时间点保持普通文字。</summary>
     bool ICommentCardHost.SupportsTimestampSeek => false;
 
     void ICommentCardHost.SeekToTimestamp(long milliseconds) { /* 没有播放上下文, 不跳 */ }
 
     /// <summary>
     /// 卡片内直接发表回复: root = 线程根(没有就用被回复的这条), parent = 被回复的这条。
-    /// ★ 与右栏发回复用的是同一个接口 /x/v2/reply/add(root+parent 缺一不可)。
+    /// 与右栏发回复用的是同一个接口 /x/v2/reply/add(root+parent 缺一不可)。
     /// </summary>
     public async Task<(bool ok, string? err)> PostReplyAsync(CommentItem target, string text)
     {
@@ -290,7 +290,7 @@ internal sealed class MsgFeedCommentCardHost : ICommentCardHost
     }
 
     /// <summary>
-    /// 取出动态 id。★ 优先从来源地址(opus/dynamic)取 —— 动态详情接口只认这个 id;
+    /// 取出动态 id。优先从来源地址(opus/dynamic)取 —— 动态详情接口只认这个 id;
     ///   图文若挂专栏, subject_id 是专栏 cv 号, 拿它请求详情必然失败(见
     ///   <see cref="MsgFeedParser.ResolveDynamicTargetId"/>)。
     /// </summary>
@@ -298,7 +298,7 @@ internal sealed class MsgFeedCommentCardHost : ICommentCardHost
         => MsgFeedParser.ResolveDynamicTargetId(_item.ContextUri, _item.SubjectId);
 
     /// <summary>
-    /// 拉动态详情并在主窗口的**动态详情卡片**里打开(2026-12-04: 图文不再跳浏览器)。
+    /// 拉动态详情并在主窗口的动态详情卡片里打开(图文不再跳浏览器)。
     /// 失败时兜底回浏览器锚点, 保证至少能打开。
     /// </summary>
     private async Task OpenDynamicSourceAsync(long dynamicId, long commentRpid, Window? owner)

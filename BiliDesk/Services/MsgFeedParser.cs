@@ -8,13 +8,13 @@ namespace BiliDesk.Services;
 /// <summary>
 /// 互动消息(回复我的 / @我的 / 收到的赞)的 JSON 解析。
 ///
-/// ★ 为什么单独抽成静态纯函数类:
-///   ① 这三个接口的字段**没有一份可靠的完整文档**(reply 有, at/like 只有零散记录),
+/// 为什么单独抽成静态纯函数类:
+///   ① 这三个接口的字段没有一份可靠的完整文档(reply 有, at/like 只有零散记录),
 ///      实测形态还会随服务端灰度变化 —— 必须写得宽容, 而宽容的解析最容易写错;
 ///   ② 抽出来就能单测: 拿一段真实响应喂进去, 断言"缺字段也不该整页空白"。
 ///   它不碰网络、不碰 WPF, 只吃 JsonElement。
 ///
-/// ★★ 宽容的三条底线(每条都对应一个真实会遇到的形态):
+/// 宽容的三条底线(每条都对应一个真实会遇到的形态):
 ///   · user / users 两种都见过(点赞合并时是 users 数组) —— 取第一个当主显示人;
 ///   · 时间字段三套名字(reply_time / at_time / like_time), 统一回落到 item 里的时间;
 ///   · cursor 既可能是对象 {id,time,is_end}, 也可能只有 offset —— 取不到就按"没有下一页"。
@@ -29,11 +29,11 @@ public static class MsgFeedParser
         var page = new MsgFeedPage();
         if (data.ValueKind != JsonValueKind.Object) return page;
 
-        // ★★ 「收到的赞」是**另一套结构**(2026-11-14 真实账号实测钉下来的):
-        //     data = { latest: { items, last_view_at }, total: { cursor, items } }
-        //   —— 没有根级 items, 也没有根级 cursor。latest 是"最近新增的一批",
-        //   total 是"全部(带分页游标)"。官方前端把两者**合并去重**后一起显示,
-        //   只读其中一个会漏掉另一批(表现为"新收到的赞看不到")。
+        // 「收到的赞」是另一套结构:
+        //   data = { latest: { items, last_view_at }, total: { cursor, items } }
+        // —— 没有根级 items, 也没有根级 cursor。latest 是"最近新增的一批",
+        // total 是"全部(带分页游标)"。官方前端把两者合并去重后一起显示,
+        // 只读其中一个会漏掉另一批。
         if (kind == MsgTab.Like)
         {
             var seen = new HashSet<long>();
@@ -107,12 +107,10 @@ public static class MsgFeedParser
             }
         }
 
-        // 人数: 只有「点赞」通知需要合并计数, 而且**不能用 counts** ——
-        // ★ 2026-11-14 真实账号实测: 点赞项的 counts 是"**被赞内容的总赞数**"
-        //   (看到过 3867), 不是"这次合并了几个人"。拿它当人数会显示成
-        //   "某某 等 3867 人 赞了你", 读起来像 3867 个人都赞了你。
-        //   真正能反映合并规模的是 users 数组(官方前端也是画一排头像)。
-        //   reply/at 的 counts 文档写明恒为 1, 那里用它没有歧义。
+        // 人数: 只有「点赞」通知需要合并计数, 而且不能用 counts ——
+        // 点赞项的 counts 是被赞内容的总赞数, 不是"这次合并了几个人"; 拿它当人数会显示成
+        // "某某 等 3867 人 赞了你"。真正能反映合并规模的是 users 数组(官方前端也是画一排头像)。
+        // reply/at 的 counts 文档写明恒为 1, 那里用它没有歧义。
         var people = kind == MsgTab.Like
             ? userCount
             : Math.Max(GetInt(e, "counts"), userCount);
@@ -169,7 +167,7 @@ public static class MsgFeedParser
 
         item.BusinessId = GetInt(d, "business_id");
 
-        // 定位评论要用的标识(2026-12-04)。缺字段一律 0, 由 HasComment 决定回退。
+        // 定位评论要用的标识。缺字段一律 0, 由 HasComment 决定回退。
         item.SubjectId = GetLong(d, "subject_id");
         item.RootId = GetLong(d, "root_id");
         item.SourceId = GetLong(d, "source_id");
@@ -182,11 +180,10 @@ public static class MsgFeedParser
         if (bvid.Length == 0) bvid = DynamicParser.ExtractBvidFromJumpUrl(uri);
         item.Bvid = bvid;
 
-        // ★ 点赞通知的 item 里, `title` 是**被赞的那条评论/动态的正文**(不是"来源标题"),
-        //   而视频名在 desc / 没有。所以这里把 title 当作 Content 显示更贴切:
-        //   用户看到的是"某某 赞了你的评论: <评论原文>"。
-        //   判断依据: 点赞接口的 business 是 "评论"/"视频", 且 item 里有 item_id/pid 这组
-        //   与 reply/at 不同的字段 —— 有 item_id 就按点赞那条规则处理。
+        // 点赞通知的 item 里, `title` 是被赞的那条评论/动态的正文(不是"来源标题"),
+        // 视频名在 desc / 没有。所以这里把 title 当作 Content 显示更贴切。
+        // 判断依据: 点赞接口的 business 是 "评论"/"视频", 且 item 里有 item_id/pid 这组
+        // 与 reply/at 不同的字段 —— 有 item_id 就按点赞那条规则处理。
         if (d.TryGetProperty("item_id", out _))
         {
             var title = GetStr(d, "title");
@@ -194,8 +191,8 @@ public static class MsgFeedParser
             item.ContextTitle = "";
         }
 
-        // ★ 宽容兜底: 点赞条目的正文偶尔不在 title 而在 desc/content/message 里(不同灰度)。
-        //   不补这一步, "打开自己的评论卡片"就会是一张只有头像和按钮的空卡。
+        // 宽容兜底: 点赞条目的正文偶尔不在 title 而在 desc/content/message 里(不同灰度)。
+        // 不补这一步, "打开自己的评论卡片"就会是一张只有头像和按钮的空卡。
         if (item.Content.Length == 0)
         {
             foreach (var key in new[] { "content", "desc", "summary", "message" })
@@ -205,7 +202,7 @@ public static class MsgFeedParser
             }
         }
 
-        // ★ 推导"要展示/定位的那条评论":
+        // 推导"要展示/定位的那条评论":
         //   · 回复/@: source_id 就是别人发的那条(正文在 source_content 里); 缺了退回 target_id;
         //   · 点赞: item_id 只有"被赞对象是评论"时才是评论 rpid —— 赞了视频/动态时不能当评论。
         switch (kind)
@@ -213,9 +210,9 @@ public static class MsgFeedParser
             case MsgTab.Reply:
             case MsgTab.At:
                 item.CommentId = item.SourceId > 0 ? item.SourceId : item.TargetId;
-                // ★ root_id 缺失时用 target_id 兜底: 「回复我的」常见形态是别人回复了我的某条
-                //   评论, target_id 就是被回复的那条 —— 拿它当线程根去拉楼中楼, 通常能直接
-                //   找到这条回复(否则会退化成"根评论定位", 大概率找不到、要用户自己翻)。
+                // root_id 缺失时用 target_id 兜底: 「回复我的」常见形态是别人回复了我的某条
+                // 评论, target_id 就是被回复的那条 —— 拿它当线程根去拉楼中楼, 通常能直接
+                // 找到这条回复(否则会退化成"根评论定位", 大概率找不到、要用户自己翻)。
                 if (item.RootId <= 0 && item.TargetId > 0 && item.TargetId != item.CommentId)
                     item.RootId = item.TargetId;
                 break;
@@ -235,8 +232,8 @@ public static class MsgFeedParser
 
     /// <summary>
     /// 点赞通知的对象是不是"评论"。
-    /// ★ 点赞接口的 type 可能是 video / reply / dynamic, business 可能是 "视频" / "评论";
-    ///   只有落到评论(评论/回复)上才该弹评论卡片, 赞了视频仍然走"打开视频"。
+    /// 点赞接口的 type 可能是 video / reply / dynamic, business 可能是 "视频" / "评论";
+    /// 只有落到评论(评论/回复)上才该弹评论卡片, 赞了视频仍然走"打开视频"。
     /// </summary>
     private static bool LooksLikeCommentObject(MsgFeedItem item)
     {
@@ -251,8 +248,8 @@ public static class MsgFeedParser
 
     /// <summary>
     /// 推断 B 站评论区类型代码(1 稿件 / 11 相簿 / 12 专栏 / 17 动态)。
-    /// ★ 优先按来源地址/类型字符串判断(它们比 business_id 更直观), 判不出再信
-    ///   business_id, 最后兜底 1 —— 这个值只影响赞/踩/删请求的 type 参数。
+    /// 优先按来源地址/类型字符串判断(它们比 business_id 更直观), 判不出再信
+    /// business_id, 最后兜底 1 —— 这个值只影响赞/踩/删请求的 type 参数。
     /// </summary>
     private static int ResolveCommentType(MsgFeedItem item)
     {
@@ -273,14 +270,13 @@ public static class MsgFeedParser
     }
 
     /// <summary>
-    /// 取"打开图文/动态出处"要用的动态 id(2026-12-04)。
+    /// 取"打开图文/动态出处"要用的动态 id。
     ///
-    /// ★ 必须**优先从来源地址**的 <c>/opus/</c>、<c>t.bilibili.com/</c>、<c>/dynamic/</c>
-    ///   里取数字 —— 动态详情接口(/x/polymer/web-dynamic/v1/detail)只认这个动态 id。
-    /// ★ 不能优先用 subject_id: 图文如果内容是一条专栏, subject_id 是**专栏 cv 号**
-    ///   (实测 53127120), 拿它请求详情会返回 DYNAMIC_TYPE_NONE, 于是被判失败而
-    ///   退到浏览器 —— 这正是"图文/动态评论点打开出处还是会拉起浏览器"的原因。
-    /// ★ 地址里取不到时才退回 subject_id(纯动态评论时它就是动态 id)。
+    /// 必须优先从来源地址的 <c>/opus/</c>、<c>t.bilibili.com/</c>、<c>/dynamic/</c>
+    /// 里取数字 —— 动态详情接口(/x/polymer/web-dynamic/v1/detail)只认这个动态 id。
+    /// 不能优先用 subject_id: 图文如果内容是一条专栏, subject_id 是专栏 cv 号,
+    /// 拿它请求详情会返回 DYNAMIC_TYPE_NONE, 被判失败而退到浏览器。
+    /// 地址里取不到时才退回 subject_id(纯动态评论时它就是动态 id)。
     /// </summary>
     public static long ResolveDynamicTargetId(string uri, long subjectId)
     {
@@ -345,7 +341,7 @@ public static class MsgFeedParser
             ? v.ToString() : "";
 
     /// <summary>
-    /// 取整数。★ 一律走 TryGetInt32/TryGetInt64 再退到浮点截断 ——
+    /// 取整数。一律走 TryGetInt32/TryGetInt64 再退到浮点截断 ——
     /// 服务端偶尔把计数下发成小数(如 1.0), 直接 GetInt32() 会抛异常把整页打空。
     /// </summary>
     private static int GetInt(JsonElement e, string name)

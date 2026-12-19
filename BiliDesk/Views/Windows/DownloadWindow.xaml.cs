@@ -21,10 +21,10 @@ namespace BiliDesk.Views;
 ///   3. **选格式与附属文件** —— 合并 MP4 / 音视频分轨, 可选随包保存弹幕与字幕;
 ///   4. **提示保存位置** —— 完整路径 + 预计文件名常驻显示。
 ///
-/// ★ 窗口只负责收集选择: 真正的下载由调用方拿 <see cref="Requests"/> 交给
-///   <see cref="VideoDownloader"/>, 窗口立刻关闭。进度走右上角独立进度条。
-/// ★ 轨道选项只来自**接口这次真实返回的轨道**(<see cref="DownloadOptions.VideoTracks"/>),
-///   不列出"点了必然降级"的假项 —— 只列出真正可选的清晰度组合。
+/// 窗口只负责收集选择: 真正的下载由调用方拿 <see cref="Requests"/> 交给
+/// <see cref="VideoDownloader"/>, 窗口立刻关闭。进度走右上角独立进度条。
+/// 轨道选项只来自接口这次真实返回的轨道(<see cref="DownloadOptions.VideoTracks"/>),
+/// 不列出"点了必然降级"的假项 —— 只列出真正可选的清晰度组合。
 /// </summary>
 public partial class DownloadWindow : FluentWindow
 {
@@ -84,8 +84,8 @@ public partial class DownloadWindow : FluentWindow
         TitleText.Text = string.IsNullOrWhiteSpace(_title) ? "下载视频" : _title;
         RefreshCover();
 
-        // ★ 选集必须在 RefreshPathText 之前: 后者会按"已选集数"更新文件名提示,
-        //   而 _episodes 是 readonly 字段, 晚赋值就是空引用(探针实测会直接崩在构造里)。
+        // 选集必须在 RefreshPathText 之前: 后者会按"已选集数"更新文件名提示,
+        // 而 _episodes 是 readonly 字段, 晚赋值就是空引用。
         _episodes = BuildRows(episodes);
         EpisodeList.ItemsSource = _episodes;
         EpisodeHeader.Text = "选择分 P / 剧集";
@@ -140,15 +140,15 @@ public partial class DownloadWindow : FluentWindow
     /// <summary>
     /// 在 <c>ShowDialog()</c> **之前**调用: 把高度上限夹进"窗口将要出现的那块显示器"。
     ///
-    /// ★ 为什么不在构造函数里做: 那时 <see cref="Window.Owner"/> 还没赋上, 只能退回
-    ///   鼠标位置去猜屏幕 —— 播放器在副屏、鼠标在主屏时就会按错的边界夹。
-    /// ★ 为什么必须在 Show 之前: `CenterOwner` 在 Show 那一刻按**当时的高度**算位置,
-    ///   之后高度再变, 位置不会跟着回来。
+    /// 为什么不在构造函数里做: 那时 <see cref="Window.Owner"/> 还没赋上, 只能退回
+    /// 鼠标位置去猜屏幕 —— 播放器在副屏、鼠标在主屏时就会按错的边界夹。
+    /// 为什么必须在 Show 之前: `CenterOwner` 在 Show 那一刻按当时的高度算位置,
+    /// 之后高度再变, 位置不会跟着回来。
     /// </summary>
     public void PrepareBeforeShow()
     {
-        // ★★ MaxHeight 的默认值是 PositiveInfinity, **不是 0** —— 不能写 `if (MaxHeight > 0) return;`
-        //   那样恒成立, 等于永远不夹(而且编译/运行都不报错, 只是窗口位置又歪了)。
+        // MaxHeight 的默认值是 PositiveInfinity, 不是 0 —— 不能写 `if (MaxHeight > 0) return;`
+        // 那样恒成立, 等于永远不夹(而且编译/运行都不报错, 只是窗口位置又歪了)。
         if (!double.IsInfinity(MaxHeight) && MaxHeight > 0) return;   // 已经夹过
         ClampHeightToWorkArea();
     }
@@ -183,9 +183,9 @@ public partial class DownloadWindow : FluentWindow
     /// <summary>
     /// 本窗将要出现的那块显示器。
     ///
-    /// ★ 不能只用鼠标位置: 播放器在副屏、鼠标停主屏时, 用鼠标那块屏算出来的是**另一块**
-    ///   工作区, 居中与夹取都会按错的边界算。有 Owner 就用 Owner 的中心点(与 CenterOwner
-    ///   的实际落点一致), 没有才退回鼠标位置。
+    /// 不能只用鼠标位置: 播放器在副屏、鼠标停主屏时, 用鼠标那块屏算出来的是另一块
+    /// 工作区, 居中与夹取都会按错的边界算。有 Owner 就用 Owner 的中心点(与 CenterOwner
+    /// 的实际落点一致), 没有才退回鼠标位置。
     /// </summary>
     private System.Windows.Forms.Screen TargetScreen()
     {
@@ -201,11 +201,11 @@ public partial class DownloadWindow : FluentWindow
     }
 
     /// <summary>
-    /// 内容高度变化后**重新居中**, 并夹进工作区。
+    /// 内容高度变化后重新居中, 并夹进工作区。
     ///
-    /// ★ 为什么 SizeToContent 的窗口必须手动重算一次位置: `CenterOwner` 只在 Show 那一刻
-    ///   算一次, 之后窗口变高时只把下边缘往下推。用户看到的就是"窗在上面、按钮掉到屏幕外"。
-    ///   这里在正文铺开后再算一次: 居中于 Owner(没有 Owner 就居中于屏幕), 再夹进工作区。
+    /// 为什么 SizeToContent 的窗口必须手动重算一次位置: `CenterOwner` 只在 Show 那一刻
+    /// 算一次, 之后窗口变高时只把下边缘往下推, 按钮会掉到屏幕外。
+    /// 这里在正文铺开后再算一次: 居中于 Owner(没有 Owner 就居中于屏幕), 再夹进工作区。
     /// </summary>
     private void ReCenterInWorkArea()
     {
@@ -327,11 +327,11 @@ public partial class DownloadWindow : FluentWindow
     }
 
     /// <summary>
-    /// 按接口返回的**清晰度**生成单选卡片(从高到低, 默认选中的那张自动打勾)。
+    /// 按接口返回的清晰度生成单选卡片(从高到低, 默认选中的那张自动打勾)。
     ///
-    /// ★ 同一清晰度的 HEVC/AVC/AV1 不再各占一行 —— 编码交给下面的「视频编码」下拉,
-    ///   否则列表里会出现两条一模一样的 "1080P", 用户分不清该点哪个(同一取舍)。
-    /// ★ Tag 里放的是"这一档默认选中的轨道"(编码优先级最高), 换编码由下拉覆盖。
+    /// 同一清晰度的 HEVC/AVC/AV1 不再各占一行 —— 编码交给下面的「视频编码」下拉,
+    /// 否则列表里会出现两条一模一样的 "1080P", 分不清该点哪个。
+    /// Tag 里放的是"这一档默认选中的轨道"(编码优先级最高), 换编码由下拉覆盖。
     /// </summary>
     private void BuildQualityList(DownloadOptions options)
     {
@@ -353,9 +353,9 @@ public partial class DownloadWindow : FluentWindow
             {
                 GroupName = "DownloadQuality",
                 Style = (Style)FindResource("QualityCardStyle"),
-                // ★ Tag 必须排在 IsChecked 之前: IsChecked=true 会**当场**触发 Checked,
-                //   而处理器要从 Tag 里读档位。顺序写反了默认档就设不进 _selected,
-                //   界面看着已勾选、点"开始下载"却提示"还没有可下载的清晰度"。
+                // Tag 必须排在 IsChecked 之前: IsChecked=true 会当场触发 Checked,
+                // 而处理器要从 Tag 里读档位。顺序写反了默认档就设不进 _selected,
+                // 界面看着已勾选、点"开始下载"却提示"还没有可下载的清晰度"。
                 Tag = qn,
                 Content = BuildQualityContent(track),
                 IsChecked = _selectedTrack != null && track.Qn == _selectedTrack.Qn
@@ -412,10 +412,9 @@ public partial class DownloadWindow : FluentWindow
     /// <summary>
     /// 编码下拉: 只列当前清晰度下真实存在的编码。
     ///
-    /// ★ 项用**字符串**而不是轨道对象: `SettingsComboStyle` 的模板直接把
-    ///   <c>SelectionBoxItem</c> 当文本显示, 对对象只会 ToString() 出类型名
-    ///   (探针实测显示成 "BiliDesk.Models.DownloadVideoTrack")。字符串项同时也让
-    ///   下拉项与选中态走同一套显示逻辑, 不用再依赖 DisplayMemberPath。
+    /// 项用字符串而不是轨道对象: `SettingsComboStyle` 的模板直接把
+    /// <c>SelectionBoxItem</c> 当文本显示, 对对象只会 ToString() 出类型名。
+    /// 字符串项同时也让下拉项与选中态走同一套显示逻辑, 不用再依赖 DisplayMemberPath。
     /// </summary>
     private void BuildCodecCombo(DownloadOptions options)
     {
@@ -481,8 +480,8 @@ public partial class DownloadWindow : FluentWindow
             Text = track.Label,
             VerticalAlignment = VerticalAlignment.Center
         };
-        // ★ 代码 new 出来的 TextBlock 是**局部值**, 不绑令牌就永远停在设计字号
-        //   (用户改字号时这一行不动 —— 2026-12-05 统一走 UiTextScale.BindFontSize)。
+        // 代码 new 出来的 TextBlock 是局部值, 不绑令牌就永远停在设计字号
+        // (改字号时这一行不动 —— 统一走 UiTextScale.BindFontSize)。
         UiTextScale.BindFontSize(label, 14.5);
         left.Children.Add(label);
         if (track.Qn >= 125)
@@ -510,8 +509,8 @@ public partial class DownloadWindow : FluentWindow
             Margin = new Thickness(12, 0, 0, 0)
         };
         UiTextScale.BindFontSize(right, 12);
-        // ★ 用 SetResourceReference 而不是 FindResource 取笔刷: 主题切换时颜色要跟着变,
-        //   直接拿实例只是"当下这一帧的颜色"(见 MEMORY 里主题笔刷可变的那套机制)。
+        // 用 SetResourceReference 而不是 FindResource 取笔刷: 主题切换时颜色要跟着变,
+        // 直接拿实例只是"当下这一帧的颜色"(主题笔刷是可变的)。
         right.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
         Grid.SetColumn(right, 1);
         grid.Children.Add(right);
@@ -632,8 +631,8 @@ public partial class DownloadWindow : FluentWindow
 
     private void BuildOutputCombo()
     {
-        // ★ 项用字符串: 模板直接把 SelectionBoxItem 当文本显示(见 BuildCodecCombo 的说明),
-        //   放 KeyValuePair 会显示成 "[MuxedMp4, 合并 MP4]"。
+        // 项用字符串: 模板直接把 SelectionBoxItem 当文本显示(见 BuildCodecCombo 的说明),
+        // 放 KeyValuePair 会显示成 "[MuxedMp4, 合并 MP4]"。
         OutputCombo.ItemsSource = new[] { "合并 MP4", "音视频分轨" };
         OutputCombo.SelectedItem = Svc.Settings.DownloadOutput == DownloadOutput.Separate
             ? "音视频分轨"
@@ -711,8 +710,8 @@ public partial class DownloadWindow : FluentWindow
                 Output = output,
                 SaveDanmaku = saveDanmaku,
                 SaveSubtitles = saveSubtitles,
-                // ★ 非当前集没有地址: 标记 NeedsResolve, 由下载器按同一选择现取,
-                //   避免把当前集的地址(不同 cid 的签名)拿去下别的集。
+                // 非当前集没有地址: 标记 NeedsResolve, 由下载器按同一选择现取,
+                // 避免把当前集的地址(不同 cid 的签名)拿去下别的集。
                 NeedsResolve = !isCurrent,
                 UseMuxed = isCurrent && _options.UseMuxed,
                 VideoUrls = isCurrent && !_options.UseMuxed

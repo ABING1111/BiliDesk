@@ -9,8 +9,8 @@ namespace BiliDesk.Views.Controls;
 
 /// <summary>
 /// 弹幕里的一段同格式文字(颜色 / 粗细 / 下划线)。
-/// ★ 弹幕正文会混进"我"徽标、空降时间点这类独立着色的小段, 所以用"若干段"来描述一条弹幕,
-///   而不是一个纯字符串 —— 描边必须覆盖所有段, 且各段仍按自己的颜色填充。
+/// 弹幕正文会混进"我"徽标、空降时间点这类独立着色的小段, 所以用"若干段"来描述一条弹幕,
+/// 而不是一个纯字符串 —— 描边必须覆盖所有段, 且各段仍按自己的颜色填充。
 /// </summary>
 internal readonly record struct DanmakuTextRun(
     string Text,
@@ -19,21 +19,21 @@ internal readonly record struct DanmakuTextRun(
     bool Underline);
 
 /// <summary>
-/// 带"墨色效果"的弹幕文字(2026-12-14 新增): 重墨 / 描边 / 45°投影。
+/// 带"墨色效果"的弹幕文字: 重墨 / 描边 / 45°投影。
 ///
-/// ★★★ 为什么不用 DropShadowEffect / 多层 TextBlock 叠边:
+/// 为什么不用 DropShadowEffect / 多层 TextBlock 叠边:
 ///   · Effect: 每条弹幕独立做一次全像素合成, 几十条同屏时直接拖垮渲染 —
-///     这正是 PlayerWindow.Danmaku 里那条"绝不挂 Effect"的铁律要防的;
-///   · 叠 4~8 个偏移 TextBlock: 可视树与字形排版都翻几倍, 且偏移出来的边是"重影"而不是
+///     正是 PlayerWindow.Danmaku 里"绝不挂 Effect"的铁律要防的;
+///   · 叠 4~8 个偏移 TextBlock: 可视树与字形排版翻几倍, 且偏移出来的边是"重影"而不是
 ///     真正的外圈(转角发虚、字形内部的小孔会被糊住)。
-///   ⇒ 这里把文字转成 <see cref="Geometry"/>, **一次**用画笔描外圈、再填字面:
-///     一次性建好几何(上屏时), 之后每帧只是移动 RenderTransform, 不再重建任何东西。
+/// 这里把文字转成 <see cref="Geometry"/>, 一次用画笔描外圈、再填字面:
+/// 上屏时建好几何, 之后每帧只是移动 RenderTransform, 不再重建。
 ///
-/// ★ 代价: 转成几何的文字不走 ClearType(见 FormattedText.BuildGeometry 的官方说明)。
-///   弹幕层挂着在透明浮层窗口上, 本来也拿不到 ClearType 的子像素收益, 观感无损失。
+/// 代价: 转成几何的文字不走 ClearType(见 FormattedText.BuildGeometry 的官方说明)。
+/// 弹幕层挂在透明浮层窗口上, 本来也拿不到 ClearType 的子像素收益。
 ///
-/// ★ 测量/渲染用**同一套 FormattedText**: 描边几何与填充几何同源, 不会出现
-///   "字面在这里、描边差半像素"的双影。字宽同时用于泳道追尾校验(见 AddDanmaku).
+/// 测量/渲染用同一套 FormattedText: 描边几何与填充几何同源, 不会出现
+/// "字面在这里、描边差半像素"的双影。字宽同时用于泳道追尾校验(见 AddDanmaku).
 /// </summary>
 internal sealed class DanmakuOutlinedText : FrameworkElement
 {
@@ -44,7 +44,7 @@ internal sealed class DanmakuOutlinedText : FrameworkElement
 
     /// <summary>
     /// 描边笔的缓存。键 = 线宽 × 10 的整数, 同一字号下几十条弹幕共用一支冻结笔。
-    /// ★ 只在 UI 线程读写(元素在可视树里, 由 UI 线程建/删), 不需要锁。
+    /// 只在 UI 线程读写(元素在可视树里, 由 UI 线程建/删), 不需要锁。
     /// </summary>
     private static readonly Dictionary<int, Pen> InkPens = new();
 
@@ -93,8 +93,8 @@ internal sealed class DanmakuOutlinedText : FrameworkElement
 
         if (effect == DanmakuTextEffect.Shadow45)
         {
-            // ★ 先画影子、后画字面: 字面不透明, 重叠的那一部分被自然盖住,
-            //   不会出现"影子透过空心笔画"的脏边。
+            // 先画影子、后画字面: 字面不透明, 重叠的那一部分被自然盖住,
+            // 不会出现"影子透过空心笔画"的脏边。
             var offset = DanmakuTextEffects.ShadowOffset(effect, _fontSize);
             if (offset > 0)
             {
@@ -107,8 +107,8 @@ internal sealed class DanmakuOutlinedText : FrameworkElement
         }
         else
         {
-            // ★ 描边先于填充: 画笔以轮廓为中心, 内侧那半会被随后画上去的字面盖住,
-            //   露在外面的正好是 OutlineThickness 指定的厚度(所以线宽要 ×2)。
+            // 描边先于填充: 画笔以轮廓为中心, 内侧那半会被随后画上去的字面盖住,
+            // 露在外面的正好是 OutlineThickness 指定的厚度(所以线宽要 ×2)。
             var thickness = DanmakuTextEffects.OutlineThickness(effect, _fontSize);
             if (thickness > 0)
             {
@@ -127,8 +127,8 @@ internal sealed class DanmakuOutlinedText : FrameworkElement
     /// <summary>
     /// 排版 + 建几何。只在上屏后第一次测量/渲染时跑一次; DPI 变化时重建。
     ///
-    /// ★ 两趟: 第一趟量出各段宽度与**共同基线**, 第二趟才能把每段放在正确的坐标上 ——
-    ///   不同字重("我"徽标/时间点半粗)的行高可能差一点点, 逐段各按自己的基线画会错位。
+    /// 两趟: 第一趟量出各段宽度与共同基线, 第二趟才能把每段放在正确的坐标上 ——
+    /// 不同字重("我"徽标/时间点半粗)的行高可能差一点点, 逐段各按自己的基线画会错位。
     /// </summary>
     private void EnsureLayout()
     {
@@ -164,7 +164,7 @@ internal sealed class DanmakuOutlinedText : FrameworkElement
                 X = width,
             });
 
-            // ★ 带尾随空格量宽: "我 " 这个徽标的空格是排版的一部分, 不算进去会和正文贴在一起。
+            // 带尾随空格量宽: "我 " 这个徽标的空格是排版的一部分, 不算进去会和正文贴在一起。
             width += formatted.WidthIncludingTrailingWhitespace;
             height = Math.Max(height, formatted.Height);
             baseline = Math.Max(baseline, formatted.Baseline);

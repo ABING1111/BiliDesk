@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace BiliDesk.Models;
 
-// ★ 2026-11-07 由 Models.cs 拆分而来(纯移动、零逻辑改动)。本文件: 评论: 表情 / 图片 / 评论条目(含回复树)
+// 评论相关模型: 表情 / 图片 / 评论条目(含回复树)
 
 /// 评论里的一个表情。
 /// 字段名跟着接口走: `url` 是图片地址, `meta.size` 是尺寸档位
@@ -37,7 +37,7 @@ public class CommentPicture
 
     /// <summary>
     /// 缩略图显示宽(px)。照 B 站网页版: 缩略图**最高 160px**, 宽按原始宽高比算。
-    /// ★ 原始尺寸缺失(0)时按 160 方形兜底 —— 按比例算会得 NaN, 图直接消失。
+    /// 原始尺寸缺失(0)时按 160 方形兜底 —— 按比例算会得 NaN, 图直接消失。
     /// </summary>
     public double ThumbWidth => Width > 0 && Height > 0
         ? Math.Round(160.0 * Width / Height)
@@ -87,20 +87,18 @@ public class CommentItem : System.ComponentModel.INotifyPropertyChanged
     /// <summary>
     /// "UP主觉得很赞"这行小字的**文案**。
     ///
-    /// ★ 为什么从接口取而不是写死: B 站在评论条目的 <c>card_label</c> 数组里
-    ///   下了这段文字(实测 text_content = "UP主觉得很赞", 2026-11-27 抓取)。
-    ///   官方改了文案我们跟着改, 不用等发版。取不到时回落到
-    ///   <see cref="DefaultUpLikedText"/>。
+    /// 为什么从接口取而不是写死: B 站在评论条目的 <c>card_label</c> 数组里
+    /// 下发这段文字(text_content = "UP主觉得很赞"), 官方改了文案可以跟着变。
+    /// 取不到时回落到 <see cref="DefaultUpLikedText"/>。
     /// </summary>
     public string UpLikedText { get; set; } = DefaultUpLikedText;
 
     /// <summary>
     /// 这条是不是**置顶评论**(UP 主置顶 / 管理员置顶)。
     ///
-    /// ★ 2026-10-03 修"置顶评论不可见": 置顶那条**不在** `data.replies` 里, 而在
-    ///   `data.top.upper`(UP 主置顶)或 `data.top.admin`(管理员置顶) —— 只读 replies 的话
-    ///   它永远不会出现在列表里。实测: 置顶 rpid=315658667873 在 replies 里**找不到**。
-    ///   解析时由调用方置位, 界面据此在最前面挂一个"置顶"标。
+    /// 置顶那条不在 `data.replies` 里, 而在 `data.top.upper`(UP 主置顶)或
+    /// `data.top.admin`(管理员置顶) —— 只读 replies 的话它永远不会出现在列表里。
+    /// 解析时由调用方置位, 界面据此在最前面挂一个"置顶"标。
     /// </summary>
     public bool IsPinned { get; set; }
 
@@ -162,11 +160,11 @@ public class CommentItem : System.ComponentModel.INotifyPropertyChanged
     /// <summary>
     /// 当前用户有没有给这条评论点过**踩**。
     ///
-    /// ★ 注意接口层面的实情(2026-09-27 修正): 赞和踩是**两个不同的接口**
+    /// 注意接口层面的实情: 赞和踩是两个不同的接口
     /// (`/x/v2/reply/action` 与 `/x/v2/reply/hate`), 踩的 action 只在 1/0 之间取值。
-    /// 评论列表里的 `action` 字段是不是真会下发 2(已踩) 并没有验证过, 所以这个值更准确的
-    /// 含义是"**本地已知的踩状态**": 拿不到就当未踩, 由用户点一下来纠正。
-    /// 踩**没有计数**: 接口不下发 dislike 总数(网页版也只是一个图标), 所以只有状态、没有数字。
+    /// 评论列表里的 `action` 字段是否会下发 2(已踩)未经验证, 所以这个值更准确的含义是
+    /// "本地已知的踩状态": 拿不到就当未踩, 由用户点一下来纠正。
+    /// 踩没有计数: 接口不下发 dislike 总数(网页版也只是一个图标), 只有状态、没有数字。
     ///
     /// 赞与踩在服务端是互相覆盖的(点赞会消掉踩、点踩会消掉赞), 所以界面上的两个状态也必须互斥。
     /// </summary>
@@ -212,15 +210,15 @@ public class CommentItem : System.ComponentModel.INotifyPropertyChanged
 
     public bool HasLocation => Location.Length > 0;
 
-    // ------------------------------------------------------------ 删除评论(2026-11-28)
+    // ------------------------------------------------------------ 删除评论
 
     /// <summary>
     /// 解析这条评论时**当前登录用户**的 mid。0 = 未登录 / 没取到。
     ///
-    /// ★ 为什么在解析时快照而不是实时读会话: 删除入口的显隐由
-    ///   <see cref="CanDelete"/> 决定, 它要跟"这条评论属于谁"比较。
-    ///   同一份列表可能跨登录态存在(退出后仍留在屏幕上), 实时读会让
-    ///   已经渲染出来的按钮显隐和 <see cref="CanDelete"/> 的判定不同步。
+    /// 为什么在解析时快照而不是实时读会话: 删除入口的显隐由
+    /// <see cref="CanDelete"/> 决定, 它要跟"这条评论属于谁"比较。
+    /// 同一份列表可能跨登录态存在(退出后仍留在屏幕上), 实时读会让
+    /// 已经渲染出来的按钮显隐和 <see cref="CanDelete"/> 的判定不同步。
     /// </summary>
     public long SelfMid { get; set; }
 
@@ -228,7 +226,7 @@ public class CommentItem : System.ComponentModel.INotifyPropertyChanged
     /// 这条评论所在**稿件 / 动态的作者 mid**(视频的 UP 主、动态的发布者)。
     /// 0 = 调用方拿不到。
     ///
-    /// ★ 作者对自己地盘里的评论有删除权(不只限于自己的评论) —— 与 B 站 web 端一致。
+    /// 作者对自己地盘里的评论有删除权(不只限于自己的评论) —— 与 B 站 web 端一致。
     /// </summary>
     public long OwnerMid { get; set; }
 
@@ -256,18 +254,18 @@ public class CommentItem : System.ComponentModel.INotifyPropertyChanged
     /// <summary>入口是否可点(权限之外还要避开正在进行的删除请求)</summary>
     public bool CanDeleteNow => CanDelete && !_deleteBusy;
 
-    // ------------------------------------------------------------ @提及(2026-10-30)
+    // ------------------------------------------------------------ @提及
 
     /// <summary>
-    /// 正文里 @ 到的**昵称列表**(按出现顺序, 可重复)。
+    /// 正文里 @ 到的昵称列表(按出现顺序, 可重复)。
     ///
-    /// ★ 为什么要自己解析: B 站接口的 <c>content</c> 字段是**纯文本**(emote 另给),
-    ///   但回复楼中楼里的 "@某某" 是**结构化引用** —— 昵称在正文里,
-    ///   而真正的主键(rpid)在 <c>reply_control.reply_id</c>。
-    ///   界面只要"把 @ 出来的那几个字染成强调色", 自己扫文本就够了。
+    /// 为什么要自己解析: B 站接口的 <c>content</c> 字段是纯文本(emote 另给),
+    /// 但回复楼中楼里的 "@某某" 是结构化引用 —— 昵称在正文里,
+    /// 而真正的主键(rpid)在 <c>reply_control.reply_id</c>。
+    /// 界面只要"把 @ 出来的那几个字染成强调色", 自己扫文本就够了。
     ///
-    /// ★ 解析规则(与 B 站网页版一致):
-    ///   · <c>@</c> 后面跟一段**非空白**字符, 直到下一个空白或标点为止;
+    /// 解析规则(与 B 站网页版一致):
+    ///   · <c>@</c> 后面跟一段非空白字符, 直到下一个空白或标点为止;
     ///   · 昵称里可能含中文、字母、数字、点、下划线、减号 —— 所以不能只认单词字符;
     ///   · 长度上限 20(超长的多半是误匹配, 例如邮箱)。
     /// </summary>
@@ -279,25 +277,25 @@ public class CommentItem : System.ComponentModel.INotifyPropertyChanged
     /// <summary>
     /// 正文 @ 到的用户 **昵称 → mid** 映射(来自接口 <c>content.members[]</c>)。
     ///
-    /// ★ 为什么需要它(2026-12-06): 用户要求"评论区 @ 的人点一下跳到 TA 的主页"。
-    ///   <see cref="Mentions"/> 只有昵称、没有主键; 而接口的 <c>content.members</c>
-    ///   实测(docs: 2026-12-06 抓 /x/v2/reply/main 与 /x/v2/reply/reply)是一组
-    ///   <c>{ mid, uname, avatar, ... }</c>, 正是 @ 到的那些用户 —— 直接拿它建映射,
-    ///   比按昵称去搜人可靠得多(重名/改名都不用担心)。
-    /// ★ 只有 <c>members</c> 里存在的昵称才可点; 取不到就保持原来的"只染色"。
-    /// ★ 用 Ordinal: B 站昵称区分大小写, 且要与正文里的字面串精确对上。
+    /// 为什么需要它: 评论区 @ 的人点一下跳到 TA 的主页。
+    /// <see cref="Mentions"/> 只有昵称、没有主键; 而接口的 <c>content.members</c>
+    /// (抓 /x/v2/reply/main 与 /x/v2/reply/reply 均返回)是一组
+    /// <c>{ mid, uname, avatar, ... }</c>, 正是 @ 到的那些用户 —— 直接拿它建映射,
+    /// 比按昵称去搜人可靠得多(重名/改名都不用担心)。
+    /// 只有 <c>members</c> 里存在的昵称才可点; 取不到就保持"只染色"。
+    /// 用 Ordinal: B 站昵称区分大小写, 且要与正文里的字面串精确对上。
     /// </summary>
     public Dictionary<string, long> MentionMids { get; } = new(StringComparer.Ordinal);
 
-    // ------------------------------------------------------------ 评论图片(2026-10-31)
+    // ------------------------------------------------------------ 评论图片
 
     /// <summary>
     /// 这条评论附带的图片(接口 <c>content.pictures</c>)。带图评论才有内容。
     ///
-    /// ★ 接口形态(2026-10-31 实测, /x/v2/reply/main):
+    /// 接口形态(/x/v2/reply/main):
     ///   pictures: [ { img_src, img_width, img_height, img_size, img_tag?, img_type? } ]
-    ///   · 尺寸是**原始像素**, 网页版按它把图缩到最高 160px 的缩略图;
-    ///   · 带图评论的 message 里**不含**图片占位符, 图是"正文下面挂一排缩略图"。
+    ///   · 尺寸是原始像素, 网页版按它把图缩到最高 160px 的缩略图;
+    ///   · 带图评论的 message 里不含图片占位符, 图是"正文下面挂一排缩略图"。
     /// </summary>
     public List<CommentPicture> Pictures { get; } = new();
 
@@ -333,18 +331,17 @@ public class CommentItem : System.ComponentModel.INotifyPropertyChanged
     /// <summary>
     /// 列表页「楼中楼方框」里展示的**预览**回复(最多 3 条)。
     ///
-    /// ★ 2026-11-04: 方框以前直接绑 <see cref="Replies"/>, 详情页自动补全后
-    ///   同一份集合被撑到上百条 —— 从详情页返回列表时, 那条评论底下突然挂着
-    ///   一整屏回复, 不会自己收起来。详情页继续用 <see cref="Replies"/> 看全部,
-    ///   列表只认这份短预览, 返回时自然维持原样。
+    /// 方框不能直接绑 <see cref="Replies"/>: 详情页自动补全后同一份集合会被撑到上百条,
+    /// 从详情页返回列表时那条评论底下会突然挂着一整屏回复。详情页继续用
+    /// <see cref="Replies"/> 看全部, 列表只认这份短预览, 返回时自然维持原样。
     /// </summary>
     public ObservableCollection<CommentItem> PreviewReplies { get; } = new();
 
     // ------------------------------------------------------------ 楼中楼预览方框
 
     /// <summary>方框底部那行提示文字(点整框进详情页)。
-    /// ★ 2026-11-28: 预览框已经把全部回复都列出来时, 不再显示"共 N 条回复" ——
-    ///   条数就摆在眼前, 再报一遍纯属重复; 只有还有没显示的回复时才需要提示总数。</summary>
+    /// 预览框已经把全部回复都列出来时不显示"共 N 条回复" ——
+    /// 条数就摆在眼前, 再报一遍纯属重复; 只有还有没显示的回复时才需要提示总数。</summary>
     public string ReplyBoxText => ReplyCount > PreviewReplies.Count ? $"共 {ReplyCount} 条回复" : "";
 
     /// <summary>
@@ -355,12 +352,10 @@ public class CommentItem : System.ComponentModel.INotifyPropertyChanged
     ///     → 前缀只给"用户名 "一个空格, 免得出现"用户名 回复 @XX 回复 @XX"；
     ///   · 否则(直接回复楼主) → 前缀给"用户名：", 冒号由我们补。
     ///
-    /// ★ 2026-12-05 修"楼中楼里 UP 标识不显示": 以前这里直接拼一个 " [UP]" 纯文字,
-    ///   楼中楼方框/详情里它和正文同色同字号, 看着只是昵称的一部分, 认不出是身份标。
-    ///   现在前缀**只给昵称 + 尾部**(冒号 / 空格), UP 标由
-    ///   <see cref="Views.Controls.CommentText"/> 在昵称与尾部之间内联画成小方块
-    ///   (与列表页的 UP 标同款粉色, #FB7299)。所以这里**不能**再拼 [UP],
-    ///   否则昵称后面会同时出现"文字 [UP]"和"方块 UP"两个标。
+    /// 前缀只给昵称 + 尾部(冒号 / 空格), UP 标由
+    /// <see cref="Views.Controls.CommentText"/> 在昵称与尾部之间内联画成小方块
+    /// (与列表页的 UP 标同款粉色, #FB7299)。所以这里不能再拼 " [UP]" 纯文字,
+    /// 否则昵称后面会同时出现"文字 [UP]"和"方块 UP"两个标。
     /// </summary>
     public string ReplyPrefix
     {
@@ -439,14 +434,13 @@ public class CommentItem : System.ComponentModel.INotifyPropertyChanged
     /// <summary>
     /// 关掉详情页时把楼中楼收回到"列表预览"的量, 释放自动补全堆出来的回复。
     ///
-    /// ★ 为什么需要(2026-11-09 评论区内存优化): 热门视频一条线程动不动几十上百条回复,
-    ///   自动补全最多拉 3 页(约 60 条)。用户点了很多条线程之后, 这些回复对象会一直
-    ///   挂在根评论上, 即使详情页早就关了 —— 每条回复都带正文/表情/图片元数据,
-    ///   累计能占几十 MB。列表页只展示 <see cref="PreviewReplies"/>(最多 3 条),
-    ///   所以完全可以只留下这几条。
-    /// ★ 把 <see cref="RepliesNextPage"/> 复位成 1: 下次再点进详情页时,
-    ///   <see cref="HasMoreReplies"/> 会让自动补全重新拉第一页(去重逻辑会跳过已留下的预览)。
-    /// ★ 只动 Replies, 不动 PreviewReplies: 列表里的楼中楼方框不能因为关闭详情而消失。
+    /// 为什么需要(评论区内存优化): 热门视频一条线程动不动几十上百条回复,
+    /// 自动补全最多拉 3 页(约 60 条)。点过很多条线程后, 这些回复对象会一直挂在根评论上,
+    /// 每条都带正文/表情/图片元数据, 累计能占几十 MB。列表页只展示
+    /// <see cref="PreviewReplies"/>(最多 3 条), 所以完全可以只留下这几条。
+    /// 把 <see cref="RepliesNextPage"/> 复位成 1: 下次再点进详情页时,
+    /// <see cref="HasMoreReplies"/> 会让自动补全重新拉第一页(去重逻辑会跳过已留下的预览)。
+    /// 只动 Replies, 不动 PreviewReplies: 列表里的楼中楼方框不能因为关闭详情而消失。
     /// </summary>
     public void TrimRepliesToPreview()
     {

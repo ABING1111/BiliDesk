@@ -13,12 +13,12 @@ namespace BiliDesk.Helpers;
 /// 胶囊先跟着内容一起上滑, 碰到距视口顶端 <see cref="PinnedTopGap"/> 处就钉住不动;
 /// 页面大标题照常滚走。**没有整条吸顶栏、没有背景色块**, 内容从胶囊两侧与下方正常经过。
 ///
-/// ## 做法(与设置页 2026-11-14 那版逐字同构)
+/// ## 做法(与设置页同构)
 /// 胶囊是滚动内容里的**唯一实例**(不再有"缩小版"副本), 尺寸/字号/内边距全程不变:
 ///   · 它在内容坐标里的自然顶边 = <c>_restTop</c>(由占位块量出来, 见 <see cref="Sync"/>);
 ///   · 每帧只改 <see cref="TranslateTransform.Y"/> = <c>max(0, 已滚动 - (restTop - gap))</c>,
 ///     用反向平移抵消滚动量 —— 滚不到阈值时位移为 0(跟着内容走), 之后正好停在 gap 处。
-/// ★ 只动 RenderTransform, 不碰布局: 滚动过程中每帧不触发测量/排版。
+/// 只动 RenderTransform, 不碰布局: 滚动过程中每帧不触发测量/排版。
 ///
 /// ## 页面要怎么摆
 /// <code>
@@ -29,16 +29,16 @@ namespace BiliDesk.Helpers;
 /// </code>
 /// 占位块必须留在内容流里: 胶囊本体是浮层, 不占高度, 没有占位块内容就会顶到标题下面。
 ///
-/// ★ 钉住后胶囊顶端会进入窗口标题栏区域(MainWindow 的 CaptionHeight=20):
-///   胶囊上要标 <c>shell:WindowChrome.IsHitTestVisibleInChrome="True"</c>, 否则那块区域里的
-///   点击会被 WindowChrome 当成"拖动窗口"吞掉。
+/// 钉住后胶囊顶端会进入窗口标题栏区域(MainWindow 的 CaptionHeight=20):
+/// 胶囊上要标 <c>shell:WindowChrome.IsHitTestVisibleInChrome="True"</c>, 否则那块区域里的
+/// 点击会被 WindowChrome 当成"拖动窗口"吞掉。
 /// </summary>
 public sealed class StickyPin
 {
     /// <summary>
     /// 吸顶后胶囊距视口顶端留多少(逻辑像素)。
-    /// ★ 不要贴到 0: 胶囊带 DropShadowEffect, 贴边时阴影会在窗口顶边被切掉, 看着很"顶";
-    ///   8px 既留出呼吸空间, 又能让整圈阴影完整露出来(阴影外扩约 7px)。
+    /// 不要贴到 0: 胶囊带 DropShadowEffect, 贴边时阴影会在窗口顶边被切掉, 看着很"顶";
+    /// 8px 既留出呼吸空间, 又能让整圈阴影完整露出来(阴影外扩约 7px)。
     /// </summary>
     public const double PinnedTopGap = 8;
 
@@ -85,11 +85,11 @@ public sealed class StickyPin
 
     /// <summary>
     /// 量一次胶囊在内容里的自然位置并写回上边距。
-    /// ★ 不硬编码: 标题字号/行高变化、字体换了、胶囊比标题矮时, 自然位置都会变;
-    ///   用占位块的实际位置更稳 —— 加回滚动偏移就是"未滚动时"的坐标。
-    /// ★ 占位块通常是 Hidden(不渲染但参与排版), 所以这里只排除 **Collapsed**:
-    ///   那种情况下它没参与排版, 量出来的是过期值(收藏页还没有收藏夹时就是这样,
-    ///   等夹子到位后 ScheduleOverflowUpdate 会再量一次)。
+    /// 不硬编码: 标题字号/行高变化、字体换了、胶囊比标题矮时, 自然位置都会变;
+    /// 用占位块的实际位置更稳 —— 加回滚动偏移就是"未滚动时"的坐标。
+    /// 占位块通常是 Hidden(不渲染但参与排版), 所以这里只排除 Collapsed:
+    /// 那种情况下它没参与排版, 量出来的是过期值(收藏页还没有收藏夹时就是这样,
+    /// 等夹子到位后 ScheduleOverflowUpdate 会再量一次)。
     /// </summary>
     public void Sync()
     {

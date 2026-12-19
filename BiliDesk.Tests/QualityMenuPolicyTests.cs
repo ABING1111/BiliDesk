@@ -7,9 +7,9 @@ namespace BiliDesk.Tests;
 /// <summary>
 /// 清晰度菜单的合并规则。
 ///
-/// ★ 这套规则是"切到 720P 后 1080P 从菜单消失"的修复核心: ≤720P 走 durl,
-///   而 durl 的 accept_quality 只到 720P。合并保证同一视频里已经见过的更高档位
-///   不会因为切档被覆盖掉。
+/// 这套规则防止"切到 720P 后 1080P 从菜单消失": ≤720P 走 durl,
+/// 而 durl 的 accept_quality 只到 720P。合并保证同一视频里已经见过的更高档位
+/// 不会因为切档被覆盖掉。
 /// </summary>
 public class QualityMenuPolicyTests
 {

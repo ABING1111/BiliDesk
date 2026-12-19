@@ -8,7 +8,7 @@ namespace BiliDesk.Tests;
 /// MarkdownLite 的块级 / 行内解析。输入取样自真实的 GitHub Release 正文
 /// (标题 + 两级列表 + 加粗 + 行内代码 + 链接 + kbd + 引用 + 围栏代码)。
 ///
-/// ★ 这些断言的目的是"别把标记漏到界面上": 用户看到的应该是 13.5px 的正文,
+/// 这些断言的目的是"别把标记漏到界面上": 界面呈现的应该是 13.5px 的正文,
 ///   而不是 `**进度条**` 或 `### 新增`。
 /// </summary>
 public class MarkdownLiteTests

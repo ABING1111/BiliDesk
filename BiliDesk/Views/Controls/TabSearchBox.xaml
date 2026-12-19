@@ -6,31 +6,30 @@
         <TranslateTransform x:Name="SlideX" />
     </UserControl.RenderTransform>
     <!--
-        ============ 吸顶 Tab 栏右侧的可折叠搜索(2026-11-20 用户要求) ============
+        ============ 吸顶 Tab 栏右侧的可折叠搜索 ============
 
         形态参考 iOS 26/27 液态玻璃的 tab 搜索:
           · 未展开 = 一颗 34×34 的磨砂圆, 中间一枚放大镜, 与左侧 tab 胶囊留一小段空白;
           · 点击后宽度动画展开成胶囊输入框(向右对齐 ⇒ 向左生长), 输入框淡入并自动聚焦;
           · 清空 / 失焦且无内容时收回到圆。
 
-        ★ 搜索框是**浮层**: 它和 tab 胶囊同处一行(见页面 XAML 的 StickyRow),
-          展开时只改自己的宽度, tab 胶囊不会跟着动; 收藏夹很多时它会盖住胶囊右端,
-          收起后原样让出来。
-        ★ 背景/描边/投影与页面吸顶胶囊同一套(FrostedPanelBrush + TabCapsuleBorderBrush),
-          保证"它就是 tab 栏的一部分"。
+        搜索框是浮层: 它和 tab 胶囊同处一行(见页面 XAML 的 StickyRow),
+        展开时只改自己的宽度, tab 胶囊不会跟着动; 收藏夹很多时它会盖住胶囊右端,
+        收起后原样让出来。
+        背景/描边/投影与页面吸顶胶囊同一套(FrostedPanelBrush + TabCapsuleBorderBrush),
+        保证"它就是 tab 栏的一部分"。
     -->
     <Grid>
         <!-- 磨砂圆底。Effect 挂在这层空 Border 上, 不要挂到内容上 —— 否则文字会被
              整棵子树栅格化而发糊(与 FloatingIconButtonStyle 同一个坑)。
-             投影统一用全局 CapsuleShadowEffect(2026-12-04), 与各页吸顶胶囊同一档。 -->
+             投影统一用全局 CapsuleShadowEffect, 与各页吸顶胶囊同一档。 -->
         <Border x:Name="Shell" CornerRadius="22"
                 Background="{DynamicResource FrostedPanelBrush}"
                 BorderBrush="{DynamicResource TabCapsuleBorderBrush}" BorderThickness="1"
                 Effect="{StaticResource CapsuleShadowEffect}">
         </Border>
 
-        <!-- 放大镜: 收起/展开都在同一个位置, 展开时它自然变到输入框左端 -->
-        <!-- 放大镜: 收起态水平居中(圆里), 展开时在代码后置切到左端(输入框图标位)。 -->
+        <!-- 放大镜: 收起态水平居中(圆里), 展开时由 code-behind 切到左端(输入框图标位)。 -->
         <TextBlock x:Name="SearchGlyph" Text="&#xE721;"
                    FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                    FontSize="13" VerticalAlignment="Center" HorizontalAlignment="Center"
@@ -68,8 +67,8 @@
         </Grid>
 
         <!-- 收起态的点击区: 透明按钮盖住整个圆, 展开后让位给输入框。
-             ★ 悬停底改成**圆形**(CornerRadius=17); 直接用 IconButtonStyle 会得到圆角 8 的
-               小方块, 在圆里一眼能看出来。 -->
+             悬停底是圆形(CornerRadius=17); 直接用 IconButtonStyle 会得到圆角 8 的
+             小方块, 在圆里一眼能看出来。 -->
         <Button x:Name="OpenButton" Padding="0"
                 HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                 Cursor="Hand" FocusVisualStyle="{x:Null}"

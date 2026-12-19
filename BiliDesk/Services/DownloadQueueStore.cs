@@ -21,8 +21,8 @@ public enum DownloadTaskState
 /// <summary>
 /// 一条下载任务的可恢复记录。
 ///
-/// ★ **只记内容身份与断点, 不记签名 URL / Cookie**: CDN 直链带时效签名,
-///   重启后必须重新请求播放地址; 断点只靠字节数 + ETag + 目标路径。
+/// 只记内容身份与断点, 不记签名 URL / Cookie: CDN 直链带时效签名,
+/// 重启后必须重新请求播放地址; 断点只靠字节数 + ETag + 目标路径。
 /// </summary>
 public sealed class DownloadTaskRecord
 {
@@ -70,8 +70,8 @@ public sealed class DownloadTaskRecord
 /// 下载队列索引(<c>%LocalAppData%\BiliDesk\download-queue.json</c>)。
 ///
 /// 为什么需要它: 下载是长任务, 应用退出/断电后必须能告诉用户"这几条下到一半"。
-/// 旧实现只有内存里的 <see cref="DownloadProgressService"/>, 重启即丢, 断点文件也
-/// 因为随机命名而无法对上。
+/// 只在内存里的 <see cref="DownloadProgressService"/> 重启即丢, 断点文件也会因为
+/// 随机命名而无法对上。
 ///
 /// 几条约定:
 ///   · 纯数据, 不碰 UI; 写盘走 <see cref="AtomicFile"/>;

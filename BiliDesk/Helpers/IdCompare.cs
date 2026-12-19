@@ -3,14 +3,14 @@ using System;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// 动态 id 的新旧比较(2026-11-22 从 <c>DynamicNotifyService</c> 抽出)。
+/// 动态 id 的新旧比较(从 <c>DynamicNotifyService</c> 抽出)。
 ///
-/// ★ 为什么单独抽: 这是"红点亮不亮、亮几条"的唯一判据, 而错的地方都在边界上 ——
-///   雪花 id 是数字串要按数值比; 旧版基准存的是 bvid(非数字), 只能退化成"不同即更新";
-///   任意一边是空串时必须一律返回 false(否则每轮轮询都会把红点重新点亮)。
-///   抽成纯函数后可以直接穷举(见 BiliDesk.Tests/PerformanceFixTests.cs)。
-/// ★ 同一轮里基准 id 不变: 用 <see cref="ParseBaseline"/> 解析一次, 再逐条比较 ——
-///   别在几百条的循环里反复 TryParse。
+/// 为什么单独抽: 这是"红点亮不亮、亮几条"的唯一判据, 而错的地方都在边界上 ——
+/// 雪花 id 是数字串要按数值比; 旧版基准存的是 bvid(非数字), 只能退化成"不同即更新";
+/// 任意一边是空串时必须一律返回 false(否则每轮轮询都会把红点重新点亮)。
+/// 抽成纯函数后可以直接穷举(见 BiliDesk.Tests/PerformanceFixTests.cs)。
+/// 同一轮里基准 id 不变: 用 <see cref="ParseBaseline"/> 解析一次, 再逐条比较 ——
+/// 别在几百条的循环里反复 TryParse。
 /// </summary>
 public static class IdCompare
 {

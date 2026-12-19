@@ -14,21 +14,19 @@ namespace BiliDesk.Views;
 
 public partial class PlayerWindow : FluentWindow
 {
-    // ------------------------------------------------------------ 小窗模式(2026-11-25, issue #127)
+    // ------------------------------------------------------------ 小窗模式(issue #127)
     //
-    // 用途: "边打游戏边看攻略视频" —— 播放器缩成一颗 16:9 的小窗, 置顶浮在别的窗口上面。
+    // 播放器缩成一颗 16:9 的小窗, 置顶浮在别的窗口上面("边打游戏边看攻略视频")。
     //
     // 与另外两个窗口级模式的关系:
     //   · 「铺满窗口」(_isFillWindow): 只收信息栏, 窗口尺寸不动、不置顶 —— 与小窗可以叠加;
-    //   · 全屏(_isFullscreen): 与小窗**互斥**。全屏是"铺满整块显示器", 小窗是"缩到角落",
-    //     两者不可能同时成立; 小窗里按 F/双击进全屏时先退出小窗(ToggleFullscreen),
-    //     退全屏回到**常规窗口**而不是小窗 —— 每个模式都有一个明确的"退路"。
+    //   · 全屏(_isFullscreen): 与小窗互斥; 小窗里按 F/双击进全屏时先退出小窗,
+    //     退全屏回到常规窗口而不是小窗 —— 每个模式都有明确的"退路"。
     //
-    // ★ 几何记忆: 小窗期间窗口的尺寸/位置**不记**进设置(IsNormalStateForPlacement 把它挡掉),
-    //   否则下次按常规布局打开时会被 840×600 的最小尺寸顶回去、记了等于白记。
-    //   进入前先把常规几何落盘(与全屏/铺满同一条路), 退出时按快照还原。
-    //   小窗自己的几何只在本进程内复用(s_lastMiniRect): 这次拖到哪、拉多大, 下次进小窗还在那儿
-    //   (换片后新开的播放器窗口也算), 但不写进设置文件。
+    // 几何记忆: 小窗期间窗口的尺寸/位置不记进设置(IsNormalStateForPlacement 把它挡掉),
+    // 否则下次按常规布局打开时会被 840×600 的最小尺寸顶回去。
+    // 进入前先把常规几何落盘(与全屏/铺满同一条路), 退出时按快照还原。
+    // 小窗自己的几何只在本进程内复用(s_lastMiniRect), 不写进设置文件。
 
     /// <summary>「小窗」是否开着。窗口级显示模式, 换片不清(登记在 PersistentFields)。</summary>
     private bool _isMiniWindow;
@@ -74,7 +72,7 @@ public partial class PlayerWindow : FluentWindow
     {
         if (_closing || _isMiniWindow) return;
 
-        // ★ 先算目标位再动任何状态: 一块工作区都拿不到(理论上不会)就整体不进, 不留半截状态
+        // 先算目标位再动任何状态: 一块工作区都拿不到(理论上不会)就整体不进, 不留半截状态
         var target = ComputeMiniWindowTarget();
         if (target == null) return;
 
@@ -87,14 +85,13 @@ public partial class PlayerWindow : FluentWindow
             ApplyFullscreen(false);
         }
 
-        // ★★ 退出全屏可能把窗口还原成**最大化**(进全屏前用户就是最大化, 见
-        //   ApplyFullscreenLayout 的说明), 而下面要直接写 Width/Height/Left/Top ——
-        //   那些值在最大化窗口上**不生效**, 小窗会停在整屏尺寸。所以这里必须先落回 Normal。
-        //   (用户"最大化 → 点小窗"这条直达路径同理: 旧代码在这里也没退最大化, 小窗一样缩不下来。)
+        // 退出全屏可能把窗口还原成最大化(进全屏前就是最大化, 见 ApplyFullscreenLayout 的说明),
+        // 而下面要直接写 Width/Height/Left/Top —— 那些值在最大化窗口上不生效, 小窗会停在
+        // 整屏尺寸。"最大化 → 点小窗"这条直达路径同理, 所以这里必须先落回 Normal。
         if (WindowState == WindowState.Maximized) WindowState = WindowState.Normal;
 
-        // ★ 详情栏展开与小窗互斥(2026-11-28): 小窗里信息栏整个 Collapsed,
-        //   带着展开态进去只会留下"视频列 0 宽 + 面板不可见"的空窗口。
+        // 详情栏展开与小窗互斥: 小窗里信息栏整个 Collapsed,
+        // 带着展开态进去只会留下"视频列 0 宽 + 面板不可见"的空窗口。
         if (_isInfoExpand)
         {
             _isInfoExpand = false;
@@ -111,13 +108,13 @@ public partial class PlayerWindow : FluentWindow
         BeginPlacementTransition();
         _isMiniWindow = true;
 
-        // ★ 置顶走统一入口(2026-12-05): 小窗期间无论如何都置顶, 但**不直接写 true** ——
-        //   退出时要靠 ApplyTopmost 恢复用户自己的置顶选择(见该方法的说明)。
+        // 置顶走统一入口: 小窗期间无论如何都置顶, 但不直接写 true ——
+        // 退出时要靠 ApplyTopmost 恢复用户自己的置顶选择(见该方法的说明)。
         ApplyTopmost();
         TopBar.Visibility = Visibility.Collapsed;
         TopRow.Height = new GridLength(0);
-        // 信息栏收起 + 最小尺寸放到小窗那一档。★ 必须排在改尺寸**之前**:
-        //   MinWidth 还是 840 的话, 下面那句 Width = 430 会被最小尺寸顶住。
+        // 信息栏收起 + 最小尺寸放到小窗那一档。必须排在改尺寸之前:
+        // MinWidth 还是 840 的话, 下面那句 Width = 430 会被最小尺寸顶住。
         ApplyInfoPanelState();
         MiniWindowBar.Visibility = Visibility.Visible;
         MiniWindowDragEdge.Visibility = Visibility.Visible;
@@ -143,26 +140,25 @@ public partial class PlayerWindow : FluentWindow
         RememberMiniWindowRect();
 
         SuspendBackdropForResize();
-        // ★★★ 稳定期必须排在**所有**状态改动之前(2026-11-25 探针实测):
-        //   下面 ApplyInfoPanelState 会把最小尺寸从 320×180 放回 840×600, 而此刻窗口还是小窗的
-        //   430×240 —— 它会被立刻顶到 840×600。稳定期若还没开始, 这次 SizeChanged 就会把
-        //   "840×600 的中间态"当成常规几何采进快照, 紧接着的还原用的就是这份被污染的快照
-        //   (实测: 退出后窗口停在 840×600 而不是进入前的 1100×720)。
+        // 稳定期必须排在所有状态改动之前:
+        // 下面 ApplyInfoPanelState 会把最小尺寸从 320×180 放回 840×600, 而此刻窗口还是小窗的
+        // 430×240 —— 它会被立刻顶到 840×600。稳定期若还没开始, 这次 SizeChanged 就会把
+        // "840×600 的中间态"当成常规几何采进快照, 紧接着的还原用的就是这份被污染的快照。
         BeginPlacementTransition();
         _isMiniWindow = false;
         // 拖到一半按 Esc 退出小窗: 拖动定时器立刻停(不停的话它下一拍也会自己停, 这里只是不等多一拍)
         StopMiniWindowDrag();
 
-        // ★ 同样走统一入口(2026-12-05): 退出小窗后是否还置顶, 由用户那颗「窗口置顶」决定 ——
-        //   旧代码这里写死 false, 会把"置顶 → 进小窗 → 退出"的置顶状态一起抹掉。
+        // 同样走统一入口: 退出小窗后是否还置顶, 由「窗口置顶」按钮的选中态决定 ——
+        // 不能写死 false, 否则会把"置顶 → 进小窗 → 退出"的置顶状态一起抹掉。
         ApplyTopmost();
         TopBar.Visibility = Visibility.Visible;
         TopRow.Height = new GridLength(44);
         MiniWindowBar.Visibility = Visibility.Collapsed;
         MiniWindowDragEdge.Visibility = Visibility.Collapsed;
-        // ★ 小窗退出总是还原到 ≥840 的常规快照, 所以先清掉"自动收起"(2026-11-29):
-        //   带着小窗那 320 的下限去还原, 信息栏会在还原过程中一直收着, 停下才回来(闪一下);
-        //   还原后的实际宽度由随后的 SizeChanged 交给 RefreshInfoPanelAutoCollapse 重新判定。
+        // 小窗退出总是还原到 ≥840 的常规快照, 所以先清掉"自动收起":
+        // 带着小窗那 320 的下限去还原, 信息栏会在还原过程中一直收着, 停下才回来(闪一下);
+        // 还原后的实际宽度由随后的 SizeChanged 交给 RefreshInfoPanelAutoCollapse 重新判定。
         _isInfoAutoCollapsed = false;
         // 最小尺寸回到常规那一档(840×600), 同样必须排在还原尺寸之前
         ApplyInfoPanelState();
@@ -224,8 +220,8 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 小窗的目标几何: 各显示器工作区(DIP) + 当前窗口位置 + 上次的小窗位置, 交给纯函数算
     /// (规则与多屏/屏外兜底见 <see cref="PlayerWindowPlacement.ComputeMiniWindowRect"/>)。
-    /// ★ 工作区是**主屏 DPI 的物理像素**, 这里按本窗口当前所在显示器的 DPI 换算 ——
-    ///   混合缩放的多屏上副屏会有小误差, 与 EnsureVisibleOnScreen 同一个近似。
+    /// 工作区是主屏 DPI 的物理像素, 这里按本窗口当前所在显示器的 DPI 换算 ——
+    /// 混合缩放的多屏上副屏会有小误差, 与 EnsureVisibleOnScreen 同一个近似。
     /// </summary>
     private PlayerWindowPlacement.PlacementRect? ComputeMiniWindowTarget()
     {
@@ -277,8 +273,8 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 指针是否停在整条上边缘拖动带上(它是小窗的"标题栏", 见 XAML 的 MiniWindowDragEdge)。
-    /// ★ 直接读元素自己的 IsMouseOver, 不另算坐标: 拖动带与小窗栏在顶部重叠, 命中测试只认
-    ///   最上面那个元素 —— 按在「还原/关闭」上时这里自然是 false, 不会先起拖。
+    /// 直接读元素自己的 IsMouseOver, 不另算坐标: 拖动带与小窗栏在顶部重叠, 命中测试只认
+    /// 最上面那个元素 —— 按在「还原/关闭」上时这里自然是 false, 不会先起拖。
     /// </summary>
     private bool IsPointerOnMiniDragEdge =>
         _isMiniWindow && MiniWindowDragEdge != null && MiniWindowDragEdge.IsMouseOver;
@@ -287,8 +283,8 @@ public partial class PlayerWindow : FluentWindow
 
     private void OnMiniCloseClick(object sender, RoutedEventArgs e)
     {
-        // ★ 激活点击补偿(QueueMiniBarButtonClick)可能与按钮自己的 Click 先后各到一次:
-        //   关窗只做一次 —— 第二次走到这里时 _closing 已为 true。
+        // 激活点击补偿(QueueMiniBarButtonClick)可能与按钮自己的 Click 先后各到一次:
+        // 关窗只做一次 —— 第二次走到这里时 _closing 已为 true。
         if (_closing) return;
         Close();
     }
@@ -304,25 +300,23 @@ public partial class PlayerWindow : FluentWindow
     ///      <see cref="OnOverlayActivated"/> 补调本方法(那次点击不会派发成 MouseDown);
     ///   ② 不能卡住界面。
     ///
-    /// ★★★ 为什么不用系统的"拖标题栏"(2026-11-25 探针 bd-probe-miniwindow 实测):
-    ///   试过 <c>ReleaseCapture()</c> + <c>DefWindowProc(WM_NCLBUTTONDOWN, HTCAPTION)</c>
-    ///   —— 与"拖边缘缩放"(TryBeginEdgeResize)同一条路。缩放那条是通的, 但移动这条会
-    ///   **卡在模态循环里不返回**(松开鼠标也不退, 探针整轮超时)。所以这里自己跟着光标走:
-    ///   没有模态循环, 不会卡死; 代价只是拖动时没有系统的窗口吸附(Win+方向键仍可用)。
+    /// 为什么不用系统的"拖标题栏": <c>ReleaseCapture()</c> +
+    /// <c>DefWindowProc(WM_NCLBUTTONDOWN, HTCAPTION)</c>(与 TryBeginEdgeResize 同一条路)
+    /// 移动时会卡在模态循环里不返回, 松开鼠标也不退。所以这里自己跟着光标走,
+    /// 代价只是拖动时没有系统的窗口吸附(Win+方向键仍可用)。
     ///
-    /// ★ 光标位置与按键状态都读 **Win32 的实时值**(GetCursorPos / GetAsyncKeyState), 不用 WPF 的
-    ///   Mouse.LeftButton: 后者是 WPF 处理过鼠标消息之后的记录值 —— 指针一旦移出播放器窗口
-    ///   (压到游戏窗口上), 鼠标消息就不再送到本线程, 那个值会永远停在"按着", 窗口跟着光标甩不掉。
+    /// 光标位置与按键状态都读 Win32 的实时值(GetCursorPos / GetAsyncKeyState), 不用 WPF 的
+    /// Mouse.LeftButton: 后者是 WPF 处理过鼠标消息之后的记录值 —— 指针一旦移出播放器窗口
+    /// (压到游戏窗口上), 鼠标消息就不再送到本线程, 那个值会永远停在"按着", 窗口跟着光标甩不掉。
     ///
-    /// ★★★ 节拍是这里的关键(2026-11-25 探针实测, 用户报"拖动卡卡的"):
-    ///   16ms 的 **Input 优先级**定时器在视频播放时**空转都只有 25Hz**, 拖动时掉到 11~15Hz ——
-    ///   播放器的 UI 线程本来就忙, 低优先级回调被挤到帧后。改成下面三条后实测 55Hz:
-    ///     · 优先级 <see cref="DispatcherPriority.Render"/>: 排在渲染之前, 移动与这一帧一起上屏;
-    ///     · 拖动期间 <c>timeBeginPeriod(1)</c>: 默认 15.6ms 的定时器粒度会把 8ms 节拍拖成 16ms,
-    ///       松手立刻 <c>timeEndPeriod(1)</c> 还原(只在按住这一小段时间生效);
-    ///     · 每拍**只发一次** <c>SetWindowPos</c>(同时改 x/y): 分成 Left/Top 两次等于每拍移动窗口
-    ///       两次(浮层也跟着动两次), 实测 2.7ms vs 1.8ms, 而且能看到"先横后竖"的抖。
-    ///   移动用**物理像素**算: 起点换算一次, 之后直接 SetWindowPos, 不再每拍 DIP→px 取整。
+    /// 节拍是这里的关键: 16ms 的 Input 优先级定时器在视频播放时被忙的 UI 线程挤到帧后,
+    /// 空转都只有 25Hz, 拖动时掉到 11~15Hz。因此:
+    ///   · 优先级 <see cref="DispatcherPriority.Render"/>: 排在渲染之前, 移动与这一帧一起上屏;
+    ///   · 拖动期间 <c>timeBeginPeriod(1)</c>: 默认 15.6ms 的定时器粒度会把 8ms 节拍拖成 16ms,
+    ///     松手立刻 <c>timeEndPeriod(1)</c> 还原(只在按住这一小段时间生效);
+    ///   · 每拍只发一次 <c>SetWindowPos</c>(同时改 x/y): 分成 Left/Top 两次等于每拍移动窗口
+    ///     两次(浮层也跟着动两次), 而且能看到"先横后竖"的抖。
+    /// 移动用物理像素算: 起点换算一次, 之后直接 SetWindowPos, 不再每拍 DIP→px 取整。
     /// </summary>
     private void BeginMiniWindowDrag()
     {
@@ -395,13 +389,13 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 小窗栏上的按钮被"激活点击"吞掉时, 等左键松开补一次 Click。
     ///
-    /// ★ 背景(见 <see cref="OnOverlayActivated"/>): 浮层窗口不是激活窗口时, 用户点它的**第一次点击
-    ///   只用于把它激活**, WPF 不派发 MouseDown/Up —— 按钮自己的 Click 就不会触发。小窗本来就是
-    ///   给"别的应用在前台"时用的, 不补的话「还原」「关闭」都得点两下。
-    /// ★ 等松开再触发, 而不是按下就触发: 与普通按钮一致 —— 按住拖走 = 取消。
-    /// ★ 不新增字段: 状态全在这个闭包里。窗口关闭时 Tick 自己会停(见 _closing 判定)。
-    /// ★ 可能与按钮自己的 Click 重复(激活那次点击偶发也被派发): 两个处理函数都幂等 ——
-    ///   ExitMiniWindow 看 _isMiniWindow, Close 看 _closing。
+    /// 背景(见 <see cref="OnOverlayActivated"/>): 浮层窗口不是激活窗口时, 点它的第一次点击
+    /// 只用于把它激活, WPF 不派发 MouseDown/Up —— 按钮自己的 Click 就不会触发。小窗本来就是
+    /// 给"别的应用在前台"时用的, 不补的话「还原」「关闭」都得点两下。
+    /// 等松开再触发, 而不是按下就触发: 与普通按钮一致 —— 按住拖走 = 取消。
+    /// 不新增字段: 状态全在这个闭包里。窗口关闭时 Tick 自己会停(见 _closing 判定)。
+    /// 可能与按钮自己的 Click 重复(激活那次点击偶发也被派发): 两个处理函数都幂等 ——
+    /// ExitMiniWindow 看 _isMiniWindow, Close 看 _closing。
     /// </summary>
     private void QueueMiniBarButtonClick(Button button)
     {

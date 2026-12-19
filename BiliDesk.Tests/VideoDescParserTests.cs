@@ -4,11 +4,11 @@ using BiliDesk.Helpers;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 视频简介 desc_v2 解析(2026-12-19)。
+/// 视频简介 desc_v2 解析。
 ///
 /// 样例取自真实 view 接口响应:
 ///   · BV1DAmDzFEtQ: desc="模板参考：@晓晨Momore" → 两段(普通 "模板参考：" + 提及 "晓晨Momore", type=2, biz_id=396961753)
-///   · BV1K6Utz8ECj: "感谢@伊赫也是老贝  伊赫老师..." → 提及段 raw_text 同样**不带 @**
+///   · BV1K6Utz8ECj: "感谢@伊赫也是老贝  伊赫老师..." → 提及段 raw_text 同样不带 @
 ///   · BV1XAmRz1EQy: "本作品使用@LibTV制作" 整段 type=1 —— 不是真提及, 不能按 @ 扫描
 /// 这几条钉死: 渲染侧要补 @、mid 要取 biz_id、普通段里的 @ 不能被当成提及。
 /// </summary>

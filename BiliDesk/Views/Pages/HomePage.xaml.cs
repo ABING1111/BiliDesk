@@ -25,11 +25,9 @@ public partial class HomePage : UserControl, IRefreshable
     /// <summary>
     /// 自动加载的预取阈值下限(DIP)。实际阈值按视口高度动态放大, 见 <see cref="AutoLoadThresholdFor"/>。
     ///
-    /// ★★ 2026-11-14 从固定 240 改成"约 2 屏"(用户报"滑到未加载内容会顿 1 秒, 滑已加载的不顿"):
-    ///   240px ≈ 一行卡片, 几乎滑到最底才发请求 —— AutoLoadThrottle 的稳定期/冷却 + 接口
-    ///   200~500ms(撞上 -412 限流退避还有 1.5s)全部叠在"用户已经滚到底、滚不动"的那段等待上。
-    ///   提前两屏预取, 网络等待与用户继续滚动的时间重叠, 到底时新内容已就位。
-    ///   (FollowPage 的动态流早已用 800px 固定预取, 这里按视口算, 大小窗口都合适。)
+    /// 取约 2 屏而非固定 240px(≈一行卡片): 固定 240 时几乎滑到底才发请求,
+    /// AutoLoadThrottle 的稳定期/冷却 + 接口 200~500ms(-412 限流退避再加 1.5s)全叠在
+    /// "已滚到底、滚不动"的等待上。提前两屏预取可与继续滚动重叠。
     /// </summary>
     private const double AutoLoadThresholdMin = 480;
 
@@ -40,9 +38,8 @@ public partial class HomePage : UserControl, IRefreshable
     /// <summary>
     /// 连续自动补页的闸门(见 <see cref="AutoFillGuard"/>)。
     ///
-    /// ★★★ 2026-11-28: 原来这里是 `_autoFillCount++ / finally { _autoFillCount--; }` ——
-    ///   await 一结束就减回去, 计数器只等于"在飞请求数", **永远到不了上限 5**, 连续补页
-    ///   没有刹车。改成只增不减, 由用户滚动 / 切 tab 来重置(与搜索页同一套)。
+    /// 计数器只增不减(由用户滚动 / 切 tab 重置, 与搜索页同一套): 若在 finally 里回退,
+    /// 它只等于"在飞请求数", 永远到不了上限 5, 连续补页就没有刹车。
     /// </summary>
     private readonly AutoFillGuard _autoFillGuard = new();
 
@@ -71,8 +68,8 @@ public partial class HomePage : UserControl, IRefreshable
         LiveTab.Checked += OnLiveChecked;
         BangumiTab.Checked += OnBangumiChecked;
         // 页面被重新挂载到可视树时刷新问候语(应用长时间挂在后台再切回来, 文案要跟着时段变)
-        // ★ 页面常驻 PageLayer 后, 切页只改 Visibility —— 用 IsVisibleChanged 收"进入页面"信号;
-        //   Loaded 仍然保留: 它负责**首次**挂载(那一次布局相关的初始化必须做)。
+        // 页面常驻 PageLayer 后, 切页只改 Visibility —— 用 IsVisibleChanged 收"进入页面"信号;
+        // Loaded 仍然保留: 它负责首次挂载(那一次布局相关的初始化必须做)。
         Loaded += OnPageFirstLoaded;
         IsVisibleChanged += (_, e) =>
         {
@@ -107,8 +104,8 @@ public partial class HomePage : UserControl, IRefreshable
         SizeChanged += (_, _) =>
         {
             RelayoutSearchCard();
-            // ★ 窗口尺寸变了 ⇒ 标签位置变了 ⇒ 下划线要重新摆一次(它靠实测坐标定位)。
-            //   不重摆的话, 窗口一缩放线就停在旧位置上了。
+            // 窗口尺寸变了 ⇒ 标签位置变了 ⇒ 下划线要重新摆一次(它靠实测坐标定位)。
+            // 不重摆的话, 窗口一缩放线就停在旧位置上了。
             if (_tabIndicatorPlaced) MoveTabIndicator(CurrentTabFromVm() ?? HomeTabKind.Recommend, animate: false);
         };
         // 输入任何文字时占位提示要立刻渐隐(聚焦淡出在 GotFocus 里, 这里管"打了字又删光")
@@ -171,25 +168,21 @@ public partial class HomePage : UserControl, IRefreshable
     /// <summary>
     /// 首页顶部那层"空闲拖动区"的按下处理: 长按左键拖动窗口、双击最大化/还原。
     ///
-    /// ★ 为什么自己实现而不用 WindowChrome 的 CaptionHeight:
-    ///   那是**窗口级**设置, 调大以后每个页面顶部都会变成标题栏 —— 而搜索页/历史页顶部
-    ///   正好是输入框, 被吃掉上沿就点不动了(项目笔记里记着这条)。首页顶部是真空的,
-    ///   所以只在首页补这一层。
+    /// 为什么自己实现而不用 WindowChrome 的 CaptionHeight:
+    ///   那是窗口级设置, 调大后每个页面顶部都会变成标题栏 —— 搜索页/历史页顶部正好是
+    ///   输入框, 被吃掉上沿就点不动了。首页顶部是空的, 所以只在首页补这一层。
     ///
-    /// ★ 为什么 DragMove 要 try/catch: `Window.DragMove()` 内部走的是 Win32 的模态拖动循环,
-    ///   它在"鼠标已经松开"或"拖动被系统打断(比如别的窗口抢了捕获)"时会抛
-    ///   InvalidOperationException。这不是异常路径, 是正常竞态 —— 双击的第二下、
-    ///   快速点一下就松开, 都很容易踩到。吞掉即可, 用户感知不到。
+    /// 为什么 DragMove 要 try/catch: `Window.DragMove()` 内部走 Win32 的模态拖动循环,
+    ///   鼠标已松开或拖动被系统打断(别的窗口抢捕获)时会抛 InvalidOperationException,
+    ///   这是正常竞态而非异常路径, 吞掉即可。
     ///
-    /// ★ 双击判定: WPF 的 MouseButtonEventArgs.ClickCount 由系统按
+    /// 双击判定: WPF 的 MouseButtonEventArgs.ClickCount 由系统按
     ///   `GetDoubleClickTime()` 与双击距离阈值算好, 直接用, 不要自己数时间戳。
     ///
-    /// ★★★ 双击的窗口状态切换**必须放到 MouseUp 里**(2026-11-06 修 issue #50):
-    ///   以前是在第二次 Down 里直接改 WindowState, 而窗口最大化会让整页在**第二次 Up 之前**
-    ///   重排完 —— Up 是按抬起时的坐标重新命中测试的, 最大化前还在"标题空白区"的同一个屏幕坐标,
-    ///   最大化后已经落到第一行视频卡片的封面上, 卡片就把这一下当成正常点击开始播放。
-    ///   Down 里现在只置标记; Up 到达时窗口还没动, 命中测试仍落在本层, 状态切换在处理器内部
-    ///   才发生, 后面不会再有鼠标消息漏给卡片。
+    /// 双击的窗口状态切换必须放到 MouseUp 里(issue #50):
+    ///   若在第二次 Down 里改 WindowState, 窗口最大化会让整页在第二次 Up 之前重排完,
+    ///   同一屏幕坐标已落到第一行视频卡片的封面上, 卡片会把这一下当成点击开始播放。
+    ///   所以 Down 里只置标记; Up 到达时窗口未动, 命中测试仍落在本层, 切换在处理器内部发生。
     /// </summary>
     private void OnDragAreaMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
@@ -199,16 +192,16 @@ public partial class HomePage : UserControl, IRefreshable
         if (e.ClickCount == 2)
         {
             // 只记下"待最大化", 真正的状态切换留给 Up —— 见上面 issue #50 的说明。
-            // ★ 用 == 而不是 >=: 三连击的第三下(ClickCount=3)不该再把窗口切回去。
+            // 用 == 而不是 >=: 三连击的第三下(ClickCount=3)不该再把窗口切回去。
             _maximizeOnUp = true;
             _maximizeArmedAt = Environment.TickCount;
             e.Handled = true;
-            return;   // ★ 这里不能再 DragMove, 否则第二次点击会先把窗口拖走
+            return;   // 这里不能再 DragMove, 否则第二次点击会先把窗口拖走
         }
 
         _maximizeOnUp = false;
 
-        // 单击拖动。★ 必须判左键按下状态: 双击的第一下也会走到这里,
+        // 单击拖动。必须判左键按下状态: 双击的第一下也会走到这里,
         //   若不判就会先 DragMove 把窗口拖走一小段, 双击的位置跟着漂。
         if (e.LeftButton != MouseButtonState.Pressed) return;
         try { win.DragMove(); }
@@ -218,7 +211,7 @@ public partial class HomePage : UserControl, IRefreshable
     /// <summary>
     /// 双击的第二下抬起: 在这里才切最大化/还原。
     ///
-    /// ★ 只要 Up 还在拖动区上, 命中测试拿到的就是本层(窗口此刻还没改状态), 这一下被吞掉,
+    /// 只要 Up 还在拖动区上, 命中测试拿到的就是本层(窗口此刻还没改状态), 这一下被吞掉,
     ///   视频卡片收不到任何鼠标事件 —— 这正是 issue #50 的修法。
     /// </summary>
     private void OnDragAreaMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -248,9 +241,9 @@ public partial class HomePage : UserControl, IRefreshable
     private void AttachFilterViews()
     {
         if (Vm == null) return;
-        // ★ 2026-11-20: 传"这一面墙现在是否真的在显示" —— 四个 tab 常驻, 但一次只显示一个。
-        //   隐藏 tab 的墙有几百个卡片容器, 规则一变就 Refresh 会同步销毁/重建整墙;
-        //   现在它只记账, 切到那个 tab 时再由 FilterService.RequestPendingRefresh 补刷。
+        // 传"这一面墙现在是否真的在显示" —— 四个 tab 常驻, 但一次只显示一个。
+        // 隐藏 tab 的墙有几百个卡片容器, 规则一变就 Refresh 会同步销毁/重建整墙;
+        // 所以它只记账, 切到那个 tab 时再由 FilterService.RequestPendingRefresh 补刷。
         FilterService.Instance.Attach(Vm.RecommendItems,
             isActive: () => IsVisible && Vm?.IsRecommendTab == true);
         FilterService.Instance.Attach(Vm.PopularItems,
@@ -279,14 +272,14 @@ public partial class HomePage : UserControl, IRefreshable
     /// <summary>
     /// 筛选弹层「点一下展开, 再点一下收起」的接线。
     ///
-    /// ★ StaysOpen=False 的 WPF 弹层在用户点入口按钮时, 会在 **MouseDown 阶段先自动收起**
+    /// StaysOpen=False 的 WPF 弹层在用户点入口按钮时, 会在 MouseDown 阶段先自动收起
     ///   (对弹层而言那是"外部点击"), 等 Click 到达时 IsOpen 恒为 false ——
-    ///   只写 `IsOpen = !IsOpen` 就会永远走"展开"分支, 这正是"再次点击不关闭"的原因。
-    /// ★ 两层防线(与播放器弹层同一套):
+    ///   只写 `IsOpen = !IsOpen` 就会永远走"展开"分支, 表现为"再次点击不关闭"。
+    /// 两层防线(与播放器弹层同一套):
     ///   ① PreviewMouseLeftButtonDown 到达时弹层还开着 → 直接收起并吞掉这一下;
     ///   ② WPF 已经先收起 → 用 IsOpen 变更回调记下"光标正压在按钮上"的收起时刻,
     ///      Click 时由 <see cref="PopupToggle.Decide"/> 认出这是同一次点击, 保持收起。
-    /// ★ 用 GetCursorPos + PointToScreen(屏幕物理像素)而不是 IsMouseOver:
+    /// 用 GetCursorPos + PointToScreen(屏幕物理像素)而不是 IsMouseOver:
     ///   弹层握着鼠标捕获时, 入口按钮的 IsMouseOver 未必及时更新。
     /// </summary>
     private void HookFilterPopupToggle()
@@ -413,8 +406,8 @@ public partial class HomePage : UserControl, IRefreshable
 
     /// <summary>
     /// 把当前登录账号的 B 站黑名单导入「已屏蔽的 UP 主」(issue #98)。
-    /// ★ 幂等: 已存在的规则不重复加, 重复点击只会得到"都已经在列表里"。
-    /// ★ 走 <see cref="FilterService.BlockUps"/> 批量入口: 500 条逐条加会刷 500 次全列表。
+    /// 幂等: 已存在的规则不重复加, 重复点击只会得到"都已经在列表里"。
+    /// 走 <see cref="FilterService.BlockUps"/> 批量入口: 500 条逐条加会刷 500 次全列表。
     /// </summary>
     private async void OnImportBlacklistClick(object sender, RoutedEventArgs e)
     {
@@ -457,9 +450,9 @@ public partial class HomePage : UserControl, IRefreshable
     /// 屏蔽条件刚落到列表上。等这次布局跑完再判断"当前页内容够不够一屏",
     /// 不够就补下一页 —— 否则一键屏蔽十几个 UP 之后, 页面会停在一大片空白上。
     ///
-    /// ★ 布局回调里若分帧填充还在进行, TriggerAutoLoad 的 fill.IsActive 闸门会先挡住 ——
-    ///   这是对的: 屏蔽 Refresh 让 DeferredFill 回到填充态, 不能拿"半途的高度"判"不够一屏"。
-    ///   等它填完抛出的 ScrollChanged 会再次走到补页判断, 那一拍才是真的"还缺内容"。
+    /// 布局回调里若分帧填充还在进行, TriggerAutoLoad 的 fill.IsActive 闸门会先挡住 ——
+    /// 这是对的: 屏蔽 Refresh 让 DeferredFill 回到填充态, 不能拿"半途的高度"判"不够一屏"。
+    /// 等它填完抛出的 ScrollChanged 会再次走到补页判断, 那一拍才是真的"还缺内容"。
     /// </summary>
     private void OnFilterApplied()
     {
@@ -474,8 +467,6 @@ public partial class HomePage : UserControl, IRefreshable
     }
 
     // ------------------------------------------------------------ 其它入口
-
-    // 首页右上角的"离线缓存"入口已删(2026-09-26 用户要求): 收进「我的」页了。
 
     private void OnMessagesClick(object sender, RoutedEventArgs e)
         => App.MainVm.Navigate(PageKey.Messages);
@@ -559,21 +550,16 @@ public partial class HomePage : UserControl, IRefreshable
     private enum HomeTabKind { Recommend, Popular, Movie, Live, Bangumi }
 
     /// <summary>
-    /// 每个 tab 一个 DeferredFill, **建一次、永驻**。
+    /// 每个 tab 一个 DeferredFill, 建一次、永驻。
     ///
-    /// ★★★ 这是 2026-10-02 针对"切 tab 卡顿 / 从侧栏切回首页卡顿 / 切 tab 闪几下"的重构:
-    ///   旧实现是"同一时刻只有一个 tab 挂着列表, 切 tab = 摘掉旧的 + 分帧重建新的"。
-    ///   但四个列表都是**零虚拟化**的 ItemsControl + CardWallPanel —— 摘挂一次就等于
-    ///   把几十上百张 VideoCard 容器整个销毁再重建, 每张卡还要重新触发 Cover 绑定 / 入场动画。
-    ///   这套"省内存"的摘挂在三次用户反馈(卡顿/闪)面前是**负资产**: 它省下的内存(几十 MB 封面位图)
-    ///   远不如它造成的每次切换都要重建整墙的观感代价。
-    ///
-    ///   新做法: 四个列表**常驻**, 切 tab 只靠 XAML 里 `Visibility="{Binding IsXxxTab}"` 切换显隐,
-    ///   `ShowTab` 不再碰 ItemsSource。DeferredFill 只负责"数据第一次到位时分帧填充"(避免同步生成
-    ///   95 张卡), 填完就停在原地, 切走切回来都不会再重建。
-    ///   ★ 内存代价: 四个 tab 的卡片墙都活着, 封面位图常驻。CoverLoader 的 32MB LRU 缓存兜住一部分,
-    ///     但四墙全点一遍后的常驻内存会比"摘挂版"高。这是**刻意**取舍 —— 用户三次报卡顿, 流畅优先。
-    ///     若以后内存吃紧, 再考虑"离开首页页时才释放非当前 tab"这种页面级治理, 别在 tab 切换里做。
+    /// 四个列表都是零虚拟化的 ItemsControl + CardWallPanel, 摘挂一次就等于把几十上百张
+    /// VideoCard 容器销毁再重建(每张卡还要重新触发 Cover 绑定 / 入场动画), 远不如常驻划算。
+    /// 所以列表常驻, 切 tab 只靠 XAML 里 `Visibility="{Binding IsXxxTab}"` 切换显隐,
+    /// `ShowTab` 不再碰 ItemsSource; DeferredFill 只负责"数据第一次到位时分帧填充"
+    /// (避免同步生成 95 张卡), 填完即停, 切走切回来都不会再重建。
+    /// 内存代价: 四个 tab 的卡片墙都活着, 封面位图常驻, CoverLoader 的 32MB LRU 缓存只兜住一部分。
+    /// 这是刻意取舍(流畅优先); 若内存吃紧, 应做"离开首页时才释放非当前 tab"的页面级治理,
+    /// 不要在 tab 切换里做。
     /// </summary>
     private readonly Dictionary<HomeTabKind, DeferredFill> _fills = new();
 
@@ -618,8 +604,8 @@ public partial class HomePage : UserControl, IRefreshable
     private void ShowTab(HomeTabKind tab)
     {
         EnsureFill(tab);
-        // ★ 换 tab = 换了一整批内容: 连续补页额度重开, 否则在 A tab 上补满 5 次后,
-        //   切到 B tab 就再也补不动了(两个 tab 的滚动事件共用一个闸门)。
+        // 换 tab = 换了一整批内容: 连续补页额度重开, 否则在 A tab 上补满 5 次后,
+        // 切到 B tab 就再也补不动了(两个 tab 的滚动事件共用一个闸门)。
         _autoFillGuard.Reset();
         // 切 tab 后「刷新 / 回到顶部」要跟着新列表的滚动位置走(那个 tab 可能本来就停在顶部)
         UpdateTopRefresh(ScrollOf(tab));
@@ -628,12 +614,11 @@ public partial class HomePage : UserControl, IRefreshable
         // 这个 tab 在别的页面显示期间可能被新的屏蔽规则标成了"待刷"(见 FilterService 的 isActive):
         // 排到 Background 补刷 —— VM 的 tab 标志在这之后由 SwitchToXxxAsync 同步写好。
         FilterService.Instance.RequestPendingRefresh();
-        // ★ 2026-10-12 用户要求"彻底移除浮动动画" —— 切 tab 现在**没有任何转场动画**,
-        //   只切显隐与下划线。早先的"闪白幕布"与"卡片上浮"都已删除。
+        // 切 tab 不做任何转场动画, 只切显隐与下划线。
     }
     /// <summary>
-    /// 保证某个 tab 的列表已经挂上分帧填充器。**每个 tab 只建一次**, 之后永远复用 ——
-    /// 这就是"切 tab 不重建"的关键(旧版在 ShowTab 里每次都 Attach/Detach)。
+    /// 保证某个 tab 的列表已经挂上分帧填充器。每个 tab 只建一次, 之后永远复用 ——
+    /// 这就是"切 tab 不重建"的关键(不要在 ShowTab 里每次 Attach/Detach)。
     /// </summary>
     private void EnsureFill(HomeTabKind tab)
     {
@@ -682,16 +667,14 @@ public partial class HomePage : UserControl, IRefreshable
     /// <summary>
     /// 把选中下划线挪到某个标签下面。animate=false 用于首次摆放(不该有"滑进来"的动画)。
     ///
-    /// ★ 下划线的宽度是**固定的 20px**(见 HomePage.xaml), 所以这里只需要动 X 一个属性 ——
-    ///   这正是"改回下划线"最大的好处: 药丸版本要同时动"位置 + 宽度", 而那是 WPF 里
-    ///   最容易出错的组合(宽度动画的起点会读到被动画接管的旧值, 表现为"方块从最左边飞来";
-    ///   改用 ScaleX 又有缩放锚点偏移的坑, 5 个标签里只有宽度变化的那两档会偏)。
-    ///   宽度固定 ⇒ 不存在"位置与宽度不同步"这件事, 一条 DoubleAnimation 就够了。
+    /// 下划线的宽度是固定的 20px(见 HomePage.xaml), 所以这里只需要动 X 一个属性 ——
+    /// 宽度固定 ⇒ 不存在"位置与宽度不同步"这件事, 一条 DoubleAnimation 就够了
+    /// (同时动位置+宽度的宽度动画会读到被动画接管的旧值; ScaleX 又有缩放锚点偏移的坑)。
     ///
-    /// ★ 位置必须**实测**(TransformToAncestor): 五个标签文字长短不同(推荐/热门/影视/直播/追番),
-    ///   宽度不一样, 靠固定间距推不出来。
-    /// ★ 线要**在文字下面居中**: 所以 X 要在标签左边距上再加 (标签宽 − 线宽)/2。
-    ///   少加这一项, 线会贴到标签左边缘, 看起来像"没对齐"。
+    /// 位置必须实测(TransformToAncestor): 五个标签文字长短不同(推荐/热门/影视/直播/追番),
+    /// 宽度不一样, 靠固定间距推不出来。
+    /// 线要在文字下面居中: 所以 X 要在标签左边距上再加 (标签宽 − 线宽)/2,
+    /// 少加这一项线会贴到标签左边缘。
     /// </summary>
     private void MoveTabIndicator(HomeTabKind tab, bool animate = true)
     {
@@ -716,18 +699,16 @@ public partial class HomePage : UserControl, IRefreshable
             return;
         }
 
-        // ★★ 顺序很关键: **先读当前 X, 再清动画**。
-        //   反过来先清动画, X 会立刻回落到"上次动画开始前的本地值"(0),
-        //   于是新动画从 0 起步 —— 表现就是"线先跳到最左边再滑回来"(实测从
-        //   影视切到别的档时会看到线从左上角飞过来, 因为 0 就是最左)。
-        //   先读则拿到的是"上一次动画的当前值", 正是我们要的连续起点。
+        // 顺序很关键: 先读当前 X, 再清动画。
+        // 反过来先清动画, X 会立刻回落到"上次动画开始前的本地值"(0),
+        // 新动画从 0 起步 —— 表现为线先跳到最左边再滑回来。
+        // 先读则拿到的是"上一次动画的当前值", 正是我们要的连续起点。
         var from = TabIndicatorTrans.X;
         ClearIndicatorAnimations();
         TabIndicatorTrans.BeginAnimation(TranslateTransform.XProperty,
             new DoubleAnimation(from, left, TimeSpan.FromMilliseconds(TabIndicatorMs))
             {
-                // ★ EaseOut: 起步快、收尾缓。位移动画用缓出比线性"更有质感" ——
-                //   线性看起来像生硬地平移, 缓出像是滑过去停在目标上。
+                // EaseOut: 起步快、收尾缓, 位移动画比线性更像滑过去停在目标上。
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
             });
     }
@@ -751,10 +732,10 @@ public partial class HomePage : UserControl, IRefreshable
     /// <summary>
     /// 手动刷新(当前 tab)。
     ///
-    /// ★ 刷新完把当前 tab 滚回顶部(2026-10-01)。刷新换的是**整份列表**: 新的一批可能比旧的短
-    ///   (推荐接口一次只给 10~30 条, 而旧列表可能已经滚了几页), 此时 ScrollViewer 会把越界的
-    ///   偏移夹回来, 夹多少取决于新内容有多高 —— 用户看到的就是"点完刷新页面自己滑了一段"。
-    ///   回到顶部是刷新语义下唯一确定的落点(和下拉刷新一致), 也就没有"滑"这回事了。
+    /// 刷新完把当前 tab 滚回顶部。刷新换的是整份列表: 新的一批可能比旧的短
+    /// (推荐接口一次只给 10~30 条, 而旧列表可能已经滚了几页), 此时 ScrollViewer 会把越界的
+    /// 偏移夹回来, 夹多少取决于新内容有多高 —— 表现为"点完刷新页面自己滑了一段"。
+    /// 回到顶部是刷新语义下唯一确定的落点(和下拉刷新一致)。
     /// </summary>
     private async Task RefreshCurrentTabAsync()
     {
@@ -771,44 +752,44 @@ public partial class HomePage : UserControl, IRefreshable
     public void Refresh() => _ = RefreshCurrentTabAsync();
 
     /// <summary>
-    /// 「分区」入口(2026-10-12 用户要求"放左下角", 入口与展开位置一致)。
+    /// 「分区」入口: 按钮在 MainWindow 的左侧导航栏底部(XAML 里), 入口与展开位置一致;
+    /// 这里只负责接收点击。
     ///
-    /// ★ 按钮在 **MainWindow 的左侧导航栏底部**(XAML 里), 这里只负责接收点击:
-    ///   它属于**窗口级**功能(分区面板盖住整个窗口、含导航栏), 而不是首页的内容,
-    ///   所以按钮不该放在 HomePage 的右下角工具栏里。
-    /// ★ 用 <see cref="SvcWindow.Main"/> 而不是"往上找父窗口":
+    /// 它属于窗口级功能(分区面板盖住整个窗口、含导航栏), 而不是首页的内容,
+    /// 所以按钮不该放在 HomePage 的右下角工具栏里。
+    /// 用 <see cref="SvcWindow.Main"/> 而不是"往上找父窗口":
     ///   MainWindow 把页面挂在 PageLayer 里时, 父级链上未必有 MainWindow 那个类型;
     ///   SvcWindow 是 App 启动时登记的全局引用, 哪儿都能拿到。
-    /// ★ 主窗口不可用时(启动早期/探针环境)静默跳过: 分区面板是导航增强, 缺了不该抛。
+    /// 主窗口不可用时(启动早期/无主窗口宿主)静默跳过: 分区面板是导航增强, 缺了不该抛。
     /// </summary>
     public void OpenPartitionFromNav() => SvcWindow.Main?.OpenPartition();
 
     /// <summary>通用: 滚动到底部 / 内容不够一屏时, 自动加载更多</summary>
     private async Task TriggerAutoLoad(ScrollViewer sv, HomeViewModel vm)
     {
-        // ★ 连续补页上限(见 AutoFillGuard): 补了还是不满一屏时不能无限自补。
+        // 连续补页上限(见 AutoFillGuard): 补了还是不满一屏时不能无限自补。
         if (!_autoFillGuard.CanFill) return;
         if (vm.LoadingMore || vm.Loading) return;
 
-        // ★ 防"延迟检查跑到别的 tab 上"(2026-11-09): AutoLoadThrottle 会把布局变化的判断
-        //   推迟 300ms, 这期间用户可能已经切了 tab。那种情况下不能用**旧 tab 的滚动位置**
-        //   去决定要不要给**新 tab** 加载。
+        // 防"延迟检查跑到别的 tab 上": AutoLoadThrottle 会把布局变化的判断
+        // 推迟 300ms, 这期间用户可能已经切了 tab。那种情况下不能用旧 tab 的滚动位置
+        // 去决定要不要给新 tab 加载。
         if (CurrentTabFromVm() is { } activeTab && !ReferenceEquals(ScrollOf(activeTab), sv)) return;
 
         // 分帧填充进行中: 每补一批 ScrollableHeight 都在长, 这时判"内容不够一屏"是错的,
         // 会带着空列表去拉下一页; 等填充完(补帧引发的 ScrollChanged 会再来)再判。
-        // ★ 四个 tab 各有各的 fill, 这里要判"当前 tab 那个"还在不在补帧(不是某个全局的)。
+        // 四个 tab 各有各的 fill, 这里要判"当前 tab 那个"还在不在补帧(不是某个全局的)。
         if (CurrentTabFromVm() is { } tab && _fills.TryGetValue(tab, out var f) && f.IsActive) return;
 
         var distanceToBottom = sv.ScrollableHeight - sv.VerticalOffset;
         var contentShort = sv.ScrollableHeight < sv.ActualHeight * 0.8;
         if (distanceToBottom > AutoLoadThresholdFor(sv) && !contentShort) return;
 
-        // ★ 冷却闸门: 缩放/布局变化会连着发很多 ScrollChanged, 稳定后也可能连续判中。
-        //   没有它的话一次拖窗口能触发好几页(见 AutoLoadThrottle)。
+        // 冷却闸门: 缩放/布局变化会连着发很多 ScrollChanged, 稳定后也可能连续判中。
+        // 没有它的话一次拖窗口能触发好几页(见 AutoLoadThrottle)。
         if (!_autoLoadThrottle.TryEnter()) return;
 
-        // ★ 只累加、不在 finally 里回退 —— 回退就等于没有上限(见 AutoFillGuard)。
+        // 只累加、不在 finally 里回退 —— 回退就等于没有上限(见 AutoFillGuard)。
         _autoFillGuard.OnFilled();
         await vm.LoadMoreAsync();
     }
@@ -818,8 +799,8 @@ public partial class HomePage : UserControl, IRefreshable
         UpdateTopRefresh((ScrollViewer)sender);
         if (DataContext is not HomeViewModel vm) return;
         var sv = (ScrollViewer)sender;
-        // ★ 必须先把布局变化那一类挡掉: 卡片墙补锚点自己调的 ScrollToVerticalOffset 也带
-        //   VerticalChange, 那是程序化滚动, 不能拿它给连续补页"充值"(见 AutoFillGuard)。
+        // 必须先把布局变化那一类挡掉: 卡片墙补锚点自己调的 ScrollToVerticalOffset 也带
+        // VerticalChange, 那是程序化滚动, 不能拿它给连续补页"充值"(见 AutoFillGuard)。
         if (_autoLoadThrottle.ShouldSkipLayoutChange(e, () => _ = TriggerAutoLoad(sv, vm))) return;
         if (Math.Abs(e.VerticalChange) > 0.5) _autoFillGuard.Reset();
         _ = TriggerAutoLoad(sv, vm);
@@ -862,10 +843,9 @@ public partial class HomePage : UserControl, IRefreshable
     /// TriggerAutoLoad 内部会判当前 tab 是不是追番; 不是的话 LoadMoreAsync 也什么都不做
     /// (它自己按 IsBangumiTab 分流), 所以这里不需要额外判。
     ///
-    /// ★ 这里**额外**要告诉 VM "用户当前看得见哪一段"(仍在用): 「我的追番」是固定内容,
-    ///   不翻页; 停在它上面时加载目标要顺延到「番剧推荐」(见 LoadMoreAsync 的追番分支)。
-    /// ★ 2026-11-12 合并国创后, 原先那套"只往看得见的那栏追加"的规则已不需要 ——
-    ///   现在只有一栏会翻页, 追加位置天然在视口下方。
+    /// 这里额外要告诉 VM "用户当前看得见哪一段": 「我的追番」是固定内容,
+    /// 不翻页; 停在它上面时加载目标要顺延到「番剧推荐」(见 LoadMoreAsync 的追番分支)。
+    /// 合并国创后只有一栏会翻页, 追加位置天然在视口下方。
     /// </summary>
     private void BangumiScroll_OnScrollChanged(object sender, ScrollChangedEventArgs e)
     {
@@ -879,14 +859,13 @@ public partial class HomePage : UserControl, IRefreshable
     }
 
     /// <summary>
-    /// 用**视口底部**落在哪一段来判定"用户当前在看哪一段"。
+    /// 用视口底部落在哪一段来判定"用户当前在看哪一段"。
+    /// 合并国创之后只有两段(「我的追番」/「番剧推荐」)。
     ///
-    /// ★ 2026-11-12 合并国创之后这里只剩两段(「我的追番」/「番剧推荐」), 判段因此大幅简化 ——
-    ///   原先那个 GuochuangRecommendList 的探测和"向上回看"的三段循环都删掉了。
-    /// ★ 为什么取底部而不是中线: 自动加载发生在"滚到底"这一刻, 底部所在的那一段正是用户
-    ///   马上要继续看的。取中线的话, 一屏里同时露出两段时会判到靠上的那一段。
-    /// ★ 集合空时对应 ItemsControl 是 Collapsed(ActualHeight=0), span 返回空区间自动跳过,
-    ///   不会误判成"看的是这一段"。
+    /// 为什么取底部而不是中线: 自动加载发生在"滚到底"这一刻, 底部所在的那一段正是用户
+    /// 马上要继续看的。取中线的话, 一屏里同时露出两段时会判到靠上的那一段。
+    /// 集合空时对应 ItemsControl 是 Collapsed(ActualHeight=0), span 返回空区间自动跳过,
+    /// 不会误判成"看的是这一段"。
     /// </summary>
     private void SyncBangumiActiveSection(ScrollViewer sv, HomeViewModel vm)
     {
@@ -894,8 +873,8 @@ public partial class HomePage : UserControl, IRefreshable
         var probeY = sv.ViewportHeight - 1;
 
         // 段的可见区间(相对视口): [top, bottom)。
-        // ★ 元组字段名必须在 lambda 的返回类型上显式声明, 否则编译器推成普通 (double,double),
-        //   下面访问 .top/.bottom 直接编译不过。
+        // 元组字段名必须在 lambda 的返回类型上显式声明, 否则编译器推成普通 (double,double),
+        // 下面访问 .top/.bottom 直接编译不过。
         var span = (FrameworkElement? el) =>
         {
             if (el == null || el.ActualHeight <= 0) return (top: double.MinValue, bottom: double.MinValue);
@@ -941,7 +920,7 @@ public partial class HomePage : UserControl, IRefreshable
     /// <summary>
     /// 二合一按钮的点击:
     ///   · 处于"回到顶部"状态 → 把**当前 tab 的**列表滚回顶部;
-    ///   · 处于"刷新"状态 → 走原来的刷新路径(含刷完滚回顶部)。
+    ///   · 处于"刷新"状态 → 走普通刷新路径(含刷完滚回顶部)。
     /// 必须按 tab 取, 不能拿 sender 之外的那个 —— 五个 ScrollViewer 常驻同一棵树, 切走的只是被折叠。
     /// </summary>
     private void OnTopRefreshClick(object sender, RoutedEventArgs e)
@@ -958,14 +937,14 @@ public partial class HomePage : UserControl, IRefreshable
 
     // ------------------------------------------------------------ 顶部居中搜索卡
     //
-    // 2026-10-03 用户要求"搜索框固定在首页正上方的中间位置, 保留展开动画":
+    // 搜索框固定在首页正上方的中间位置, 保留展开动画:
     //   · 收起态 = 页面水平正中那条灰的搜索框(XAML 里 Center 对齐 + 顶部 16);
     //   · 展开 = 原地往下长(宽度 440→520、高度 48→卡片高), 露出 搜索历史 / 热搜。
-    //   居中对齐下宽度变化是"两边对称地长", **中心天然不动** —— 旧版"右对齐 + 平移补偿"
-    //   那套(PanXFor / SearchCardTrans.X 关键帧)整体废弃, SearchCardTrans 恒为 0。
+    //   居中对齐下宽度变化是"两边对称地长", 中心天然不动, 所以不需要水平平移补偿
+    //   (SearchCardTrans.X 恒为 0)。
     //
     // 为什么展开仍用关键帧而不是"跑完一步再 BeginAnimation 下一步": 同一个属性上第二次
-    // BeginAnimation 会**立刻**把值顶到新动画的 From(BeginTime 只推迟开始, 不推迟生效),
+    // BeginAnimation 会立刻把值顶到新动画的 From(BeginTime 只推迟开始, 不推迟生效),
     // 前一段会被截断 —— 这条在滚动弹幕上踩过, 见 PlayerWindow 里弹幕的注释。
 
     private const double SearchBoxW = 440;
@@ -974,10 +953,10 @@ public partial class HomePage : UserControl, IRefreshable
     /// <summary>内容四周的余量: 免得"刚好放满"因为 1px 取整就冒出滚动条</summary>
     private const double SearchCardSlack = 8;
 
-    /// <summary>搜索框与内容框之间的间隙(2026-09-26 起两个框是分开的, XAML 里内容框的 Margin 上边距同值)</summary>
+    /// <summary>搜索框与内容框之间的间隙(两个框是分开的, XAML 里内容框的 Margin 上边距同值)</summary>
     private const double SearchContentGap = 10;
 
-    /// <summary>搜索框聚焦时描边淡入的最终不透明度(2026-09-26 起是描边、不再是光晕)</summary>
+    /// <summary>搜索框聚焦时描边淡入的最终不透明度</summary>
     private const double SearchRingOpacity = 1.0;
 
     /// <summary>展开段时长(紧接平移之后)</summary>
@@ -1008,8 +987,8 @@ public partial class HomePage : UserControl, IRefreshable
     /// 的一行说明 —— 写死高度不是底部空一大块, 就是内容被裁掉。
     /// 好在 ScrollViewer 即使在 0 高的行里也会拿无限高度去量内容, ExtentHeight 随时可读。
     ///
-    /// ★ 量之前必须把宽度摆到展开值: 收起态宽 440、展开态 520, 标签的换行结果不一样
-    ///   (实测同一批词条能差整整一行), 按收起态量出来的高度会偏大一截。
+    /// 量之前必须把宽度摆到展开值: 收起态宽 440、展开态 520, 标签的换行结果不一样
+    /// (同一批词条能差整整一行), 按收起态量出来的高度会偏大一截。
     /// </summary>
     private double ComputeOpenHeight()
     {
@@ -1053,12 +1032,10 @@ public partial class HomePage : UserControl, IRefreshable
     }
 
     /// <summary>
-    /// 安排一次"重新量高度并调卡片"。**必须延后**, 而且有两个独立的理由, 都是实测踩出来的:
-    ///   1. 属性通知发在"数据刚变、容器还没重建"那一刻, 当场量到的 ExtentHeight 还是旧值
-    ///      (表现: 点「展开更多」后卡片没长够, 底部溢出 62px);
-    ///   2. 展开动画的 Completed 也跑在布局之前, 在那里量同样是旧值
-    ///      (表现: 展开高度一直停在"带‘正在获取热搜…’占位行"的那个偏大值, 底部白 42px)。
-    /// 于是统一派到 Loaded 优先级(排在本次布局之后), 再补一次 UpdateLayout 兜底。
+    /// 安排一次"重新量高度并调卡片"。必须延后, 两个独立理由:
+    ///   1. 属性通知发在"数据刚变、容器还没重建"那一刻, 当场量到的 ExtentHeight 还是旧值;
+    ///   2. 展开动画的 Completed 也跑在布局之前, 在那里量同样是旧值。
+    /// 所以统一派到 Loaded 优先级(排在本次布局之后), 再补一次 UpdateLayout 兜底。
     /// 展开动画还没结束就先记账, 由 OnSearchOpened 收尾补一次 —— 动画中间插一脚会把动画截断。
     /// </summary>
     private void ScheduleOpenHeightSync()
@@ -1073,8 +1050,7 @@ public partial class HomePage : UserControl, IRefreshable
     }
 
     /// <summary>
-    /// 已展开的卡片改高度 —— 顶部固定, 只往下长, 所以**不用补偿位移**
-    /// (之前是"中心钉在页面正中", 长高要同步上移 ΔH/2; 现在顶部不动, 那一半补偿就没了)。
+    /// 已展开的卡片改高度 —— 顶部固定, 只往下长, 所以不用补偿位移。
     /// </summary>
     private void ResizeOpenCard(double newHeight)
     {
@@ -1272,9 +1248,7 @@ public partial class HomePage : UserControl, IRefreshable
     }
 
     /// <summary>
-    /// 聚焦 / 失焦: 搜索框那圈**粉色描边**淡入淡出。
-    /// (2026-09-26 需求一路在变: 先"描边做成光晕", 又"光晕不明显"加强, 最终定回"去除光晕、增加粉色描边" ——
-    ///  现在就是最简单的一圈 2px 描边。)
+    /// 聚焦 / 失焦: 搜索框那圈粉色描边(2px)淡入淡出。
     ///
     /// 为什么用动画而不是样式触发器: 直接切会"啪"地亮起来, 淡入才和卡片其它淡入淡出一套语言。
     /// From 取当前值, 所以淡出途中再聚焦也不会跳。
@@ -1300,9 +1274,8 @@ public partial class HomePage : UserControl, IRefreshable
             });
 
     // ---------------- 占位提示("搜索你感兴趣的视频") ----------------
-    // 2026-10-03 用户要求: 搜索框里有这句提示, 选中(聚焦)时渐隐消失。
     // 显隐三条件: 有文字 / 聚焦中 / 卡片展开中 —— 任一成立就藏。
-    // ★ 淡出而不是瞬间消失: 与搜索卡其它淡入淡出是同一套语言。
+    // 淡出而不是瞬间消失: 与搜索卡其它淡入淡出是同一套语言。
 
     /// <summary>占位提示渐隐/渐显的目标透明度。0 = 藏, 1 = 显。</summary>
     private const double PlaceholderVisibleOpacity = 1.0;
@@ -1321,7 +1294,7 @@ public partial class HomePage : UserControl, IRefreshable
             });
     }
 
-    /// <summary>悬停加深。2026-09-26 起这层只盖住搜索框自己(事件挂在输入行上), 所以两种状态都要亮。</summary>
+    /// <summary>悬停加深。这层只盖住搜索框自己(事件挂在输入行上), 所以两种状态都要亮。</summary>
     private void OnSearchCardMouseEnter(object sender, MouseEventArgs e)
         => SearchCardBgHover.BeginAnimation(OpacityProperty,
             new DoubleAnimation(SearchCardBgHover.Opacity, 1, TimeSpan.FromMilliseconds(120)));
@@ -1403,23 +1376,19 @@ public partial class HomePage : UserControl, IRefreshable
 /// 首屏一批 + 之后每帧一批。
 ///
 /// 为什么需要它: 首页几个列表是 ItemsControl + WrapPanel(外面还套了自己的 ScrollViewer),
-/// 这种结构**没有虚拟化**, 挂上几百条数据就同步生成几百张 VideoCard —— 用户点
-/// 热门/直播入口时"卡一下"的直接来源。分帧之后点击瞬间只生成一批(约 24 张),
-/// 其余的插在渲染间隙里补, 眼睛看到的是"立刻出来了、多滚几下逐渐铺满", 而不是"卡死一下再全出来"。
+/// 这种结构没有虚拟化, 挂上几百条数据就同步生成几百张 VideoCard —— 点热门/直播入口时
+/// "卡一下"的直接来源。分帧之后点击瞬间只生成一批(约 24 张), 其余的插在渲染间隙里补。
 ///
 /// 实现要点:
-/// - ★ 数据源是**默认 CollectionView**(而不是原始集合): 全局屏蔽(FilterService)装在视图的
-///   Filter 谓词上, 直接按索引复制原始集合会把被屏蔽的内容原样搬进界面 —— 那正是
-///   "右键屏蔽了、右下角也显示已屏蔽, 首页却还在推荐"的根(2026-11-06 用户报)。
+/// - 数据源是默认 CollectionView(而不是原始集合): 全局屏蔽(FilterService)装在视图的
+///   Filter 谓词上, 直接按索引复制原始集合会把被屏蔽的内容原样搬进界面。
 ///   从视图读, 拿到的天然就是过滤后的可见项; 屏蔽条件变化时 FilterService 会 Refresh 视图,
 ///   视图发 Reset, 下面的重建逻辑正好接住。
-/// - 读数据源用 **索引快照** 而不是枚举器: 填充过程中数据源还可能被改(直播 tab 切回会
+/// - 读数据源用索引快照而不是枚举器: 填充过程中数据源还可能被改(直播 tab 切回会
 ///   Clear+重灌、滚动加载会 Add、屏蔽刷新会 Reset), 枚举器一遇到修改就抛异常, 索引不会。
-/// - 填充中的 Add 不直接进视图(交给游标自然扫到, 保证顺序); 填充完的 Add 进**待补队列**,
-///   由同一个泵按小批(8 张/帧)分帧补 —— 2026-11-14 用户报"滑到未加载内容顿 1 秒"的另一半:
-///   原来加载更多的 20~30 条在一个回调里逐条 Add, 一次布局同步生成 30 张 VideoCard
-///   (标题换行排版最贵), 就是"新卡片出现瞬间整界面冻结"的来源。首屏 24 张/批在页面
-///   刚出现时可接受, 滚动中的追加必须更小批, 帧间隔才贴得住 60fps。
+/// - 填充中的 Add 不直接进视图(交给游标自然扫到, 保证顺序); 填充完的 Add 进待补队列,
+///   由同一个泵按小批分帧补: 一次布局同步生成 30 张 VideoCard(标题换行排版最贵)会让
+///   界面冻结一下; 滚动中的追加必须比首屏更小批, 帧间隔才贴得住 60fps。
 /// - Reset/Remove/Replace/Move 一律全量重同步: 这些只发生在"刷新/屏蔽变化"语义里, 简单正确优先。
 /// </summary>
 internal sealed class DeferredFill
@@ -1457,8 +1426,8 @@ internal sealed class DeferredFill
     {
         _list = list;
         _source = (IList)source;
-        // 默认视图拿不到时(极少数集合)存 null —— FillChunk 会按"没有视图"处理,
-        // 行为与旧版(直接读原始集合)一致, 不至于让填充整个失效。
+        // 默认视图拿不到时(极少数集合)存 null —— FillChunk 会按"没有视图"处理(退回直接读原始集合),
+        // 不至于让填充整个失效。
         _viewSource = CollectionViewSource.GetDefaultView(source);
         _chunk = chunk;
     }
@@ -1468,7 +1437,7 @@ internal sealed class DeferredFill
 
     /// <summary>
     /// 还没填完 / 还有待补的追加 / 没被丢弃(此间自动加载要暂停, 否则会拿"内容不够一屏"的假象去拉下一页)。
-    /// ★ 待补队列也算"进行中": 追加分帧期间内容高度一格格在长, 判据同样不可信。
+    /// 待补队列也算"进行中": 追加分帧期间内容高度一格格在长, 判据同样不可信。
     /// </summary>
     public bool IsActive => (!_completed || _appends.Count > 0) && !_disposed;
 
@@ -1511,9 +1480,9 @@ internal sealed class DeferredFill
                 Pump();
                 break;
             case NotifyCollectionChangedAction.Remove:
-                // ★ 2026-11-29: 编辑态「删除所选 / 移出」是逐条 Remove。旧实现落到 default
-                //   走"整批清空 + 分帧重填", 删一条就要重建整墙——选了几十条时每次删除都触发一次
-                //   分帧重建, 越删越卡。这里增量化: 已填完且无待重建时, 直接从视图里原地摘掉。
+                // 编辑态「删除所选 / 移出」是逐条 Remove。不能落到 default 走"整批清空 + 分帧重填",
+                // 否则选了几十条时每次删除都要重建整墙, 越删越卡。
+                // 这里增量化: 已填完且无待重建时, 直接从视图里原地摘掉。
                 if (_completed && !_rebuildPending && e.OldItems != null)
                 {
                     foreach (var item in e.OldItems)
@@ -1545,26 +1514,25 @@ internal sealed class DeferredFill
     /// <summary>
     /// "源列表被整体换掉了, 但视图还没换"。
     ///
-    /// ★★ 为什么不能在这一拍就 Clear + 重填(2026-10-01, "推荐页点刷新后页面自己滑动" 的根):
-    ///   刷新走的是 `RecommendItems.Clear()` → 再逐条 Add。Clear 发 Reset 时**源还是空的**,
-    ///   此时若立刻 `_view.Clear()`, 视图就真的空了一拍 —— 视图一空, ScrollViewer 的内容高度
-    ///   塌到 0, 当前滚动偏移被夹成 0/一小截(探针实测 700 → 140), 滚动条也消失一次;
-    ///   等下一拍数据填回来, 用户的位置已经回不去了(而且夹小之后每一次补页都会把偏移再推一下,
-    ///   看起来就是"页面自己在往下滑")。
-    ///   推迟到下一拍: Clear 与第一批填充落在**同一个 dispatcher 回调**里, 中间没有布局/渲染,
-    ///   内容高度根本不会塌 —— 列表从旧内容直接换成新内容。
+    /// 为什么不能在这一拍就 Clear + 重填("点刷新后页面自己滑动"的根):
+    ///   刷新走的是 `RecommendItems.Clear()` → 再逐条 Add。Clear 发 Reset 时源还是空的,
+    ///   此时若立刻 `_view.Clear()`, 视图就真的空了一拍 —— ScrollViewer 的内容高度
+    ///   塌到 0, 当前滚动偏移被夹成 0/一小截(实测 700 → 140), 滚动条也消失一次;
+    ///   等下一拍数据填回来, 位置已经回不去, 而且夹小之后每一次补页都会把偏移再推一下。
+    ///   推迟到下一拍: Clear 与第一批填充落在同一个 dispatcher 回调里, 中间没有布局/渲染,
+    ///   内容高度不会塌 —— 列表从旧内容直接换成新内容。
     /// </summary>
     private bool _rebuildPending;
 
     /// <summary>
     /// 把数据源(过滤后的视图)的下一批补进视图, 返回补了几条(Reset 的"先清后填"也在这里合并完成)。
     ///
-    /// ★★ 关键点 1: `_view.Clear()` 与随后的第一批填充必须在**同一个调用**里落地。
-    ///   本类原来的 Reset 分支是"当场 Clear + 排一帧再填", 中间隔了一次布局/渲染的机会 ——
-    ///   ScrollViewer 会看到内容高度塌到 0 并把滚动偏移夹小(探针实测 700 → 140),
-    ///   用户的位置就再也回不去了, 表现是"点刷新后页面自己滑走"。
+    /// 关键点 1: `_view.Clear()` 与随后的第一批填充必须在同一个调用里落地。
+    ///   若"当场 Clear + 排一帧再填", 中间隔了一次布局/渲染的机会 ——
+    ///   ScrollViewer 会看到内容高度塌到 0 并把滚动偏移夹小(实测 700 → 140),
+    ///   位置就再也回不去了, 表现为"点刷新后页面自己滑走"。
     ///
-    /// ★★ 关键点 2: 每次进来先对视图做一份**索引快照**再按游标切块。
+    /// 关键点 2: 每次进来先对视图做一份索引快照再按游标切块。
     ///   不能直接对视图枚举着数 —— 填充进行中屏蔽条件可能再变(Refresh → Reset),
     ///   视图枚举器遇到修改会抛异常; 快照只在这一次调用内存活, 天然免疫中途变化。
     /// </summary>
@@ -1572,9 +1540,9 @@ internal sealed class DeferredFill
     {
         if (_disposed) return;
 
-        // ★★★ 2026-11-14(用户报"往下滑到未加载内容卡 1 秒"): 追加阶段**不再建数据源快照**。
-        //   旧写法每进一次 FillChunk 都要把整个过滤视图枚举一遍(每个条目都要过一遍屏蔽谓词),
-        //   而追加时每帧都会进来 —— 墙滚到几千张之后, 每追加一页就白跑好几次全表过滤。
+        // 追加阶段不再建数据源快照: 若每进一次 FillChunk 都把整个过滤视图枚举一遍
+        // (每个条目都要过一遍屏蔽谓词), 而追加时每帧都会进来 —— 墙滚到几千张之后,
+        // 每追加一页就白跑好几次全表过滤。
         if (_completed && !_rebuildPending)
         {
             DrainAppends();
@@ -1582,8 +1550,8 @@ internal sealed class DeferredFill
         }
 
         // 过滤后的可见项快照。视图存在就用视图(屏蔽生效的关键); 拿不到时退回原始集合。
-        // ★ 2026-11-20: 快照提到重建分支之前 —— 屏蔽 Refresh 发的 Reset 要先拿它和当前画面
-        //   做增量对账, 对不上才退回"整批清空 + 分帧重填"。
+        // 快照提到重建分支之前 —— 屏蔽 Refresh 发的 Reset 要先拿它和当前画面
+        // 做增量对账, 对不上才退回"整批清空 + 分帧重填"。
         IList snapshot;
         if (_viewSource != null)
         {
@@ -1599,12 +1567,10 @@ internal sealed class DeferredFill
         if (_rebuildPending)
         {
             _rebuildPending = false;
-            // ★★★ 2026-11-20(用户报"屏蔽/取消屏蔽卡 1 秒再刷新"):
-            //   屏蔽规则变化只是"可见集合少了几条 / 多回几条"。旧写法无条件 `_view.Clear()`
-            //   再按 24 张/帧重填 —— 首页几面墙各有上百张卡, Clear 会在同一拍里把它们
-            //   全部销毁, 重填又要几百毫秒, 用户看到的就是"点完屏蔽先卡 1 秒"。
-            //   现在先尝试**增量对账**: 只摘掉被屏蔽的卡、插回恢复可见的卡, 其余容器原地不动。
-            //   差得太多(刷新/换 tab)才退回整批重填。
+            // 屏蔽规则变化只是"可见集合少了几条 / 多回几条"。不能无条件 `_view.Clear()`
+            // 再按 24 张/帧重填 —— 首页几面墙各有上百张卡, Clear 会在同一拍里把它们
+            // 全部销毁, 重填又要几百毫秒。先尝试增量对账: 只摘掉被屏蔽的卡、插回恢复
+            // 可见的卡, 其余容器原地不动。差得太多(刷新/换 tab)才退回整批重填。
             if (TryReconcile(snapshot))
             {
                 Progress?.Invoke(this, EventArgs.Empty);
@@ -1622,8 +1588,8 @@ internal sealed class DeferredFill
         }
         if (_index >= snapshot.Count) _completed = true;
 
-        // ★ 已填完后的追加(滚动加载更多)跟着搬一小批 —— 首批与"数据到位"同帧落地,
-        //   用户到底时立刻有反馈; 其余的由泵按帧补完(见 DrainAppends)。
+        // 已填完后的追加(滚动加载更多)跟着搬一小批 —— 首批与"数据到位"同帧落地,
+        // 到底时立刻有反馈; 其余的由泵按帧补完(见 DrainAppends)。
         if (_completed) added += DrainAppends();
 
         if (added > 0) Progress?.Invoke(this, EventArgs.Empty);
@@ -1633,9 +1599,9 @@ internal sealed class DeferredFill
     /// 把界面集合 <see cref="_view"/> 与新可见快照做增量对账，返回 true 表示已完成对账
     /// （调用方不要再清空重填）。
     ///
-    /// ★ 只用于"屏蔽规则变化"这种小改动: 两批内容大半相同、且保留下来的条目顺序一致。
-    ///   刷新 / 换 tab / 换 UP 是整批换掉 —— 那种情况交给原来的"清空 + 分帧重填"。
-    /// ★ 恢复可见的条目一次补太多会重新制造卡顿, 超过上限也走整批重填(分帧摊开)。
+    /// 只用于"屏蔽规则变化"这种小改动: 两批内容大半相同、且保留下来的条目顺序一致。
+    ///   刷新 / 换 tab / 换 UP 是整批换掉 —— 那种情况走"清空 + 分帧重填"。
+    /// 恢复可见的条目一次补太多会重新制造卡顿, 超过上限也走整批重填(分帧摊开)。
     /// </summary>
     private bool TryReconcile(IList snapshot)
     {
@@ -1691,9 +1657,9 @@ internal sealed class DeferredFill
     }
 
     /// <summary>
-    /// 把待补队列按**这一帧的批量**搬进视图, 返回搬了几条。
+    /// 把待补队列按这一帧的批量搬进视图, 返回搬了几条。
     ///
-    /// ★ 追加的卡片不播入场淡入(见 <c>VideoCard.MarkNoEntranceAnimation</c>):
+    /// 追加的卡片不播入场淡入(见 <c>VideoCard.MarkNoEntranceAnimation</c>):
     ///   一页 20~30 张同时起 160ms 的 Opacity 动画, 合成器要同时混合这么多动画层,
     ///   那一下的卡顿有一半来自这里 —— 而"滚动中追加上来的卡片"本来就不该再演一次入场。
     /// </summary>
@@ -1731,10 +1697,10 @@ internal sealed class DeferredFill
     /// <summary>
     /// 按**帧间隔**自适应追加批量。
     ///
-    /// ★ 为什么量帧间隔而不是量 FillChunk 自己花了多久: 插入容器的真正开销在**布局/渲染**里
+    /// 为什么量帧间隔而不是量 FillChunk 自己花了多久: 插入容器的真正开销在布局/渲染里
     ///   (标题换行排版、模板实例化), 不在 <c>_view.Add</c> 那一句上。泵运行在 Background
     ///   优先级 = 渲染之后, 于是两次泵之间的间隔就近似"上一帧整帧花了多久"。
-    /// ★ 间隔偏长(>40ms) ⇒ 这机器/这个构建撑不住当前批量, 对半砍; 很宽裕(<20ms) ⇒ 慢慢加回来。
+    /// 间隔偏长(>40ms) ⇒ 这机器/这个构建撑不住当前批量, 对半砍; 很宽裕(<20ms) ⇒ 慢慢加回来。
     ///   Debug 构建下会自动收敛到 2~4 张/帧, Release 下会爬回 10+。
     /// </summary>
     private void OnPumpTiming(long now)
@@ -1747,7 +1713,7 @@ internal sealed class DeferredFill
 /// <summary>
 /// 分帧追加的批量策略(纯函数, 有单测)。
 ///
-/// ★ 从 <see cref="DeferredFill"/> 的自适应逻辑里抽出来, 只为可单测:
+/// 从 <see cref="DeferredFill"/> 的自适应逻辑里抽出来, 只为可单测:
 ///   间隔 &gt;40ms 说明这机器/这个构建撑不住当前批量 ⇒ 对半砍(下限 <see cref="Min"/>)；
 ///   很宽裕(&lt;20ms) ⇒ 慢慢加回来(上限 <see cref="Max"/>)；其余保持不动。
 /// </summary>

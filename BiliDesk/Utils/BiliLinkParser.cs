@@ -30,11 +30,11 @@ public readonly record struct BiliMediaTarget(
 /// <summary>
 /// 判断正文里的一条链接是不是"能在应用内播放"的 B 站媒体链接。
 ///
-/// ★ 与 <see cref="LinkParser"/> 的分工: 那个只负责把纯文本切成可点的链接(认形状、补协议);
-///   这里在链接已经归一化成 http/https 之后, 判断它指向哪个视频/番剧/直播间。
-/// ★ 纯函数、不碰网络: 短链(b23.tv)只报"这是短链", 跟随重定向由
-///   <see cref="Services.BiliMediaRouter"/> 在后台做 —— 解析规则要能被单测钉住。
-/// ★ 只认 B 站自己的域名: 别的站点哪怕路径长得一样也不碰, 避免把普通网页吞进播放器。
+/// 与 <see cref="LinkParser"/> 的分工: 那个只负责把纯文本切成可点的链接(认形状、补协议);
+/// 这里在链接已经归一化成 http/https 之后, 判断它指向哪个视频/番剧/直播间。
+/// 纯函数、不碰网络: 短链(b23.tv)只报"这是短链", 跟随重定向由
+/// <see cref="Services.BiliMediaRouter"/> 在后台做 —— 解析规则要能被单测钉住。
+/// 只认 B 站自己的域名: 别的站点哪怕路径长得一样也不碰, 避免把普通网页吞进播放器。
 /// </summary>
 public static class BiliLinkParser
 {

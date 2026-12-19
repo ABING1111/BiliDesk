@@ -7,20 +7,18 @@ namespace BiliDesk.Services;
 /// <summary>
 /// 卡片"悬停自动视频预览"的纯策略(无副作用, 便于单测)。
 ///
-/// ★ 为什么单独抽一个类: 这个功能横跨 UI(VideoCard 的鼠标事件)、网络(取 cid / playurl)、
-///   原生解码(LibVLC 软渲染)三层, 一旦把阈值和判据散落在各处, 想调"悬停多久才起播""预览循环到第几秒"
-///   就得翻好几个文件。这里只留常量与判断, 服务层照它执行, 测试直接钉住数值语义。
+/// 为什么单独抽一个类: 这个功能横跨 UI(VideoCard 的鼠标事件)、网络(取 cid / playurl)、
+/// 原生解码(LibVLC 软渲染)三层, 把阈值和判据集中在这里, 服务层照它执行, 测试直接钉住数值语义。
 /// </summary>
 public static class VideoPreviewPolicy
 {
     /// <summary>
     /// 鼠标在卡片上停留多久才真正起播预览。
     ///
-    /// ★ 不能一见 MouseEnter 就拉流: 用户把鼠标从屏幕一侧扫到另一侧时会横穿十几张卡片,
-    ///   每一张都起一次"取详情 + 取 playurl + 起解码"会同时打出大量请求、白白占带宽和 CPU。
-    /// ★ 2026-12-01 按用户反馈从 550ms 降到 350ms: 之前"要停一会儿才出来"的等待感偏长。
-    ///   350ms 仍能滤掉快速划过, 又明显更跟手。真正让预览迟迟不出来的往往是后面的取流,
-    ///   那一段无法靠缩短防抖消除(见 VideoPreviewService.ResolveUrlAsync 的缓存说明)。
+    /// 不能一见 MouseEnter 就拉流: 鼠标从屏幕一侧扫到另一侧时会横穿十几张卡片,
+    /// 每一张都起一次"取详情 + 取 playurl + 起解码"会同时打出大量请求、白白占带宽和 CPU。
+    /// 350ms 能滤掉快速划过, 又足够跟手。真正让预览迟迟不出来的往往是后面的取流,
+    /// 那一段无法靠缩短防抖消除(见 VideoPreviewService.ResolveUrlAsync 的缓存说明)。
     /// </summary>
     public const int HoverDelayMs = 350;
 
@@ -47,20 +45,19 @@ public static class VideoPreviewPolicy
     /// <summary>
     /// 起播后多久还没来第一帧, 就判定这次预览失败并收掉。
     /// 正常情况下 DASH 分片在 2 秒左右出帧(实测长视频 360P HEVC 首帧约 2.1s); 留 8 秒是给慢线路的余量。
-    /// ★ 没有这道兜底, 长视频偶发取流异常时卡片会一直停在"已挂位图但全透明"的状态,
-    ///   用户看到的就是"预览一直转不出来", 而且后台还在傻等、耗流量。
+    /// 没有这道兜底, 长视频偶发取流异常时卡片会一直停在"已挂位图但全透明"的状态,
+    /// 而且后台还在傻等、耗流量。
     /// </summary>
     public const int FirstFrameTimeoutMs = 8_000;
 
     /// <summary>
     /// 软件渲染的预览帧最长边(像素)。
     ///
-    /// ★ 为什么不是固定的 480×270(2026-12-12 修"竖屏视频预览被拉成横屏"):
-    ///   libvlc 的 vmem 输出会把解码画面**拉伸**到我们指定的缓冲尺寸, 不认源宽高比。
-    ///   以前固定给 16:9, 竖屏源(如 9:16)就被横向拉宽了一倍。现在缓冲尺寸按源宽高比
-    ///   放进 <see cref="FrameMaxWidth"/>×<see cref="FrameMaxHeight"/> 的框里算, 画面不变形;
-    ///   卡片再用 Stretch=Uniform 等比显示, 竖屏就是竖屏。
-    /// ★ 480 对最宽的卡片仍清晰, 最坏一帧 480×480×4 ≈ 0.9MB, 与原来的 0.5MB 同量级。
+    /// 为什么不是固定的 480×270: libvlc 的 vmem 输出会把解码画面拉伸到指定的缓冲尺寸,
+    /// 不认源宽高比 —— 固定 16:9 时竖屏源(如 9:16)会被横向拉宽一倍。缓冲尺寸按源宽高比
+    /// 放进 <see cref="FrameMaxWidth"/>×<see cref="FrameMaxHeight"/> 的框里算, 画面不变形;
+    /// 卡片再用 Stretch=Uniform 等比显示, 竖屏就是竖屏。
+    /// 480 对最宽的卡片仍清晰, 最坏一帧 480×480×4 ≈ 0.9MB。
     /// </summary>
     public const int FrameMaxWidth = 480;
     public const int FrameMaxHeight = 480;
@@ -116,13 +113,12 @@ public static class VideoPreviewPolicy
     /// <summary>
     /// playurl 缓存最多留多少条。
     ///
-    /// ★★★ 为什么必须有上限(2026-12-05): <see cref="VideoPreviewService"/> 的那张表
-    ///   原来**只写不删** —— 条目虽然会因为 <see cref="UrlCacheMs"/> 过期而**不再被命中**,
-    ///   但过期条目本身一直留在字典里。用户"首页滑一整天/反复搜不同关键词"时,
-    ///   每条见过的视频都会留下一条(含一个完整的带签名 URL 字符串)。
-    ///   这是典型的"看起来有 TTL, 其实没有回收"。
-    /// ★ 取 64: 一屏卡片最多几十张, 64 条足够覆盖"来回扫同一批卡片"的真实用法,
-    ///   超出说明用户已经在看别的内容了, 旧地址复用价值接近 0。
+    /// 为什么必须有上限: <see cref="VideoPreviewService"/> 的那张表若只写不删, 条目虽然会因为
+    /// <see cref="UrlCacheMs"/> 过期而不再被命中, 但过期条目本身一直留在字典里 ——
+    /// 首页滑一整天/反复搜不同关键词时, 每条见过的视频都会留下一条(含一个完整的带签名 URL 字符串),
+    /// 是典型的"看起来有 TTL, 其实没有回收"。
+    /// 取 64: 一屏卡片最多几十张, 64 条足够覆盖"来回扫同一批卡片"的用法,
+    /// 超出说明已经在看别的内容了, 旧地址复用价值接近 0。
     /// </summary>
     public const int UrlCacheMaxEntries = 64;
 
@@ -133,9 +129,9 @@ public static class VideoPreviewPolicy
     public static bool ShouldSweep(int count) => count > UrlCacheSweepAt;
 
     /// <summary>
-    /// 从一批 (键, 写入时刻) 里挑出**该淘汰**的键: 先清过期的, 还不够就按最旧优先。
+    /// 从一批 (键, 写入时刻) 里挑出该淘汰的键: 先清过期的, 还不够就按最旧优先。
     ///
-    /// ★ 纯函数(便于单测): 真正的字典在服务里, 但"淘汰谁"这条规则才是会写错的地方。
+    /// 纯函数(便于单测): 真正的字典在服务里, 但"淘汰谁"这条规则才是会写错的地方。
     /// </summary>
     /// <param name="entries">当前缓存条目(键 + 写入时刻)</param>
     /// <param name="nowTick">当前时刻</param>

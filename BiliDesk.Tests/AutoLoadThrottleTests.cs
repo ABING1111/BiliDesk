@@ -4,10 +4,10 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 「滚动到底自动加载」闸门的冷却语义(2026-11-29, 修"搜索页下滑刷新要等一秒才自动刷新")。
+/// 「滚动到底自动加载」闸门的冷却语义(防"搜索页下滑刷新要等一秒才自动刷新")。
 ///
 /// 核心: <see cref="AutoLoadThrottle.TryEnter"/> 的冷却用于防同一批 ScrollChanged 连发多页;
-/// 但用户**主动滚动**时必须能立刻兑现(<see cref="AutoLoadThrottle.NotifyUserScroll"/> 清冷却),
+/// 但用户主动滚动时必须能立刻兑现(<see cref="AutoLoadThrottle.NotifyUserScroll"/> 清冷却),
 /// 否则滑到底会被上一轮补页的 500ms 冷却挡住, 观感就是"等一秒/再滑一下才加载"。
 /// </summary>
 public class AutoLoadThrottleTests

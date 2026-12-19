@@ -13,10 +13,10 @@ namespace BiliDesk.Views.Pages;
 /// <summary>
 /// 收藏页: 只展示 B 站账号的云端收藏夹。
 /// 本机收藏夹(本地 JSON)已整体移除 —— 两套互不相通的数据源只会让人困惑,
-/// 播放页的"收藏"现在也直接保存到云端。
+/// 播放页的"收藏"也直接保存到云端。
 ///
-/// 2026-11-14 改版: 整页一个 ScrollViewer, 标题随内容滚走、收藏夹胶囊吸顶
-/// (见 <see cref="StickyPin"/>); 头部右上角的操作组搬到右下角竖列工具栏。
+/// 版式: 整页一个 ScrollViewer, 标题随内容滚走、收藏夹胶囊吸顶
+/// (见 <see cref="StickyPin"/>); 头部右上角的操作组在右下角竖列工具栏。
 /// </summary>
 public partial class FavoritesPage : UserControl
 {
@@ -26,8 +26,8 @@ public partial class FavoritesPage : UserControl
     private bool _loadedOnce;
 
     /// <summary>
-    /// 卡片墙分帧填充器(2026-11-29): 首屏 / 每页 20 条都按每帧小批生成容器,
-    /// 不再在一次布局里同步生成整页卡片。只建一次、永驻(与首页/分区页同一套)。
+    /// 卡片墙分帧填充器: 首屏 / 每页 20 条都按每帧小批生成容器,
+    /// 不在一次布局里同步生成整页卡片。只建一次、永驻(与首页/分区页同一套)。
     /// </summary>
     private DeferredFill? _fill;
 
@@ -38,7 +38,7 @@ public partial class FavoritesPage : UserControl
     private System.Collections.ObjectModel.ObservableCollection<FavFolder>? _observedFolders;
 
     /// <summary>
-    /// 收藏夹胶囊的吸顶(2026-11-14): 与设置页顶部 Tab 同一套效果, 算法在 <see cref="StickyPin"/>。
+    /// 收藏夹胶囊的吸顶: 与设置页顶部 Tab 同一套效果, 算法在 <see cref="StickyPin"/>。
     /// 构造时就要建好 —— 它从胶囊的 XAML Margin 里取水平边距与初始自然顶边。
     /// </summary>
     private readonly StickyPin _sticky;
@@ -61,8 +61,8 @@ public partial class FavoritesPage : UserControl
             }
             else
             {
-                // ★ 2026-11-28: 被侧键 / Esc 退回上一级时页面只是 Collapsed, 浮层不会自己关
-                //   (它是独立窗口, 不跟随宿主可见性) —— 不收掉会在别的页面上悬着一块收藏夹浮层。
+                // 被侧键 / Esc 退回上一级时页面只是 Collapsed, 浮层不会自己关
+                // (它是独立窗口, 不跟随宿主可见性) —— 不收掉会在别的页面上悬着一块收藏夹浮层。
                 FolderMorePopup.IsOpen = false;
                 // 「更多」的 ContextMenu 同理: 独立弹出层, 页面隐藏时要主动收起。
                 if (BtnMoreActions?.ContextMenu != null) BtnMoreActions.ContextMenu.IsOpen = false;
@@ -148,8 +148,8 @@ public partial class FavoritesPage : UserControl
 
     /// <summary>
     /// 吸顶行右侧给"可折叠搜索圆"预留的宽度: 圆(与胶囊等高) + 与胶囊的间距 10。
-    /// ★ 搜索是浮层(同一行的右对齐 Grid 列), 不占胶囊布局; 夹子折叠算法必须主动扣掉这一条,
-    ///   否则排满时最后一颗 chip /「⋯」会被那颗圆压住(2026-11-20)。
+    /// 搜索是浮层(同一行的右对齐 Grid 列), 不占胶囊布局; 夹子折叠算法必须主动扣掉这一条,
+    /// 否则排满时最后一颗 chip /「⋯」会被那颗圆压住。
     /// </summary>
     private const double SearchReserveWidth = 44 + 10;
 
@@ -189,10 +189,10 @@ public partial class FavoritesPage : UserControl
     /// <summary>
     /// 把 Folders 划分成 主条(VisibleFolders) / 浮层(HiddenFolders)。
     ///
-    /// ★ 第二版(2026-10-03): 第一版"裁剪 + 视觉树量宽"在夹子被删除后重算时,
-    ///   视觉树给的是过期宽度, 主条会整个空掉只剩按钮 —— 不可救药, 换成
-    ///   **纯文本测量 + 集合划分**: 不碰视觉树, 每颗 chip 宽度 = 文字宽 + 固定 chrome,
-    ///   结果与布局引擎实测一致(同字体同字号), 且天然没有"半颗 chip"问题。
+    /// 用纯文本测量 + 集合划分而不是"裁剪 + 视觉树量宽":
+    /// 视觉树在夹子被删除后重算时给的是过期宽度, 主条会整个空掉只剩按钮。
+    /// 不碰视觉树, 每颗 chip 宽度 = 文字宽 + 固定 chrome,
+    /// 结果与布局引擎实测一致(同字体同字号), 且天然没有"半颗 chip"问题。
     /// </summary>
     private void UpdateFolderOverflow()
     {
@@ -251,8 +251,8 @@ public partial class FavoritesPage : UserControl
     {
         if (!_textWidthCache.TryGetValue(text, out var w))
         {
-            // ★ 用 FontFamily 对象而不是它的 Source 字符串: 内置默认字体的 Source 是带目录/族名的
-            //   相对写法(见 UiFont.DefaultFamilyList), 单独用 new FontFamily(Source) 解析不到真正的字体。
+            // 用 FontFamily 对象而不是它的 Source 字符串: 内置默认字体的 Source 是带目录/族名的
+            // 相对写法(见 UiFont.DefaultFamilyList), 单独用 new FontFamily(Source) 解析不到真正的字体。
             var typeface = new Typeface(FontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
             var ft = new FormattedText(
                 text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
@@ -302,11 +302,11 @@ public partial class FavoritesPage : UserControl
     }
 
     /// <summary>
-    /// 「更多」按钮(2026-12-06): 左键弹出收藏夹管理菜单(新建 / 删除当前收藏夹)。
+    /// 「更多」按钮: 左键弹出收藏夹管理菜单(新建 / 删除当前收藏夹)。
     ///
-    /// ★ ContextMenu 不在可视树里, **不继承** DataContext —— 打开前必须显式把 DataContext
-    ///   指向 VM, 否则菜单项的 Command 绑定一个都解析不到(点了没反应)。
-    /// ★ 菜单放在按钮**左侧**弹出: 工具列贴着窗口右缘, 往右弹会跑出屏幕。
+    /// ContextMenu 不在可视树里, 不继承 DataContext —— 打开前必须显式把 DataContext
+    /// 指向 VM, 否则菜单项的 Command 绑定一个都解析不到(点了没反应)。
+    /// 菜单放在按钮左侧弹出: 工具列贴着窗口右缘, 往右弹会跑出屏幕。
     /// </summary>
     private void OnMoreActionsClick(object sender, RoutedEventArgs e)
     {
@@ -321,7 +321,7 @@ public partial class FavoritesPage : UserControl
     /// 右下角工具列的返回按钮: 回"上一级"。
     /// 目标与鼠标侧键 / Esc 一致(见 MainViewModel.ResolveBackTarget): 有来源页就回来源页,
     /// 没有才回到入口页「我的」。
-    /// ★ 走 GoBackFromChild 而不是 Navigate: 这样刚离开的本页会进前进栈, 侧键前进能回来。
+    /// 走 GoBackFromChild 而不是 Navigate: 这样刚离开的本页会进前进栈, 侧键前进能回来。
     /// </summary>
     private void OnBackToMineClick(object sender, RoutedEventArgs e)
         => App.MainVm.GoBackFromChild(PageKey.Favorites);
@@ -332,8 +332,8 @@ public partial class FavoritesPage : UserControl
         if (sender is not ScrollViewer sv) return;
         // 工具列顶部 = 刷新, 下滑 = 回到顶部
         BtnTopRefresh.UpdateForOffset(sv);
-        // ★ 吸顶要在**任何**滚动事件上都算(包括布局变化那几拍), 否则缩放窗口时胶囊会脱钉。
-        //   它只改 RenderTransform, 不参与翻页。
+        // 吸顶要在任何滚动事件上都算(包括布局变化那几拍), 否则缩放窗口时胶囊会脱钉。
+        // 它只改 RenderTransform, 不参与翻页。
         _sticky.Update();
     }
 }

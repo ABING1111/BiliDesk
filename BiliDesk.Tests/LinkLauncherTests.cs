@@ -8,10 +8,9 @@ namespace BiliDesk.Tests;
 /// <summary>
 /// 链接 → 内置浏览器 的入口约束。
 ///
-/// ★ 背景(2026-11-14 用户报"网页没加载出来时点任意位置/关闭窗口会不断开新窗口"):
-///   根因是来源控件留下了全局鼠标捕获(已修), 这里钉住第二道防线 ——
-///   **同一地址的重复请求必须在入口处挡掉**, 这样即使别处又漏了捕获,
-///   用户也不会看到窗口成排弹出来。
+/// 背景: 网页没加载出来时点任意位置/关闭窗口曾会不断开新窗口, 根因是来源控件留下了
+/// 全局鼠标捕获。这里钉住第二道防线 —— 同一地址的重复请求必须在入口处挡掉,
+/// 这样即使别处又漏了捕获, 也不会出现窗口成排弹出。
 /// </summary>
 public class LinkLauncherTests
 {
@@ -33,8 +32,8 @@ public class LinkLauncherTests
 
     /// <summary>
     /// 内置浏览器里的"在系统浏览器中打开"必须走同一条校验。
-    /// ★ 只测**拒绝**那几条: 放行的地址会真的启动浏览器(测试机上不该弹窗);
-    ///   而"非 http/https 不许交给 ShellExecute"才是这条路径的安全边界 —— 网页脚本能伪造地址。
+    /// 只测拒绝那几条: 放行的地址会真的启动浏览器(测试机上不该弹窗);
+    /// 而"非 http/https 不许交给 ShellExecute"才是这条路径的安全边界 —— 网页脚本能伪造地址。
     /// </summary>
     [Theory]
     [InlineData("javascript:alert(1)")]
@@ -83,8 +82,8 @@ public class LinkLauncherTests
     [Fact]
     public void 已有同地址窗口时不再开新窗口()
     {
-        // ★ 这是连环弹窗真正的拦路闸: 不管触发多少次、间隔多长,
-        //   只要那个地址的窗口还开着, 就不该再开第二个。
+        // 这是连环弹窗真正的拦路闸: 不管触发多少次、间隔多长,
+        // 只要那个地址的窗口还开着, 就不该再开第二个。
         var open = new List<(string Url, bool Closed)>
         {
             ("https://b23.tv/opened-once", false),
@@ -100,7 +99,7 @@ public class LinkLauncherTests
     [Fact]
     public void 窗口已关闭后不再算作开着()
     {
-        // ★ 不区分"已关闭"的话, 用户关掉窗口后再点同一个链接会永远打不开。
+        // 不区分"已关闭"的话, 关掉窗口后再点同一个链接会永远打不开。
         var closing = new List<(string Url, bool Closed)>
         {
             ("https://b23.tv/closed", true),

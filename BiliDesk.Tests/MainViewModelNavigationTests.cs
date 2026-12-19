@@ -4,8 +4,8 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// MainViewModel 接入页面历史后的前进 / 后退行为(2026-11-29 用户要求:
-/// 鼠标侧键包含前进 / 返回页面)。侧键最终调用这里的方法。
+/// MainViewModel 接入页面历史后的前进 / 后退行为(鼠标侧键包含前进 / 返回页面,
+/// 侧键最终调用这里的方法)。
 /// </summary>
 public class MainViewModelNavigationTests
 {

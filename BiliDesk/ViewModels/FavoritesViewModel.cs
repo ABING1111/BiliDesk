@@ -14,26 +14,21 @@ namespace BiliDesk.ViewModels;
 /// <summary>
 /// 收藏页 ViewModel。
 ///
-/// 这里**只有云端收藏**了: 本机收藏夹(本地 JSON)已按需求整体移除。
-/// 之前的"本机/云端"双模式看着像多一种保险, 实际上是两套互不相通的数据 ——
-/// 用户在播放页点"收藏"存进本地 JSON, 换台机器或者去网页端都看不到, 反而更像 bug。
-/// 现在统一以 B 站账号的收藏夹为准, 语义单一、跨端一致。
+/// 只保留云端收藏: 统一以 B 站账号的收藏夹为准, 语义单一、跨端一致。
+/// 本机收藏夹(本地 JSON)与云端是两套互不相通的数据, 本地收藏换台机器或在网页端都看不到, 已整体移除。
 ///
 /// 编辑模式(多选 + 批量移出 + 清空当前收藏夹)同样走云端接口, 不做本地假删。
 ///
-/// ★★★ 2026-11-19: 列表从"滚动到底追加"改成**页码分页**(与 UP 主主页投稿同一套,
-///   用户要求对齐)。一次只保留当前页(20 条), 底部页码栏负责翻页:
-///     · 总数取自收藏夹列表接口的 <c>media_count</c>(选中夹子时就已经有了);
-///     · 翻页后把列表滚回顶部;
-///     · 编辑模式的"全选"范围 = **当前页**(只显示一页, 跨页勾选没有意义)。
-///   好处不只是"能跳页": 卡片墙是零虚拟化 + 每张卡攥着解码后的封面, 一次只铺 20 张
-///   比滚了几百张之后的内存小得多。
+/// 列表采用页码分页(与 UP 主主页投稿同一套)。一次只保留当前页(20 条), 底部页码栏负责翻页:
+///   · 总数取自收藏夹列表接口的 <c>media_count</c>(选中夹子时就已经有了);
+///   · 翻页后把列表滚回顶部;
+///   · 编辑模式的"全选"范围 = 当前页(只显示一页, 跨页勾选没有意义)。
+/// 卡片墙零虚拟化且每张卡攥着解码后的封面, 一次只铺 20 张比滚了几百张之后的内存小得多。
 ///
-/// ★ 两个必须记住的接口坑(都实测过, 见 ApiClient.GetFavResourcesAsync 的注释):
-///   ① 请求**越界页**时接口仍然回 code=0, 但 medias 为 null 且 media_count 变成 0 ——
+/// 两个接口坑(见 ApiClient.GetFavResourcesAsync 的注释):
+///   ① 请求越界页时接口仍回 code=0, 但 medias 为 null 且 media_count 变成 0 ——
 ///      所以绝不能无条件拿响应里的 total 覆盖总数;
-///   ② 越界页在旧代码里会解析成"空列表且成功", 于是一路显示"这个收藏夹还是空的"。
-///      现在按"本页 0 条 + 总数 > 0 ⇒ 页码越界"自动回退一页。
+///   ② 越界页按"本页 0 条 + 总数 > 0 ⇒ 页码越界"自动回退一页, 否则会一直显示"这个收藏夹还是空的"。
 /// </summary>
 public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
 {
@@ -62,7 +57,7 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
     private bool _busy;
     private string _busyText = "";
 
-    // ------------------------------------------------------------ 「播放全部」(2026-12-06)
+    // ------------------------------------------------------------ 「播放全部」
 
     /// <summary>正在为「播放全部」拉取整个收藏夹(阶段覆盖在加载浮层上, 见 ShowLoadingOverlay)。</summary>
     private bool _preparingPlayAll;
@@ -70,7 +65,7 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
     /// <summary>「播放全部」准备进度文案(如"正在准备播放列表 3/18…")。</summary>
     private string _playAllProgress = "";
 
-    // ------------------------------------------------------------ 搜索(2026-11-20)
+    // ------------------------------------------------------------ 搜索
 
     /// <summary>搜索框文本(输入即触发 350ms 防抖, 然后走服务端 keyword 搜索)。</summary>
     private string _searchText = "";
@@ -113,8 +108,8 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
 
     /// <summary>
     /// 当前打开的收藏夹对象。
-    /// ★ 单独存一份而不是每次按 id 去 Folders 里找: 删除按钮要读 IsDefault,
-    ///   而重建列表的那一瞬 Folders 可能已经空了/换了对象, 按 id 找会得到 null。
+    /// 单独存一份而不是每次按 id 去 Folders 里找: 删除按钮要读 IsDefault,
+    /// 而重建列表的那一瞬 Folders 可能已经空了/换了对象, 按 id 找会得到 null。
     /// </summary>
     private FavFolder? _currentFolder;
 
@@ -168,29 +163,27 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
 
     /// <summary>
     /// 是否显示居中的大菊花。
-    /// ★ 除了"整页加载收藏夹列表", 还包括"切夹/首次进页 && 当前页还没上屏" ——
-    ///   否则换夹的那一小会儿卡片区是空的(页码栏已经画出来了, 列表却是白板),
-    ///   看起来像"这个夹是空的"。翻到第 N 页时**不算**(那时旧页还在, 页码栏有自己的小转圈)。
+    /// 除了"整页加载收藏夹列表", 还包括"切夹/首次进页 && 当前页还没上屏" ——
+    /// 否则换夹的那一小会儿卡片区是空的(页码栏已画出, 列表却是白板), 看起来像"这个夹是空的"。
+    /// 翻到第 N 页时不算(那时旧页还在, 页码栏有自己的小转圈)。
     /// </summary>
     public bool ShowLoadingOverlay => Loading || _preparingPlayAll || (IsPaging && Items.Count == 0);
 
     /// <summary>
-    /// 首屏骨架(2026-12-13): 用骨架卡墙代替居中转圈。
+    /// 首屏骨架: 用骨架卡墙代替居中转圈。
     ///
-    /// ★ 判据刻意**不含** _preparingPlayAll: 那个阶段列表里已经有内容了(「播放全部」是
-    ///   在已有收藏夹上拉全集), 那时该看到的是进度浮层压在真卡片上, 而不是把卡片换成灰块。
-    /// ★ IsPaging 也要算进来: 翻页时列表可能恰好是空的(刚切夹), 那时 ShowLoadingOverlay
-    ///   已经为真, 骨架必须同步出现, 否则又是"页码栏 + 白板"。
+    /// 判据刻意不含 _preparingPlayAll: 那个阶段列表里已经有内容了(「播放全部」是在已有收藏夹上拉全集),
+    /// 那时该看到的是进度浮层压在真卡片上, 而不是把卡片换成灰块。
+    /// IsPaging 也要算进来: 翻页时列表可能恰好是空的(刚切夹), 骨架必须同步出现, 否则又是"页码栏 + 白板"。
     /// </summary>
     public bool ShowSkeleton => SkeletonPolicy.ShouldShow(
         Loading || IsPaging || _preparingPlayAll, Items.Count);
 
     /// <summary>
-    /// 「准备播放全部」的进度浮层(2026-12-13)。
+    /// 「准备播放全部」的进度浮层。
     ///
-    /// ★ 为什么要从 <see cref="ShowLoadingOverlay"/> 里拆出来: 首屏加载已经改由骨架卡墙承担,
-    ///   原来的浮层如果继续绑 ShowLoadingOverlay, 就会和骨架**同时**出现(一层灰卡 + 一行字),
-    ///   看着像两个加载指示器打架。拆开后: 空列表 → 骨架; 有列表但正在拉全集 → 这行进度文案。
+    /// 从 <see cref="ShowLoadingOverlay"/> 里拆出来: 首屏加载由骨架卡墙承担,
+    /// 若继续绑 ShowLoadingOverlay 就会和骨架同时出现(一层灰卡 + 一行字)。拆开后: 空列表 → 骨架; 有列表但正在拉全集 → 这行进度文案。
     /// </summary>
     public bool ShowPreparingOverlay => _preparingPlayAll && Items.Count > 0;
 
@@ -234,7 +227,7 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
 
     /// <summary>
     /// 新建收藏夹进行中(弹窗开着 / 请求在飞)。
-    /// ★ 与 <see cref="Busy"/>(批量移出)分开: 建夹期间不该禁用翻页, 也不该让顶栏变成编辑态文案。
+    /// 与 <see cref="Busy"/>(批量移出)分开: 建夹期间不该禁用翻页, 也不该让顶栏变成编辑态文案。
     /// </summary>
     public bool CreatingFolder
     {
@@ -277,15 +270,13 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
 
     /// <summary>
     /// 账号下还没有任何收藏夹(空状态)。
-    /// 空状态面板据此显示「新建收藏夹」—— 之前这里只有一个「重试」,
-    /// 新用户点进收藏页除了重试没有别的路。
+    /// 空状态面板据此显示「新建收藏夹」—— 否则新用户点进收藏页除了重试没有别的路。
     /// </summary>
     public bool HasNoFolders => Folders.Count == 0;
 
     /// <summary>
     /// 空状态里的「新建收藏夹」是否该出现。
-    /// ★ 未登录时要藏起来: 建夹需要登录, 放一颗点了只会弹"需要先登录"的灰按钮,
-    ///   不如让页面专心显示"请先登录"。
+    /// 未登录时要藏起来: 建夹需要登录, 放一颗点了只会弹"需要先登录"的灰按钮, 不如让页面专心显示"请先登录"。
     /// </summary>
     public bool ShowEmptyCreateButton => HasNoFolders && Svc.Session.HasLogin;
 
@@ -298,8 +289,8 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
     public bool CanOperate => !Busy;
 
     /// <summary>
-    /// 全选按钮文案。★ 分页之后基数只有当前页, 文案必须跟着说清楚 ——
-    /// 否则用户会以为"全选"选的是整个收藏夹(实际只选这一页的 20 条)。
+    /// 全选按钮文案。分页之后基数只有当前页, 文案必须跟着说清楚 ——
+    /// 否则会被误认为"全选"选的是整个收藏夹(实际只选这一页的 20 条)。
     /// </summary>
     public override string SelectAllText => AllSelected ? "取消全选本页" : "全选本页";
 
@@ -330,8 +321,8 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
 
     /// <summary>
     /// 当前收藏夹的总条数(权威值来自接口的 media_count)。
-    /// ★ 名字别用 TotalCount: 基类 <see cref="VideoListSelectionViewModel.TotalCount"/> 是
-    ///   "当前可见项数"(全选的基数), 两者语义完全不同, 撞名会静默遮住基类成员。
+    /// 名字不用 TotalCount: 基类 <see cref="VideoListSelectionViewModel.TotalCount"/> 是
+    /// "当前可见项数"(全选的基数), 两者语义完全不同, 撞名会静默遮住基类成员。
     /// </summary>
     public int FolderTotalCount => _totalCount;
 
@@ -372,7 +363,7 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
     public ICommand PrevPageCommand { get; }
     public ICommand NextPageCommand { get; }
 
-    /// <summary>「播放全部」: 拉取整个当前收藏夹并连续播放(2026-12-06)</summary>
+    /// <summary>「播放全部」: 拉取整个当前收藏夹并连续播放</summary>
     public ICommand PlayAllCommand { get; }
 
     /// <summary>
@@ -415,7 +406,7 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
             })
         });
 
-        // 骨架屏(2026-12-13): 卡片列表增删都要重算 ShowSkeleton(见那边的说明)
+        // 骨架屏: 卡片列表增删都要重算 ShowSkeleton(见那边的说明)
         Items.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowSkeleton));
 
         ReloadCommand = new RelayCommand(() => _ = LoadAsync());
@@ -538,7 +529,7 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
             : Folders[0];
         PendingFolder = null;
 
-        // ★ 第一页没回来之前不收 Loading: 否则会先闪一下"空收藏夹"再出现卡片。
+        // 第一页没回来之前不收 Loading: 否则会先闪一下"空收藏夹"再出现卡片。
         await SelectFolderAsync(target);
         Loading = false;
 
@@ -553,13 +544,11 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
     // ------------------------------------------------------------ 新建收藏夹
 
     /// <summary>
-    /// 新建收藏夹(2026-11-19): 弹窗 → 接口 → 重拉列表 → 自动选中新夹。
+    /// 新建收藏夹: 弹窗 → 接口 → 重拉列表 → 自动选中新夹。
     ///
-    /// ★ 为什么建完还要重拉一次列表: <c>created/list-all</c> 带着封面/顺序/媒体数,
-    ///   比接口返回的那一颗更完整; 建夹是低频动作, 多一次请求换"列表一定是对的"很划算。
-    /// ★ 但如果列表接口还没把新夹带出来(服务端偶有延迟), 就把返回的那一颗补进去先上屏,
-    ///   并打上"脏"标记, 下次进页面再校准 —— 不能因为一次时序问题让用户以为没建成。
-    /// ★ 顺带把 Error 清掉: 用户可能正是在"账号下还没有创建收藏夹"的空状态里点的新建。
+    /// 建完重拉一次列表: <c>created/list-all</c> 带着封面/顺序/媒体数, 比接口返回的那一颗更完整; 建夹是低频动作, 多一次请求换"列表一定是对的"很划算。
+    /// 但如果列表接口还没把新夹带出来(服务端偶有延迟), 就把返回的那一颗补进去先上屏, 并打上"脏"标记, 下次进页面再校准 —— 不能因为一次时序问题让界面以为没建成。
+    /// 顺带把 Error 清掉: 可能正是在"账号下还没有创建收藏夹"的空状态里点的新建。
     /// </summary>
     private async Task CreateFolderAsync()
     {
@@ -607,10 +596,10 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
                          ?? folders.FirstOrDefault(f => string.Equals(f.Title, created.Title, StringComparison.Ordinal))
                          ?? folders[^1];
 
-            // ★ 重建集合而不是逐条 diff: 这是用户主动触发的低频操作, 重建简单且一定与
-            //   服务端一致; 高亮由下面的 SelectFolderAsync 重新推上去(它会清掉旧的 IsCurrent)。
-            //   chip 容器会重建一次 —— 只在"新建之后"发生, 不像删除那样频繁, 可以接受。
-            //   先清 Error 再动集合, 免得清空的这一拍让空状态面板闪一下。
+            // 重建集合而不是逐条 diff: 这是用户主动触发的低频操作, 重建简单且一定与服务端一致;
+            // 高亮由下面的 SelectFolderAsync 重新推上去(它会清掉旧的 IsCurrent)。
+            // chip 容器会重建一次 —— 只在"新建之后"发生, 不像删除那样频繁, 可以接受。
+            // 先清 Error 再动集合, 免得清空的这一拍让空状态面板闪一下。
             Error = "";
             Folders.Clear();
             foreach (var f in folders) Folders.Add(f);
@@ -626,11 +615,11 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
     // ------------------------------------------------------------ 删除收藏夹
 
     /// <summary>
-    /// 删除当前收藏夹(2026-11-19): 确认 → 接口 → 整页重载。
+    /// 删除当前收藏夹: 确认 → 接口 → 整页重载。
     ///
-    /// ★ 默认收藏夹在这里就拦下(按钮本来也是禁用的, 防的是快捷键/程序调用这条边角路)。
-    /// ★ 删除成功后必须重载而不是本地移除: 被删的正是当前夹, 分页/总数/当前选中都得换人;
-    ///   LoadAsync 会落到第一个夹(默认收藏夹), 语义正好。
+    /// 默认收藏夹在这里就拦下(按钮本来也是禁用的, 防的是快捷键/程序调用这条边角路)。
+    /// 删除成功后必须重载而不是本地移除: 被删的正是当前夹, 分页/总数/当前选中都得换人;
+    /// LoadAsync 会落到第一个夹(默认收藏夹), 语义正好。
     /// </summary>
     private async Task DeleteCurrentFolderAsync()
     {
@@ -654,8 +643,8 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
     /// <summary>
     /// 别处(播放器收藏勾选窗 / 「我的」页)新建或删除了收藏夹之后, 本页下次显示时补一次重拉。
     /// 版本号没变、也没有脏标记时直接返回 —— 不能每次切页都重拉, 那会让收藏页每次进来都闪一下。
-    /// ★ 重拉时用 PendingFolder 保留当前选中的夹: 用户只是去播放器建了个夹回来,
-    ///   不该被甩回第一个收藏夹。
+    /// 重拉时用 PendingFolder 保留当前选中的夹: 只是去播放器建了个夹回来,
+    /// 不该被甩回第一个收藏夹。
     /// </summary>
     public async Task RefreshFoldersIfStaleAsync()
     {
@@ -677,9 +666,9 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
         OnPropertyChanged(nameof(CanDeleteFolder));
         OnPropertyChanged(nameof(DeleteFolderToolTip));
 
-        // ★ 换夹时**保留搜索词**, 用它在新夹里重新搜一次(2026-11-20):
-        //   清掉输入框里的字会让人以为"搜索被取消", 而显示全量列表又与输入框里的词矛盾。
-        //   停掉尚在防抖中的那一跳, 直接以当前文本为准。
+        // 换夹时保留搜索词, 用它在新夹里重新搜一次:
+        // 清掉输入框里的字会让人以为"搜索被取消", 而显示全量列表又与输入框里的词矛盾。
+        // 停掉尚在防抖中的那一跳, 直接以当前文本为准。
         _searchDebounce.Stop();
         _activeKeyword = _searchText.Trim();
         OnPropertyChanged(nameof(HasSearch));
@@ -687,7 +676,7 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
 
         // chip 高亮跟着数据走: 用户点击时 RadioButton 自己会选上, 但"程序切夹"
         // (我的页点卡片 / PendingFolder)不经过点击, 高亮必须在这里同步,
-        // 否则就是"点了 A、视频是 A 的、高亮却停在 B"(2026-09-26 用户实测踩中)。
+        // 否则就是"点了 A、视频是 A 的、高亮却停在 B"。
         foreach (var f in Folders)
         {
             if (f.IsCurrent) f.IsCurrent = false;
@@ -701,8 +690,8 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
         ResetPaging();
         UpdateCount();
 
-        // ★ 权威总数在收藏夹列表里就有(media_count), 不必等内容回来才知道页数 ——
-        //   于是页码栏可以立刻按真实页数画出来, 而不是先猜一个再改。
+        // 权威总数在收藏夹列表里就有(media_count), 不必等内容回来才知道页数 ——
+        // 于是页码栏可以立刻按真实页数画出来, 而不是先猜一个再改。
         SetTotal(folder.MediaCount);
         RecalcPages(1);
 
@@ -713,15 +702,15 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
         ScrollToTopRequested?.Invoke();
     }
 
-    // ------------------------------------------------------------ 搜索(2026-11-20)
+    // ------------------------------------------------------------ 搜索
 
     /// <summary>
     /// 执行一次关键词搜索(整个收藏夹范围, 走服务端 keyword)。
     ///
-    /// ★ 不清空 Items: 保留上一批卡片直到新结果回来, 避免每次输入都闪一下整页大菊花;
-    ///   返回 0 条时由 <see cref="ShowNoMatch"/> 给一行轻提示。
-    /// ★ 页码 / 总数按**命中数**重算 —— 接口带 keyword 时 info.media_count 就是命中数
-    ///   (实测, 见 ApiClient.GetFavResourcesAsync), 所以分页栏不用特殊处理。
+    /// 不清空 Items: 保留上一批卡片直到新结果回来, 避免每次输入都闪一下整页大菊花;
+    /// 返回 0 条时由 <see cref="ShowNoMatch"/> 给一行轻提示。
+    /// 页码 / 总数按命中数重算 —— 接口带 keyword 时 info.media_count 就是命中数
+    /// (见 ApiClient.GetFavResourcesAsync), 所以分页栏不用特殊处理。
     /// </summary>
     private async Task ApplySearchAsync()
     {
@@ -762,17 +751,17 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
         OnPropertyChanged(nameof(ShowNoMatch));
     }
 
-    // ------------------------------------------------------------ 「播放全部」(2026-12-06)
+    // ------------------------------------------------------------ 「播放全部」
 
     /// <summary>
     /// 播放整个当前收藏夹: 先把夹内全部条目逐页拉齐, 再交给播放器按顺序连播。
     ///
-    /// ★ 收藏夹是**页码分页**的, 内存里只有当前页 20 条 —— 所以"播放全部"必须自己把
-    ///   各页拉一遍。用 <c>hasMore</c> + 返回条数 + 总页数 + 硬上限多重收口, 防接口异常时死循环。
-    /// ★ 准备期间用加载浮层显示进度(见 <see cref="ShowLoadingOverlay"/> / <see cref="LoadingOverlayText"/>),
-    ///   不让用户以为"点了没反应"; 加载浮层会盖住页面, 也顺带挡住准备途中的误操作。
-    /// ★ 用请求代次 <c>_loadGen</c> + 收藏夹 id 双重校验: 准备途中切夹/刷新/搜索则整轮放弃。
-    /// ★ 尊重全局屏蔽; 收藏夹搜索词不影响"播放全部"(按用户确认: 播整个当前收藏夹)。
+    /// 收藏夹是页码分页的, 内存里只有当前页 20 条 —— 所以"播放全部"必须自己把
+    /// 各页拉一遍。用 <c>hasMore</c> + 返回条数 + 总页数 + 硬上限多重收口, 防接口异常时死循环。
+    /// 准备期间用加载浮层显示进度(见 <see cref="ShowLoadingOverlay"/> / <see cref="LoadingOverlayText"/>),
+    /// 加载浮层会盖住页面, 也顺带挡住准备途中的误操作。
+    /// 用请求代次 <c>_loadGen</c> + 收藏夹 id 双重校验: 准备途中切夹/刷新/搜索则整轮放弃。
+    /// 尊重全局屏蔽; 收藏夹搜索词不影响"播放全部"(总是播整个当前收藏夹)。
     /// </summary>
     private async Task PlayAllAsync()
     {
@@ -793,9 +782,9 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
         Busy = true;
         try
         {
-            // ★ 用**收藏夹自身的总数**估算页数仅供进度显示, 不能拿它当停止条件 ——
-            //   MediaCount 若暂时偏小会截断队列。真正的停止条件是接口的 has_more / 空页,
-            //   外加 PlayAllMaxPages 硬上限防接口异常。
+            // 用收藏夹自身的总数估算页数仅供进度显示, 不能拿它当停止条件 ——
+            // MediaCount 若暂时偏小会截断队列。真正的停止条件是接口的 has_more / 空页,
+            // 外加 PlayAllMaxPages 硬上限防接口异常。
             var folderTotal = System.Math.Max(_currentFolder?.MediaCount ?? 0, 0);
             if (folderTotal <= 0) folderTotal = _totalCount;
             var approxPages = System.Math.Max(1,
@@ -835,8 +824,8 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
         }
         finally
         {
-            // ★ 无论本轮是否因切夹/刷新而作废, 都要收掉我们设的这两个状态:
-            //   否则 Busy 会一直立着(收藏页所有批量操作/F5 全被卡住), 加载浮层也收不掉。
+            // 无论本轮是否因切夹/刷新而作废, 都要收掉我们设的这两个状态:
+            // 否则 Busy 会一直立着(收藏页所有批量操作/F5 全被卡住), 加载浮层也收不掉。
             Busy = false;
             _preparingPlayAll = false;
             _playAllProgress = "";
@@ -887,8 +876,8 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
     /// <summary>
     /// 加载指定页并**替换**当前列表(不是追加 —— 这是"页码分页"与"无限滚动"的分界)。
     ///
-    /// ★ 用代次(_loadGen)丢弃过期响应: 用户快速点 1→2→3 时, 如果 1 的响应最后才回来,
-    ///   列表会被错误地盖回第 1 页的内容, 而页码栏显示的却是 3。
+    /// 用代次(_loadGen)丢弃过期响应: 快速点 1→2→3 时, 如果 1 的响应最后才回来,
+    /// 列表会被错误地盖回第 1 页的内容, 而页码栏显示的却是 3。
     /// </summary>
     /// <param name="allowFallback">
     /// 允许"本页 0 条 ⇒ 判定页码越界并回退一页"。只允许回退一次, 防止接口异常时无限递归。
@@ -916,10 +905,9 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
 
             if (!ok || items == null)
             {
-                // ★ 翻页失败**不要**用整页错误盖掉列表: 用户只想从第 46 页跳到 47 页,
-                //   一次请求失败就让他眼前一黑、连页码栏都没了(只能整页刷新回到第 1 页),
-                //   代价远大于收益。翻页失败改为 Toast 说明 + 保留原页内容 + 回滚高亮;
-                //   只有"第 1 页都拿不到"才走整页错误态(那时确实没有内容可显示)。
+                // 翻页失败不要用整页错误盖掉列表: 从第 46 页跳到 47 页时一次请求失败就让整页变黑、连页码栏都没了(只能整页刷新回到第 1 页),
+                // 代价远大于收益。翻页失败改为 Toast 说明 + 保留原页内容 + 回滚高亮;
+                // 只有"第 1 页都拿不到"才走整页错误态(那时确实没有内容可显示)。
                 if (page > 1)
                 {
                     Svc.Toast.Show($"第 {page} 页加载失败: {err ?? "未知错误"}");
@@ -929,9 +917,9 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
                 return false;
             }
 
-            // ★★ 越界页兜底(实测 pn 超过末页时: code=0 / medias=null / media_count=0):
-            //   "本页一条都没有, 但夹子里明明有内容" ⇒ 这个页码不存在。回退一页重取,
-            //   而不是给用户看一页空白 + 一句"这个收藏夹还是空的"。
+            // 越界页兜底(pn 超过末页时接口返回 code=0 / medias=null / media_count=0):
+            // "本页一条都没有, 但夹子里明明有内容" ⇒ 这个页码不存在。回退一页重取,
+            // 而不是显示一页空白 + 一句"这个收藏夹还是空的"。
             if (items.Count == 0 && _totalCount > 0 && page > 1 && allowFallback)
             {
                 var fallback = Math.Max(1, page - 1);
@@ -950,7 +938,7 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
             }
 
             CurrentPage = page;
-            // ★ 只有真有数据时才采纳总条数: 越界页会把 media_count 报成 0(见上)。
+            // 只有真有数据时才采纳总条数: 越界页会把 media_count 报成 0(见上)。
             if (total > 0) SetTotal(total);
             else if (items.Count == 0) SetTotal(0);   // 第 1 页就空: 夹子确实是空的
 
@@ -959,8 +947,8 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
             if (TotalPages <= 1 && hasMore) TotalPages = page + 1;
 
             RecalcPages(page);
-            // ★ 搜索无结果不是"收藏夹为空" —— 给空字符串, 由 ShowNoMatch 那个轻量提示接管,
-            //   不能把整页错误面板(带「重试」)盖上来。
+            // 搜索无结果不是"收藏夹为空" —— 给空字符串, 由 ShowNoMatch 那个轻量提示接管,
+            // 不能把整页错误面板(带「重试」)盖上来。
             Error = Items.Count == 0 ? (keyword.Length > 0 ? "" : "这个收藏夹还是空的") : "";
 
             if (page > 1 && raiseScrollToTop) ScrollToTopRequested?.Invoke();
@@ -989,8 +977,8 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
         if (TotalPages > 0 && page > TotalPages) return;
         if (page == CurrentPage) return;
 
-        // ★ 先把高亮移到目标页, 让用户**立刻**看到"点到了"(与 UP 主主页同一套处理)。
-        //   请求失败时再回滚。
+        // 先把高亮移到目标页, 让用户立刻看到"点到了"(与 UP 主主页同一套处理)。
+        // 请求失败时再回滚。
         var previous = CurrentPage;
         CurrentPage = page;
         RecalcPages(page);
@@ -1017,8 +1005,8 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
 
     /// <summary>
     /// 删除之后重取当前页。
-    /// ★ 为什么必须重取: 收藏夹是"按收藏时间倒序"的流, 删掉中间几条之后后面的内容会
-    ///   前移到当前页 —— 只在本页做本地移除会留下"空洞", 下一页的边界也对不上。
+    /// 为什么必须重取: 收藏夹是"按收藏时间倒序"的流, 删掉中间几条之后后面的内容会
+    /// 前移到当前页 —— 只在本页做本地移除会留下"空洞", 下一页的边界也对不上。
     /// </summary>
     private async Task RefreshCurrentPageAsync()
     {
@@ -1036,8 +1024,8 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
     {
         if (removed <= 0) return;
         var folder = Folders.FirstOrDefault(f => f.Id == _currentFolderId);
-        // ★ FavFolder.MediaCount 自己会通知 DisplayText 刷新, 这里**不要**去动 Folders 集合:
-        //   移除再插回来会重建 RadioButton 容器, 把收藏夹标签的选中高亮弄丢。
+        // FavFolder.MediaCount 自己会通知 DisplayText 刷新, 这里不要去动 Folders 集合:
+        // 移除再插回来会重建 RadioButton 容器, 把收藏夹标签的选中高亮弄丢。
         if (folder != null) folder.MediaCount = System.Math.Max(0, folder.MediaCount - removed);
     }
 
@@ -1081,8 +1069,8 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
         SetTotal(Math.Max(0, _totalCount - 1));
         RecalcPages(CurrentPage);
 
-        // ★ 本页被删空(只可能发生在末页只剩一条时): 退回上一页, 否则会停在一张空页上。
-        //   这里只在"真的空了"时补一次请求 —— 普通情况不做重取, 右键移出保持即时反馈。
+        // 本页被删空(只可能发生在末页只剩一条时): 退回上一页, 否则会停在一张空页上。
+        // 这里只在"真的空了"时补一次请求 —— 普通情况不做重取, 右键移出保持即时反馈。
         if (Items.Count == 0 && CurrentPage > 1) await RefreshCurrentPageAsync();
 
         Svc.Toast.Show("已移出收藏");
@@ -1173,8 +1161,8 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
         else if (removed == 0) Svc.Toast.Show("移出失败, 请稍后重试");
         else Svc.Toast.Show($"已移出 {removed} 个, {fail} 个失败");
 
-        // ★ 批量移出之后后面的内容会前移到本页, 必须重取当前页(见 RefreshCurrentPageAsync)。
-        //   本页被删空且不是第一页时会自动退回上一页。
+        // 批量移出之后后面的内容会前移到本页, 必须重取当前页(见 RefreshCurrentPageAsync)。
+        // 本页被删空且不是第一页时会自动退回上一页。
         if (removed > 0) await RefreshCurrentPageAsync();
 
         if (Items.Count == 0) IsEditMode = false;
@@ -1251,7 +1239,7 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
         ClearSearchQuietly();
 
         // 夹子被掏空 ⇒ 分页状态一起归零(否则页码栏还挂着一个不存在的页)
-        // ★ 用 _loadGen 让"清空途中还在飞的翻页请求"作废, 不然它回来会往空列表里灌内容。
+        // 用 _loadGen 让"清空途中还在飞的翻页请求"作废, 不然它回来会往空列表里灌内容。
         ResetPaging();
 
         if (stopped.Length > 0 && removed == 0)

@@ -54,7 +54,7 @@ public partial class ArticlePage : UserControl, IRefreshable
         // 点某条评论的「回复」→ 展开输入面板(与动态详情同一套接线)。
         Comments.ComposerRequested += OnComposerRequested;
 
-        // ★★★ 2026-12-12: 专栏的评论 oid **就是 articleId 本身**, 不必等正文接口回来。
+        // 专栏的评论 oid 就是 articleId 本身, 不必等正文接口回来。
         //   必须放在 Loaded 里(而不是构造函数里):
         //     · 构造函数里控件还没进可视树, 绑定集合的线程归属尚未稳定;
         //     · 而只在"正文加载完成"后设, 正文慢/被限流时评论区就永远空着。
@@ -99,8 +99,8 @@ public partial class ArticlePage : UserControl, IRefreshable
     /// <summary>
     /// 点赞/收藏的"点亮态"由代码写控件(与播放器 ApplyActionVisual 同一套):
     /// 图标与数字一起变色, 按钮 Tag="on" 驱动常驻浅底。
-    /// ★ 不走 XAML 触发器: 取消后鼠标仍停在按钮上时, 触发器会当场把颜色又点亮一次
-    ///   (播放器设计稿 v3 踩过的坑), 这里保持同一套时序控制。
+    /// 不走 XAML 触发器: 取消后鼠标仍停在按钮上时, 触发器会当场把颜色又点亮一次,
+    ///   这里保持同一套时序控制。
     /// </summary>
     private void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
@@ -133,7 +133,7 @@ public partial class ArticlePage : UserControl, IRefreshable
 
     /// <summary>
     /// 图标"弹一下"(1 → 1.3 → 1, 420ms)。
-    /// ★ 每次新建 ScaleTransform: 样式里的 Freezable 会被 WPF 冻结, 对冻结对象 BeginAnimation 直接抛。
+    /// 每次新建 ScaleTransform: 样式里的 Freezable 会被 WPF 冻结, 对冻结对象 BeginAnimation 直接抛。
     /// </summary>
     private static void PopIcon(Grid? iconBox)
     {
@@ -181,9 +181,9 @@ public partial class ArticlePage : UserControl, IRefreshable
 
     // ------------------------------------------------------------ 评论输入(FAB + 浮出面板)
     //
-    // ★ 与 DynamicDetailView 的 ComposerLayer 同一套做法(用户要求"参考现有评论区的做法"):
+    // 与 DynamicDetailView 的 ComposerLayer 同一套做法:
     //   常态只有一颗 FAB, 点开从底部浮出面板、图标换成「收起」, 再点收起。
-    //   ★ 为什么不复用 DynamicDetailView 那份代码: 那是 UserControl 的私有成员,
+    //   为什么不复用 DynamicDetailView 那份代码: 那是 UserControl 的私有成员,
     //     而这里要的是"同一套观感", 不是同一份实例 —— 复制这十几行比抽公共基类更轻。
 
     /// <summary>输入面板是否展开。</summary>
@@ -269,7 +269,7 @@ public partial class ArticlePage : UserControl, IRefreshable
         }
         await Comments.PostAsync();
         // 发布成功: 收起面板, 让用户直接看到刚发出去的那条。
-        // ★ 失败时保持展开 —— 输入的内容还在, 用户可以直接改或重试。
+        // 失败时保持展开 —— 输入的内容还在, 用户可以直接改或重试。
         if (string.IsNullOrWhiteSpace(CommentDraft.Text)) CloseComposer();
     }
 

@@ -32,9 +32,9 @@ public const string AppVersion = "2.0.3";
     public static bool IsExiting { get; set; }
 
     /// <summary>
-    /// 当前进程是否由 BiliDesk 自己启动(而不是探针/测试工程在进程内引用)。
+    /// 当前进程是否由 BiliDesk 自己启动(而不是外部测试宿主在进程内引用)。
     ///
-    /// 探针会在自己的 EXE 里 `new App()` 复用 App.xaml 资源; 此时入口程序集是探针,
+    /// 外部宿主会在自己的 EXE 里 `new App()` 复用 App.xaml 资源; 此时入口程序集不是 BiliDesk,
     /// WPF 会把 pack URI(包括相对路径的主题字典)按入口程序集解析, 找不到 BiliDesk 里的资源。
     /// 这类宿主也不该跑完整启动流程 —— 否则会抢单实例、建主窗口/托盘、起后台轮询。
     /// </summary>
@@ -43,7 +43,7 @@ public const string AppVersion = "2.0.3";
         get
         {
             var entry = Assembly.GetEntryAssembly();
-            // entry 为 null 的宿主(极少数非托管宿主)按正常启动处理, 不要误判成探针
+            // entry 为 null 的宿主(极少数非托管宿主)按正常启动处理, 不要误判成外部宿主
             return entry is null || ReferenceEquals(entry, typeof(App).Assembly);
         }
     }
@@ -52,11 +52,10 @@ public const string AppVersion = "2.0.3";
     {
         base.OnStartup(e);
 
-        // ★★★ 全局异常兜底必须放在**最前面**。
-        //   2026-11-07 修: 原来它注册在 Svc.Settings.Load()/Session.Load()/VlcCore.Prewarm()
-        //   之后 —— 初始化阶段的任何异常(配置文件被手改坏、LibVLC 原生库加载失败、
-        //   数据目录不可写)会直接闪退, 且 errors.txt 里一个字都不会有, 用户与作者都拿不到线索。
-        //   处理器自身只引用 AppPaths/App.ReportError, 不依赖任何服务, 前移无副作用。
+        // 全局异常兜底必须放在最前面。
+        // 若注册在 Svc.Settings.Load()/Session.Load()/VlcCore.Prewarm() 之后, 初始化阶段的任何异常
+        // (配置文件被手改坏、LibVLC 原生库加载失败、数据目录不可写)会直接闪退, 且 errors.txt 里一个字都不会有。
+        // 处理器自身只引用 AppPaths/App.ReportError, 不依赖任何服务, 前置无副作用。
         DispatcherUnhandledException += (_, args) =>
         {
             ReportError(args.Exception);
@@ -68,8 +67,7 @@ public const string AppVersion = "2.0.3";
             if (fatal) return;
             // 弹框节流: 初始化竞态或坏接口可能让这个处理器几秒内被触发十几次,
             // 连环弹框会把用户锁死在"点掉-又弹"里, 看不到任何可操作的东西。
-            // ★ 2026-11-17: 探针/测试宿主只写日志, 不弹模态框 —— 否则 agent 每跑一次
-            //   任务都会被这个框卡住(探针的异常栈已经完整落在 errors.txt 里)。
+            // 外部测试宿主只写日志, 不弹模态框 —— 否则会被这个框卡住(异常栈已完整落在 errors.txt 里)。
             if (IsRealAppHost && CanShowErrorDialog())
                 MessageBox.Show(
                     "程序遇到一个错误, 已记录到\n" + AppPaths.LogFile + "\n\n" + args.Exception.Message,
@@ -81,26 +79,23 @@ public const string AppVersion = "2.0.3";
             if (args.ExceptionObject is Exception ex) ReportError(ex);
         };
 
-        // 悬停提示默认要等 1000ms(系统 MouseHoverTime), 用户要求"出现得快一点"(2026-11-27)。
+        // 悬停提示默认要等 1000ms(系统 MouseHoverTime), 这里调短一些。
         // 放在建窗口之前: 全局默认值一改, 之后创建的每一个 ToolTip 都按新延时走。
         ToolTipTiming.Apply();
 
-        // ★★★ 探针/测试宿主: 只提供 App.xaml 资源, 不跑真实启动流程。
-        //   2026-11-17 修"agent 一执行任务就弹『找不到资源 assets/app.png』":
-        //   探针在自己的 EXE 里 new App(), 入口程序集不是 BiliDesk —— 上面的兜底只记日志,
-        //   这里直接返回, 避免创建 MainWindow/托盘、抢单实例、起后台轮询。
-        //   需要的服务由探针自己初始化(见 .probes/*/Program.cs)。
+        // 外部测试宿主: 只提供 App.xaml 资源, 不跑真实启动流程。
+        // 入口程序集不是 BiliDesk, 直接返回, 避免创建 MainWindow/托盘、抢单实例、起后台轮询, 也避免弹"找不到资源 assets/app.png"。
+        // 需要的服务由宿主自己初始化。
         if (!IsRealAppHost)
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
             return;
         }
 
-        // ★★★ 单实例闸门必须放在**最前面**, 在初始化任何服务之前。
-        //   为什么: 第二个实例一旦跑起来, 它会 Load 同一份 session.json/settings.json,
-        //   再 Save 回去就会覆盖第一个进程刚写的状态(登录态/设置互相打架), 还会多占一份
-        //   LibVLC 原生库。所以"不是第一个"时要把整个启动流程掐掉。
-        //   把已在跑的实例叫到前台这件事由 SingleInstance 自己通过管道转达(见该文件)。
+        // 单实例闸门必须放在最前面, 在初始化任何服务之前。
+        // 第二个实例一旦跑起来, 会 Load 同一份 session.json/settings.json 再 Save 回去, 覆盖第一个进程刚写的状态
+        // (登录态/设置互相打架), 还会多占一份 LibVLC 原生库。所以"不是第一个"时要把整个启动流程掐掉。
+        // 把已在跑的实例叫到前台这件事由 SingleInstance 自己通过管道转达(见该文件)。
         if (!SingleInstance.Acquire())
         {
             // 不建任何窗口, 直接退出。用 Shutdown() 而不是 Environment.Exit():
@@ -121,11 +116,11 @@ public const string AppVersion = "2.0.3";
         // 列表屏蔽条件存在 settings.json 里, 必须在 Load 之后同步一次。
         // (FilterService 构造时也读, 这行是兜住"更早被 XAML 的 x:Static 提前实例化"的顺序意外)
         FilterService.Instance.Reload();
-        // ★ 崩溃转储: 按设置登记/移除 LocalDumps 与转储目录。
-        //   createdump 只在**进程启动前**认环境变量(见 CrashDumpService), 所以如果设置开着、
-        //   而本进程不是带 DOTNET_Dbg* 启动的, 这里带环境变量重启自己一次 ——
-        //   否则 WPF Invariant.FailFast / 原生崩溃一个转储都不会留下。
-        //   放在单实例闸门之后、建窗口之前: 只有第一个实例重启, 用户看不到窗口闪动。
+        // 崩溃转储: 按设置登记/移除 LocalDumps 与转储目录。
+        // createdump 只在进程启动前认环境变量(见 CrashDumpService), 所以如果设置开着、
+        // 而本进程不是带 DOTNET_Dbg* 启动的, 这里带环境变量重启自己一次 ——
+        // 否则 WPF Invariant.FailFast / 原生崩溃一个转储都不会留下。
+        // 放在单实例闸门之后、建窗口之前: 只有第一个实例重启, 看不到窗口闪动。
         Svc.Settings.ApplyCrashDumpSetting();
         if (Svc.Settings.CrashDumpEnabled
             && CrashDumpService.TryRelaunchForCrashDump(CrashDumpService.DefaultDumpDirectory))
@@ -143,37 +138,29 @@ public const string AppVersion = "2.0.3";
         // 本机收藏夹(favorites.json)已整体移除: 收藏统一走 B 站账号的云端收藏夹。
         // 旧文件不再读取, 也不主动删除 —— 万一用户日后需要, 数据还在原处。
 
-        // 后台预热 LibVLC 原生库。
-        // ★★★ 2026-11-09: 不再在启动时预热(会让"只看列表"的用户白付约 28MB 常驻内存)。
-        //   改为第一次悬停视频卡片时预热(见 VlcCore.PrewarmOnDemand 的说明) ——
-        //   "悬停→点击"通常有几百毫秒, 足够把插件扫描跑完; 真没跑完也只是首次打开稍慢。
-        //   (VlcCore 仍是进程级单例, 避免播放器反复开关导致的原生崩溃。)
+        // 不在启动时预热 LibVLC 原生库(会让"只看列表"的用户白付约 28MB 常驻内存),
+        // 改为第一次悬停视频卡片时预热(见 VlcCore.PrewarmOnDemand 的说明) ——
+        // "悬停→点击"通常有几百毫秒, 足够把插件扫描跑完; 真没跑完也只是首次打开稍慢。
+        // (VlcCore 仍是进程级单例, 避免播放器反复开关导致的原生崩溃。)
 
         // 全局中键自动滚动(浏览器同款): 注册 ScrollViewer 类处理器, 一次装好全应用生效
         MiddleClickAutoscroll.Install();
 
-        // 全局滚轮: "按设置的距离 + 弹簧物理滑过去" —— 引擎原生是逐格瞬移,
-        // 观感一顿一顿的(2026-11-07 用户要求改成有滑动的曲线)。
+        // 全局滚轮: "按设置的距离 + 弹簧物理滑过去" —— 引擎原生是逐格瞬移, 观感一顿一顿的。
         WheelScroll.Install();
 
-        // ★★★ UI 线程冻结看门狗(2026-11-28 新增)。
-        //   用户报"窗口冻住 → 进程消失", 而冻结中的 UI 线程跑不了任何异常处理器,
-        //   .NET 的兜底也在那个线程上 ⇒ errors.txt 里一个字都没有。
-        //   这个看门狗从**后台线程**去问 UI 线程"在吗", 累计等不到回复就认定冻结,
-        //   并当场把"当时卡在哪"(靠 DiagnosticsState 的操作标记)写进日志。
-        //   ★ 必须放在 Dispatcher 已就绪之后(构造时要用 Dispatcher), 也必须在
-        //   单实例闸门之后 —— 第二个实例不该再起一个看门狗。
+        // UI 线程冻结看门狗: 冻结中的 UI 线程跑不了任何异常处理器, .NET 的兜底也在那个线程上,
+        // 进程消失后 errors.txt 里一个字都没有。看门狗从后台线程去问 UI 线程"在吗", 累计等不到回复就认定冻结,
+        // 并把"当时卡在哪"(靠 DiagnosticsState 的操作标记)写进日志。
+        // 必须放在 Dispatcher 已就绪之后(构造时要用 Dispatcher), 也必须在单实例闸门之后。
         Svc.FreezeWatchdog = new UiFreezeWatchdog(Dispatcher);
         Svc.FreezeWatchdog.Start();
         DiagnosticsState.Note("程序启动, 版本 " + AppVersion);
 
-        // ★★★ UI 延迟常驻监控(2026-12-05 新增)。
-        //   看门狗只抓 >5s 的灾难级冻结; 而用户平时抱怨的"卡"多半是几十毫秒的持续占用,
-        //   那些永远到不了看门狗的阈值 ⇒ 手里没有任何"平时到底多顺"的基线。
-        //   这里按 250ms 采样一次"期望触发 vs 实际触发"的差值, 每分钟汇总 p50/p95/max
-        //   写进诊断状态(不占事件流水, 只有明显变差才追加一条)。
-        //   ★ 必须放在 Dispatcher 就绪之后(构造时要用它), 也必须在单实例闸门之后。
-        //   ★ 设 BILIDESK_NO_UI_LATENCY=1 可完全关闭(与其它诊断开关同风格)。
+        // UI 延迟常驻监控: 看门狗只抓 >5s 的灾难级冻结, 而日常"卡"多半是几十毫秒的持续占用,
+        // 永远到不了看门狗阈值。这里按 250ms 采样一次"期望触发 vs 实际触发"的差值, 每分钟汇总 p50/p95/max
+        // 写进诊断状态(不占事件流水, 只有明显变差才追加一条)。
+        // 必须放在 Dispatcher 就绪之后(构造时要用它), 也必须在单实例闸门之后; 设 BILIDESK_NO_UI_LATENCY=1 可完全关闭。
         Svc.UiLatency = new UiLatencyMonitor(Dispatcher);
         Svc.UiLatency.Start();
 
@@ -186,16 +173,15 @@ public const string AppVersion = "2.0.3";
         // 存活期间有效。正常关窗会删; 这里兜底上次崩溃/强杀留下的目录。同样丢线程池。
         _ = System.Threading.Tasks.Task.Run(PlaybackCacheService.Instance.PruneStale);
 
-        // 下载队列(2026-12-13): 上次退出时还在"下载中"的任务降级为"暂停", 等用户显式继续。
-        // ★ 必须在任何下载入口可用之前跑完(它是同步的且很快), 否则界面会先看到
-        //   一个"正在下载"但其实早已中断的条目。丢线程池会让缓存页闪一下旧状态。
+        // 下载队列: 上次退出时还在"下载中"的任务降级为"暂停", 等用户显式继续。
+        // 必须在任何下载入口可用之前跑完(它是同步的且很快), 否则界面会先看到一个"正在下载"但其实早已中断的条目。
+        // 丢线程池会让缓存页闪一下旧状态。
         DownloadQueueStore.Instance.ResetInterrupted();
 
         // 封面图磁盘缓存(imgcache)的自动清理。
-        // ★ 必须放在启动时做一次: 用户关了程序之后, 上一次会话里攒下的冷门封面
-        //   没有机会再被"按下载量触发"的清理碰到 —— 而实测重度使用两天就能堆到 759MB。
-        //   放线程池、不 await: 几千个文件的枚举不能挡启动。
-        // ★ 运行期间还有一道"攒够 200 次新下载 + 间隔 30 分钟"的清理, 见 CoverLoader.NotifyCacheWritten。
+        // 必须在启动时做一次: 关掉程序之后, 上一次会话里攒下的冷门封面没有机会再被"按下载量触发"的清理碰到。
+        // 放线程池、不 await: 几千个文件的枚举不能挡启动。
+        // 运行期间还有一道"攒够 200 次新下载 + 间隔 30 分钟"的清理, 见 CoverLoader.NotifyCacheWritten。
         _ = System.Threading.Tasks.Task.Run(CoverLoader.PruneDiskCache);
 
         var main = new MainWindow();
@@ -209,15 +195,11 @@ public const string AppVersion = "2.0.3";
         // 系统托盘: 双击回主界面, 右键可退出(失败只记日志, 不影响启动)
         TrayService.Instance.Initialize();
 
-        // ★★★ 首次启动 / 版本更新的设置向导(2026-12-13)。
-        //   ★ 必须在 main.Show() **之后**: App.xaml 是 ShutdownMode=OnMainWindowClose,
-        //     WPF 会把"第一个创建的窗口"认成 Application.MainWindow —— 向导若先于主窗口弹出,
-        //     用户一关它进程就直接退出(当年免责声明窗口踩过这个坑, 当时的绕行是改
-        //     ShutdownMode=OnExplicitShutdown, 那段代码已随免责声明一起删除)。
-        //   ★ 用 Show() 而不是 ShowDialog(): 向导是可跳过的引导, 不该把主界面锁死;
-        //     模态会挡住托盘/更新检查等已有流程。非模态期间主窗口照常可用(改完的设置立刻反映过去)。
-        //   ★ Owner = main 不能省: 少了它向导会跑到屏幕中央、主窗口最小化时它不跟着收,
-        //     关闭主窗口后它还挂在屏幕上(托盘里点退出时, 这个窗口会阻止进程退出)。
+        // 首次启动 / 版本更新的设置向导。
+        // 必须在 main.Show() 之后: App.xaml 是 ShutdownMode=OnMainWindowClose, WPF 会把"第一个创建的窗口"认成 Application.MainWindow ——
+        // 向导若先于主窗口弹出, 一关它进程就直接退出。
+        // 用 Show() 而不是 ShowDialog(): 向导是可跳过的引导, 不该把主界面锁死, 模态会挡住托盘/更新检查等已有流程。
+        // Owner = main 不能省: 少了它向导会跑到屏幕中央、主窗口最小化时它不跟着收, 关闭主窗口后它还挂在屏幕上(托盘里点退出时, 这个窗口会阻止进程退出)。
         if (Svc.Settings.NeedsOnboarding)
         {
             new Views.Windows.OnboardingWindow()
@@ -230,15 +212,11 @@ public const string AppVersion = "2.0.3";
         // 启动后立刻拉一次, 之后每 60 秒一次; 导航栏红点与动态页左栏共用这份状态。
         DynamicNotifyService.Instance.Start();
 
-        // ★ 补齐写操作风控 Cookie(2026-11-12 修"换了扫码登录之后点赞报风控"):
-        //   用户的 session.json 是上一版登录流程写的, 里面没有 b_nut/sid 这几项,
-        //   而它们在 WebView2 的 Profile 里本来就躺着。启动后读一次即可, 用户无感 ——
-        //   否则就得让用户"退出登录再登一次"才能用上点赞, 对这个修复来说太贵。
-        //   后台做、不 await: WebView2 初始化要几百毫秒, 不能挡启动。
-        // ★ 写操作风控预热(2026-10-12 用户报"冷门视频点赞报 -352 风控依然存在"):
-        //   把设备指纹激活(buvid ExClimbWuzhi)提前到启动时做, 而不是等用户第一次点赞。
-        //   否则用户点下点赞的那一刻要多等一次网络往返, 体感就是"点了没反应"。
-        //   只读的静默请求, 失败无副作用。
+        // 补齐写操作风控 Cookie: session.json 可能缺少 b_nut/sid 这几项(扫码登录后点赞会报风控),
+        // 而它们在 WebView2 的 Profile 里本来就躺着。启动后读一次即可, 无需重新登录。
+        // 后台做、不 await: WebView2 初始化要几百毫秒, 不能挡启动。
+        // 写操作风控预热: 把设备指纹激活(buvid ExClimbWuzhi)提前到启动时做, 而不是等第一次点赞,
+        // 否则点下点赞的那一刻要多等一次网络往返, 体感就是"点了没反应"。只读的静默请求, 失败无副作用。
         _ = System.Threading.Tasks.Task.Run(async () =>
         {
             await System.Threading.Tasks.Task.Delay(1500);
@@ -247,9 +225,9 @@ public const string AppVersion = "2.0.3";
 
         BackfillRiskCookiesAsync();
 
-        // ★ 用户**又双击了一次 exe**: 已经在跑的这个实例收到管道通知, 把主窗口叫到前台。
-        //   只挡"不双开"而不做这件事, 用户看到的是"双击图标毫无反应", 会以为程序坏了。
-        //   ShowRequested 在后台线程触发, 这里派发回 UI 线程再碰窗口。
+        // 再次双击 exe 时: 已经在跑的这个实例收到管道通知, 把主窗口叫到前台。
+        // 只挡"不双开"而不做这件事, 双击图标会毫无反应, 像程序坏了。
+        // ShowRequested 在后台线程触发, 这里派发回 UI 线程再碰窗口。
         SingleInstance.ShowRequested += () =>
             Dispatcher.BeginInvoke(new Action(() =>
             {
@@ -281,9 +259,8 @@ public const string AppVersion = "2.0.3";
     /// <summary>
     /// 从 WebView2 的 Profile 补齐写操作风控 Cookie(见 <see cref="SessionManager.BackfillRiskCookies"/> 的说明)。
     ///
-    /// ★ 用**临时**隐藏的 WebView2(2026-11-07 P4), 不碰用户正在看的那个 —— 初始化一个 WebView2
-    ///   要几百毫秒, 不能在启动路径上同步等它, 更不能抢正在显示的控件。
-    /// ★ 全程静默: 这只是"锦上添花"的补齐, 失败/取不到都只是维持原状(旧行为), 不该打扰用户。
+    /// 用临时隐藏的 WebView2, 不碰正在显示的那个 —— 初始化一个 WebView2 要几百毫秒, 不能在启动路径上同步等它。
+    /// 全程静默: 这只是"锦上添花"的补齐, 失败/取不到都只是维持原状, 不该打扰用户。
     /// </summary>
     private static async void BackfillRiskCookiesAsync()
     {
@@ -291,10 +268,10 @@ public const string AppVersion = "2.0.3";
         {
             if (!Svc.Session.HasLogin) return;
 
-            // ★★ 设备指纹(buvid3/buvid4)优先补齐, 且**不依赖 WebView2**(2026-10-12 16:33 实测):
-            //   用户重新扫码登录后 session.json 里 buvid3/buvid4/b_nut 全是空的, 点赞照旧报风控。
-            //   这三个值 SPI 接口就能领到, 没必要等 WebView2 起不来就整体放弃。
-            //   (登录窗口里也补了一次, 但那里是 fire-and-forget 被 Close() 掐断过 —— 双保险。)
+            // 设备指纹(buvid3/buvid4)优先补齐, 且不依赖 WebView2:
+            // 重新扫码登录后 session.json 里 buvid3/buvid4/b_nut 可能全是空的, 点赞照旧报风控。
+            // 这三个值 SPI 接口就能领到, 没必要因 WebView2 起不来就整体放弃。
+            // (登录窗口里也补了一次, 但那里是 fire-and-forget, 会被 Close() 掐断 —— 双保险。)
             if (string.IsNullOrEmpty(Svc.Session.Current.Buvid3) ||
                 string.IsNullOrEmpty(Svc.Session.Current.Buvid4))
             {
@@ -303,10 +280,9 @@ public const string AppVersion = "2.0.3";
 
             if (Svc.Session.HasRiskCookies) return;
 
-            // ★ 用**临时**隐藏 WebView2(2026-11-07 P4): 以前是主窗口里常驻一个 1×1 的控件,
-            //   初始化过之后那组 Chromium 进程会一直挂到进程退出 —— 登录用户即便从不打开
-            //   内嵌网页, 也要常年付这 80~150MB。现在只在补齐这一下用一次, 用完立刻 Dispose。
-            //   (详见 WebView2Service.CreateHiddenAsync 的说明。)
+            // 用临时隐藏 WebView2: 若主窗口常驻一个 1×1 的控件, 初始化过之后那组 Chromium 进程会一直挂到进程退出 ——
+            // 登录用户即便从不打开内嵌网页, 也要常年付这 80~150MB。这里只在补齐这一下用一次, 用完立刻 Dispose。
+            // (详见 WebView2Service.CreateHiddenAsync 的说明。)
             var ok = false;
             try
             {
@@ -322,8 +298,7 @@ public const string AppVersion = "2.0.3";
                 // 临时控件建不起来(WebView2 运行时装不上/被策略禁用): 下面还有兜底
             }
 
-            // ★ WebView2 拿不到也要把 b_nut 补上: 它是登录时刻时间戳, 不依赖浏览器
-            //   (2026-10-12: 原来这条路上是 return, 于是"WebView2 起不来"就等于"永远不补 b_nut")
+            // WebView2 拿不到也要把 b_nut 补上: 它是登录时刻时间戳, 不依赖浏览器
             if (!ok) Svc.Session.BackfillRiskCookies(new Dictionary<string, string>());
         }
         catch
@@ -341,8 +316,8 @@ public const string AppVersion = "2.0.3";
             {
                 // 上限保护: errors.txt 只保留最近的错误(发布后没有任何清理它的途径,
                 // 无限追加会在装了几年后变成几十 MB 的"古董日志", 反而没人看)。
-                // ★ 2026-11-07 改为轮转而不是整份删除: 旧版超 1MB 直接 f.Delete(),
-                //   正要排查的问题现场说没就没; 挪成 errors.txt.old, 现场永远保留最近两份。
+                // 轮转而不是整份删除: 超 1MB 直接 f.Delete() 会让正要排查的问题现场说没就没;
+                // 挪成 errors.txt.old, 永远保留最近两份。
                 var f = new FileInfo(AppPaths.LogFile);
                 if (f.Exists && f.Length > 1024 * 1024)
                 {
@@ -351,9 +326,9 @@ public const string AppVersion = "2.0.3";
                     catch { try { f.Delete(); } catch { /* 挪不掉也删不掉, 追加继续 */ } }
                 }
 
-                // ★ 带调用栈: SessionManager 这类"守卫主动上报"的合成异常没有原始堆栈,
-                //   不补栈的话日志里只有一句话, 定位不到是哪条调用路径触发的。
-                // ★ ex 本身有堆栈时原样输出(ToString 已含), 只给"干净"的合成异常补。
+                // 带调用栈: SessionManager 这类"守卫主动上报"的合成异常没有原始堆栈,
+                // 不补栈的话日志里只有一句话, 定位不到是哪条调用路径触发的。
+                // ex 本身有堆栈时原样输出(ToString 已含), 只给"干净"的合成异常补。
                 var hasStack = !string.IsNullOrEmpty(ex.StackTrace);
                 var body = hasStack ? ex.ToString() : ex + Environment.NewLine + Environment.NewLine +
                     new System.Diagnostics.StackTrace(1);
@@ -371,9 +346,9 @@ public const string AppVersion = "2.0.3";
     private static readonly object LogGate = new();
 
     /// <summary>
-    /// 记一条**非异常**的诊断信息(2026-11-20, issue #98: 视频输出模块 / NVIDIA overlay 是否注入)。
-    /// ★ 只在排查开关(如 BILIDESK_VLC_DEBUG=1)下调用, 普通运行不写;
-    ///   因此不做单独的轮转 —— 它会追加到与错误日志同一个文件, 轮转由 <see cref="ReportError"/> 负责。
+    /// 记一条非异常的诊断信息(issue #98: 视频输出模块 / NVIDIA overlay 是否注入)。
+    /// 只在排查开关(如 BILIDESK_VLC_DEBUG=1)下调用, 普通运行不写;
+    /// 因此不做单独的轮转 —— 它会追加到与错误日志同一个文件, 轮转由 <see cref="ReportError"/> 负责。
     /// </summary>
     public static void ReportNote(string note)
     {
@@ -410,9 +385,8 @@ public const string AppVersion = "2.0.3";
     {
         IsExiting = true;
         DynamicNotifyService.Instance.Stop();
-        // ★ 2026-12-05: 这两份落盘已改成"后台合并写"(见 AsyncFileWriter), 退出前必须
-        //   同步排空在途写 —— 否则"最后一次写完就退出"会丢掉那一笔。
-        //   顺序放在 Stop 之后: Stop 不会再产生新的写入。
+        // 这两份落盘是"后台合并写"(见 AsyncFileWriter), 退出前必须同步排空在途写 ——
+        // 否则"最后一次写完就退出"会丢掉那一笔。顺序放在 Stop 之后: Stop 不会再产生新的写入。
         DynamicNotifyService.FlushPendingSaves();
         // 播放进度: 退出前把内存里的最后一次位置落盘(播放器关窗时通常已经写过, 这里是兜底)。
         Svc.PlaybackProgress.Flush();

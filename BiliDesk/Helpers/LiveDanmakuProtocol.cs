@@ -10,12 +10,11 @@ using BiliDesk.Models;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// B 站直播弹幕 WebSocket 协议(2026-11-13 新增): 组包 / 拆包 / 解压 / 业务消息解析。
+/// B 站直播弹幕 WebSocket 协议: 组包 / 拆包 / 解压 / 业务消息解析。
 ///
-/// ★ 为什么整块抽成纯函数(不放进 Service):
-///   这套协议最容易出错的地方全在**字节层** —— 大端包头、嵌套压缩包、cmd 带后缀。
-///   把它和网络、重连、UI 混在一起时, 出问题只能"进直播间碰运气";
-///   抽成纯逻辑后, 单元测试可以直接喂构造好的字节流断言, 不需要真的连 B 站。
+/// 为什么整块抽成纯函数(不放进 Service):
+/// 这套协议最容易出错的地方全在字节层 —— 大端包头、嵌套压缩包、cmd 带后缀。
+/// 抽成纯逻辑后, 单元测试可以直接喂构造好的字节流断言, 不需要真的连 B 站。
 ///
 /// 包结构(全部大端):
 ///   偏移 0  4B 包总长(含 16B 头)
@@ -80,7 +79,7 @@ public static class LiveDanmakuProtocol
     }
 
     /// <summary>
-    /// 鉴权包。★ protover 必须与下面一致(3 = brotli):
+    /// 鉴权包。protover 必须与下面一致(3 = brotli):
     ///   它决定服务端之后用什么协议推业务包 —— 两边对不上就只能解出乱码。
     /// </summary>
     public static byte[] BuildAuthPacket(long roomId, long uid, string token, string buvid)
@@ -179,10 +178,10 @@ public static class LiveDanmakuProtocol
     /// <summary>
     /// 从一条业务 JSON 里解析普通聊天弹幕。
     ///
-    /// ★ 只认 DANMU_MSG —— 礼物/醒目留言/进场提示在播放器里属于噪音, 由调用方
-    ///   "解析不出来就不显示"自然忽略, 不需要在这里逐个列 cmd。
-    /// ★ cmd 可能是 <c>DANMU_MSG</c>, 也可能是 <c>DANMU_MSG:4:0:2:2:2:0</c>(带后缀),
-    ///   所以必须用 StartsWith, 不能相等比较。
+    /// 只认 DANMU_MSG —— 礼物/醒目留言/进场提示在播放器里属于噪音, 由调用方
+    /// "解析不出来就不显示"自然忽略, 不需要在这里逐个列 cmd。
+    /// cmd 可能是 <c>DANMU_MSG</c>, 也可能是 <c>DANMU_MSG:4:0:2:2:2:0</c>(带后缀),
+    /// 所以必须用 StartsWith, 不能相等比较。
     /// </summary>
     public static bool TryParseDanmaku(string json, out LiveDanmakuItem item)
     {

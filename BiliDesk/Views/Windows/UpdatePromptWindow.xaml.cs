@@ -16,14 +16,13 @@ namespace BiliDesk.Views.Windows;
 /// 按钮语义:
 ///   · 跳过此版本 —— 把版本号记进设置, **自动**检查对这个版本不再弹窗(手动检查仍会弹, 见下);
 ///   · 以后再说 —— 只关窗口, 下次自动检查还会提醒;
-///   · 下载并安装 —— **应用内下载**(2026-12-16 新增): 进度 / 速度 / 剩余时间实时显示,
+///   · 下载并安装 —— 应用内下载: 进度 / 速度 / 剩余时间实时显示,
 ///     下载中按钮换成「取消下载」, 随时可以停(关窗也会停); 下完按钮变「立即安装」,
 ///     由官方 Inno 安装器接管进程替换 —— 客户端不自己覆盖 exe。
 ///   · 打开下载页 —— 兜底入口: 跳系统浏览器打开这个 Release 页(配置了更新镜像时走镜像)。
 ///
-/// ★ 2026-11-21: 正文改为渲染后的 Markdown(见 MarkdownView)。
-/// ★ 2026-12-05: 更新公告不再包含下载板块(安装包清单 / SHA256), <see cref="ReleaseNotes.Clean"/>
-///   只去掉开头重复的 "## 1.8.1 更新内容" 这类标题 —— 正文完整显示。
+/// 正文是渲染后的 Markdown(见 MarkdownView)。<see cref="ReleaseNotes.Clean"/> 只去掉开头重复的
+/// "## 1.8.1 更新内容" 这类标题, 正文完整显示。
 /// </summary>
 public partial class UpdatePromptWindow : FluentWindow
 {
@@ -76,7 +75,7 @@ public partial class UpdatePromptWindow : FluentWindow
             : _asset.Name;
     }
 
-    /// <summary>「当前版本 v1.8.0 · 发布于 2026-11-20」, 缺哪段就少哪段(不写"未知日期")。</summary>
+    /// <summary>「当前版本 v1.8.0 · 发布于 YYYY-MM-DD」, 缺哪段就少哪段(不写"未知日期")。</summary>
     private static string BuildVersionLine(UpdateInfo info)
     {
         var line = $"当前版本 v{App.AppVersion}";
@@ -124,8 +123,8 @@ public partial class UpdatePromptWindow : FluentWindow
             result = new UpdateDownloadResult { Error = ex.Message };
         }
 
-        // ★ 收尾统一回到 UI 线程: await 之后的续体不一定在 UI 线程上(取决于宿主有没有
-        //   SynchronizationContext —— 真实 WPF 应用有, 探针/测试宿主常常没有)。
+        // 收尾统一回到 UI 线程: await 之后的续体不一定在 UI 线程上(取决于宿主有没有
+        // SynchronizationContext —— 真实 WPF 应用有, 测试宿主常常没有)。
         await Dispatcher.InvokeAsync(() => FinishDownload(result));
     }
 
@@ -159,8 +158,8 @@ public partial class UpdatePromptWindow : FluentWindow
     /// <summary>下载线程推来的进度。节流已在 <see cref="UpdateDownloader"/> 里做过(约 150ms)。</summary>
     private void OnDownloadProgress(UpdateDownloadProgress progress)
     {
-        // ★ 进度可能来自线程池(宿主没有 SynchronizationContext 时 Progress<T> 走线程池),
-        //   所以先把自己搬回 UI 线程; 有同步上下文时 CheckAccess 直接放行, 没有额外开销。
+        // 进度可能来自线程池(宿主没有 SynchronizationContext 时 Progress<T> 走线程池),
+        // 所以先把自己搬回 UI 线程; 有同步上下文时 CheckAccess 直接放行, 没有额外开销。
         if (!Dispatcher.CheckAccess())
         {
             Dispatcher.BeginInvoke(new Action(() => OnDownloadProgress(progress)));

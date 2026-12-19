@@ -91,7 +91,7 @@ public partial class PlayerWindow : FluentWindow
     /// 落地片段数据。
     /// <paramref name="applyInitialDrop"/> = true 时才考虑"起播空降": 如果有片段直接盖住视频开头
     /// (起点 ≤ 0.6 秒), 起播就落在它的末尾 —— 复用"切清晰度后恢复进度"那条已验证的路径
-    /// (_resumeAfterSwitchMs)。★ 续播计划优先: 已有 resume 目标时不空降。
+    /// (_resumeAfterSwitchMs)。续播计划优先: 已有 resume 目标时不空降。
     /// </summary>
     private void ApplySponsorRaw(IReadOnlyList<SponsorSegment> raw, bool applyInitialDrop)
     {

@@ -24,10 +24,10 @@ namespace BiliDesk.Views.Controls;
 ///   · 超过 9 张: 卡片只显示前 9 张, 最后一张盖 "+N";
 ///     详情窗(<see cref="ShowAll"/>=true)显示全部, 3 列、按各自宽高比定高(不裁切)。
 ///
-/// ★ 为什么不用 ItemsControl + UniformGrid:
+/// 为什么不用 ItemsControl + UniformGrid:
 ///   张数不同列数/宽高比都不同, UniformGrid 只能等分, 做不出"单张保比例、两张 4:3、
-///   其余方形"这套规则。这里直接按张数手摆 Grid, 逻辑一眼可读, 也方便盖 +N 角标。
-/// ★ 图片加载仍走 Cover 附加属性(共享磁盘缓存/解码闸门), 不自己 new Image。
+///   其余方形"这套规则。这里直接按张数手摆 Grid, 也方便盖 +N 角标。
+/// 图片加载仍走 Cover 附加属性(共享磁盘缓存/解码闸门), 不自己 new Image。
 /// </summary>
 public partial class DynamicImageGrid : UserControl
 {
@@ -55,10 +55,9 @@ public partial class DynamicImageGrid : UserControl
     /// <summary>
     /// true = 显示全部图片(详情窗), false = 卡片最多 9 张。
     ///
-    /// ★ 动态详情接口的语义就是"补全全文/完整图片", 但网格原来一律只画前 9 张,
-    ///   第 10 张以后只能靠点开预览再左右翻 —— 专栏正文几十张图时就是用户看到的
-    ///   "图片显示不全"。详情窗把这一项打开即可。
-    /// ★ 卡片仍然保留 9 张 + "+N": 一屏几十张图会把信息流撑爆, 也不符合 B 站版式。
+    /// 动态详情接口的语义就是"补全全文/完整图片"; 卡片默认只画前 9 张, 详情窗把这一项
+    /// 打开以显示全部。
+    /// 卡片仍然保留 9 张 + "+N": 一屏几十张图会把信息流撑爆, 也不符合 B 站版式。
     /// </summary>
     public static readonly DependencyProperty ShowAllProperty = DependencyProperty.Register(
         nameof(ShowAll), typeof(bool), typeof(DynamicImageGrid),
@@ -73,7 +72,7 @@ public partial class DynamicImageGrid : UserControl
     /// <summary>
     /// true = 点图不打开大图预览, 而是请求打开动态详情。
     ///
-    /// ★ 专栏卡片用的就是这一档: 点封面应该进文章看全部图片, 而不是只弹出一张封面预览。
+    /// 专栏卡片用的就是这一档: 点封面应该进文章看全部图片, 而不是只弹出一张封面预览。
     ///   详情窗自己的图集保持 false(点图 → 大图预览, 仍然可以左右翻)。
     /// </summary>
     public static readonly DependencyProperty ClickOpensDetailProperty = DependencyProperty.Register(
@@ -112,10 +111,10 @@ public partial class DynamicImageGrid : UserControl
     {
         _images = ItemsSource?.ToList() ?? new List<DynamicImage>();
 
-        // ★★★ 2026-11-14 修"滑动时报错: 指定的元素已经是另一个元素的逻辑子元素":
-        //   虚拟化列表回收容器时, 同一个 DynamicImageGrid 会被重新绑定(ItemsSource 变化/DataContext 变化),
-        //   旧 tile 如果还挂在 RootGrid 上就直接 Add 新的, 会在 Children.Add 里炸。
-        //   这里先把上一轮的 tile 从可视树里彻底摘掉(Child 也要断), 再重建。
+        // 虚拟化列表回收容器时, 同一个 DynamicImageGrid 会被重新绑定(ItemsSource 变化/DataContext 变化),
+        // 旧 tile 如果还挂在 RootGrid 上就直接 Add 新的, 会在 Children.Add 里抛
+        // "指定的元素已经是另一个元素的逻辑子元素"。
+        // 所以先把上一轮的 tile 从可视树里彻底摘掉(Child 也要断), 再重建。
         for (var i = RootGrid.Children.Count - 1; i >= 0; i--)
         {
             if (RootGrid.Children[i] is Border old) old.Child = null;
@@ -134,8 +133,8 @@ public partial class DynamicImageGrid : UserControl
             // 超过 9 张: 最后一格盖 "+N", 提示还有更多(点开详情看全部)
             if (!ShowAll && i == show - 1 && _images.Count > 9)
             {
-                // ★ 字号走令牌(2026-12-05): 代码 new 的 TextBlock 是局部值,
-                //   不绑令牌就永远停在设计字号上。
+                // 字号走令牌: 代码 new 的 TextBlock 是局部值,
+                // 不绑令牌就永远停在设计字号上。
                 var more = new TextBlock
                 {
                     Text = "+" + (_images.Count - 9),
@@ -154,9 +153,9 @@ public partial class DynamicImageGrid : UserControl
                 };
                 if (tile.Child is UIElement inner)
                 {
-                    // ★ 必须先把 inner 从 tile 上摘下来, 再放进新的 Grid。
-                    //   Border.Child 还指向它时直接 g.Children.Add(inner) 会抛
-                    //   "指定的元素已经是另一个元素的逻辑子元素" —— 滑动到 10 图以上的动态就崩。
+                    // 必须先把 inner 从 tile 上摘下来, 再放进新的 Grid。
+                    // Border.Child 还指向它时直接 g.Children.Add(inner) 会抛
+                    // "指定的元素已经是另一个元素的逻辑子元素"。
                     tile.Child = null;
                     var g = new Grid();
                     g.Children.Add(inner);
@@ -226,7 +225,7 @@ public partial class DynamicImageGrid : UserControl
 
         var menu = new ContextMenu();
         var preview = new MenuItem { Header = "查看大图" };
-        // ★ 传**整组**: 打开后能在预览窗里左右翻, 而不是关掉再点下一张
+        // 传整组: 打开后能在预览窗里左右翻, 而不是关掉再点下一张
         preview.Click += (_, _) => ShowPreview(img);
         var save = new MenuItem { Header = "下载图片到本地" };
         save.Click += async (_, _) => await MediaActions.SaveImageAsync(img.Url, "动态图片");
@@ -252,11 +251,11 @@ public partial class DynamicImageGrid : UserControl
     }
 
     /// <summary>
-    /// 打开预览窗, 并把**这一组图**一起交过去(起始下标 = 被点的那张)。
+    /// 打开预览窗, 并把这一组图一起交过去(起始下标 = 被点的那张)。
     ///
-    /// ★ 只传缩略图/详情图会掉清晰度: 查看器会对原始 Url 先取 1280 预览、再按体积升级原图。
-    /// ★ 用 _images 而不是可见的 9 张: 超过 9 张时列表只显示前 9 张, 但用户点开大图后
-    ///   仍应能翻到后面那些(它们只是没在卡片上露脸)。
+    /// 只传缩略图/详情图会掉清晰度: 查看器会对原始 Url 先取 1280 预览、再按体积升级原图。
+    /// 用 _images 而不是可见的 9 张: 超过 9 张时列表只显示前 9 张, 但点开大图后
+    /// 仍应能翻到后面那些(它们只是没在卡片上露脸)。
     /// </summary>
     private void ShowPreview(DynamicImage img)
     {
@@ -321,10 +320,10 @@ public partial class DynamicImageGrid : UserControl
     /// <summary>
     /// 单图: 按真实宽高比排版, 不再用固定 4:3 格子 + UniformToFill 裁切。
     ///
-    /// ★ 接口没给宽高时(典型: 专栏 `article.covers` 只有 URL)按 16:9 兜底,
-    ///   配合 <see cref="Cover.CoverFit.Contain"/> 保证整张图都在。
-    /// ★ 卡片里的长图仍限制最高 420, 免得一张竖屏长截图把信息流撑成几屏;
-    ///   详情窗不限高, 完整展开(外面本来就有滚动条)。
+    /// 接口没给宽高时(典型: 专栏 `article.covers` 只有 URL)按 16:9 兜底,
+    /// 配合 <see cref="Cover.CoverFit.Contain"/> 保证整张图都在。
+    /// 卡片里的长图仍限制最高 420, 免得一张竖屏长图把信息流撑成几屏;
+    /// 详情窗不限高, 完整展开(外面本来就有滚动条)。
     /// </summary>
     private void LayoutSingle(double width)
     {

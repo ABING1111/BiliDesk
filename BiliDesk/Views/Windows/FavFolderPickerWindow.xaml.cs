@@ -82,7 +82,7 @@ namespace BiliDesk.Views
 
         /// <summary>
         /// 列表空的时候给一句提示 —— 账号下一个收藏夹都没有时, 这里原本是一片空白,
-        /// 用户只能靠自己发现左下角那颗「新建收藏夹」(2026-11-19)。
+        /// 只能靠自己发现左下角那颗「新建收藏夹」。
         /// </summary>
         private void UpdateEmptyHint()
             => EmptyHint.Visibility = _items.Count == 0
@@ -91,7 +91,7 @@ namespace BiliDesk.Views
         /// <summary>
         /// 新建收藏夹: 建完直接插进列表并**默认勾选** —— 用户在建夹的这一刻,
         /// 目的基本就是"把这条视频收进这个新夹", 再让他手动点一下是多余的一步。
-        /// ★ InitialChecked 保持 false: 视频本来就不在这个新夹里, 确认时它会进 AddedIds。
+        /// InitialChecked 保持 false: 视频本来就不在这个新夹里, 确认时它会进 AddedIds。
         /// </summary>
         private async void OnCreateFolderClick(object sender, RoutedEventArgs e)
         {

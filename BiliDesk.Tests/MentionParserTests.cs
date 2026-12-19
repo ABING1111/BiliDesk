@@ -6,10 +6,10 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 评论 @提及解析(2026-12-06)。
+/// 评论 @提及解析。
 ///
-/// · <see cref="MentionParser.Split"/> 是**没有** content.members 时的降级染色路径(通用扫描);
-/// · <see cref="MentionParser.SplitByMembers"/> 是**有** members 时的准确路径(昵称→mid, 供点击跳主页)。
+/// · <see cref="MentionParser.Split"/> 是没有 content.members 时的降级染色路径(通用扫描);
+/// · <see cref="MentionParser.SplitByMembers"/> 是有 members 时的准确路径(昵称→mid, 供点击跳主页)。
 /// </summary>
 public class MentionParserTests
 {

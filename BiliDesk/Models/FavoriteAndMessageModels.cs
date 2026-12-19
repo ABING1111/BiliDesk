@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace BiliDesk.Models;
 
-// ★ 2026-11-07 由 Models.cs 拆分而来(纯移动、零逻辑改动)。本文件: 云端收藏夹与私信(会话 / 消息)
+// 本文件: 云端收藏夹与私信(会话 / 消息)
 
 /// <summary>云端收藏夹(账号下的一个收藏夹分组)</summary>
 public class FavFolder : System.ComponentModel.INotifyPropertyChanged
@@ -150,13 +150,13 @@ public class MsgSession : System.ComponentModel.INotifyPropertyChanged
 /// <summary>
 /// 私信里的「分享卡片」数据(issue #148)。
 ///
-/// ★ 转发到私信的视频/番剧/专栏/动态等, 服务端下发的不是普通文字, 而是一条
-///   **msg_type=7(分享消息)** 或 **msg_type=11(视频推送)** 的消息, content 是一段
+/// 转发到私信的视频/番剧/专栏/动态等, 服务端下发的不是普通文字, 而是一条
+///   msg_type=7(分享消息) 或 msg_type=11(视频推送) 的消息, content 是一段
 ///   说明"分享的是什么"的 JSON(bvid/title/thumb/author/url/source…)。
-///   旧版把它当普通文字解, 只取出了 title ⇒ 界面上只剩一行标题、点了也不能跳转。
+///   只取 title 的话界面上只剩一行标题、点了也不能跳转。
 ///   这里把它解析成一个可点击的卡片(见 <see cref="Helpers.MsgShareParser"/>)。
 ///
-/// ★ 解析后只读: 界面只绑定、不再改。字段刻意做成纯数据, 方便单测。
+/// 解析后只读: 界面只绑定、不再改。字段刻意做成纯数据, 方便单测。
 /// </summary>
 public sealed class MsgShare
 {
@@ -213,7 +213,7 @@ public class MsgItem : System.ComponentModel.INotifyPropertyChanged
 
     /// <summary>
     /// 分享卡片数据(msg_type=7 分享 / 11 视频推送)。普通消息为 null。
-    /// ★ 非 null 时界面渲染成可点击的视频/内容卡片; <see cref="Text"/> 保持空串,
+    /// 非 null 时界面渲染成可点击的视频/内容卡片; <see cref="Text"/> 保持空串,
     ///   所以既有的文字气泡判断(IsBubbleText 要求 Text.Length&gt;0)会自动不画气泡。
     /// </summary>
     public MsgShare? Share { get; set; }
@@ -226,8 +226,8 @@ public class MsgItem : System.ComponentModel.INotifyPropertyChanged
 
     /// <summary>
     /// 这条消息是不是"自定义表情"(msg_type=6)。
-    /// ★ 它和图片消息结构一样(url + 宽高), 但界面上不该按 260px 的大图显示 ——
-    ///   表情就是个 100px 左右的小图, 且**不要**套气泡底色。
+    /// 它和图片消息结构一样(url + 宽高), 但界面上不该按 260px 的大图显示 ——
+    ///   表情就是个 100px 左右的小图, 且不要套气泡底色。
     /// </summary>
     public bool IsEmote { get; set; }
 
@@ -236,7 +236,7 @@ public class MsgItem : System.ComponentModel.INotifyPropertyChanged
     /// 私信的表情表来自 fetch_session_msgs 的 data.e_infos(整段会话一次性给出),
     /// 解析时把**这条消息真的用到**的那些挑出来挂在消息上, 渲染时就不用再查全局表。
     ///
-    /// ★★ 这是个**可变字典**, 而且是 get-only 属性 —— 往里加东西**不会**让 WPF 重新求值绑定
+    /// 这是个可变字典, 而且是 get-only 属性 —— 往里加东西不会让 WPF 重新求值绑定
     ///   (绑定读到的一直是同一个实例, 依赖属性也不会因为"内容变了"而触发变更回调)。
     ///   所以补表情之后必须显式调 <see cref="RaiseEmotesChanged"/>, 否则界面不会重建
     ///   (表现是"数据里明明有图, 气泡里还是短代码")。见 MessageText 里对 DataContext 的监听。
@@ -246,8 +246,8 @@ public class MsgItem : System.ComponentModel.INotifyPropertyChanged
     /// <summary>
     /// 通知界面"表情表内容变了, 请重建排版"。
     ///
-    /// ★★★ 为什么需要它(2026-11-28 修"切页面回来表情变文字"的最后一公里):
-    ///   本地表情面板是**懒加载**的 —— 私信历史先回来、面板后到。面板到位后
+    /// 为什么需要它(切页面回来表情会变回文字):
+    ///   本地表情面板是懒加载的 —— 私信历史先回来、面板后到。面板到位后
     ///   <see cref="ViewModels.MessagesViewModel"/> 会把缺的表情补进这个字典,
     ///   但字典是同一个实例, 绑定层看不出任何变化 ⇒ 气泡不会重排。
     ///   这里补一次 PropertyChanged, MessageText 收到后自己 Rebuild。
@@ -261,10 +261,10 @@ public class MsgItem : System.ComponentModel.INotifyPropertyChanged
     /// <summary>
     /// 微信式布局: 这一条要不要显示"头像 + 昵称"。
     ///
-    /// ★ 连续同一个人发的消息只在**第一条**显示头像, 后面几条只留气泡 —— 这是微信的规矩,
+    /// 连续同一个人发的消息只在第一条显示头像, 后面几条只留气泡 —— 这是微信的规矩,
     ///   也是长对话里能一眼看出"谁连着说了三句"的关键。分组由 VM 在加载完消息后统一算
     ///   (见 MessagesViewModel.MarkGroups), 不放在解析里: 解析时还看不到前后关系。
-    /// ★ 必须带变更通知: 分组是在消息**已经绑到界面之后**才补算的, 不通知的话
+    /// 必须带变更通知: 分组是在消息已经绑到界面之后才补算的, 不通知的话
     ///   ItemsControl 里那一条仍然显示着上一次的 ShowHeader(表现为"发完第二条还是带头像")。
     /// </summary>
     public bool ShowHeader

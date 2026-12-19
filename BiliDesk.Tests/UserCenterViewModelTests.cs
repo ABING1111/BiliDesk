@@ -7,17 +7,14 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 「我的空间」ViewModel 的状态通知与 Tab 切换(2026-11-18, issue #90)。
+/// 「我的空间」ViewModel 的状态通知与 Tab 切换(issue #90)。
 ///
-/// ★ 这个测试盯的是**属性通知**而不是业务逻辑 ——
-///   WPF 不会自动重算计算属性(FollowingsEmpty / SummaryText …),
-///   少通知一个, 界面上就会留下"列表已经有内容了, 但空态提示还挂着"这类残骸。
-///   这类 bug 靠肉眼点很难稳定复现, 用测试钉死最省事。
+/// 这个测试盯的是属性通知而不是业务逻辑 —— WPF 不会自动重算计算属性
+/// (FollowingsEmpty / SummaryText …), 少通知一个, 界面上就会留下
+/// "列表已经有内容了, 但空态提示还挂着"这类残骸。
 ///
-/// ★★★ 断言的对象必须与 UserCenterPage.xaml 里的绑定**逐一对应**。
-///   2026-11-19 的教训: 这里原来断言的是 TabEmpty / TabLoading / TabErrorOverlay ——
-///   三个聚合属性, 页面一个都没绑(它绑的是每个 Tab 自己的 ...Empty)。测试全绿,
-///   界面却在切 Tab 后一直挂着"还没有关注任何人"。断言一个没人绑的属性等于没断言。
+/// 断言的对象必须与 UserCenterPage.xaml 里的绑定逐一对应: 断言一个页面没绑的聚合属性,
+/// 测试全绿但界面仍会出错。
 /// </summary>
 public class UserCenterViewModelTests
 {
@@ -83,8 +80,8 @@ public class UserCenterViewModelTests
 
         vm.Followings.Add(new BiliDesk.Models.FollowUser { Mid = 1, Name = "a" });
 
-        // ★ 页面绑的就是这个 FollowingsEmpty: 集合变了不通知它 ⇒
-        //   "还没有关注任何人"会一直压在已经加载出来的列表上(用户 2026-11-19 报的 bug)。
+        // 页面绑的就是这个 FollowingsEmpty: 集合变了不通知它 ⇒
+        // "还没有关注任何人"会一直压在已经加载出来的列表上。
         Assert.Contains(nameof(UserCenterViewModel.FollowingsEmpty), changed);
         Assert.Contains(nameof(UserCenterViewModel.FollowingsSummary), changed);
         Assert.Contains(nameof(UserCenterViewModel.SummaryText), changed);
@@ -217,8 +214,8 @@ public class UserCenterViewModelTests
     public void 有报错且列表为空时_错误遮罩成立()
     {
         var vm = new UserCenterViewModel();
-        // ★ 先切到「粉丝」Tab: 错误遮罩是**按当前 Tab** 判定的 ——
-        //   给别的 Tab 报错时, 当前 Tab 不该被盖上错误遮罩。
+        // 先切到「粉丝」Tab: 错误遮罩是按当前 Tab 判定的 ——
+        // 给别的 Tab 报错时, 当前 Tab 不该被盖上错误遮罩。
         vm.SetInitialTab(UserCenterTab.Followers);
         SetProp(vm, nameof(UserCenterViewModel.FollowersError), "接口挂了");
 

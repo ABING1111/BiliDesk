@@ -84,7 +84,7 @@ public class NavigationDispatcher
         if (!long.TryParse(uid, out var mid) || mid <= 0) return;
         UiThread.Run(() =>
         {
-            // ★ 2026-12-09: 入口先收一次正文链接留下的捕获。即使下面因为
+            // 入口先收一次正文链接留下的捕获。即使下面因为
             //   "已经在看同一个主页"而直接返回, 也必须清 —— 否则第一次点击后
             //   捕获会一直留着, 后续点击全被重定向回 @链接。
             MouseCaptureGuard.ReleaseFromRichTextLinks();
@@ -92,7 +92,7 @@ public class NavigationDispatcher
             var main = SvcWindow.Main;
             if (main != null && main.IsLoaded)
             {
-                // ★ 2026-12-09: 已经在看这个 UP 的主页时不再叠一层同样的页面。
+                // 已经在看这个 UP 的主页时不再叠一层同样的页面。
                 //   重复点击 @提及 / 头像若每次都 new 一个页面压栈, 用户点「返回」只是
                 //   回到另一份一样的主页, 看起来像"返回按钮失灵, 连点几下才退出去"。
                 if (main.IsShowingUserSpace(mid))
@@ -125,7 +125,7 @@ public class NavigationDispatcher
     ///
     /// 与 <see cref="OpenUserSpace"/> 同款: 在主窗口内容区里内嵌打开(盖一层带返回按钮的页面),
     /// 主窗口不可用时才退回独立窗口。
-    /// ★ 合集和系列共用 <see cref="SpaceCollectionPage"/>, 具体走哪条接口由 item.Kind 决定。
+    /// 合集和系列共用 <see cref="SpaceCollectionPage"/>, 具体走哪条接口由 item.Kind 决定。
     /// </summary>
     public void OpenSpaceCollection(BiliDesk.Models.SpaceCollectionItem item, string upName = "")
     {
@@ -186,11 +186,11 @@ public class NavigationDispatcher
     /// 在**主窗口内容区里内嵌打开**(盖一层带返回按钮的页面), 而不是另开独立窗口 ——
     /// 用户是从某个页面点进来的, 要能"退回去", 另开窗口会让人失去方位感。
     ///
-    /// ★ 这个页面**看的是谁的空间由 mid 决定**, 不是"一定是我的":
+    /// 这个页面看的是谁的空间由 mid 决定, 不是"一定是我的":
     ///   「我的」页点三个数字 → 传自己的 mid;
     ///   UP 主主页点关注数/粉丝数 → 传那个 UP 的 mid。两处共用同一个页面。
     ///
-    /// ★ <paramref name="isSelf"/> 由调用方判定 —— 调用方本来就知道自己的 mid,
+    /// <paramref name="isSelf"/> 由调用方判定 —— 调用方本来就知道自己的 mid,
     ///   不必在这里多打一次 nav 请求(那一次往返不划算)。
     /// </summary>
     public void OpenUserCenter(long mid, string name = "", string face = "", bool isSelf = false,

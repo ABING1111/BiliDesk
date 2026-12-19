@@ -5,8 +5,8 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 视频章节解析与查找的纯逻辑(2026-11-21)。
-/// ★ 样本结构依据 2026-11 实测的 /x/player/wbi/v2 响应(data.view_points[])。
+/// 视频章节解析与查找的纯逻辑。
+/// 样本结构依据 /x/player/wbi/v2 响应(data.view_points[])。
 /// </summary>
 public class ChapterParserTests
 {

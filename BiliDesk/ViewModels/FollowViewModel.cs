@@ -25,19 +25,16 @@ namespace BiliDesk.ViewModels;
 ///       - 具体某 UP: 动态卡显示 TA 的**综合动态**(feed/space 游标分页);
 ///         卡片墙改走空间投稿分页, 避免把"近期动态"误当成"全部投稿"而漏卡。
 ///
-/// ★★★ 2026-11-21 修「左栏时间与动态卡上发布时间不符」(用户截图):
-///   右栏原来走 arc/search(该 UP 的**投稿视频**列表), 而左栏的"最近更新"时间来自
-///   动态流(feed/nav / feed/all, **任何类型**的动态)。一个 UP 只要最近发的是直播/
-///   图文/转发而不是投稿视频, 两边就必然对不上 —— 实测笨尼尼子(mid=1767542):
-///   左栏显示"44分钟前"(一条直播动态), 右栏卡片却是 11-14(最新一条投稿视频), 差 7 天。
-///   现在右栏改用 feed/space(该 UP 自己的动态流), 与左栏同一口径:
-///   列表最上面一条就是 TA 最新的一条动态, 发布时间自然与左栏一致。
+/// 单 UP 的右栏动态卡必须走 feed/space(该 UP 自己的动态流), 不能用 arc/search:
+/// 左栏"最近更新"时间来自动态流(feed/nav / feed/all, 任何类型的动态), 若右栏用投稿视频
+/// 列表, 最近发的是直播/图文/转发时两边时间就对不上。feed/space 与左栏同一口径,
+/// 最上面一条即 TA 最新的一条动态。
 ///
-/// ★ 2026-11-06 关注 2790+ UP 的性能重做:
-///   · 左栏不再一次创建全部行 —— 页面用虚拟化 ListBox, 只生成可见行;
-///   · 关注列表每页 50(接口上限), 用接口 total 判断到底, 不再靠空页/offset 猜;
-///   · 左栏/右栏加载状态分离, 左栏翻页不再让右栏底部转圈;
-///   · 搜索走 `/x/relation/followings/search`, 只返回已关注的人, 不需要把 2790 人全拉下来。
+/// 关注 2790+ UP 的性能约束:
+///   · 左栏用虚拟化 ListBox, 只生成可见行;
+///   · 关注列表每页 50(接口上限), 用接口 total 判断到底, 不靠空页/offset 猜;
+///   · 左栏/右栏加载状态分离, 左栏翻页不让右栏底部转圈;
+///   · 搜索走 `/x/relation/followings/search`, 只返回已关注的人, 不把全部关注拉下来。
 ///
 /// 未读红点由应用级 <see cref="DynamicNotifyService"/> 维护, 这个 VM 只负责把状态
 /// 应用到左栏并排序。
@@ -55,11 +52,9 @@ public class FollowViewModel : ObservableObject
     /// <summary>
     /// 右栏加载世代。每次 reset(true) 自增; 在途的旧请求回来时对不上就整批丢弃。
     ///
-    /// ★ 为什么需要(2026-11-07 "连续下滑 + 刷新"): 翻页请求还在路上时用户点了刷新,
-    ///   刷新会清空 FeedItems 并重新拉第一页; 旧翻页随后返回, 会把自己的条目追加到
-    ///   新列表上(混入上一轮内容), 还把 Loading/LoadingMore 状态改掉。
-    ///   这不会直接崩进程, 但会让卡片墙的"首尾条目"对不上, 触发整墙重建, 连续操作时
-    ///   越滚越乱。世代号是最小、最确定的解决办法。
+    /// 为什么需要: 翻页请求还在路上时点刷新, 刷新会清空 FeedItems 并重拉第一页;
+    /// 旧翻页随后返回会把自己的条目追加到新列表上(混入上一轮内容), 还会改掉
+    /// Loading/LoadingMore 状态, 导致卡片墙首尾条目对不上而触发整墙重建。
     /// </summary>
     private int _feedGeneration;
     private string _error = "";
@@ -80,19 +75,13 @@ public class FollowViewModel : ObservableObject
     /// 卡片墙显示用的条目。CardWallPanel 不会虚拟化, 这里最多放 300 条,
     /// 防止 2790+ 关注下滑到几百条时一次生成太多卡片容器。
     ///
-    /// ★ 与 <see cref="FeedItems"/> 的同步必须是**增量**的(2026-11-07 修连续下滑崩溃):
-    ///   以前每 Add 一条 FeedItems 就把整墙 Clear 再重建一遍, 而 CardWallPanel 没有虚拟化,
-    ///   一页 20 条 = 20 次 × 最多 300 张卡片容器的创建/销毁。连续翻几页后 UI 线程与
-    ///   WPF 渲染层都被这堆废容器淹没, 表现为越滚越卡、最后直接闪退。
-    ///   现在只在整批落地后调一次, 且只把**缺少的条目**补进来(见 SyncWallItems)。
+    /// 与 <see cref="FeedItems"/> 的同步必须是增量的: CardWallPanel 不虚拟化, 整墙 Clear
+    /// 重建或一页十几张 VideoCard 同拍实例化会卡住 UI 甚至崩溃。只在整批落地后调一次,
+    /// 只补缺少的条目(见 SyncWallItems)。
     ///
-    /// ★★ 2026-11-20(用户报"动态页视频卡下滑加载时, 加载的那一拍画面冻结"):
-    ///   整页新增仍然是一次性 Add —— 卡片墙不虚拟化, 一页十几张 VideoCard 会在同一拍
-    ///   全部实例化(模板/标题换行/入场动画), 压在 Normal 优先级的加载回调里。
-    ///   现在由 <see cref="SyncWallItems"/> 登记目标, 泵(<see cref="DrainWallAppends"/>)
-    ///   按帧补 2~12 张, 与首页 DeferredFill 的追加分帧同一套思路。
-    ///   ★ 2026-11-23(PR #121): 卡片墙按视频发布时间排序后, 新翻一页除了尾巴, 还可能有
-    ///     **插到旧卡中间**的转发视频; 泵会按目标顺序把两种缺口一起、分帧补齐。
+    /// 由 <see cref="SyncWallItems"/> 登记目标, 泵(<see cref="DrainWallAppends"/>)按帧补
+    /// 2~12 张, 与首页 DeferredFill 的追加分帧同一套思路(PR #121)。卡片墙按视频发布时间
+    /// 排序, 新翻一页除尾部新增外还可能有插到旧卡中间的转发视频, 泵按目标顺序一并分帧补齐。
     /// </summary>
     public ObservableCollection<VideoItem> WallItems { get; } = new();
     private const int WallItemLimit = 300;
@@ -146,13 +135,10 @@ public class FollowViewModel : ObservableObject
     /// <summary>
     /// 把选中高亮按 mid 刷到**两套列表的每一行**。
     ///
-    /// ★★★ 左栏的关注列表(Users)与搜索结果(FollowingSearchResults)里的同一个 UP 是
-    ///   各自独立 new 出来的 FollowUser 实例。选中态挂在实例上, 只给 SelectedUp 那一份
-    ///   赋值, 正在显示的另一份不会亮 —— 用户看到"点了 UP, 但左栏没有高亮提示"。
-    ///   而且这个现象只在"点到的 UP 已经被分页加载进 Users"时出现(否则 SelectUpAsync
-    ///   的 target 恰好就是搜索结果那一行), 表现为"有时亮、有时不亮"。
-    /// ★ 只按 mid 刷显示标记, 不改 SelectedUp 的身份: 占位行替换、排序与右栏标题
-    ///   仍然围绕 Users 里的那个实例。
+    /// 左栏关注列表(Users)与搜索结果(FollowingSearchResults)里的同一个 UP 是各自独立
+    /// new 出来的 FollowUser 实例, 选中态挂在实例上; 只给 SelectedUp 那一份赋值, 正在显示
+    /// 的另一份不会亮。所以按 mid 刷显示标记, 但不改 SelectedUp 的身份: 占位行替换、排序
+    /// 与右栏标题仍围绕 Users 里的那个实例。
     /// </summary>
     private void SyncSelectionHighlight()
     {
@@ -167,10 +153,8 @@ public class FollowViewModel : ObservableObject
     /// <summary>右栏标题: 说明当前在看谁的内容</summary>
     public string SelectionTitle => SelectedUp == null ? "全部动态" : SelectedUp.Name + " 的动态";
 
-    /// <summary>整页加载状态。★ 变化时必须连带通知 ShowFullLoading —— 它是计算属性
-    /// (Loading && FeedItems.Count==0), 不手动 raise 绑定就不会刷新。以前只在
-    /// LoadSelectionAsync 里手动 raise 过两处, RefreshAsync 首次置 true 时没人通知,
-    /// 遮罩不出现 ⇒ 加载期间页面"半初始化"地裸露约 1 秒(用户看到残缺的入口图案)。</summary>
+    /// <summary>整页加载状态。变化时必须连带通知 ShowFullLoading —— 它是计算属性
+    /// (Loading && FeedItems.Count==0), 不手动 raise 绑定就不会刷新, 遮罩不出现。</summary>
     public bool Loading
     {
         get => _loading;
@@ -190,51 +174,45 @@ public class FollowViewModel : ObservableObject
         SkeletonPolicy.ShouldCoverPage(Loading, _hasLoadedOnceFeed, CurrentContentCount);
 
     /// <summary>
-    /// 整页骨架(2026-12-13): 与 <see cref="ShowFullLoading"/> 同一判据。
+    /// 整页骨架: 与 <see cref="ShowFullLoading"/> 同一判据。
     ///
-    /// ★ 为什么不直接用 ShouldShow(Loading, FeedItems.Count): 本页右栏有三种排版
-    ///   (动态流 / UP 主视频墙 / 默认推荐), 实际喂给界面的集合随选中项而变
-    ///   (见 CurrentContentCount)。只盯 FeedItems 会在"选中某个 UP 主"时误判为空,
-    ///   于是骨架盖在一屏已加载的卡片上。
+    /// 不直接用 ShouldShow(Loading, FeedItems.Count): 右栏有三种排版(动态流 / UP 主视频墙 /
+    /// 默认推荐), 实际喂给界面的集合随选中项而变(见 CurrentContentCount), 只盯 FeedItems
+    /// 会在选中某个 UP 主时误判为空, 把骨架盖在一屏已加载的卡片上。
     /// </summary>
     public bool ShowSkeleton => ShowFullLoading;
 
     /// <summary>
-    /// 首屏是否已经成功加载过一轮内容(2026-12-14)。
+    /// 首屏是否已经成功加载过一轮内容。
     ///
-    /// ★★★ 为什么需要它 —— 用户报"选 UP 主时画面突然空白一下再刷新":
-    ///   <see cref="ShowFullLoading"/> 的原判据是"Loading 且当前内容为 0", 而切选择的
-    ///   reset 分支会**先清空集合再发请求**(不留上一个 UP 的内容是刻意需求), 于是每次点
-    ///   UP 主都满足"内容为 0" ⇒ 主体整块 Collapsed + 整页骨架铺满 ⇒ 接口回来再整块重画。
-    ///   加了这个标记之后: 只有**首屏**(一次都没加载完)才允许整页遮住, 之后所有的
-    ///   "空"都只是"正在换内容", 由内容区的局部骨架(<see cref="ShowFeedSwitching"/>)表达,
-    ///   页面框架(左栏 / 标题 / 排版按钮)全程不消失。
-    /// ★ 置位时机见 MarkFeedLoadedOnce(): 必须在 Loading=false **之前**, 否则那一拍
-    ///   仍以"没加载过"求值, 会多闪一次。
+    /// 为什么需要: 切选择的 reset 分支会先清空集合再发请求(不留上一个 UP 的内容是刻意需求),
+    /// 只按"Loading 且当前内容为 0"判断会让每次点 UP 主都整页骨架铺满、接口回来再整块重画。
+    /// 只有首屏(一次都没加载完)才允许整页遮住, 之后的"空"只是正在换内容, 由内容区的局部
+    /// 骨架(<see cref="ShowFeedSwitching"/>)表达, 页面框架全程不消失。
+    /// 置位时机见 MarkFeedLoadedOnce(): 必须在 Loading=false 之前, 否则会多闪一次。
     /// </summary>
     private bool _hasLoadedOnceFeed;
 
     /// <summary>
-    /// 右栏内容区的**局部骨架**(2026-12-14): 已经首屏加载过, 但现在又空了(正在换 UP /
-    /// 换排版 / 刷新)。与 <see cref="ShowSkeleton"/> 互斥 —— 两者不会同时为真。
+    /// 右栏内容区的局部骨架: 已经首屏加载过, 但现在又空了(正在换 UP / 换排版 / 刷新)。
+    /// 与 <see cref="ShowSkeleton"/> 互斥 —— 两者不会同时为真。
     /// </summary>
     public bool ShowFeedSwitching => Loading && _hasLoadedOnceFeed && CurrentContentCount == 0;
 
-    /// <summary>右栏局部骨架的版式: 卡片墙铺视频卡, 动态卡铺**专用动态卡骨架**。
-    /// ★ 绑到 SkeletonHost.Kind 上, 切排版时若骨架正在显示, 控件自己会按新 Kind 重建
-    ///   (见 SkeletonHost.OnKindChanged), 不需要页面额外处理。
-    /// ★★★ 2026-12-14: 动态卡这一路原来借的是通用的 SkeletonKind.ListRow, 结果骨架与真实
-    ///   动态卡**根本不是一套版式**(扁行 84 高 vs 高卡 300~500), 一屏铺出来的数量差五六倍,
-    ///   骨架消失瞬间高度骤变 —— 用户报"骨架屏与动态卡的实际位置不符, 加载出来很割裂"。
-    ///   现在改用 DynamicCard(与 DynamicCard.xaml 同构, 见 SkeletonDynamicCard.xaml)。</summary>
+    /// <summary>右栏局部骨架的版式: 卡片墙铺视频卡, 动态卡铺专用动态卡骨架。
+    /// 绑到 SkeletonHost.Kind 上, 切排版时若骨架正在显示, 控件自己会按新 Kind 重建
+    /// (见 SkeletonHost.OnKindChanged), 不需要页面额外处理。
+    /// 动态卡不能用通用的 SkeletonKind.ListRow(扁行 84 高 vs 高卡 300~500, 一屏数量差
+    /// 五六倍, 骨架消失瞬间高度骤变), 必须用 DynamicCard(与 DynamicCard.xaml 同构, 见
+    /// SkeletonDynamicCard.xaml)。</summary>
     public SkeletonKind FeedSkeletonKind => UseCardWall ? SkeletonKind.Video : SkeletonKind.DynamicCard;
 
     /// <summary>
     /// 把"整页/局部加载态"这四个投影一起通知。
     ///
-    /// ★ 它们全是计算属性, WPF 不会自动重算 —— <see cref="Loading"/> 的 setter **和**
-    ///   集合的 CollectionChanged **两处**都要发(与 HomeViewModel.RaiseSkeletonChanged
-    ///   同一套范式)。漏一处的表现: "加载完灰块还压着"或"数据到了才闪一下"。
+    /// 它们全是计算属性, WPF 不会自动重算 —— <see cref="Loading"/> 的 setter 和集合的
+    /// CollectionChanged 两处都要发(与 HomeViewModel.RaiseSkeletonChanged 同一套范式),
+    /// 漏一处会表现为"加载完灰块还压着"或"数据到了才闪一下"。
     /// </summary>
     private void RaiseFeedVisibilityChanged()
     {
@@ -280,13 +258,11 @@ public class FollowViewModel : ObservableObject
     public bool HasMoreUsers { get => _hasMoreUsers; private set => SetProperty(ref _hasMoreUsers, value); }
 
     /// <summary>
-    /// 「已经到底啦」是否该显示(2026-11-06 用户报"这个提示不会消失, 会一直存在")。
+    /// 「已经到底啦」是否该显示。
     ///
-    /// ★ 为什么不能只绑 <c>HasMore</c> 取反:
-    ///   HasMore 一旦变成 false 就再也不变了 —— 用户滚上去再看, 那句"已经到底啦"
-    ///   还钉在列表底部, 像一条常驻的横幅。用户要的是"到底了"这个**瞬时反馈**:
-    ///   滚到底时出现, 往上滚就消失。
-    /// ★ 所以额外要一个"用户当前是不是在列表底部"的状态(由滚动事件写入)。
+    /// 不能只绑 <c>HasMore</c> 取反: HasMore 一旦变成 false 就不再变, 滚上去看提示仍钉在
+    /// 列表底部。"到底了"应是瞬时反馈: 滚到底时出现, 往上滚就消失, 所以额外需要
+    /// "当前是否在列表底部"的状态(由滚动事件写入)。
     /// </summary>
     public bool ShowEndOfFeed => !_hasMore && _atFeedBottom;
 
@@ -340,7 +316,7 @@ public class FollowViewModel : ObservableObject
 
     public bool NotLoggedIn => !Svc.Session.HasLogin;
 
-    // ------------------------------------------------------------ 搜索已关注 UP(2026-11-06)
+    // ------------------------------------------------------------ 搜索已关注 UP
 
     private string _userSearchText = "";
     private bool _userSearching;
@@ -386,7 +362,7 @@ public class FollowViewModel : ObservableObject
     /// <summary>动态页头部「全部已读」按钮的可见性。</summary>
     public bool HasAnyUnread => Svc.DynamicNotify.HasUnread;
 
-    // ------------------------------------------------------------ 关注直播看板(2026-10-31)
+    // ------------------------------------------------------------ 关注直播看板
 
     /// <summary>正在直播的关注主播(点一条直接进 TA 的直播间)。空 = 没人在播(看板整块收起)。</summary>
     public ObservableCollection<VideoItem> LiveNow { get; } = new();
@@ -395,10 +371,9 @@ public class FollowViewModel : ObservableObject
 
     /// <summary>
     /// 看板展开/收起(UI 状态, 不落盘)。
-    /// ★ 默认**收起**(2026-11-03 用户要求"关注的直播默认折叠, 仅点击后再展开"):
-    ///   标题行始终显示人数, 用户想看谁在播时再点开 —— 不占动态流的首屏空间。
-    ///   收起时列表与空态提示都必须一起藏掉(见 <see cref="ShowLiveEmptyText"/>),
-    ///   否则会剩一行"暂时都没有在直播"挂在那里, 看着像没收干净。
+    /// 默认收起, 仅点击后再展开: 标题行始终显示人数, 不占动态流的首屏空间。
+    /// 收起时列表与空态提示都必须一起藏掉(见 <see cref="ShowLiveEmptyText"/>),
+    /// 否则会剩一行"暂时都没有在直播"挂在那里。
     /// </summary>
     public bool LiveBoardOpen
     {
@@ -435,7 +410,7 @@ public class FollowViewModel : ObservableObject
     /// <summary>
     /// 看板空态说明("关注的主播暂时都没有在直播")的可见性:
     /// 看板展开、加载**完成**且没人在播才显示 —— 加载中显示它会把"正在查"误报成"没人在播",
-    /// 收起时显示它则像没收干净(2026-11-03 默认收起后必须一起判断)。
+    /// 收起时显示它则像没收干净。
     /// (Style 触发器压不过属性绑定, 这种复合条件在 VM 里算好最干净。)
     /// </summary>
     public bool ShowLiveEmptyText => LiveBoardOpen && !LiveBoardLoading && !HasLiveNow;
@@ -444,12 +419,12 @@ public class FollowViewModel : ObservableObject
     /// 拉"关注的主播正在直播"列表。与动态流**并行**加载(不占 RefreshAsync 的关键路径),
     /// 失败静默 —— 看板是锦上添花, 不该因为它给整页报错。
     ///
-    /// ★ 进入动态页时总会调用一次(见 InitAsync 与 FollowPage 的定时刷新),
-    ///   所以必须有**并发闸**: 定时器与服务端响应慢时的人工刷新会撞在一起,
-    ///   两路结果先后 Clear+Add 会让列表闪一下、条数也可能对不上。
+    /// 进入动态页时总会调用一次(见 InitAsync 与 FollowPage 的定时刷新),
+    /// 所以必须有并发闸: 定时器与服务端响应慢时的人工刷新会撞在一起,
+    /// 两路结果先后 Clear+Add 会让列表闪一下、条数也可能对不上。
     ///
-    /// ★ showLoading: 后台轮询不要点亮标题行那只 LoadingRing ——
-    ///   否则没人在播时, 空态文案每分钟消失半秒, 看着像在抽风。
+    /// showLoading: 后台轮询不要点亮标题行那只 LoadingRing ——
+    /// 否则没人在播时, 空态文案每分钟消失半秒, 看着像在抽风。
     /// </summary>
     public async Task RefreshLiveBoardAsync(bool showLoading = true)
     {
@@ -545,15 +520,12 @@ public class FollowViewModel : ObservableObject
         });
         Svc.Session.Changed += OnSessionChanged;
         Svc.DynamicNotify.Updated += OnNotifyUpdated;
-        // ★ 不再逐条监听 FeedItems.CollectionChanged:
-        //   翻一页会 Add 十几到几十条, 逐条通知会让卡片墙**整墙重建 N 次**
-        //   (每次 Clear + 重新 Add 最多 300 条) —— 用户连续下滑加载时 UI 线程被这堆
-        //   容器生成/销毁拖住, 内存曲线也一节一节往上跳, 极端情况下直接把进程拖崩。
-        //   现在改为在"一批加载真正落地后"调一次 SyncWallItems(增量追加), 见 LoadSelectionAsync。
-        // ★ 2026-12-14: 但**加载态的投影**必须跟着集合走 —— ShowFullLoading / ShowFeedSwitching
-        //   都是"Loading × 当前条数"的计算属性, 集合变空/变满时若没人通知, 骨架就会
-        //   "数据到了还压着"或"内容落地才闪一下"。这里只发属性通知(O(1), 不碰 SyncWallItems、
-        //   不建任何容器), 与上面那条"不要逐条重建卡片墙"的告诫不冲突。
+        // 不逐条监听 FeedItems.CollectionChanged: 翻一页会 Add 十几到几十条, 逐条通知会让
+        // 卡片墙整墙重建 N 次(Clear + 重加最多 300 条), UI 线程被容器生成/销毁拖住。
+        // 改为在"一批加载真正落地后"调一次 SyncWallItems(增量追加), 见 LoadSelectionAsync。
+        // 但加载态的投影必须跟着集合走 —— ShowFullLoading / ShowFeedSwitching 都是
+        // "Loading × 当前条数"的计算属性, 集合变空/变满时没人通知, 骨架就会"数据到了
+        // 还压着"或"内容落地才闪一下"。这里只发属性通知(O(1), 不碰 SyncWallItems)。
         FeedItems.CollectionChanged += OnFeedCollectionChanged;
         WallItems.CollectionChanged += OnFeedCollectionChanged;
     }
@@ -564,11 +536,9 @@ public class FollowViewModel : ObservableObject
 
     private void OnNotifyUpdated()
     {
-        // ★ 2026-11-06 用户要求"点带红点的 UP 以后不要瞬间跳位置":
-        //   服务的 Updated 事件每 60 秒也会因轮询触发一次, 以前这里顺手重排了整条列表,
-        //   于是"点开一个红点 UP"= 它的红点清零 = 当场从顶部掉到已读区。
-        //   现在这里**只就地更新红点数字**, 位置一律不动; 要重排就退出动态页再进来,
-        //   或点右下角刷新(见 ReshapeUserList 的调用点)。
+        // 这里只就地更新红点数字, 位置一律不动: 服务的 Updated 事件每 60 秒因轮询触发,
+        // 若顺手重排整条列表, 点开一个红点 UP 后它红点清零就会当场从顶部掉到已读区。
+        // 要重排就退出动态页再进来, 或点右下角刷新(见 ReshapeUserList 的调用点)。
         ApplyNotifyStates();
     }
 
@@ -592,8 +562,8 @@ public class FollowViewModel : ObservableObject
             TotalFollowings = 0;
             HasMoreUsers = false;
             SelectedUp = null;
-            // ★ 2026-12-14: 换了账号就等于回到"还没加载过"的状态, 下一个人进来时
-            //   该看到的是整页骨架, 而不是内容区局部骨架(那时左栏也是空的, 局部骨架会很怪)。
+            // 换了账号就等于回到"还没加载过"的状态: 下一个人进来时该看到整页骨架,
+            // 而不是内容区局部骨架(那时左栏也是空的, 局部骨架会很怪)。
             _hasLoadedOnceFeed = false;
             RaiseFeedVisibilityChanged();
             OnPropertyChanged(nameof(Count));
@@ -605,10 +575,9 @@ public class FollowViewModel : ObservableObject
 
     public async Task InitAsync()
     {
-        // ★ 页面实例是长期缓存的(MainWindow._pages): 从别的页面切回来时 Loaded 会再响一次,
-        //   但 Users.Count 不为 0, 以前这里直接返回 —— 看板/未读红点就永远停在
-        //   "第一次进动态页"那一刻。现在: 已加载过就轻量刷新看板与红点,
-        //   让"刚刚开播"和"刚刚投稿"都能立刻出现在页面上。
+        // 页面实例是长期缓存的(MainWindow._pages): 从别的页面切回来时 Loaded 会再响一次,
+        // 此时 Users.Count 不为 0, 已加载过就轻量刷新看板与红点, 不能直接返回,
+        // 否则看板/未读红点会一直停在"第一次进动态页"那一刻。
         if (Users.Count == 0)
         {
             await RefreshAsync();
@@ -703,8 +672,7 @@ public class FollowViewModel : ObservableObject
                                        : list.Count >= 50);
                     OnPropertyChanged(nameof(Count));
                     OnPropertyChanged(nameof(FollowingsSummary));
-                    // 进入页面/刷新是**唯一**重排左栏的时机(2026-11-06 用户要求:
-                    // 点带红点的 UP 不要当场跳位置, 位置只在重新进入动态页后刷新)。
+                    // 进入页面/刷新是唯一重排左栏的时机(点带红点的 UP 不应当场跳位置)。
                     ApplyNotifyStates();
                     RefreshUserPositions();
                 }
@@ -729,8 +697,8 @@ public class FollowViewModel : ObservableObject
 
     /// <summary>
     /// 左栏翻页: 关注列表一页 50 个(接口上限)。
-    /// ★ 与右栏的 LoadingMore 完全分开: 左栏翻页时右栏底部不能跟着转圈。
-    /// ★ 用接口 total 判断到底; 空页/重复页不会让页码卡住反复重试。
+    /// 与右栏的 LoadingMore 完全分开: 左栏翻页时右栏底部不能跟着转圈。
+    /// 用接口 total 判断到底; 空页/重复页不会让页码卡住反复重试。
     /// </summary>
     public async Task LoadMoreAsync()
     {
@@ -762,8 +730,8 @@ public class FollowViewModel : ObservableObject
 
                     // 这个 UP 已经在左栏最前面有一条"未读占位行": 用真实数据**就地替换**它,
                     // 而不是再加一行(否则同一个 UP 会出现两次, 用户会以为关注了两个同名账号)。
-                    // ★ 这一步必须在 seen 判重**之前**: 占位行的 mid 也在 Users 里,
-                    //   先判重的话会把它当成"已存在"直接跳过, 占位行就永远补不成真实数据。
+                    // 这一步必须在 seen 判重之前: 占位行的 mid 也在 Users 里,
+                    // 先判重会把它当成"已存在"直接跳过, 占位行就永远补不成真实数据。
                     var placeholder = Users.FirstOrDefault(x => x.Mid == u.Mid && x.IsPlaceholder);
                     if (placeholder != null)
                     {
@@ -787,16 +755,16 @@ public class FollowViewModel : ObservableObject
                 OnPropertyChanged(nameof(FollowingsSummary));
 
                 // 到底的判据: 有 total 用 total; 没有 total 时本页不满 50。
-                // ★ 空页/全是重复项也必须停, 否则滚到底会无限重试同一页(转圈不消失)。
-                // ★ 用 progressed 而不是 added: 一页全是"占位行补全"时列表条数没涨,
-                //   但页码确实前进了, 不该因此误判到底。
+                // 空页/全是重复项也必须停, 否则滚到底会无限重试同一页(转圈不消失)。
+                // 用 progressed 而不是 added: 一页全是"占位行补全"时列表条数没涨,
+                // 但页码确实前进了, 不该因此误判到底。
                 HasMoreUsers = list.Count > 0 && progressed > 0 &&
                                (TotalFollowings > 0
                                    ? Users.Count(u => !u.IsPlaceholder) < TotalFollowings
                                    : list.Count >= 50);
 
                 // 新翻出来的 UP 也要立刻应用未读状态(红点数字), 但**不重排** ——
-                // 位置只在进入动态页/点刷新时刷新(2026-11-06 用户要求)。
+                // 位置只在进入动态页/点刷新时刷新。
                 ApplyNotifyStates();
                 // 选中的 UP 可能正好在这一页里: 新行得带上选中高亮(见 SyncSelectionHighlight)。
                 if (_selectedUp != null) SyncSelectionHighlight();
@@ -843,9 +811,9 @@ public class FollowViewModel : ObservableObject
             Error = "";
             // 换内容 ⇒ 不在底部了, 「已经到底啦」先收起来(等用户真滑到底再出现)
             SetAtFeedBottom(false);
-            // ★ 2026-12-14: 这里的通知不能省 —— 清空集合发生在 Loading=true **之后**,
-            //   setter 那一拍求值时 CurrentContentCount 还是旧值(不为 0), 只有清完再发一次,
-            //   局部骨架(ShowFeedSwitching)才会按"真的空了"重算。
+            // 这里的通知不能省 —— 清空集合发生在 Loading=true 之后, setter 那一拍求值时
+            // CurrentContentCount 还是旧值(不为 0), 只有清完再发一次, 局部骨架
+            // (ShowFeedSwitching)才会按"真的空了"重算。
         }
         else
         {
@@ -874,26 +842,23 @@ public class FollowViewModel : ObservableObject
                     await Svc.Api.GetDynamicFeedAsync(reset ? null : _feedOffset);
                 ok = rOk; err = rErr; items = rItems;
 
-                // ★ 2026-11-06: 真正使用接口的 has_more, 同时保留 offset 前进判断。
-                //   旧版只看 offset, 接口失败/连续返回重复页时会一直认为"还有下一页",
-                //   每次滚动都再请求一次, 底部转圈永远不消失。
+                // 真正使用接口的 has_more, 同时保留 offset 前进判断: 只看 offset 时,
+                // 接口失败/连续返回重复页会一直认为"还有下一页", 底部转圈永远不消失。
                 hasMore = ok && rHasMore && !string.IsNullOrEmpty(nextOffset) &&
                           nextOffset != _feedOffset;
                 if (ok) _feedOffset = nextOffset;
             }
             else
             {
-                // ★★★ 2026-11-21: 单 UP 视图改用 feed/space(该 UP 自己的动态流),
-                //   不再用 arc/search(只含投稿视频)。理由见类头注释。
+                // 单 UP 视图用 feed/space(该 UP 自己的动态流), 不用 arc/search(只含投稿视频)。
+                // 理由见类头注释。
                 var (sOk, sErr, sItems, sNext, sHasMore) =
                     await Svc.Api.GetSpaceDynamicsAsync(forUp.Mid, reset ? null : _upSpaceOffset);
                 ok = sOk; err = sErr;
-                // ★ 按 pub_ts 倒序排: feed/space 会把该 UP **置顶的那条**放在最前面
-                //   (实测笨尼尼子的第一条是 3月28日的置顶图文, 真正最新的是 5 小时前的
-                //    直播动态)。不排的话最上面一张卡的时间又和左栏对不上了。
-                //   ★★ 只排"这一页"不够 —— 置顶那条会被排到本页末尾, 而下一页的条目
-                //     比它新, 于是它插在了中间。所以真正落地时还要按时间**插入**到
-                //     FeedItems 的正确位置(见下面的 InsertByPubdateDescending)。
+                // 按 pub_ts 倒序排: feed/space 会把该 UP 置顶的那条放在最前面, 不排的话
+                // 最上面一张卡的时间会和左栏对不上。只排"这一页"不够 —— 置顶那条会被排到
+                // 本页末尾, 而下一页的条目比它新, 于是它插在中间。所以落地时还要按时间
+                // 插入到 FeedItems 的正确位置(见下面的 InsertByPubdateDescending)。
                 items = sItems != null
                     ? sItems.OrderByDescending(x => x.Pubdate).ToList()
                     : null;
@@ -903,9 +868,8 @@ public class FollowViewModel : ObservableObject
                 hasMore = ok && sHasMore && !string.IsNullOrEmpty(sNext) && sNext != _upSpaceOffset;
                 if (ok) _upSpaceOffset = sNext;
 
-                // ★ 头像/名字兜底(2026-10-15 用户截图: 卡片上一个头像都没有、名字也空):
-                //   feed/space 正常会带 module_author.name/face, 但接口偶有缺字段,
-                //   缺了就用左栏这一行上现成的 —— 不必为此再发请求, 更不该让卡片空着。
+                // 头像/名字兜底: feed/space 正常会带 module_author.name/face, 但接口偶有缺字段,
+                // 缺了就用左栏这一行上现成的 —— 不必为此再发请求, 更不该让卡片空着。
                 if (items != null)
                 {
                     foreach (var it in items)
@@ -918,11 +882,11 @@ public class FollowViewModel : ObservableObject
 
             await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
             {
-                // ★ 期间发生过 reset(刷新/切选择): 本次结果整批丢弃, **连 Loading 状态都不要碰** ——
-                //   现在这两个标记属于新的那次加载, 旧请求无权清掉(否则刷新遮罩会提前消失)。
+                // 期间发生过 reset(刷新/切选择): 本次结果整批丢弃, 连 Loading 状态都不要碰 ——
+                // 现在这两个标记属于新的那次加载, 旧请求无权清掉(否则刷新遮罩会提前消失)。
                 if (generation != _feedGeneration) return;
-                // ★ 2026-12-14: 先记"首屏跑完了"再收 Loading。顺序反过来的话, Loading=false
-                //   那一拍仍以 _hasLoadedOnceFeed=false 求值, 整页骨架会再多压一帧(闪一下)。
+                // 先记"首屏跑完了"再收 Loading。顺序反过来的话, Loading=false 那一拍仍以
+                // _hasLoadedOnceFeed=false 求值, 整页骨架会再多压一帧(闪一下)。
                 MarkFeedLoadedOnce();
                 Loading = false;
                 LoadingMore = false;
@@ -935,11 +899,10 @@ public class FollowViewModel : ObservableObject
                 }
 
                 var added = 0;
-                // ★ 单 UP 视图(2026-11-21): feed/space 的第一条可能是**置顶**的老动态,
-                //   只在"页内排序"会把它排到本页末尾, 而下一页的条目其实比它新 ——
-                //   所以这里按 pub_ts 插入到正确位置, 保证整条列表始终是时间倒序,
-                //   最上面那张卡的时间才和左栏一致。
-                //   全部动态(feed/all)本身就是倒序, 走原来的追加即可。
+                // 单 UP 视图: feed/space 的第一条可能是置顶的老动态, 只在"页内排序"会把它
+                // 排到本页末尾, 而下一页的条目其实比它新 —— 所以按 pub_ts 插入到正确位置,
+                // 保证整条列表始终是时间倒序, 最上面那张卡的时间才和左栏一致。
+                // 全部动态(feed/all)本身就是倒序, 直接追加即可。
                 var insertSorted = forUp != null;
                 foreach (var it in items)
                 {
@@ -974,15 +937,12 @@ public class FollowViewModel : ObservableObject
                 // (ShowFullLoading 的通知已由 Loading 的 setter 连带发出, 不再手动 raise)
                 OnPropertyChanged(nameof(FollowingsSummary));
 
-                // ★★★ 2026-11-21: 单 UP 视图把「TA 最新一条动态的时间」回写给左栏。
-                //   左栏的"最近更新"只由 feed/nav(每 60 秒)与 feed/all 维护, 而那两条流
-                //   都**不是全量**: 实测松哥讲化学刚开播时, 直播动态既不在 feed/nav
-                //   也不在 feed/all 前几页, 左栏就还停在 3 小时前的投稿上, 右栏却已经是
-                //   1 小时前的直播 —— 又变成"两侧不符"。
-                //   右栏这次拿到的就是该 UP 自己的动态流(feed/space), 是权威的;
-                //   用它把左栏时间抬上去, 两个数字必然一致。
-                //   ★ 只增不减: 与 ApplyNotifyState / ReorderUsersByActivity 的"取更大值"同一口径,
-                //     免得翻页翻到更早的条目把左栏时间改小。
+                // 单 UP 视图把「TA 最新一条动态的时间」回写给左栏: 左栏的"最近更新"只由
+                // feed/nav(每 60 秒)与 feed/all 维护, 这两条流都不是全量(刚开播的直播动态
+                // 可能不在其中), 两侧会不符。右栏拿到的 feed/space 是权威的, 用它抬左栏时间,
+                // 两个数字必然一致。
+                // 只增不减: 与 ApplyNotifyState / ReorderUsersByActivity 的"取更大值"同一口径,
+                // 免得翻页翻到更早的条目把左栏时间改小。
                 if (forUp != null)
                 {
                     var newest = FeedItems.Select(x => x.Pubdate).DefaultIfEmpty(0).Max();
@@ -991,9 +951,8 @@ public class FollowViewModel : ObservableObject
                 if (UseCardWall)
                 {
                     var wallPending = SyncWallItems();
-                    // ★ 滚动加载的追加还没铺完: 把 LoadingMore 撑到泵结束 ——
-                    //   页面的自动翻页闸门看的就是它, 不然用户滑到"暂时只铺了一半"的墙底
-                    //   会立刻再发一页, 两批追加叠在一起。
+                    // 滚动加载的追加还没铺完: 把 LoadingMore 撑到泵结束 ——
+                    // 页面的自动翻页闸门看的就是它, 否则滑到"只铺了一半"的墙底会立刻再发一页。
                     if (wallPending && !reset)
                     {
                         _wallAppendHoldsLoadingMore = true;
@@ -1005,9 +964,9 @@ public class FollowViewModel : ObservableObject
                 if (FeedItems.Count == 0)
                     Error = forUp == null ? "关注的 UP 最近没有动态" : "该 UP 暂时没有动态";
 
-                // ★ 内容装得下一屏时列表根本没有滚动条, 滚动事件不会触发 ⇒ "是否在底部"没人更新,
-                //   「已经到底啦」也就永远不出现。这里主动按"装得下"置为在底部。
-                //   (装不下的情况由 FeedScroll_OnScrollChanged 负责。)
+                // 内容装得下一屏时列表根本没有滚动条, 滚动事件不会触发 ⇒ "是否在底部"没人更新,
+                // 「已经到底啦」也就永远不出现。这里主动按"装得下"置为在底部。
+                // (装不下的情况由 FeedScroll_OnScrollChanged 负责。)
                 if (!hasMore && FeedItems.Count > 0)
                     SetAtFeedBottom(true);
 
@@ -1116,9 +1075,9 @@ public class FollowViewModel : ObservableObject
     /// <summary>
     /// 右栏排版: true = 卡片墙(多列网格), false = 动态卡(单列: 头像 + 发布时间 + 视频)。
     ///
-    /// ★ 初值直接读设置(用户偏好, 重启/切页都保持); 改一次就落盘 —— 与"卡片列数"同一类,
-    ///   这不是"每片状态", 不该跟着数据刷新走。
-    /// ★ 全部动态只是切换可见性; 单个 UP 因两种排版的数据源不同, 切换时会重载当前选择。
+    /// 初值直接读设置(用户偏好, 重启/切页都保持); 改一次就落盘 —— 与"卡片列数"同一类,
+    /// 不是"每片状态", 不该跟着数据刷新走。
+    /// 全部动态只是切换可见性; 单个 UP 因两种排版的数据源不同, 切换时会重载当前选择。
     /// </summary>
     public bool UseCardWall
     {
@@ -1128,8 +1087,8 @@ public class FollowViewModel : ObservableObject
             if (!SetProperty(ref _useCardWall, value)) return;
             Svc.Settings.FollowCardWall = value;
             Svc.Settings.Save();
-            // ★ 2026-12-14: 排版变了, 局部骨架的版式(FeedSkeletonKind)和"当前内容条数"
-            //   (CurrentContentCount 按排版取不同集合)都跟着变, 必须一起重算。
+            // 排版变了, 局部骨架的版式(FeedSkeletonKind)和"当前内容条数"
+            // (CurrentContentCount 按排版取不同集合)都跟着变, 必须一起重算。
             RaiseFeedVisibilityChanged();
             if (SelectedUp != null)
             {
@@ -1148,13 +1107,12 @@ public class FollowViewModel : ObservableObject
     }
 
     /// <summary>卡片墙超过 300 条时的提示(避免用户以为后面没有内容了)。
-    /// ★ 卡片墙只收视频, 所以按 FeedItems 里的视频动态数比较, 不是总条数。
-    /// ★ 2026-11-20: 只数**当前没被屏蔽**的 —— 卡片墙自己过滤了, 被屏蔽的不进墙。
-    /// ★ 2026-11-22: 改成缓存值。以前是计算属性, 分帧补卡时每帧都发一次通知、两个绑定各求值
-    ///   一次, 等于每帧全表扫描 FeedItems; 现在可见总数由 <see cref="SyncWallItems"/> 数好存进
-    ///   <c>_wallVisibleVideoCount</c>, 这里只做 O(1) 比较。
-    ///   注意不能换成"墙的目标数 &gt; 已落地数": 目标被 WallItemLimit(300) 截断, 超过 300 的场景
-    ///   那样会丢提示。</summary>
+    /// 卡片墙只收视频, 所以按 FeedItems 里的视频动态数比较, 不是总条数; 且只数当前没被屏蔽的
+    /// —— 卡片墙自己过滤了, 被屏蔽的不进墙。
+    /// 可见总数由 <see cref="SyncWallItems"/> 数好存进 <c>_wallVisibleVideoCount</c>, 这里只做
+    /// O(1) 比较(分帧补卡时每帧都求值, 不能全表扫描 FeedItems)。
+    /// 注意不能换成"墙的目标数 &gt; 已落地数": 目标被 WallItemLimit(300) 截断, 超过 300 的场景
+    /// 那样会丢提示。</summary>
     public bool ShowWallLimitHint
     {
         get => _showWallLimitHint;
@@ -1168,9 +1126,9 @@ public class FollowViewModel : ObservableObject
     /// 把当前数据源里的**视频**(前 300 条)同步到卡片墙集合。
     /// 全部动态从 FeedItems 提取视频动态; 单个 UP 直接使用空间投稿, 避免动态条数限制。
     ///
-    /// ★★ 增量同步(2026-11-07): 只有"整批内容被换过"时才整墙清空, 其余情况只补缺少的条目。
-    ///   整墙清空 = CardWallPanel 把最多 300 个卡片容器全部销毁再重建; 连续下滑时
-    ///   每翻一页都来一次, 是"越滚越卡 → 崩溃"的直接来源。
+    /// 增量同步: 只有"整批内容被换过"时才整墙清空, 其余情况只补缺少的条目。
+    /// 整墙清空 = CardWallPanel 把最多 300 个卡片容器全部销毁再重建, 每翻一页都来一次
+    /// 就是"越滚越卡 → 崩溃"的直接来源。
     ///
     /// 整墙重建的情况:
     ///   ① 墙空了(want &gt; 0) —— 正常从 0 开始补;
@@ -1178,11 +1136,11 @@ public class FollowViewModel : ObservableObject
     ///   ③ 一半以上的旧卡已不在目标里 —— 整批内容被换过(刷新/切选择/屏蔽);
     ///   ④ 留下来的旧卡在目标里顺序全变 —— 同上。
     ///   其余情况只补"缺的条目": 多数在尾部; 按视频发布时间排序后, 新页的转发视频
-    ///   也可能插到旧卡中间(2026-11-23, PR #121) —— 两种都交给分帧泵, 不在回调里同步建卡。
+    ///   也可能插到旧卡中间(PR #121) —— 两种都交给分帧泵, 不在回调里同步建卡。
     ///
-    /// ★★ 2026-11-20: 补齐不再当场逐条 Add, 而是登记目标后交给
-    ///   <see cref="PumpWallAppends"/> 按帧补(见 WallItems 的说明)。
-    ///   返回 true 表示还有卡片没落地(调用方据此决定是否把 LoadingMore 撑到泵结束)。
+    /// 补齐不逐条 Add, 而是登记目标后交给 <see cref="PumpWallAppends"/> 按帧补
+    /// (见 WallItems 的说明)。返回 true 表示还有卡片没落地(调用方据此决定是否把
+    /// LoadingMore 撑到泵结束)。
     /// </summary>
     private bool SyncWallItems()
     {
@@ -1195,13 +1153,13 @@ public class FollowViewModel : ObservableObject
             // 单个 UP 的卡片墙来自空间投稿, 不再受综合动态条数限制。
             foreach (var video in _upWallVideos)
             {
-                // ★ 2026-11-20: 卡片墙**不再挂 view.Filter** —— 它不虚拟化, view.Refresh 一发 Reset
-                //   就会把几百张 VideoCard 在同一个回调里销毁重建(用户报的"屏蔽后卡 1 秒")。
-                //   这里按同一套全局屏蔽条件自己过滤, 规则变化时只对差异做增删(见 ReconcileWall)。
+                // 卡片墙不挂 view.Filter —— 它不虚拟化, view.Refresh 一发 Reset 就会把几百张
+                // VideoCard 在同一个回调里销毁重建(屏蔽后会卡顿约 1 秒)。
+                // 这里按同一套全局屏蔽条件自己过滤, 规则变化时只对差异做增删(见 ReconcileWall)。
                 if (!FilterService.Instance.IsVisible(video)) continue;
-                // 页内搜索(2026-11-25): 与动态卡列表同一个谓词 —— 否则"筛过一遍"和"卡片墙"会各说各话
+                // 页内搜索: 与动态卡列表同一个谓词 —— 否则"筛过一遍"和"卡片墙"会各说各话
                 if (!MatchesFeedSearch(video)) continue;
-                // ★ 计数不跟着 300 条截断: 提示要回答的是"还有没有没显示的视频"。
+                // 计数不跟着 300 条截断: 提示要回答的是"还有没有没显示的视频"。
                 visible++;
                 if (videos.Count < WallItemLimit) videos.Add(video);
             }
@@ -1221,10 +1179,10 @@ public class FollowViewModel : ObservableObject
         }
         _wallVisibleVideoCount = visible;
 
-        // ★ 卡片墙按视频自己的发布时间倒序(issue #120), 不受转发/评论产生的新动态时间影响。
-        //   时间由 AsVideoItem 取: 原投稿用本条 pub_ts, 转发用 Orig.pub_ts(≈原视频发布时间)。
-        //   动态卡列表仍按 FeedItems 的动态时间排 —— 两边排序规则分开。
-        //   OrderByDescending 是稳定排序, 同一发布时间保持原动态顺序。
+        // 卡片墙按视频自己的发布时间倒序(issue #120), 不受转发/评论产生的新动态时间影响。
+        // 时间由 AsVideoItem 取: 原投稿用本条 pub_ts, 转发用 Orig.pub_ts(≈原视频发布时间)。
+        // 动态卡列表仍按 FeedItems 的动态时间排 —— 两边排序规则分开。
+        // OrderByDescending 是稳定排序, 同一发布时间保持原动态顺序。
         videos = videos.OrderByDescending(v => v.Pubdate).ToList();
 
         if (videos.Count == 0)
@@ -1274,12 +1232,12 @@ public class FollowViewModel : ObservableObject
     /// <summary>
     /// 把卡片墙收敛到新的目标列表：只摘掉被屏蔽的卡、插回恢复可见的卡，其余容器原地不动。
     ///
-    /// ★ 前提: 墙与目标有超过一半的卡片是同一批对象(否则外面已经走清空重铺)。
-    /// ★ 调用前 <paramref name="desired"/> 已建好。中间插入与尾部新增都不在这里同步做,
-    ///   由调用方登记目标后交给分帧泵(<see cref="DrainWallAppends"/>)。
-    /// ★ 2026-11-23(PR #121): 卡片墙改按视频发布时间排序后, 新翻的一页里转发来的旧视频
-    ///   会插到已有卡中间(而不是尾部); 旧写法把"本页新增 > 6 条"当成整批换内容而整墙重建,
-    ///   于是一路下滑每翻一页都销毁重建最多 300 张卡 —— 正是追加分帧要避免的那下冻结。
+    /// 前提: 墙与目标有超过一半的卡片是同一批对象(否则外面已经走清空重铺)。
+    /// 调用前 <paramref name="desired"/> 已建好。中间插入与尾部新增都不在这里同步做,
+    /// 由调用方登记目标后交给分帧泵(<see cref="DrainWallAppends"/>)。
+    /// 卡片墙按视频发布时间排序后, 新翻的一页里转发来的旧视频会插到已有卡中间(而不是尾部);
+    /// 不能把"本页新增 &gt; 6 条"当成整批换内容而整墙重建, 那会每翻一页销毁重建最多 300 张卡,
+    /// 正是追加分帧要避免的那下冻结(PR #121)。
     /// </summary>
     private void ReconcileWall(List<VideoItem> videos, HashSet<VideoItem> desired)
     {
@@ -1334,14 +1292,13 @@ public class FollowViewModel : ObservableObject
     /// <summary>
     /// 把待补的视频卡按**这一帧的批量**补进卡片墙(尾部追加或中间插入)。
     ///
-    /// ★★ 为什么要分帧(2026-11-20, 用户报"动态页视频卡下滑加载时, 加载的那一拍画面冻结"):
-    ///   卡片墙(CardWallPanel)不虚拟化, 一次 Add 一整页 = 一次布局同步实例化十几张
-    ///   VideoCard(模板 + 标题换行测量 + 入场动画), 全部压在加载回调那一拍里。
-    ///   改成每帧 2~12 张后, 每次布局只创建几张, 滚动线程保持响应。
-    /// ★ 批量按**帧间隔**自适应(与首页 DeferredFill 同一套): 间隔 >40ms 说明这机器/
-    ///   这个构建撑不住, 对半砍; <20ms 再慢慢加回来。Debug 构建会自动收敛到 2~4 张/帧。
-    /// ★ 追加的卡不播入场淡入(先 MarkNoEntranceAnimation 再 Add): 一页十几张同时起
-    ///   360ms 动画, 合成器那一下也是卡顿来源之一; 首屏/切 Tab 那批仍照旧播。
+    /// 为什么要分帧: 卡片墙(CardWallPanel)不虚拟化, 一次 Add 一整页 = 一次布局同步
+    /// 实例化十几张 VideoCard(模板 + 标题换行测量 + 入场动画), 全部压在加载回调那一拍里,
+    /// 下滑加载时画面会冻结。改成每帧 2~12 张后, 每次布局只创建几张, 滚动线程保持响应。
+    /// 批量按帧间隔自适应(与首页 DeferredFill 同一套): 间隔 >40ms 说明这机器/这个构建
+    /// 撑不住, 对半砍; <20ms 再慢慢加回来。Debug 构建会自动收敛到 2~4 张/帧。
+    /// 追加的卡不播入场淡入(先 MarkNoEntranceAnimation 再 Add): 一页十几张同时起
+    /// 360ms 动画, 合成器那一下也是卡顿来源之一; 首屏/切 Tab 那批仍照旧播。
     /// </summary>
     private void DrainWallAppends()
     {
@@ -1360,9 +1317,9 @@ public class FollowViewModel : ObservableObject
 
         var added = 0;
         var j = 0;
-        // ★ 2026-11-23(PR #121): 目标里可能同时有"尾部新增"和"中间插入"(按视频发布时间
-        //   排序后, 新页的转发视频会落到旧卡之间)。统一按目标顺序补齐: 遇到对不上的位置
-        //   就 Insert, 每帧最多 _wallAppendBatch 张 —— 与单纯追加一样只实例化这一帧的卡。
+        // 目标里可能同时有"尾部新增"和"中间插入"(按视频发布时间排序后, 新页的转发视频会
+        // 落到旧卡之间, PR #121)。统一按目标顺序补齐: 遇到对不上的位置就 Insert,
+        // 每帧最多 _wallAppendBatch 张 —— 与单纯追加一样只实例化这一帧的卡。
         while (added < _wallAppendBatch && j < target.Count)
         {
             if (j < WallItems.Count && ReferenceEquals(WallItems[j], target[j]))
@@ -1422,9 +1379,9 @@ public class FollowViewModel : ObservableObject
     /// 刷新未读红点。真正的轮询在 <see cref="DynamicNotifyService"/> 里(应用级、每 60 秒),
     /// 这里只请求它"现在刷一次"并把状态应用到左栏, 不碰右栏列表。
     ///
-    /// ★ 调用时机 = **进入动态页 / 点刷新**。这也是重排左栏的时机(见 RefreshUserPositions):
-    ///   60 秒轮询(OnNotifyUpdated)只更新红点数字, 不动行位置 —— 否则用户刚点开一个
-    ///   带红点的 UP, 它当场就从顶部掉下去。
+    /// 调用时机 = 进入动态页 / 点刷新。这也是重排左栏的时机(见 RefreshUserPositions):
+    /// 60 秒轮询(OnNotifyUpdated)只更新红点数字, 不动行位置 —— 否则刚点开一个
+    /// 带红点的 UP, 它当场就从顶部掉下去。
     /// </summary>
     public async Task RefreshUnreadBadgesAsync(bool force = false)
     {
@@ -1444,12 +1401,11 @@ public class FollowViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 重排左栏 + 补齐未读占位行 —— **只在进入动态页 / 点刷新时调用**(2026-11-06 用户要求)。
+    /// 重排左栏 + 补齐未读占位行 —— 只在进入动态页 / 点刷新时调用。
     ///
-    /// ★ 为什么不能每次轮询都排: 用户报"点一个带红点的 UP, 它当场就跳走了"——
-    ///   MarkRead 会触发服务的 Updated 事件, 而那里原本也调重排, 于是刚点的那一行
-    ///   立刻从顶部掉到"已读"区。现在事件里只更新红点数字, 位置保持不变,
-    ///   要看到新顺序就退出动态页再进来(或点右下角刷新)。
+    /// 为什么不能每次轮询都排: MarkRead 会触发服务的 Updated 事件, 若那里也调重排,
+    /// 刚点的那一行会立刻从顶部掉到"已读"区。事件里只更新红点数字, 位置保持不变,
+    /// 要看到新顺序就退出动态页再进来(或点右下角刷新)。
     /// </summary>
     private void RefreshUserPositions()
     {
@@ -1458,25 +1414,23 @@ public class FollowViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 把"有未读红点、但还没被分页加载出来"的 UP 直接插进**同一个** Users 列表(2026-11-06)。
+    /// 把"有未读红点、但还没被分页加载出来"的 UP 直接插进同一个 Users 列表。
     ///
-    /// ★ 为什么不再单独做一个「有新视频」面板(用户 2026-11-06 要求"左栏只做一个面板"):
-    ///   关注 2790 人时, 一个刚更新的 UP 很可能还在第 2 页之后, 单独开一个面板会让左栏
-    ///   变成"两个列表", 视觉上很乱。现在把这类 UP 作为**占位行**插到 Users 最前面,
-    ///   与正常行同一个列表、同一套模板 —— 点进去就是正常的"只看 TA 的投稿"。
-    /// ★ 占位行带 Mid/Name/头像/未读数; 等分页真的加载到这个人时, 用真实数据**就地补全**
-    ///   (见 LoadMoreAsync 里的 MergeLoadedUser), 不会出现两行同一个人。
-    /// ★ 头像(Face)必须有(2026-11-06 用户报"更新的 UP 头像不显示/显示别人的"):
-    ///   占位行不来自关注列表接口, 只能从 portal 的 up_list 拿; 拿不到的话那一格
-    ///   在虚拟化回收后会残留**上一个 UP 的头像** —— 这就是"错显示其他 UP 头像"的来源。
+    /// 不做单独的「有新视频」面板: 关注 2790 人时, 一个刚更新的 UP 很可能还在第 2 页之后,
+    /// 单独开面板会让左栏变成"两个列表"。这类 UP 作为占位行插到 Users 最前面, 与正常行
+    /// 同一个列表、同一套模板。
+    /// 占位行带 Mid/Name/头像/未读数; 等分页真的加载到这个人时, 用真实数据就地补全
+    /// (见 LoadMoreAsync 里的 MergeLoadedUser), 不会出现两行同一个人。
+    /// 头像(Face)必须有: 占位行不来自关注列表接口, 只能从 portal 的 up_list 拿; 拿不到的话
+    /// 那一格在虚拟化回收后会残留上一个 UP 的头像(错显示其他 UP 头像)。
     /// </summary>
     private void SyncUnreadPlaceholders()
     {
         var snapshot = Svc.DynamicNotify.GetUnreadSnapshot();
         var loadedMids = new HashSet<long>(Users.Where(u => !u.IsPlaceholder).Select(u => u.Mid));
 
-        // ★ 占位行数量可能上百, 原来每扫一行都要再遍历 want / 整个 Users —— O(n²)。
-        //   两个索引把查找压到 O(1), 列表本身的 Move 次数没变(未读数远小于关注总数)。
+        // 占位行数量可能上百, 逐行再遍历 want / 整个 Users 是 O(n²)。
+        // 两个索引把查找压到 O(1), 列表本身的 Move 次数没变(未读数远小于关注总数)。
         var byMid = new Dictionary<long, FollowUser>();
         foreach (var u in Users)
             if (u.Mid > 0 && !byMid.ContainsKey(u.Mid)) byMid.Add(u.Mid, u);
@@ -1491,9 +1445,9 @@ public class FollowViewModel : ObservableObject
         }
 
         // 先删掉不再需要的占位行(已读 / 已被真实数据取代)
-        // ★ 正在选中的那一行不删: 用户点开一个"未读占位行"的瞬间它就已经已读了,
-        //   立刻删掉会让左栏选中高亮凭空消失, 右栏却还在显示 TA 的视频 —— 像点错了。
-        //   它会在用户切到别的 UP / 下一次轮询时自然消失。
+        // 正在选中的那一行不删: 点开一个"未读占位行"的瞬间它就已经已读了,
+        // 立刻删掉会让左栏选中高亮凭空消失, 右栏却还在显示 TA 的视频。
+        // 它会在切到别的 UP / 下一次轮询时自然消失。
         for (var i = Users.Count - 1; i >= 0; i--)
         {
             var u = Users[i];
@@ -1545,10 +1499,10 @@ public class FollowViewModel : ObservableObject
         u.NewCount = count;
         // 服务里的时间比动态流里的近似时间更可靠; 只取更大值, 避免旧数据把排序顶回去。
         if (latestPub > u.LatestPubdate) u.LatestPubdate = latestPub;
-        // 头像(2026-11-07): 占位行("有未读、还没被分页加载出来"的 UP)只能靠服务给头像,
+        // 头像: 占位行("有未读、还没被分页加载出来"的 UP)只能靠服务给头像,
         // 而它是轮询里陆续到位的 —— 上一轮可能是空串(显示默认人形), 这一轮有了就补上。
         // FollowUser.Face 带变更通知, 一赋值那一格就会自动重新绑定贴图。
-        // ★ 只补空, 不覆盖非空值: 已加载行的头像来自关注列表接口, 是权威的。
+        // 只补空, 不覆盖非空值: 已加载行的头像来自关注列表接口, 是权威的。
         if (u.Face.Length == 0 && Svc.DynamicNotify.TryGetFace(u.Mid, out var face))
             u.Face = face;
     }
@@ -1556,13 +1510,12 @@ public class FollowViewModel : ObservableObject
     // ------------------------------------------------------------ 左栏排序
 
     /// <summary>
-    /// 左栏「关注的 UP」排序规则(2026-11-06 重做):
-    ///   ① **有未读红点的全部在最前面** —— 这是用户最想先看到的;
+    /// 左栏「关注的 UP」排序规则:
+    ///   ① 有未读红点的全部在最前面;
     ///   ② 未读/已读各自内部按最近发布时间从新到旧;
     ///   ③ 时间相同按名字、再按原顺序, 保证刷新不抖动。
     ///
-    /// ★ 旧版只按时间排, 会出现"明明有红点却排在没更新的 UP 后面" —— 这次修掉。
-    /// ★ 用就地 Move 而不是换 ItemsSource: 保留选中态与滚动位置。
+    /// 用就地 Move 而不是换 ItemsSource: 保留选中态与滚动位置。
     /// </summary>
     private void ReorderUsersByActivity(IReadOnlyList<DynamicItem> items)
     {
@@ -1590,8 +1543,8 @@ public class FollowViewModel : ObservableObject
             .Select(x => x.u)
             .ToList();
 
-        // ★ 顺序没变就直接返回: 关注 2790 人时, 每次轮询都重排会触发几千次 Move,
-        //   而绝大多数轮询里顺序根本没变 —— 那是纯浪费, 也是"列表卡一下"的来源。
+        // 顺序没变就直接返回: 关注 2790 人时, 每次轮询都重排会触发几千次 Move,
+        // 而绝大多数轮询里顺序根本没变 —— 那是纯浪费, 也是"列表卡一下"的来源。
         var same = true;
         for (var i = 0; i < ordered.Count; i++)
             if (!ReferenceEquals(Users[i], ordered[i])) { same = false; break; }
@@ -1610,9 +1563,9 @@ public class FollowViewModel : ObservableObject
 
     /// <summary>
     /// 输入防抖 300ms 后调「搜索关注明细」接口。
-    /// ★ 不做本地过滤: 2790 个关注全部加载/每次输入刷新 2790 行会直接卡死 UI。
-    /// ★ async 方法 + Forget(2026-11-07): 这里已有完整 try/catch, async void 只剩
-    ///   "异常逃逸进全局弹框"的形态风险 —— 保险起见收敛掉(用户输入路径触发频率最高)。
+    /// 不做本地过滤: 2790 个关注全部加载/每次输入刷新 2790 行会直接卡死 UI。
+    /// 用 async 方法 + Forget 而不是 async void: 这里已有完整 try/catch, 避免
+    /// "异常逃逸进全局弹框"的形态风险(输入路径触发频率最高)。
     /// </summary>
     private void StartUserSearch() => RunUserSearchAsync().Forget();
 
@@ -1686,21 +1639,21 @@ public class FollowViewModel : ObservableObject
         }
     }
 
-    // ------------------------------------------------------------ 右栏页内搜索(2026-11-25, issue #127)
+    // ------------------------------------------------------------ 右栏页内搜索(issue #127)
 
     private string _feedSearchText = "";
     private string[] _feedSearchTerms = Array.Empty<string>();
     private DispatcherTimer? _feedSearchDebounce;
 
     /// <summary>
-    /// 右栏搜索框文本。输入即筛选**已加载**的动态(180ms 防抖), 清空恢复全部。
+    /// 右栏搜索框文本。输入即筛选已加载的动态(180ms 防抖), 清空恢复全部。
     ///
-    /// ★ 为什么是页内筛选而不是跳搜索页(2026-11-25 用户澄清): 这个框的用途是
-    ///   "在我关注的动态里找那条视频", 不是在 B 站全站搜索 —— 两者结果完全不同。
-    /// ★ 只筛已加载的部分: 动态流是游标分页, 应用没有"搜索关注动态"的服务端接口
-    ///   (那等于扫全部关注); 筛空时页面会看到内容不足一屏并继续补页(见 FollowPage)。
-    /// ★ 词条在 setter 里立刻算好(谓词闭包读的就是它), 防抖只推迟"刷新视图"这一步 ——
-    ///   否则连续打字期间, 视图刷新与词条更新可能错开一拍, 出现"框里是新词、列表是旧词"。
+    /// 为什么是页内筛选而不是跳搜索页: 这个框的用途是"在我关注的动态里找那条视频",
+    /// 不是在 B 站全站搜索 —— 两者结果完全不同。
+    /// 只筛已加载的部分: 动态流是游标分页, 应用没有"搜索关注动态"的服务端接口
+    /// (那等于扫全部关注); 筛空时页面会看到内容不足一屏并继续补页(见 FollowPage)。
+    /// 词条在 setter 里立刻算好(谓词闭包读的就是它), 防抖只推迟"刷新视图"这一步 ——
+    /// 否则连续打字期间, 视图刷新与词条更新可能错开一拍, 出现"框里是新词、列表是旧词"。
     /// </summary>
     public string FeedSearchText
     {
@@ -1778,10 +1731,10 @@ public class FollowViewModel : ObservableObject
     /// <summary>
     /// 按发布时间倒序把一条动态插进 <see cref="FeedItems"/>。
     ///
-    /// ★ 2026-11-21 单 UP 视图专用: feed/space 会把该 UP 的**置顶动态**排在第一条,
-    ///   而它是很早以前发的。页内排序只能把它挪到本页末尾, 下一页的条目却比它新 ——
-    ///   只有按 pub_ts 插入才对得上"列表从上到下 = 时间从新到旧"。
-    ///   常见情形(翻页拿到的都是更早的)退化成 Append, 代价是 O(1)。
+    /// 单 UP 视图专用: feed/space 会把该 UP 的置顶动态排在第一条, 而它是很早以前发的。
+    /// 页内排序只能把它挪到本页末尾, 下一页的条目却比它新 —— 只有按 pub_ts 插入才对得上
+    /// "列表从上到下 = 时间从新到旧"。
+    /// 常见情形(翻页拿到的都是更早的)退化成 Append, 代价是 O(1)。
     /// </summary>
     private void InsertByPubdateDescending(DynamicItem item)
     {

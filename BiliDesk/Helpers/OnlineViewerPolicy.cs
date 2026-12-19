@@ -4,7 +4,7 @@ using BiliDesk.Models;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// 播放器信息栏「N 人正在看」的**纯展示判定**(不依赖 WPF, 可直接单测)。
+/// 播放器信息栏「N 人正在看」的纯展示判定(不依赖 WPF, 可直接单测)。
 ///
 /// 输入是 <c>/x/player/online/total</c> 的原始字段:
 ///   · <c>total</c> = 所有终端合计在看人数(优先展示);
@@ -16,8 +16,8 @@ namespace BiliDesk.Helpers;
 ///   2. 纯数字用 <see cref="VideoItem.FormatCount"/> 格式化成 万/亿, 避免长数字撑宽信息栏;
 ///   3. 服务端已经带单位(如 "1.2万")时原样保留, 不再二次换算。
 ///
-/// ★ 与 DescFoldPolicy / PopupToggle 同款拆法: 判定是纯函数, 控件赋值留在
-///   PlayerWindow.OnlineViewers.cs 的 ApplyOnlineWatchers 里。
+/// 与 DescFoldPolicy / PopupToggle 同款拆法: 判定是纯函数, 控件赋值留在
+/// PlayerWindow.OnlineViewers.cs 的 ApplyOnlineWatchers 里。
 /// </summary>
 public static class OnlineViewerPolicy
 {

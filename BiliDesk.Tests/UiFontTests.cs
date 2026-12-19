@@ -4,7 +4,7 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 界面字体存储语义的纯逻辑测试(2026-11-14)。
+/// 界面字体存储语义的纯逻辑测试。
 /// 只覆盖不碰 WPF/IO 的解析/拼接/清洗函数 —— 与测试工程"被测对象全是纯逻辑类"的约定一致。
 /// </summary>
 public class UiFontTests
@@ -96,7 +96,7 @@ public class UiFontTests
     [Fact]
     public void 回退栈必须带文字回退()
     {
-        // 2026-11-25: WPF 自动回退不覆盖阿拉伯/希伯来等文字, 删掉这层会让字幕弹层再出现空白选项
+        // WPF 自动回退不覆盖阿拉伯/希伯来等文字, 删掉这层会让字幕弹层再出现空白选项
         Assert.EndsWith(", " + UiFont.ScriptFallback, UiFont.DefaultFamilyList);
         Assert.EndsWith(", " + UiFont.ScriptFallback, UiFont.CjkFallback);
         Assert.EndsWith(", " + UiFont.ScriptFallback, UiFont.BuildSystemSource("Arial"));

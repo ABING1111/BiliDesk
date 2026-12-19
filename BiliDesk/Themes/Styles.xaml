@@ -5,7 +5,7 @@
                     xmlns:PresentationOptions="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options">
 
     <!-- 浮动工具列的线性图标(单独一本字典便于维护; 并进 Styles 后,
-         只要宿主加载了 Styles 就能解析 StaticResource, 离线探针也照常能用)。 -->
+         只要宿主加载了 Styles 就能解析 StaticResource)。 -->
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="FloatingIcons.xaml" />
     </ResourceDictionary.MergedDictionaries>
@@ -17,30 +17,18 @@
     <Style TargetType="TextBlock">
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <!--
-            这里**故意不设 FontFamily** —— 这一点很关键, 别"顺手补上"。
-
-            WPF 的属性优先级是: 局部值 > 隐式 Style 的 Setter > 继承。
-            于是只要在这个隐式样式里写了 FontFamily, 它就会**压过**父级传来的字体, 包括
-            ContentPresenter 为纯字符串内容自动生成的那个 TextBlock。后果是:
+            这里故意不设 FontFamily —— 这一点很关键, 别"顺手补上"。
+            WPF 属性优先级是: 局部值 > 隐式 Style 的 Setter > 继承。一旦写了 FontFamily,
+            它会压过父级传来的字体, 包括 ContentPresenter 为纯字符串内容自动生成的 TextBlock:
             `<Button Content="&#xE711;" FontFamily="Segoe Fluent Icons, ...">` 里的图标
-            **一个字都画不出来**（实测墨迹 0 像素, 连豆腐块都没有）—— 因为生成出来的
-            TextBlock 拿到的是这里的通用界面字体, 里面根本没有 U+E711 这类私用区码位。
-            表现就是"按钮里一片空白 / 一个透明格子"。
-
-            而显式写成 `<TextBlock FontFamily="Segoe Fluent Icons,..."/>` 就一直没事:
-            那是元素上的**局部值**, 优先级高于任何 Style setter。
-
-            默认字体统一由 `Views/FluentWindow.cs` 在窗口上设（值与此处原本写的完全一致），
-            所有窗口都继承 FluentWindow, 所以删掉这一行对普通文字是**零影响**,
-            只是把"字体只能靠隐式样式指定"这个陷阱彻底拆掉了。
+            一个字都画不出来（墨迹 0 像素）—— 生成的 TextBlock 拿到的是通用界面字体,
+            没有 U+E711 这类私用区码位。默认字体由 `Views/FluentWindow.cs` 在窗口上设,
+            所有窗口都继承 FluentWindow, 普通文字不受影响。
         -->
         <!--
-            文字的栅格化方式: Ideal(亚像素定位)。
-
-            **不要**按"像素对齐更锐利"这个直觉改成 Display —— 用户这台显示器是 125% 缩放,
-            1 DIP = 1.25 个设备像素, 这时 Display 会把字形量化到设备像素网格上:
-            笔画粗细变得不匀、边缘发毛, 也就是用户反馈的"字体发虚、边缘模糊"。
-            在非整数缩放下, Ideal 才是清晰的那一个。
+            文字的栅格化方式: Ideal(亚像素定位)。不要按"像素对齐更锐利"的直觉改成 Display ——
+            在非整数缩放(如 125%, 1 DIP = 1.25 个设备像素)下, Display 会把字形量化到设备像素
+            网格上: 笔画粗细不匀、边缘发毛。Ideal 才是清晰的那一个。
         -->
         <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
     </Style>
@@ -87,25 +75,13 @@
                                           VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                           TextElement.Foreground="{TemplateBinding Foreground}">
                             <!--
-                                这一段是"图标按钮专用"的关键补丁, 不要删。
-
-                                全局那个隐式 <Style TargetType="TextBlock"> 里带了 Foreground(还有曾经的
-                                FontFamily), 而 WPF 的优先级是 **Style setter > 继承** —— 于是它会压过这里
-                                通过 TextElement.Foreground / 字体继承下来的值。后果有两个:
-                                  1. `Content="&#xE711;"` 这种写法生成的 TextBlock 拿到的是通用界面字体,
-                                     里面没有 U+E711 这类私用区码位, 图标**一个字都画不出来**(实测墨迹 0);
-                                  2. 调用方特意设的 Foreground(比如这里要浅一号的 ✕)会被吃掉。
-
-                                在 ContentPresenter 自己的 Resources 里放一个**同名隐式样式**,
-                                就能把全局那个挡在这棵子树之外(资源查找先命中最近的), 让字体和前景色
-                                重新走继承 —— 也就是 TemplateBinding 过来的 Button 的
-                                FontFamily / Foreground。TextFormattingMode 也在这里补回同一个值,
-                                否则这个子树会退回属性默认值, 和界面其它地方不一致。
-
-                                为什么只在 IconButtonStyle 里这么做: 图标按钮整块都是"用来放字形"的,
-                                补丁的收益最大、副作用为零。其它按钮(强调色按钮、导航项、胶囊标签)
-                                同样吃这个亏, 但改动它们会顺带把整套界面的文字配色一起变掉,
-                                属于另一件事, 不在这里顺手做。
+                                图标按钮专用的关键补丁, 不要删。
+                                全局隐式 <Style TargetType="TextBlock"> 带 Foreground, 而 WPF 的优先级是
+                                Style setter > 继承 —— 它会压过这里通过 TextElement.Foreground / 字体
+                                继承下来的值: `Content="&#xE711;"` 生成的 TextBlock 拿到通用界面字体,
+                                图标一个字都画不出来; 调用方设的 Foreground 也会被吃掉。
+                                在 ContentPresenter.Resources 里放同名隐式样式把全局样式挡在子树之外,
+                                让字体与前景色重新走继承; TextFormattingMode 也补回同一个值。
                             -->
                             <ContentPresenter.Resources>
                                 <Style TargetType="TextBlock" BasedOn="{x:Null}">
@@ -130,23 +106,19 @@
         </Setter>
     </Style>
 
-    <!-- 浮动工具列专用的图标按钮: 与 IconButtonStyle 同一套观感, 但三种状态的填充都是**不透明**的。
-         ⚠ 为什么不能像 BareIconButtonStyle 那样 BasedOn 一下就完事:
-           IconButtonStyle 的模板把悬停/按下的底色**写死在模板内的 Bd 上**
-           (`Setter TargetName="Bd" Property="Background"`), 而模板触发器**优先于** Style setter
-           与 TemplateBinding —— 于是 BasedOn 只改得动常态底色, 一悬停又会被换回半透明的
-           ControlFillHoverBrush(浮在卡片封面上 = 悬停时反而露出底下的图片)。三种状态都要不透明,
-           只能另写一份模板。
-         ★ ContentPresenter.Resources 里那个 TextBlock 补丁**必须一起带过来** —— 漏了图标一个字都画不出来
-           (原因见 IconButtonStyle 里的长注释; 探针里有一条断言同时检查两份模板都带着它)。
-         ★ 投影(2026-10-01 用户要求"白色圆角按钮加柔和投影, 让它从背景里浮起来"): Effect 挂在
-           **后面那层空的 ShadowBd** 上, 千万别直接挂 Bd —— DropShadowEffect 会把整棵子树
-           栅格化再往上画, 挂在装图标的 Border 上图标就发糊(与搜索框光晕同一个坑)。
+    <!-- 浮动工具列专用的图标按钮: 与 IconButtonStyle 同一套观感, 但三种状态的填充都是不透明的。
+         为什么不能像 BareIconButtonStyle 那样 BasedOn: IconButtonStyle 的模板把悬停/按下的底色
+           写死在模板内的 Bd 上, 模板触发器优先于 Style setter 与 TemplateBinding —— BasedOn
+           只改得动常态底色, 一悬停又会被换回半透明的 ControlFillHoverBrush(浮在卡片封面上 =
+           悬停时反而露出底下的图片)。三种状态都要不透明, 只能另写一份模板。
+         ContentPresenter.Resources 里那个 TextBlock 补丁必须一起带过来 —— 漏了图标一个字都画不出来
+           (原因见 IconButtonStyle 里的注释; 测试同时检查两份模板都带着它)。
+         投影: Effect 挂在后面那层空的 ShadowBd 上, 千万别直接挂 Bd —— DropShadowEffect 会把整棵
+           子树栅格化再往上画, 挂在装图标的 Border 上图标就发糊(与搜索框光晕同一个坑)。
            ShadowBd 的底色随 TemplateBinding 走(保证有形状可投影), Bd 叠在上面承接悬停/按下底色;
            ShadowBd 会被 Bd 完全盖住, 只有影子露在外面。 -->
     <Style x:Key="FloatingIconButtonStyle" TargetType="Button">
-        <!-- 44×44 / 圆角 12 / 图标 18: 2026-11-17 用户要求"适当调大按钮、增大圆角、美化图标"。
-             原先是 38×38 / 圆角 8 / 15px 图标, 在卡片封面上显得偏小。 -->
+        <!-- 44×44 / 圆角 12 / 图标 18: 在卡片封面上显得足够醒目。 -->
         <Setter Property="Width" Value="44" />
         <Setter Property="Height" Value="44" />
         <Setter Property="Background" Value="{DynamicResource FloatingFillBrush}" />
@@ -166,9 +138,9 @@
                         <!-- 投影层: 空底 + 柔和影子。BlurRadius 14 / Depth 3 / 0.32 是
                              "贴在卡片封面上也看得出浮起、又不至于脏"的观感值。
                              44px 的按钮比旧 38px 更大, 影子跟着放大一点才不会像贴纸。 -->
-                        <!-- ★ 底色直连 DynamicResource 而**不是** TemplateBinding: TemplateBinding 是轻量绑定,
+                        <!-- 底色直连 DynamicResource 而不是 TemplateBinding: TemplateBinding 是轻量绑定,
                              不参与 DynamicResource 的失效传播 —— 亚克力开关改色后它不会重取,
-                             按钮会一直停在首次应用模板时的颜色(实测表现: 开了亚克力按钮还是实色)。
+                             按钮会一直停在首次应用模板时的颜色。
                              这个样式只服务工具列(10 处, 无人覆盖 Background), 所以直连最稳。 -->
                         <Border x:Name="ShadowBd" Background="{DynamicResource FloatingFillBrush}" CornerRadius="12">
                             <Border.Effect>
@@ -207,12 +179,11 @@
         </Setter>
     </Style>
 
-    <!-- ==================== 胶囊 Tab 栏投影(2026-12-04) ====================
-         吸顶 Tab 胶囊 / 筛选胶囊吸附在卡片封面上时, 原来的投影只有 Opacity 0.08, 几乎看不见
-         ⇒ 胶囊与背后内容糊在一起。这里把投影提升到"看得出浮起、又不脏"的一档, 并抽成单一来源,
+    <!-- ==================== 胶囊 Tab 栏投影 ====================
+         吸顶 Tab 胶囊 / 筛选胶囊吸附在卡片封面上时, 投影要"看得出浮起、又不脏", 并抽成单一来源,
          5 处胶囊(设置页 / 收藏页 / 历史页 / 搜索页 / TabSearchBox 搜索圆)共用, 改一处即全改。
-         ★ Direction=270(向下)而不是默认 315: 吸顶钉在距顶 8px 处时, 阴影主要落在下方, 上缘不被裁。
-         ★ 必须挂在**空的投影底层**(CapsuleShadowLayerStyle)上, 不能挂在装文字的 Border 上 ——
+         Direction=270(向下)而不是默认 315: 吸顶钉在距顶 8px 处时, 阴影主要落在下方, 上缘不被裁。
+         必须挂在空的投影底层(CapsuleShadowLayerStyle)上, 不能挂在装文字的 Border 上 ——
            DropShadowEffect 会把整棵子树栅格化再绘制, 挂在文字容器上会让 Tab 标签失去 ClearType、发糊
            (与 FloatingIconButtonStyle / TabSearchBox 同一个坑)。 -->
     <DropShadowEffect x:Key="CapsuleShadowEffect" BlurRadius="18" ShadowDepth="2"
@@ -221,7 +192,7 @@
 
     <!-- 胶囊的投影底层: 空 Border, 只提供"有形状的磨砂底 + 投影", 不含任何内容。
          使用处把它的内容 Border 叠在上面(内容层 Background=Transparent), 于是文字不被栅格化;
-         ★ 填充只保留在这一层(内容层透明), 整个胶囊只有单层磨砂底, 亚克力半透明度不会被叠实。 -->
+         填充只保留在这一层(内容层透明), 整个胶囊只有单层磨砂底, 亚克力半透明度不会被叠实。 -->
     <Style x:Key="CapsuleShadowLayerStyle" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource FrostedPanelBrush}" />
         <Setter Property="CornerRadius" Value="22" />
@@ -230,8 +201,8 @@
     </Style>
 
     <!-- 无底图标按钮: 与 IconButtonStyle 同一套模板, 只是常态不铺那层浅灰底。
-         搜索结果页里历史词条旁边那排 ✕ 用它 —— 原样每个 ✕ 都顶着一个小灰方块, 一眼看过去
-         像一排"小按钮", 把词条本身的注意力抢走了(用户 2026-09-26 要求去掉那层矩形灰底)。
+         搜索结果页里历史词条旁边那排 ✕ 用它 —— 每个 ✕ 都顶着一个小灰方块会像一排"小按钮",
+         抢走词条本身的注意力。
          悬停/按下的反馈不会跟着丢: 那两个触发器打在模板里的 Bd 上, 与 Background 无关。 -->
     <Style x:Key="BareIconButtonStyle" TargetType="Button" BasedOn="{StaticResource IconButtonStyle}">
         <Setter Property="Background" Value="Transparent" />
@@ -307,7 +278,7 @@
         </Setter>
     </Style>
 
-    <!-- 搜索联想词行(2026-12-13)。
+    <!-- 搜索联想词行。
          与历史词条的 TagChipStyle 不同: 这里是一整行列表条目, 所以常态透明、悬停才铺一层浅底;
          内容用 Stretch 横向撑满, 长词条才能在右侧按可用宽度省略, 而不是把卡片顶出去。
          两个搜索入口(首页搜索卡 / 搜索页搜索卡)共用这一份样式。 -->
@@ -345,9 +316,9 @@
     </Style>
 
     <!-- 评论输入的悬浮按钮(FAB, 播放器评论区右下角)。
-         ★ 颜色跟主题强调色走(AccentBrush), 圆角大(14)近似 app 圆形悬浮钮的观感;
+         颜色跟主题强调色走(AccentBrush), 圆角大(14)近似 app 圆形悬浮钮的观感;
            悬停/按压复用 AccentHover/AccentPressed —— 与 AccentButtonStyle 同一套手感。
-         ★ 阴影让它从列表上"浮"起来; 展开态图标由代码切换(笔 ⇄ 收起箭头)。 -->
+         阴影让它从列表上"浮"起来; 展开态图标由代码切换(笔 ⇄ 收起箭头)。 -->
     <Style x:Key="CommentFabStyle" TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource TextOnAccentBrush}" />
@@ -386,15 +357,15 @@
         </Setter>
     </Style>
 
-    <!-- 评论区的**次要**悬浮按钮(返回评论列表, 2026-11-05)。
-         ★ 为什么单独写一份而不 BasedOn CommentFabStyle:
-           模板里的悬停/按下触发器是**写死** AccentHover/AccentPressed 的
+    <!-- 评论区的次要悬浮按钮(返回评论列表)。
+         为什么单独写一份而不 BasedOn CommentFabStyle:
+           模板里的悬停/按下触发器写死了 AccentHover/AccentPressed
            —— 模板触发器的优先级高于 Style setter, BasedOn 只改得动常态底色,
            一悬停又会被换回强调色(与 FloatingIconButtonStyle 那段说明同款坑)。
-         ★ 尺寸/圆角/阴影**与 CommentFabStyle 完全一致**(46×46 / 圆角 14 / 同样的影子层),
+         尺寸/圆角/阴影与 CommentFabStyle 完全一致(46×46 / 圆角 14 / 同样的影子层),
            两个按钮并排时是一套; 只靠底色区分主次: 强调色 = 主动作(写评论),
            中性灰 = 次动作(返回)。
-         ★ 底色用 OverlaySurfaceBrush 这一组: 它恒为**不透明**(不进亚克力覆盖清单),
+         底色用 OverlaySurfaceBrush 这一组: 它恒为不透明(不进亚克力覆盖清单),
            按钮悬在评论列表文字上方时不会把底下的字透上来糊掉。
            悬停/按下用配套的 OverlaySurfaceHover/PressedBrush, 同为不透明。 -->
     <Style x:Key="CommentFabNeutralStyle" TargetType="Button">
@@ -478,21 +449,20 @@
         </Setter>
     </Style>
 
-    <!-- 左侧导航的**动作按钮**变体(「分区」入口用的就是这个)。
-         ★ 为什么需要单独一份而不能直接用 NavRadioStyle:
+    <!-- 左侧导航的动作按钮变体(「分区」入口用的就是这个)。
+         为什么需要单独一份而不能直接用 NavRadioStyle:
            那个样式的 TargetType 是 RadioButton, 而分区入口是个普通 Button
-           (它是动作不是"选中某个页面"), WPF 在**运行时**才报
+           (它是动作不是"选中某个页面"), WPF 在运行时才报
            「RadioButton TargetType 与元素 Button 的类型不匹配」——
            整窗加载失败, 而 XAML 编译期完全无感。
-         ★★ 尺寸/圆角/悬停色必须与 NavRadioStyle **逐项一致**(2026-10-12 用户要求
-            "候选框大小和侧边栏其他按钮保持一致"):
+         尺寸/圆角/悬停色必须与 NavRadioStyle 逐项一致:
              · Height=58  —— 导航项是 58 高, 分区按钮不写就变成"按内容高"(约 48),
                              并排一看就是"比别的矮一截"; 而且两者都在同一个 StackPanel
                              对齐语境下, 高度不一致会让底部的视觉节奏断掉。
              · CornerRadius=8 —— 与导航项的高亮块同款圆角。
              · NavItemHoverBrush —— 导航项的悬停底色用的是这个(比通用的
                ControlFillHoverBrush 更淡), 混用会让两个控件的悬停深浅不一。
-           ⇒ 改导航样式时, 这三项要**一起**改(两份模板没法继承, 只能靠对齐)。 -->
+           改导航样式时, 这三项要一起改(两份模板没法继承, 只能靠对齐)。 -->
     <Style x:Key="NavActionButtonStyle" TargetType="Button">
         <Setter Property="Height" Value="58" />
         <Setter Property="Focusable" Value="False" />
@@ -522,7 +492,7 @@
 
     <!-- 左侧导航 RadioButton(图标+文字 圆角药丸) -->
     <Style x:Key="NavRadioStyle" TargetType="RadioButton">
-        <!-- ★ 这里**不设 Width**(原来是写死的 76)。侧边栏在窄档会收窄(NavRail 72 → 60),
+        <!-- 这里不设 Width。侧边栏在窄档会收窄(NavRail 72 → 60),
              导航项宽度若写死就不会跟着变。改成让外面那个 StackPanel 撑满可用宽度
              (HorizontalAlignment=Stretch + Margin=10,0), 宽度自然 = 轨宽 − 20,
              72 时是 52、60 时是 40, 高亮块始终两侧各留 10px。 -->
@@ -650,20 +620,20 @@
         </Setter>
     </Style>
 
-    <!-- ============ 折叠箭头(2026-11-28 统一) ============
-         简介/签名的「展开简介 / 收起简介」按钮里那颗 chevron, 全应用**只此一份**。
-         ★ 用矢量而不是 Segoe 字形(⌄/⌃ 或 E70D/E70E):
+    <!-- ============ 折叠箭头 ============
+         简介/签名的「展开简介 / 收起简介」按钮里那颗 chevron, 全应用只此一份。
+         用矢量而不是 Segoe 字形(⌄/⌃ 或 E70D/E70E):
            字形墨迹在 em 框里天然偏左上, 小字号下一眼就能看出不居中; 而且 ⌄ 与 ⌃ 是
-           **两个不同字符**, 行框高度/基线不同, 切换时整行会轻微上下跳(播放器实测如此)。
+           两个不同字符, 行框高度/基线不同, 切换时整行会轻微上下跳。
            矢量只翻转不换形, 两个状态的包围盒完全一致。
-         ★ 翻转靠 Tag 驱动(True = 已展开 = 朝上), 照抄 SpaceTabStyle 的 Tag="on" 写法,
+         翻转靠 Tag 驱动(True = 已展开 = 朝上), 照抄 SpaceTabStyle 的 Tag="on" 写法,
            不引入新的附加属性; 绑定方可以直接 Tag="{Binding IsSignExpanded}",
            也可以由代码写 Tag(播放器就是)。
-         ★★★ RenderTransformOrigin 必须显式写 0.5,0.5: 默认原点是**左上角**,
+         RenderTransformOrigin 必须显式写 0.5,0.5: 默认原点是左上角,
            180° 旋转会把墨迹甩到元素外(同 PlayerWindow 详情栏把手那段注释)。
-         ★ Stroke 用 TextPrimaryBrush(普通主文字色), **不用强调色**: 2026-11-28 用户要求
-           "去除主题色, 改为普通颜色" —— 折叠入口是功能操作, 不该染上主题色。
-         ★ IsHitTestVisible=False: 点击要落在整个按钮上, 箭头不该自己吃掉命中测试。 -->
+         Stroke 用 TextPrimaryBrush(普通主文字色), 不用强调色 —— 折叠入口是功能操作,
+           不该染上主题色。
+         IsHitTestVisible=False: 点击要落在整个按钮上, 箭头不该自己吃掉命中测试。 -->
     <Style x:Key="FoldChevronStyle" TargetType="Path">
         <Setter Property="Data" Value="{StaticResource ChevronDownIconGeometry}" />
         <Setter Property="Width" Value="10" />
@@ -804,7 +774,7 @@
     </Style>
 
     <!-- 属性卡片底(设置页)。
-         ★ 用 PanelBackgroundBrush 而不是 CardBackgroundBrush: 设置页卡片是"大面板",
+         用 PanelBackgroundBrush 而不是 CardBackgroundBrush: 设置页卡片是"大面板",
            亚克力下与页面底同档透明; 动态卡那种内容卡片用 CardBackgroundBrush,
            亚克力下比面板更实一档(普通/云母下两者同值, 观感不变)。 -->
     <Style x:Key="SettingCardStyle" TargetType="Border">
@@ -815,7 +785,7 @@
         <Setter Property="Padding" Value="20" />
     </Style>
 
-    <!-- ==================== 设置页 2026-10-03 重做 ==================== -->
+    <!-- ==================== 设置页 ==================== -->
 
     <!-- 区块标题: 左侧一根强调色竖条 + 加粗小标题(参考图样式)。
          套 StackPanel 让竖条和文字各自对齐, 文字行高变化时竖条自动跟随。 -->
@@ -845,21 +815,19 @@
         <Setter Property="Opacity" Value="0.7" />
     </Style>
 
-    <!-- 分组标题胶囊(2026-11-05 新增, 2026-11-14 改成胶囊标签, 2026-11-28 抽成通用样式)。
-         ★ 使用处两处:
+    <!-- 分组标题胶囊。
+         使用处两处:
              · 设置页卡片内的分组标题 —— SettingsGroupHeaderStyle(字号 12 / 内边距 9,3,4);
              · 播放器「精选/选集」面板的合集分组 —— 直接引用本样式并覆盖 FontSize(13.5) 与 Margin。
-           抽出一份的理由: 两处此前是**同一套视觉的两份字面量**, 改一处另一处必然漂移。
-         ★ 为什么需要它: 一张卡片里塞十几行同权重的行时, 用户看不出哪几行是一回事。
-           旧版是 12.5px 次级灰字, 比行标题**更小更淡**, 又紧贴着一行同样浅灰的描述 ——
-           用户反馈"分组标题不显眼, 容易和功能看混", 读起来像下一条功能的副标题。
-           现在改成"淡强调色底 + 强调色文字"的小胶囊: 颜色/底色/字号三重区分,
-           一眼就知道是**标签**而不是功能项。
-         ★ 为什么是 ContentControl 而不是 TextBlock: TextBlock 没有 Padding,
+           抽出一份的理由: 两处此前是同一套视觉的两份字面量, 改一处另一处必然漂移。
+         为什么需要它: 一张卡片里塞十几行同权重的行时, 看不出哪几行是一回事。
+           "淡强调色底 + 强调色文字"的小胶囊用颜色/底色/字号三重区分,
+           一眼就知道是标签而不是功能项。
+         为什么是 ContentControl 而不是 TextBlock: TextBlock 没有 Padding,
            文字会顶在底色边缘; 用 ControlTemplate 才能套出胶囊的内边距。
            调用处写法: <ContentControl Content="画质" Style="{StaticResource SettingsGroupHeaderStyle}" />
-         ★ 字号/字重/内边距全部 TemplateBinding —— 调用处可以直接覆盖, 不必复制模板。
-         ★ 颜色全部走 DynamicResource 的 Accent* 键, 自定义主题色/深色模式自动跟随。 -->
+         字号/字重/内边距全部 TemplateBinding —— 调用处可以直接覆盖, 不必复制模板。
+         颜色全部走 DynamicResource 的 Accent* 键, 自定义主题色/深色模式自动跟随。 -->
     <Style x:Key="GroupHeaderPillStyle" TargetType="ContentControl">
         <Setter Property="HorizontalAlignment" Value="Left" />
         <Setter Property="Focusable" Value="False" />
@@ -870,13 +838,13 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ContentControl">
-                    <!-- ★ 底色/文字用"强调色淡底 + 深一档强调文字"这一对(AccentSoftFillStrongBrush /
-                         AccentTextStrongBrush), 与胶囊 Tab、过滤胶囊的选中态**同一套观感**:
+                    <!-- 底色/文字用"强调色淡底 + 深一档强调文字"这一对(AccentSoftFillStrongBrush /
+                         AccentTextStrongBrush), 与胶囊 Tab、过滤胶囊的选中态同一套观感:
                          浅色下是淡粉底 + 深玫瑰字(能看清), 深色下是提亮的粉底 + 深字
                          (用 0x1C 的 AccentSoftFillBrush 在深灰卡片上几乎看不出底色)。 -->
                     <Border CornerRadius="7" Padding="{TemplateBinding Padding}"
                             Background="{DynamicResource AccentSoftFillStrongBrush}">
-                        <!-- ★ 必须直接写 TextBlock 并就地设 Foreground:
+                        <!-- 必须直接写 TextBlock 并就地设 Foreground:
                              全局隐式 TextBlock 样式带 Foreground setter, ContentPresenter
                              里的文字会被它盖成主色(与 SettingsFilterChipStyle 踩过同一个坑)。
                              本地值优先于样式, 所以这里写在 TextBlock 上最稳。 -->
@@ -891,7 +859,7 @@
         </Setter>
     </Style>
 
-    <!-- 设置页卡片内的分组标题: 在通用胶囊上定住留白(视觉与 2026-11-14 改版完全一致) -->
+    <!-- 设置页卡片内的分组标题: 在通用胶囊上定住留白 -->
     <Style x:Key="SettingsGroupHeaderStyle" TargetType="ContentControl"
            BasedOn="{StaticResource GroupHeaderPillStyle}">
         <Setter Property="Margin" Value="0,12,0,2" />
@@ -899,7 +867,7 @@
         <Setter Property="Padding" Value="9,3,9,4" />
     </Style>
 
-    <!-- 组间分隔线(2026-11-14 新增): 分组标题之外再给一条全宽的线,
+    <!-- 组间分隔线: 分组标题之外再给一条全宽的线,
          让"上一组到此结束、下一组从这里开始"有个物理边界 ——
          只靠留白的话, 十几行堆在一张卡里仍然容易看串(行间本身已有很淡的分隔线,
          这里用同色但更高不透明度的线做出层级差)。卡片里的**第一组不加**。 -->
@@ -919,7 +887,7 @@
     <Style x:Key="SettingsRowDescStyle" TargetType="TextBlock" BasedOn="{StaticResource MetaTextStyle}">
         <Setter Property="Margin" Value="0,4,0,0" />
         <Setter Property="TextWrapping" Value="Wrap" />
-        <!-- ★ 行距(2026-12-05): 这行的描述文字是**换行**的, 必须带行高令牌才跟着"行距"设置走。
+        <!-- 行距: 这行的描述文字是换行的, 必须带行高令牌才跟着"行距"设置走。
              字号来自 MetaTextStyle 的 Fs120(基准 12), 所以行高基准是 12 × 1.55 → 19 → Lh190。
              漏了它的后果: 设置页自己的说明文字不随行距变化, 用户会觉得"设了没反应"。 -->
         <Setter Property="LineHeight" Value="{DynamicResource Lh190}" />
@@ -981,7 +949,7 @@
                     <Grid>
                         <!-- 关闭态: 浅灰圆角底 + 选中文字 + 下拉箭头。
                             ToggleButton 是 ComboBox 的标准交互件。
-                            ★ IsChecked 必须绑回 IsDropDownOpen: ComboBox 打开/关闭弹层靠的就是
+                            IsChecked 必须绑回 IsDropDownOpen: ComboBox 打开/关闭弹层靠的就是
                               "点 ToggleButton → IsChecked 翻转 → 同步 IsDropDownOpen" 这条链,
                               漏了它点击毫无反应(真机实证"候选框点不了"的根因)。 -->
                         <ToggleButton x:Name="Toggle" Focusable="False" ClickMode="Press"
@@ -999,11 +967,11 @@
                                             </Grid.ColumnDefinitions>
                                             <!-- 选中文字。ItemsSource 是字符串数组,
                                                  SelectionBoxItem 就是选中的那个字符串, 直接显示。
-                                                 ★ RelativeSource 必须用 AncestorType=ComboBox:
+                                                 RelativeSource 必须用 AncestorType=ComboBox:
                                                    这段在 ToggleButton 自己的模板里, TemplatedParent
                                                    是 ToggleButton(它没有 SelectionBoxItem 属性),
                                                    绑上去永远是 null —— 这就是"选择后上方方框空白"
-                                                   的根因(2026-10-03 真机实证)。 -->
+                                                   的根因。 -->
                                             <TextBlock Grid.Column="0" Margin="12,0,4,0"
                                                        VerticalAlignment="Center"
                                                        TextTrimming="CharacterEllipsis"
@@ -1028,7 +996,7 @@
                         <!-- 弹层: 白卡圆角 + 阴影 + 内部列表。
                              Margin=8 是给投影留的空间(不留会被裁), 用 Horizontal/VerticalOffset
                              抵回来, 让卡片视觉上正对选择框。
-                             ★ 底色用 FlyoutBackgroundBrush 而不是 CardBackgroundBrush:
+                             底色用 FlyoutBackgroundBrush 而不是 CardBackgroundBrush:
                                下拉弹层浮在页面内容上, 亚克力下卡片底会变半透明,
                                弹层跟着透就会把底下的字透上来糊成一片(合集面板同款坑)。
                                这个键恒不透明, 普通模式下又与卡片底几乎同值, 观感不变。 -->
@@ -1177,7 +1145,7 @@
                         <Border x:Name="TrackOn" CornerRadius="12" Opacity="0"
                                 Background="{DynamicResource AccentBrush}" />
                         <!-- 圆点: 关在左 2px, 开在右 2px。位置动画 120ms, 与轨道淡入同步。
-                             ★ 底色用 FlyoutBackgroundBrush(恒不透明)而不是 CardBackgroundBrush:
+                             底色用 FlyoutBackgroundBrush(恒不透明)而不是 CardBackgroundBrush:
                                圆点压在强调色轨道上, 亚克力下卡片底变半透明后圆点会透出轨道色
                                (开启时整个圆点泛粉)。这个键普通模式下与卡片底几乎同值。 -->
                         <Border x:Name="Thumb" Width="18" Height="18" CornerRadius="9"
@@ -1236,19 +1204,19 @@
     </Style>
 
     <!-- ============ 行内排序 chip(播放器评论区 / UP 主页投稿) ============
-         2026-11-28 从 PlayerWindow.xaml 提到全局: UP 主页的投稿排序要用同一套观感,
+         从 PlayerWindow.xaml 提到全局: UP 主页的投稿排序要用同一套观感,
          两边各抄一份必然漂移(改了一处另一处忘)。
-         ★ 选中态由调用方写 Tag="on"/"off" 驱动 —— 见下面 DataTrigger,
+         选中态由调用方写 Tag="on"/"off" 驱动 —— 见下面 DataTrigger,
            别改成 IsChecked: 这些 chip 不是互斥 RadioButton, 用 Tag 一行就能切。
-         ★★ DataTrigger 的绑定必须写 RelativeSource Self —— 2026-10-03 探针实测过,
+         DataTrigger 的绑定必须写 RelativeSource Self:
            在 ControlTemplate 触发器里写 TemplatedParent 或不写 RelativeSource 都静默失效。
-         ★ 三个视觉档位:
+         三个视觉档位:
              · 未选中: 极淡中性底(ControlFillDefaultBrush) + 次要文字色,
                "淡淡的底"暗示可点, 又不抢选中项;
              · 选中: 强调色浅底(AccentSoftFillBrush) + 强调色文字 + SemiBold;
              · 悬停: 比未选中再深一档(ControlFillHoverBrush)。
            圆角默认 6(行内小词): 字号只有 12, 全圆角会显得像个按钮而不是行内可点词。
-         ★★ 2026-11-28: 圆角改由附加属性 helpers:ChipShape.Radius 驱动, 默认 6。
+         圆角由附加属性 helpers:ChipShape.Radius 驱动, 默认 6。
            需要"胶囊"观感的地方(UP 主页投稿排序, 要与旁边 34×34 的搜索圆并排)
            在容器上设 Radius=17 即可 —— 同一份模板, 不必复制。见 Helpers/ChipShape.cs。 -->
     <Style x:Key="SortChipStyle" TargetType="Button">
@@ -1289,21 +1257,19 @@
         </Setter>
     </Style>
 
-    <!-- ============ 矩形圆角 chip(2026-11-29, 直播页同款) ============
+    <!-- ============ 矩形圆角 chip(直播页同款) ============
          首页「直播」tab 的分区按钮(LiveGroupChipStyle)那套观感: 圆角 8 的矩形,
          常态透明(只露文字), 悬停整体压到 0.84、按下 0.7, 选中铺 AccentSoftFillStrongBrush +
-         强调色文字 + SemiBold。用户 2026-11-29 要求把「动态卡 / 卡片墙」切换、UP 主页投稿
-         排序三枚、搜索页「综合 / 最新」统一成这个形状 —— 它们原先分别是胶囊
-         (SettingsTabStyle)或灰底圆角矩形(SortChipStyle)。
+         强调色文字 + SemiBold。「动态卡 / 卡片墙」切换、UP 主页投稿排序三枚、
+         搜索页「综合 / 最新」也统一成这个形状。
 
-         ★ 为什么单独开两份而不复用 SortChipStyle:
+         为什么单独开两份而不复用 SortChipStyle:
            ① SortChipStyle 常态是 ControlFillDefaultBrush(灰底), 与直播页"未选中透明"
-              不一致。原本用它的三处(播放器评论区 / 动态页 / UP 主页)现已全部改用本样式,
-              旧模板保留以兼容可能的外部引用。
+              不一致。
            ② 选中态驱动来源不同: Button 版走 Tag="on"(代码里写), RadioButton 版走
               IsChecked(绑定), 模板触发器没法共用, 只能各一份。
-         ★ 选中底色用 AccentSoftFillStrongBrush 而不是 AccentSoftFillBrush: 前者在深色
-           主题下是提亮的强调实底, 后者太淡(与直播页 2026-11-09 的修法保持一致)。 -->
+         选中底色用 AccentSoftFillStrongBrush 而不是 AccentSoftFillBrush: 前者在深色
+           主题下是提亮的强调实底, 后者太淡。 -->
     <Style x:Key="RectChipStyle" TargetType="Button">
         <Setter Property="Padding" Value="12,6" />
         <Setter Property="FontSize" Value="{DynamicResource Fs135}" />
@@ -1387,25 +1353,21 @@
         </Setter>
     </Style>
     <!--
-        播放器 Tab 行的**动作按钮**版(「合集」用)。
+        播放器 Tab 行的动作按钮版(「合集」用)。
 
-        ★ 2026-10-03 用户要求"合并(合集)按钮与简介/评论区的按钮统一风格, 并且就在他们的右边,
-          不要隔那么远": 原来它用的是 SubtleButtonStyle(一块灰色圆角底), 和旁边两个纯文字 tab
-          完全是两种语言, 且外层还多一层 Padding 10,4 把文字又往里推 —— 看着离 简介/评论 很远。
+        把 ContentTabStyle 的全部视觉参数照抄一份(字号 15 / Padding 4,6 / 悬停变主文字色),
+        唯一差别是它是个动作不是 tab, 所以没有 GroupName/互斥, 选中态由 Tag 驱动。
 
-        这里把 ContentTabStyle 的**全部视觉参数照抄一份**(字号 15 / Padding 4,6 / 悬停变主文字色),
-        唯一差别是它是个**动作**不是 tab, 所以没有 GroupName/互斥, 选中态由 Tag 驱动。
-
-        ★ 为什么用 Tag 而不是再造一个附加属性: Tag 是现成的 object 槽, 代码里
+        为什么用 Tag 而不是再造一个附加属性: Tag 是现成的 object 槽, 代码里
           `BtnSeason.Tag = _seasonOpen ? "on" : "off";` 一行就能驱动下面的 DataTrigger。
-        ★★ Tag 的值刻意用**字符串 "on"/"off"** 而不是 bool: DataTrigger 的 Value 是 object,
+        Tag 的值刻意用字符串 "on"/"off" 而不是 bool: DataTrigger 的 Value 是 object,
           绑到 Tag(object) 时两边都是字符串, 比较是明确的。
-        ★★★ 绑定必须写 `RelativeSource Self`(2026-10-03 探针 `%TEMP%\bd-probe-trigger` 实测):
+        绑定必须写 `RelativeSource Self`:
           在这个 ControlTemplate 的触发器里, 下面几种写法的实测结果是 ——
-             · `{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}` → **不生效**
+             · `{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}` → 不生效
                (Tag 从 off 改到 on, Foreground 与下划线都纹丝不动);
-             · `{Binding Tag}`(不写 RelativeSource, 走 DataContext)         → **不生效**;
-             · `{Binding Tag, RelativeSource={RelativeSource Self}}`          → **生效** ✓。
+             · `{Binding Tag}`(不写 RelativeSource, 走 DataContext)         → 不生效;
+             · `{Binding Tag, RelativeSource={RelativeSource Self}}`          → 生效 ✓。
            所以别把它"简化"成 TemplatedParent 或不写 RelativeSource —— 那会静默失效,
            表现就是"合集面板打开了, 但按钮没点亮", 很难往触发器上想。
     -->
@@ -1413,10 +1375,8 @@
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         <Setter Property="FontSize" Value="{DynamicResource Fs150}" />
         <Setter Property="Padding" Value="4,6" />
-        <!-- ★ 2026-11-21 用户报"分P 和合集的间隔与简介/评论的间隔不一致":
-             旁边两个 tab 的右边距是 24(见 ContentTabStyle), 这里原来没有 Margin,
-             并排时只剩两侧各 4px 的内边距 —— 中间空 8px, 明显比 简介/评论 的
-             4+24+4=32px 挤。补上同款右边距后, 这一行四个入口的间距完全一致。
+        <!-- 右边距与 ContentTabStyle 一致(24): 否则并排时只剩两侧各 4px 的内边距,
+             中间空 8px, 明显比 简介/评论 的 4+24+4=32px 挤。
              最后一颗(分P)的右边距落在信息栏的空白里, 不占任何东西的位置。 -->
         <Setter Property="Margin" Value="0,0,24,0" />
         <Setter Property="Cursor" Value="Hand" />
@@ -1575,9 +1535,8 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <!-- ★ Padding 必须自己用上: 模板里不 TemplateBinding 它就等于没设 ——
-                         实测漏掉这层 Border 时标签宽度只剩文字的 28px(点击区过小, 而且下划线
-                         20px 几乎横跨整个文字)。 -->
+                    <!-- Padding 必须自己用上: 模板里不 TemplateBinding 它就等于没设 ——
+                         漏掉这层 Border 时标签宽度只剩文字的 28px(点击区过小)。 -->
                     <Grid Background="Transparent">
                         <Border Padding="{TemplateBinding Padding}">
                             <ContentPresenter
@@ -1599,12 +1558,10 @@
                             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
-                            <!-- ★★ 用 AccentTextOnCardBrush(浅色下压深 35%)而不是原色 AccentTextBrush:
-                                 原色强调色压页面浅底只有 **2.17:1**, 远低于 WCAG AA 的 4.5:1 ——
-                                 视觉上就是"选中的粉字发飘、读不清"(与分段选择器同一处缺陷)。
-                                 压深后 4.81:1 达标, 且跟着用户的自定义主题色自动重算。
-                                 ★ 这与下划线本身无关: 线是强调色(它是图形, 不需要 4.5:1),
-                                   文字才需要。两者用不同深浅是刻意的。 -->
+                            <!-- 用 AccentTextOnCardBrush(浅色下压深 35%)而不是原色 AccentTextBrush:
+                                 原色强调色压页面浅底只有 2.17:1, 远低于 WCAG AA 的 4.5:1。
+                                 压深后 4.81:1 达标, 且跟着自定义主题色自动重算。
+                                 下划线是图形不需要 4.5:1, 仍是强调色; 文字才需要。 -->
                             <Setter Property="Foreground" Value="{DynamicResource AccentTextOnCardBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -1621,10 +1578,10 @@
 
     <!-- 关注/取关切换按钮(UP 主空间页):
          未关注 = 强调色实底白字「+ 关注」; 已关注 = 浅灰底 + 次要色文字「已关注」。
-         ★ 2026-11-08 按用户给的参考图改回"两态不同色":
-           已关注是**状态展示**(不是主操作), 用浅灰底才不会抢走右侧其它按钮的注意力;
+         两态不同色:
+           已关注是状态展示(不是主操作), 用浅灰底才不会抢走右侧其它按钮的注意力;
            未关注才是需要用户行动的主按钮, 保持强调色实底。
-         ★ 悬停/按压用 Opacity 而不是换底色: 换底色会连"已关注"的浅灰底一起顶掉,
+         悬停/按压用 Opacity 而不是换底色: 换底色会连"已关注"的浅灰底一起顶掉,
            看起来像状态丢了。 -->
     <Style x:Key="FollowToggleButtonStyle" TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
@@ -1675,7 +1632,7 @@
         </Style.Triggers>
     </Style>
 
-    <!-- 播放器「+ 关注 / 已关注」按钮(2026-11-08 与 UP 主主页统一)。
+    <!-- 播放器「+ 关注 / 已关注」按钮(与 UP 主主页统一)。
          播放页没有 IsFollowed 绑定(代码后置字段), 所以用 **Tag** 驱动选中态:
            Tag="follow"   → 强调色实底白字(+ 关注, 主操作)
            Tag="followed" → 浅灰底次要色(已关注, 状态展示)
@@ -1728,21 +1685,11 @@
         </Style.Triggers>
     </Style>
 
-    <!-- 设置页顶部 Tab 的"淡色胶囊"版: 选中 = 强调色柔和底(AccentSoftFill, ~11% 透明度)
-         + 深一档的强调色文字, 不再用实色胶囊 —— 实色底 + 深色文字时, 强调色偏深会把文字盖住
-         (用户 2026-10-03 反馈"颜色很容易把文字盖住")。
-         ★ 悬停时整颗胶囊轻微放大(1.04, 140ms): 之前悬停只有一层几乎看不见的灰底,
-           反馈太弱; 放大是"要进入"的暗示, 与点击的缩放动画同一套语言。
-         ★ 文字色用 AccentTextStrongBrush(深一档的强调色, 按当前强调色推导, 见 ThemeService):
-           与胶囊底同色系但更深, 选中态读得清, 也不会被底色盖住。
-         ★ 选中动画去掉 PillTabStyle 那个 0.9→1 缩放: 那是"按下去"的手感,
-           Tab 切换要的是平稳过渡, 只淡入胶囊即可。 -->
     <!-- 多选胶囊(设置页"按类型过滤"这类"可以同时选中几个"的开关)。
-         ★ 为什么不用 RadioButton/PillTabStyle: 那套是单选语义, 组内互斥;
-           这里四个类型是**并列可叠加**的过滤维度, 用 ToggleButton 表达才正确。
-         ★ 选中观感刻意与 SettingsTabStyle 对齐(淡强调底 + 深一档强调文字),
-           用户刚在设置页顶部看过那套 Tab, 这里的选中态跟它一致才不像两套东西。
-         ★ ContentPresenter.Resources 里必须挡一下全局隐式 TextBlock 样式: 它带
+         为什么不用 RadioButton/PillTabStyle: 那套是单选语义, 组内互斥;
+           这里四个类型是并列可叠加的过滤维度, 用 ToggleButton 表达才正确。
+         选中观感与 SettingsTabStyle 对齐(淡强调底 + 深一档强调文字)。
+         ContentPresenter.Resources 里必须挡一下全局隐式 TextBlock 样式: 它带
            Foreground setter, 优先级高于继承, 会吃掉这里的 Foreground(项目里反复踩的坑)。 -->
     <Style x:Key="SettingsFilterChipStyle" TargetType="ToggleButton">
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
@@ -1824,13 +1771,13 @@
         </Setter>
     </Style>
 
-    <!-- ★ 弹幕速度档位(2026-10-12 新增): 与 SettingsFilterChipStyle **完全同款**观感,
+    <!-- 弹幕速度档位: 与 SettingsFilterChipStyle 完全同款观感,
          只是 TargetType 换成 RadioButton。
-         ★ 为什么不用 ToggleButton 复用那个样式: 速度是**互斥**的五选一,
-           用 ToggleButton 的话五个按钮可以被同时点亮, 而用户没法从"全亮"里看出当前选的是哪一档。
-         ★ 模板是照着上面那个逐行搬的(圆角 14 / Hover 与 Pill 两层 / 0.14s 淡入淡出),
+         为什么不用 ToggleButton 复用那个样式: 速度是互斥的五选一,
+           用 ToggleButton 的话五个按钮可以被同时点亮, 没法从"全亮"里看出当前选的是哪一档。
+         模板是照着上面那个逐行搬的(圆角 14 / Hover 与 Pill 两层 / 0.14s 淡入淡出),
            两处若有漂移就会看出"这两种胶囊不是一套的"。
-         ★ ContentPresenter.Resources 里挡隐式 TextBlock 样式的那段是**必须的**:
+         ContentPresenter.Resources 里挡隐式 TextBlock 样式的那段是必须的:
            全局隐式样式带 Foreground setter, 会吃掉选中态设的强调色,
            表现就是"点亮了底色但文字不变色"。 -->
     <Style x:Key="SettingsSpeedChipStyle" TargetType="RadioButton">
@@ -1913,6 +1860,13 @@
         </Setter>
     </Style>
 
+    <!-- 设置页顶部 Tab 的"淡色胶囊"版: 选中 = 强调色柔和底(AccentSoftFill, ~11% 透明度)
+         + 深一档的强调色文字, 不用实色胶囊 —— 实色底 + 深色文字时, 强调色偏深会把文字盖住。
+         悬停时整颗胶囊轻微放大(1.04, 140ms), 作为"要进入"的暗示。
+         文字色用 AccentTextStrongBrush(深一档的强调色, 按当前强调色推导, 见 ThemeService):
+           与胶囊底同色系但更深, 选中态读得清。
+         选中动画不做 PillTabStyle 那个 0.9→1 缩放: 那是"按下去"的手感,
+           Tab 切换要的是平稳过渡, 只淡入胶囊即可。 -->
     <Style x:Key="SettingsTabStyle" TargetType="RadioButton" BasedOn="{StaticResource PillTabStyle}">
         <Setter Property="Padding" Value="20,8" />
         <Setter Property="Template">
@@ -1927,10 +1881,9 @@
                         <Border x:Name="Pill" CornerRadius="16" Opacity="0"
                                 Background="{DynamicResource AccentSoftFillStrongBrush}" />
                         <Border CornerRadius="16" Padding="{TemplateBinding Padding}">
-                            <!-- ★ ContentPresenter.Resources 里必须挡一下全局隐式 TextBlock 样式:
+                            <!-- ContentPresenter.Resources 里必须挡一下全局隐式 TextBlock 样式:
                                  它带 Foreground setter, 优先级高于继承, 会吃掉这里下去的前景色 ——
-                                 表现就是"选中后文字颜色不变"(与 UnderlineTabStyle 同一个成因,
-                                 那边的注释写得最全)。基于 {x:Null} 重建, 只保留文字栅格化模式。 -->
+                                 表现就是"选中后文字颜色不变"(与 UnderlineTabStyle 同一个成因)。 -->
                             <ContentPresenter
                                 HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                 VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
@@ -2074,7 +2027,7 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <!-- ★ 没有 Icon 时**不能**指望这一列自己收成 0 宽:
+                            <!-- 没有 Icon 时不能指望这一列自己收成 0 宽:
                                  ContentPresenter 的内容是空, 但它自己的 Margin(8px)照样占位,
                                  纯文字项(比如右键菜单里的"复制")会被顶得偏右、左边多一块空白。
                                  所以下面用 Icon == null 的触发器把它 Collapsed 掉(见 Triggers)。 -->
@@ -2118,20 +2071,20 @@
     </Style>
     <!-- ============ 滚动条 ============
          WPF 默认滚动条是系统原生的: 又宽(17px)又灰, 两端还带箭头按钮,
-         在深浅两套主题里都很出戏。这里统一换成"浮动胶囊"式滚动条(2026-11-19 重做):
+         在深浅两套主题里都很出戏。这里统一换成"浮动胶囊"式滚动条:
 
            · 热区 12px、视觉细条 6px; 悬停变 8px、按住拖动变 10px ——
              平时不抢视线, 要找它/抓它的时候又足够粗, 而且"按住"有明确的厚度反馈;
-           · 滑块长度**固定 88px**(2026-11-20 用户要求), 不再随内容多少变长变短;
+           · 滑块长度固定 88px, 不再随内容多少变长变短;
              实现见 Helpers/ScrollBarFixedThumb.cs;
            · 上下各留 10px、右侧留 6px: 不顶到窗口边角, 6px 正好让开
              WindowChrome 的 ResizeBorderThickness(见本段末尾的长注释);
            · 颜色全走主题笔刷, 换肤自动跟随;
            · 自动隐藏由 Helpers/ScrollBarAutoHide 负责(鼠标进入页面才淡入)。
-             ★ 这里**不写 Opacity**: 探针/设计器里没有装那个 helper 时滚动条仍应可见,
+             这里不写 Opacity: 没装那个 helper 时滚动条仍应可见,
                全隐形的滚动条会让"界面坏了"和"没装行为"分不清楚。
 
-         ★ 注意: 这里用的是**全局隐式样式**, 所有 ScrollViewer / ListBox / TextBox 的
+         注意: 这里用的是全局隐式样式, 所有 ScrollViewer / ListBox / TextBox 的
            滚动条都会被换掉, 不需要在各个页面单独指定。 -->
 
     <!-- 滑块: 圆角细条。纵向 / 横向各一份 —— "变粗"在纵向上动 Width、横向上动 Height,
@@ -2141,19 +2094,19 @@
 
          1) CornerRadius 必须 <= 视觉宽度的一半。常态视觉宽度是 6px, 半径只能用 3;
             半径 4 > 3 时 WPF 的 Border 几何会退化 —— 画出来的不是圆角矩形,
-            而是"圆头顶 + 平底"的一个小疙瘩(实测像素图确认)。
-            ★ 加粗动画只动 Width/Height, **不动 CornerRadius**: WPF 没有 CornerRadius
+            而是"圆头顶 + 平底"的一个小疙瘩。
+            加粗动画只动 Width/Height, 不动 CornerRadius: WPF 没有 CornerRadius
               的动画类型, 而半径随宽度变化时中间帧必然踩进上面那个退化区间。
               常态 6px 是标准药丸; 加粗到 10px 时半径 3 < 5, 只是"圆角方一点",
               换来的是整个动画过程没有任何跳变。
 
-         2) Thumb 上的 MinHeight **是无效的**: WPF 的 Track 在 ScrollBar 模式下
+         2) Thumb 上的 MinHeight 是无效的: WPF 的 Track 在 ScrollBar 模式下
             (ViewportSize 有值) 按 `trackLength * viewport / extent` 纯比例算滑块长度,
             下界只取 `floor(系统参数 VerticalScrollBarButtonHeight / 2)`,
-            **根本不读 Thumb.MinHeight / DesiredSize**(Slider 模式才读)。
-            ★ 2026-11-20 起滑块长度已经由 Helpers/ScrollBarFixedThumb 固定成 88px,
+            根本不读 Thumb.MinHeight / DesiredSize(Slider 模式才读)。
+            滑块长度已由 Helpers/ScrollBarFixedThumb 固定成 88px,
               这个"下界"正常用不上了; 但样式仍把它从 52 提到 88(→ 44px), 作为兜底:
-              探针/设计器里没装那个行为、或某个 ScrollBar 被单独拿出来用时,
+              没装那个行为、或某个 ScrollBar 被单独拿出来用时,
               也不会退回成 26px 的小疙瘩。
 
          3) 动画里 Thumb 的 IsDragging 退出时回到 8px(悬停档)。绝大多数情况下松手时
@@ -2203,7 +2156,7 @@
                                 </BeginStoryboard>
                             </Trigger.ExitActions>
                         </Trigger>
-                        <!-- 按住拖动: 8 → 10px(90ms 快速响应) + 按压色。这是用户要的"按压动画" -->
+                        <!-- 按住拖动: 8 → 10px(90ms 快速响应) + 按压色 -->
                         <Trigger Property="IsDragging" Value="True">
                             <Setter TargetName="Bar" Property="Background"
                                     Value="{DynamicResource ScrollThumbPressedBrush}" />
@@ -2439,32 +2392,24 @@
     </ControlTemplate>
 
     <!--
-        ★★★ 2026-11-07 第二次修"窗口右边缘不能改大小":
-          上一版(66e11f1)给滚动条设了 `WindowChrome.IsHitTestVisibleInChrome=True`,
-          想让"压在滚动条上"返回 HTCLIENT。**那个做法是错的**, 它把整条右边缘的缩放带
-          一起废掉了:
+        窗口右边缘不能改大小的坑:
+          不要给滚动条设 `WindowChrome.IsHitTestVisibleInChrome=True` —— 它把整条右边缘
+          的缩放带一起废掉:
             · 滚动条是 12px 宽、通高、模板根是 `<Grid Background="Transparent">`;
             · 它按设计贴着窗口右缘(见 HomePage.xaml 的说明), 整条压在
               `ResizeBorderThickness=6` 的缩放带上;
-            · 该附加属性会继承到 Thumb / 翻页轨道 —— 于是整条 12px 都返回 HTCLIENT,
-              右边缘 6px 的缩放带被**完全吃掉**。
-          用户看到的就是"光标不在滚动条上、也在右侧其它位置, 却拖不动窗口大小"
-          (轨道是透明的, 看起来像空白, 其实还是 ScrollBar 的命中区)。
-
-          ⇒ 正确做法: **把滚动条整体从缩放带里挪出来**, 而不是让它在缩放带上抢命中。
-            垂直条留 6px 右边距、水平条留 6px 下边距, 正好等于 ResizeBorderThickness。
-            于是:
-              · 外圈 6px 是纯缩放带 —— 右边缘/下边缘能正常拖动改大小;
-              · 滚动条本体完全在客户区内 —— 滑块能拖、轨道能点、光标是箭头。
-            这比 `IsHitTestVisibleInChrome` 干净: 不需要让控件"假装在客户区",
-            两边各管各的地盘, 不存在优先级打架。
+            · 该附加属性会继承到 Thumb / 翻页轨道 —— 整条 12px 都返回 HTCLIENT,
+              右边缘 6px 的缩放带被完全吃掉。
+          正确做法是把滚动条整体从缩放带里挪出来: 垂直条留 6px 右边距、水平条留 6px
+            下边距, 正好等于 ResizeBorderThickness。于是外圈 6px 是纯缩放带,
+            滚动条本体完全在客户区内(滑块能拖、轨道能点、光标是箭头)。
     -->
     <Style TargetType="ScrollBar">
         <Setter Property="Background" Value="Transparent" />
         <!-- 自动隐藏(鼠标进入所属滚动区才淡入, 离开 1s 后淡出)。
              行为与取舍见 Helpers/ScrollBarAutoHide.cs —— 这里只是全局打开它。 -->
         <Setter Property="helpers:ScrollBarAutoHide.Enabled" Value="True" />
-        <!-- 固定滑块长度(2026-11-20 用户要求): 不再随内容多少变长变短, 全应用统一 88px。
+        <!-- 固定滑块长度: 不再随内容多少变长变短, 全应用统一 88px。
              实现见 Helpers/ScrollBarFixedThumb.cs —— 它伪造 ViewportSize 让 Track 算出固定长度,
              拖动/翻页/位置映射仍是原生一套。 -->
         <Setter Property="helpers:ScrollBarFixedThumb.Length" Value="88" />
@@ -2487,21 +2432,20 @@
         </Style.Triggers>
     </Style>
 
-    <!-- ============ 悬浮滚动条容器(2026-11-28) ============
-         给"内容会变长变短"的 ScrollViewer 用: 纵向/横向滚动条**盖在内容上**,
+    <!-- ============ 悬浮滚动条容器 ============
+         给"内容会变长变短"的 ScrollViewer 用: 纵向/横向滚动条盖在内容上,
          不再像默认模板那样单独占一列(12px 条 + 6px 右边距 = 18px)。
 
-         ★ 起因(用户报"切换评论区时滚动条消失, 标题和 UP 主整块向右横向扩大"):
-           播放器信息栏(InfoScroll)里是"标题 / UP 主卡片 / tab 行 / 简介或评论"。
+         为什么需要它: 播放器信息栏(InfoScroll)里是"标题 / UP 主卡片 / tab 行 / 简介或评论"。
            刚切到「评论」tab、评论还没回来时, 内容高度不足一屏 → Auto 滚动条整条消失
            → 内容区一下多出 18px → 标题和 UP 主卡片向右撑开、重新换行;
-           评论加载完滚动条回来, 又缩回原样。用户看到的就是整块横向抖一下。
-         ★ 为什么不用 VerticalScrollBarVisibility="Visible" 硬留位置:
+           评论加载完滚动条回来, 又缩回原样 —— 表现为整块横向抖一下。
+         为什么不用 VerticalScrollBarVisibility="Visible" 硬留位置:
            那会在"内容根本不需要滚动"时也常驻一条拖不动的滚动条(鼠标扫过信息栏就亮),
            比抖动更碍眼。悬浮方案只在真要滚动时出现, 且不占布局宽度, 出现/消失零重排。
-         ★ 前提: 内容自身右侧留白 >= 18px(滚动条 12px + 右间距 6px), 否则滚动条会压字。
+         前提: 内容自身右侧留白 >= 18px(滚动条 12px + 右间距 6px), 否则滚动条会压字。
            目前只给信息栏(StackPanel 右边距 20)和动态详情(20)用, 别套到无右边距的页面。
-         ★ PART_ScrollContentPresenter / PART_VerticalScrollBar / PART_HorizontalScrollBar
+         PART_ScrollContentPresenter / PART_VerticalScrollBar / PART_HorizontalScrollBar
            三个名字是 ScrollViewer 认模板的硬约定, 缺一个滚轮/拖动就失效(见 WheelScroll);
            Maximum/ViewportSize/Value 的绑定也一个不能少 —— 滑块位置全由它们算。 -->
     <Style x:Key="OverlayScrollViewerStyle" TargetType="ScrollViewer">
@@ -2534,9 +2478,9 @@
     <!-- ============ 列表编辑模式 ============ -->
 
     <!--
-        复选框(带文字版, 2026-10-03): 模板含 ContentPresenter, 勾选方块右侧显示
+        复选框(带文字版): 模板含 ContentPresenter, 勾选方块右侧显示
         Content 文字 —— 设置页"跳过的类别"这类多选 chips 用它
-        (旧版误用了不带 ContentPresenter 的 FluentCheckBoxStyle, 结果只剩方框没有文字)。
+        (注意别用不带 ContentPresenter 的 FluentCheckBoxStyle, 那样只剩方框没有文字)。
     -->
     <Style x:Key="LabeledCheckBoxStyle" TargetType="CheckBox">
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
@@ -2643,13 +2587,12 @@
     </Style>
 
     <!-- ================================================================
-         视频卡片样式(2026-11-09 从 VideoCard.xaml 的 UserControl.Resources 搬到这里)
+         视频卡片样式(放在应用级资源, 不在 VideoCard.xaml 的 UserControl.Resources 里)
 
-         ★ 为什么要搬: VideoCard 的实例数 = 列表里累积的卡片数(零虚拟化 + 无限滚动,
-           滚几百条就是几百个实例)。写在 UserControl.Resources 里的 Style 是**每个实例
-           各解析一份**, 而这几条样式完全不随实例变化 —— 放到应用级资源里只解析一次,
-           几百张卡就少几百份 Style/Setter/Trigger 对象。这是"滑动越多内存越高"的
-           一部分固定开销(见 2026-11-09 的内存优化)。
+         为什么: VideoCard 的实例数 = 列表里累积的卡片数(零虚拟化 + 无限滚动,
+           滚几百条就是几百个实例)。写在 UserControl.Resources 里的 Style 是每个实例
+           各解析一份, 而这几条样式完全不随实例变化 —— 放到应用级资源里只解析一次,
+           几百张卡就少几百份 Style/Setter/Trigger 对象, 减少固定内存开销。
          ================================================================ -->
 
     <!--
@@ -2667,7 +2610,7 @@
     </Style>
 
     <!-- ===== 封面下方文字区 =====
-         用户要求: 鼠标**停在标题/UP 主名上**时才变 B 站粉(不是整卡悬停就变), 所以
+         鼠标停在标题/UP 主名上时才变 B 站粉(不是整卡悬停就变), 所以
          DataTrigger 绑的是 TextBlock 自己的 IsMouseOver(RelativeSource Self)。
          Background=Transparent 是必需的: TextBlock 没有背景时不参与命中测试,
          鼠标停在文字右侧的空白处就不会触发悬停态。 -->
@@ -2697,10 +2640,10 @@
         </Style.Triggers>
     </Style>
 
-    <!-- 「已关注」小标签(2026-11-08): 首页推荐页里, 该视频的 UP 主是当前账号已关注的。
-         ★ 位置: 文字区第二行的**行首**(UP 名左边), 与 B 站网页版一致。
-         ★ 颜色用**实底强调粉 + 白字**(用户第二次反馈"颜色用明显一点的")。
-         ★ IsHitTestVisible=False: 它紧贴可点击的 UP 名, 不能截走点击。 -->
+    <!-- 「已关注」小标签: 首页推荐页里, 该视频的 UP 主是当前账号已关注的。
+         位置: 文字区第二行的行首(UP 名左边), 与 B 站网页版一致。
+         颜色用实底强调粉 + 白字。
+         IsHitTestVisible=False: 它紧贴可点击的 UP 名, 不能截走点击。 -->
     <Style x:Key="FollowedBadgeStyle" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
         <Setter Property="CornerRadius" Value="3" />
@@ -2710,22 +2653,18 @@
         <Setter Property="IsHitTestVisible" Value="False" />
     </Style>
 
-    <!-- 「UP主觉得很赞」小标签(2026-11-27, PR #132): 评论被 UP 主点赞时显示的一行小字。
-         ★ 形态: **实心强调色底 + 圆角方框 + 白字**, 与项目里其它小徽章(置顶/UP/等级)
-           同一套观感 —— 那几个也是"实底 + 白/深色字"。
-         ★ 为什么底色是**实心**而不是淡强调色(2026-11-27 改, 用户要求白字):
-           淡强调底(AccentSoftFillBrush)合成后是 #F4E5E9 这种很浅的粉,
-           **白字压上去只有 1.22:1** —— 浅色主题下等于看不见。
+    <!-- 「UP主觉得很赞」小标签(PR #132): 评论被 UP 主点赞时显示的一行小字。
+         形态: 实心强调色底 + 圆角方框 + 白字, 与项目里其它小徽章(置顶/UP/等级)同一套观感。
+         为什么底色是实心而不是淡强调色: 淡强调底(AccentSoftFillBrush)合成后是
+           #F4E5E9 这种很浅的粉, 白字压上去只有 1.22:1, 浅色主题下等于看不见。
            换成实心底后白字压 #FB7299 是 2.64:1, 与 B 站官方「UP」标同一配法。
-         ★ 文字用 TextOnAccentBrush 而不是写死白色: 它由 ThemeService 的 OnAccentFor
-           按**底色亮度**自动取黑/白(浅色主题色上白字会糊成一片)。默认粉底 → 白字,
-           用户把主题色调成浅黄/浅绿时自动变黑字, 任何主题色下都读得清。
-         ★ 放应用级(这里)而不是各自的 XAML: 视频评论区(PlayerWindow)与动态评论区
+         文字用 TextOnAccentBrush 而不是写死白色: 它由 ThemeService 的 OnAccentFor
+           按底色亮度自动取黑/白。默认粉底 → 白字, 主题色为浅黄/浅绿时自动变黑字。
+         放应用级(这里)而不是各自的 XAML: 视频评论区(PlayerWindow)与动态评论区
            (CommentSection)都要用, 抄两遍的话改一次颜色容易漏改一处。
-         ★ 尺寸(2026-11-27 用户要求"标签大小调小一些"): 字号 12 → 10, 内边距 5,1 → 4,1,
-           圆角 4 → 3 —— 与同屏的「置顶 / UP / 等级」小标(9~9.5px)观感接近, 但仍是
-           一行**可读的整句**, 不一味追平小标字号。字号写在各自模板里(6 处), 改时要一起改。
-         ★ IsHitTestVisible=False: 纯展示, 不该截走点击(同 FollowedBadgeStyle 的理由)。 -->
+         尺寸: 字号 10, 内边距 4,1, 圆角 3 —— 与同屏的「置顶 / UP / 等级」小标(9~9.5px)
+           观感接近, 但仍是可读的整句。字号写在各自模板里(6 处), 改时要一起改。
+         IsHitTestVisible=False: 纯展示, 不该截走点击(同 FollowedBadgeStyle 的理由)。 -->
     <Style x:Key="UpLikedBadgeStyle" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
         <Setter Property="CornerRadius" Value="3" />
@@ -2736,20 +2675,20 @@
         <Setter Property="IsHitTestVisible" Value="False" />
     </Style>
 
-    <!-- ============ 透明可点区块(2026-11-18, issue #90) ============
+    <!-- ============ 透明可点区块(issue #90) ============
          「我的」页的头像/昵称/三个统计数字、UP 主主页的统计数字都用它:
-         一块**看不出是按钮**的可点区域, 悬停时铺一层浅浅的底衬。
+         一块看不出是按钮的可点区域, 悬停时铺一层浅浅的底衬。
 
-         ★★★ 为什么做成 Button 而不是 Border + MouseLeftButtonUp:
-           WPF 的 UIElement.MouseLeftButtonUp 是 **Direct(直达)路由** ——
+         为什么做成 Button 而不是 Border + MouseLeftButtonUp:
+           WPF 的 UIElement.MouseLeftButtonUp 是 Direct(直达)路由 ——
            只发给"正好被点中的那个元素", 挂在父级上时, 点在里面的子元素
-           **永远不会触发**(探针 bd-probe-mine 实测: avatar=1 header=0 page=0)。
-           而 Button 的 Click 是**真正的冒泡事件**, 且自带:
+           永远不会触发(子元素会吃掉事件, 父级收不到)。
+           而 Button 的 Click 是真正的冒泡事件, 且自带:
              · 按下-抬起必须落在同一元素(自带配对判定, 不写一行代码);
              · 键盘 Tab 聚焦 + 空格/回车触发(无障碍);
              · Command 绑定(VM 里的命令直接挂上, 页面不用写 click 处理)。
-           ⇒ 这块区域再也不需要 code-behind, 也不需要各自维护"按下标记"。
-         ★ 常态背景必须显式 Transparent: 没有背景 = 不参与命中测试(同样的坑见 QuickEntry)。 -->
+           所以这块区域不需要 code-behind, 也不需要各自维护"按下标记"。
+         常态背景必须显式 Transparent: 没有背景 = 不参与命中测试(同样的坑见 QuickEntry)。 -->
     <Style x:Key="ClickableAreaButtonStyle" TargetType="Button">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
@@ -2782,11 +2721,11 @@
         </Setter>
     </Style>
 
-    <!-- 封面角标的底衬(2026-11-28): 播放量/弹幕/时长改成纯白文字与图标后, 靠这层
-         "透明 → 60% 黑"的底部渐变保证浅色封面上仍然读得清(用户给的目标图就是 B 站这种画法)。
-         ★ 用渐变而不是给每个数字加 DropShadowEffect: 卡片墙零虚拟化, 一屏几百张卡,
+    <!-- 封面角标的底衬: 播放量/弹幕/时长用纯白文字与图标后, 靠这层
+         "透明 → 60% 黑"的底部渐变保证浅色封面上仍然读得清(与 B 站一致)。
+         用渐变而不是给每个数字加 DropShadowEffect: 卡片墙零虚拟化, 一屏几百张卡,
            逐元素位图效果在滚动时明显掉帧(见 MEMORY「卡片墙性能」)。
-         ★ 高度由使用方给(大封面 48~56, 96×54 的小缩略图 24): 百分比高度在 WPF 里做不到,
+         高度由使用方给(大封面 48~56, 96×54 的小缩略图 24): 百分比高度在 WPF 里做不到,
            而各处的封面比例差得远, 写死一个值总有一边不合适。 -->
     <LinearGradientBrush x:Key="CoverBottomScrimBrush" StartPoint="0,0" EndPoint="0,1">
         <GradientStop Color="#00000000" Offset="0" />
@@ -2794,7 +2733,7 @@
         <GradientStop Color="#99000000" Offset="1" />
     </LinearGradientBrush>
 
-    <!-- 封面角标文字(2026-11-28): 纯白、11px, 底色交给 CoverBottomScrimBrush。
+    <!-- 封面角标文字: 纯白、11px, 底色交给 CoverBottomScrimBrush。
          悬停淡出仍由外层的 CoverBadgeFadeStyle 统一控制, 这里不管动画。 -->
     <Style x:Key="CoverStatTextStyle" TargetType="TextBlock">
         <Setter Property="FontSize" Value="{DynamicResource Fs110}" />
@@ -2829,16 +2768,14 @@
     </Style>
 
     <!-- ================================================================
-         页码栏的页码按钮(2026-11-19 从 UserSpacePage.xaml 的 UserControl.Resources
-         搬到应用级资源)
+         页码栏的页码按钮(放在应用级资源)
 
-         ★ 为什么要搬: 收藏页也用同一套页码栏了(见 Views/Controls/PagerBar)。
+         为什么放这里: 收藏页也用同一套页码栏(见 Views/Controls/PagerBar)。
            样式留在某个页面的局部资源里, 别的页面就只能复制一份 —— 两份迟早会走歪。
-           这与 2026-11-09 把 VideoCard 的样式搬到这里是同一个理由。
-         ★ 用法: <Views/Controls/PagerBar/> 里引用; 页面自己不需要再写样式。
+         用法: <Views/Controls/PagerBar/> 里引用; 页面自己不需要再写样式。
 
          数字页 36×36 圆角方块; 当前页强调色实底白字; 省略号单独渲染成不可点的 "…"。
-         ★ 悬停/按压只改 Opacity / 描边, 不在模板里换底色 —— 否则当前页的强调色底会被
+         悬停/按压只改 Opacity / 描边, 不在模板里换底色 —— 否则当前页的强调色底会被
            悬停态顶掉(选中页鼠标一放上去就变回浅色, 看起来像没选中)。
          ================================================================ -->
     <Style x:Key="PageNumberButtonStyle" TargetType="Button">
@@ -2861,10 +2798,10 @@
                             BorderThickness="{TemplateBinding BorderThickness}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
                                           TextElement.Foreground="{TemplateBinding Foreground}">
-                            <!-- ★ 必须挡一下全局隐式 TextBlock 样式: 它带 Foreground setter,
+                            <!-- 必须挡一下全局隐式 TextBlock 样式: 它带 Foreground setter,
                                  优先级高于这里继承的 TextElement.Foreground —— 不挡的话
                                  "当前页"的白字会被它改成主文字色(深色), 压在强调色实底上很难看,
-                                 强调色偏深时甚至直接看不见。 (与 Styles.xaml 里多处同款处理一致) -->
+                                 强调色偏深时甚至直接看不见。 -->
                             <ContentPresenter.Resources>
                                 <Style TargetType="TextBlock" BasedOn="{x:Null}">
                                     <Setter Property="Foreground"
@@ -2887,7 +2824,7 @@
         </Setter>
         <Style.Triggers>
             <!-- 悬停"候选框": 鼠标移上去先出现浅强调底 + 强调色描边, 明确表示"这一格可以点"。
-                 ★ 选中态的 DataTrigger 写在后面: 鼠标停在当前页上时仍保持强调色实底。 -->
+                 选中态的 DataTrigger 写在后面: 鼠标停在当前页上时仍保持强调色实底。 -->
             <Trigger Property="IsMouseOver" Value="True">
                 <Setter Property="Background" Value="{DynamicResource AccentSoftFillBrush}" />
                 <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
@@ -2907,14 +2844,14 @@
         <Setter Property="Padding" Value="10,0" />
     </Style>
 
-    <!-- ============ 骨架屏占位块(2026-12-13) ============
+    <!-- ============ 骨架屏占位块 ============
 
-         ★ 只做"灰块"这一件事: 位置/尺寸/圆角由各处骨架控件的 XAML 给, 这里统一底色与像素对齐。
-         ★ SnapsToDevicePixels + UseLayoutRounding 都开: 灰块的边缘全是水平/垂直线,
+         只做"灰块"这一件事: 位置/尺寸/圆角由各处骨架控件的 XAML 给, 这里统一底色与像素对齐。
+         SnapsToDevicePixels + UseLayoutRounding 都开: 灰块的边缘全是水平/垂直线,
            不吸附到设备像素网格时在 125% 缩放下会出现"上边实、下边虚"的半像素发毛,
            与真实封面(整块位图)放在一起会显得骨架比内容"脏"。
-         ★ 骨架里**不写任何文字**(见 SkeletonResourceContractTests 的约定): 占位块不排版文字,
-           所以这些样式刻意不碰 FontSize / LineHeight。行高只借 Lh190 这个**尺寸**令牌。 -->
+         骨架里不写任何文字(见 SkeletonResourceContractTests 的约定): 占位块不排版文字,
+           所以这些样式刻意不碰 FontSize / LineHeight。行高只借 Lh190 这个尺寸令牌。 -->
 
     <Style x:Key="SkeletonBlockStyle" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource SkeletonBaseBrush}" />

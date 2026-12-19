@@ -37,8 +37,8 @@ public partial class UserSpacePage : UserControl
     }
 
     /// <summary>这个页面正在展示的 UP 主 mid(0 = 尚未绑定)。</summary>
-    /// ★ 供主窗口判断"同一个主页是不是已经开着"(见 MainWindow.IsShowingUserSpace),
-    ///   避免重复内嵌同一个页面、把返回栈塞满看起来一样的层级。
+    /// 供主窗口判断"同一个主页是不是已经开着"(见 MainWindow.IsShowingUserSpace),
+    /// 避免重复内嵌同一个页面、把返回栈塞满看起来一样的层级。
     public long CurrentMid => (DataContext as UserSpaceViewModel)?.Mid ?? 0;
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -58,8 +58,8 @@ public partial class UserSpacePage : UserControl
 
     /// <summary>
     /// 订阅 VM 的事件 / 把投稿列表纳入全局屏蔽。
-    /// ★ FilterService 只是在集合的默认视图上装一个 Filter 谓词, 翻页时 Clear+Add
-    ///   会自动重新过滤, 不需要在页面里再做"补页"。
+    /// FilterService 只是在集合的默认视图上装一个 Filter 谓词, 翻页时 Clear+Add
+    /// 会自动重新过滤, 不需要在页面里再做"补页"。
     /// </summary>
     private void AttachVm(UserSpaceViewModel? vm)
     {
@@ -89,7 +89,7 @@ public partial class UserSpacePage : UserControl
 
     /// <summary>
     /// 排序方式变化时同步三枚 chip 的选中态。
-    /// ★ 只听 <c>SortOrder</c> 一个属性: 它是唯一的排序真源, 页面不该自己再存一份。
+    /// 只听 <c>SortOrder</c> 一个属性: 它是唯一的排序真源, 页面不该自己再存一份。
     /// </summary>
     private void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
@@ -99,7 +99,7 @@ public partial class UserSpacePage : UserControl
 
     /// <summary>
     /// 同步三枚排序 chip 的选中态。
-    /// ★ 只在这里写 Tag(与播放页评论排序、关注页排版切换同一套约定: 字符串 "on"/"off")。
+    /// 只在这里写 Tag(与播放页评论排序、关注页排版切换同一套约定: 字符串 "on"/"off")。
     /// </summary>
     private void UpdateSortChips(UserSpaceViewModel vm)
     {
@@ -114,8 +114,8 @@ public partial class UserSpacePage : UserControl
 
     /// <summary>
     /// 切排序: 回第 1 页重拉(服务端排序必须重查, 见 UserSpaceViewModel.SetSortAsync)。
-    /// ★ 先把高亮切过去再请求 —— 与翻页同一套手感(用户点下去要立刻看到"点到了"),
-    ///   SetSortAsync 内部就是这么做的, 这里不重复。
+    /// 先把高亮切过去再请求 —— 与翻页同一套手感(点下去要立刻看到"点到了"),
+    /// SetSortAsync 内部就是这么做的, 这里不重复。
     /// </summary>
     private async System.Threading.Tasks.Task ApplySortAsync(SpaceVideoOrder order)
     {
@@ -130,16 +130,15 @@ public partial class UserSpacePage : UserControl
         TabImages.Tag = vm.IsImagesTab ? "on" : "off";
         TabArticles.Tag = vm.IsArticlesTab ? "on" : "off";
         TabCollections.Tag = vm.IsCollectionsTab ? "on" : "off";
-        // ★ 投稿与图文共用同一个搜索框(现在挂在 Tab 行右侧), 切 Tab 时把空的收起来 ——
-        //   在一边输入过词的话它保持展开, 因为 SearchText 是共用的。
+        // 投稿与图文共用同一个搜索框(现在挂在 Tab 行右侧), 切 Tab 时把空的收起来 ——
+        // 在一边输入过词的话它保持展开, 因为 SearchText 是共用的。
         SpaceSearchBox?.CollapseIfEmpty();
         QueueTabIndicatorUpdate(animate: true);
     }
 
     // ------------------------------------------------------------ Tab 共享下划线
     //
-    // 2026-11-28 用户要求"tab 切换底下的横线加上动画"。
-    // 与首页 / 播放器简介评论 Tab 同一套做法: 线上只有**一条**共享 Border,
+    // 与首页 / 播放器简介评论 Tab 同一套做法: 线上只有一条共享 Border,
     // 切 Tab 时把它的 X 与 Width 一起缓动到新标签 —— 而不是每个按钮各画一条、
     // 由 Tag 驱动瞬间换位(那样是硬切, 没有"滑过去"的观感)。
 
@@ -181,8 +180,8 @@ public partial class UserSpacePage : UserControl
 
     /// <summary>
     /// 把共享下划线挪到当前 Tab 下面。
-    /// ★ 位置取标签的实测坐标(TransformPoint): 三个标签文字长短不同, 靠固定间距推不出来。
-    /// ★ 左右各内缩 6px, 与原来模板里的 Margin="6,2,6,0" 对齐, 静止时观感不变。
+    /// 位置取标签的实测坐标(TransformPoint): 三个标签文字长短不同, 靠固定间距推不出来。
+    /// 左右各内缩 6px, 与模板里的 Margin="6,2,6,0" 对齐, 静止时观感不变。
     /// </summary>
     private void MoveTabIndicator(bool animate)
     {
@@ -338,8 +337,8 @@ public partial class UserSpacePage : UserControl
 
     /// <summary>
     /// 图文 Tab 的无限滚动: 滚到接近底部、或内容还装不满一屏时自动补下一页。
-    /// ★ 用 Dispatcher 排到布局之后: ScrollChanged 里 Extent/Viewport 可能还没落定,
-    ///   当场判距离会误判成"已经到底"。
+    /// 用 Dispatcher 排到布局之后: ScrollChanged 里 Extent/Viewport 可能还没落定,
+    /// 当场判距离会误判成"已经到底"。
     /// </summary>
     private void ScheduleImagesAutoLoad()
     {
@@ -366,8 +365,8 @@ public partial class UserSpacePage : UserControl
         // 内容还不够一屏: 没有滚动条, 也就不会再有 ScrollChanged —— 主动补
         if (sv.ScrollableHeight <= 0)
         {
-            // ★ 搜索态把自动补页额度收紧: 没命中时一路扫下去代价不小,
-            //   补 3 轮还没结果就交给空态里的「继续查找」让用户自己决定。
+            // 搜索态把自动补页额度收紧: 没命中时一路扫下去代价不小,
+            // 补 3 轮还没结果就交给空态里的「继续查找」让用户自己决定。
             var cap = vm.HasSearch ? 3 : 6;
             if (_imagesAutoFillGuard >= cap) return;
             _imagesAutoFillGuard++;
@@ -389,8 +388,8 @@ public partial class UserSpacePage : UserControl
 
     /// <summary>
     /// 图文搜索词变了: 重算补页额度并继续往后翻。
-    /// ★ 搜索是本地筛选, 命中太少时列表可能"不满一屏"甚至空掉 —— 没有滚动条就不会有
-    ///   ScrollChanged, 必须主动补(与首次进 Tab 同一条路)。
+    /// 搜索是本地筛选, 命中太少时列表可能"不满一屏"甚至空掉 —— 没有滚动条就不会有
+    /// ScrollChanged, 必须主动补(与首次进 Tab 同一条路)。
     /// </summary>
     private void OnImageSearchChanged()
     {
@@ -427,7 +426,7 @@ public partial class UserSpacePage : UserControl
         => Dispatcher.BeginInvoke(new Action(() => ListScroll?.ScrollToTop()),
             DispatcherPriority.Loaded);
 
-    // ------------------------------------------------------------ 统计数字可点(2026-11-18, issue #90)
+    // ------------------------------------------------------------ 统计数字可点(issue #90)
 
     /// <summary>「关注数」→ 「我的空间」·关注(看的是**这个 UP** 的关注列表)。</summary>
     private void OnOpenFollowingsClick(object sender, RoutedEventArgs e)
@@ -446,8 +445,8 @@ public partial class UserSpacePage : UserControl
     }
 
     /// <summary>
-    /// 顶部「私信」入口(2026-12-13): 切到消息页并直接打开与该 UP 的会话。
-    /// ★ 会话不存在(从未聊过)时由 MessagesViewModel 造一条占位会话, 照常可发消息。
+    /// 顶部「私信」入口: 切到消息页并直接打开与该 UP 的会话。
+    /// 会话不存在(从未聊过)时由 MessagesViewModel 造一条占位会话, 照常可发消息。
     /// </summary>
     private void OnSendMessageClick(object sender, RoutedEventArgs e)
     {

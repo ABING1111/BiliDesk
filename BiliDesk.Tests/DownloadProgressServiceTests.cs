@@ -5,7 +5,7 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 下载任务句柄(2026-12-04): 离线缓存页的「中断下载」完全依赖这里的取消语义。
+/// 下载任务句柄: 离线缓存页的「中断下载」完全依赖这里的取消语义。
 ///
 /// 三条最容易出错的地方, 各钉一条:
 ///   1. 任务登记后必须能在快照里看到(否则页面永远显示"没有正在下载");
@@ -15,7 +15,7 @@ namespace BiliDesk.Tests;
 public class DownloadProgressServiceTests
 {
     /// <summary>
-    /// 每个用例拿一个**独立实例**: 构造函数是 private(单例), 这里用反射建一个,
+    /// 每个用例拿一个独立实例: 构造函数是 private(单例), 这里用反射建一个,
     /// 免得共用 <c>Instance</c> 时被其它用例的任务数干扰。
     /// </summary>
     private static DownloadProgressService NewService()

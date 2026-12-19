@@ -4,27 +4,26 @@
              xmlns:helpers="clr-namespace:BiliDesk.Helpers"
              Focusable="False" IsHitTestVisible="False"
              HorizontalAlignment="Stretch">
-    <!-- ===== 综合动态卡的骨架(2026-12-14) =====
-         与 DynamicCard 的版式**逐块同构**: 卡片外壳 + 圆头像/昵称行 + 整宽 16:9 封面 + 底部三等分操作栏。
+    <!-- ===== 综合动态卡的骨架 =====
+         与 DynamicCard 的版式逐块同构: 卡片外壳 + 圆头像/昵称行 + 整宽 16:9 封面 + 底部三等分操作栏。
 
-         ★★★ 为什么必须单独开一套版式, 而不是复用 SkeletonListRow(通用列表行):
-           用户报"骨架屏与动态卡的实际位置不符, 加载出来很割裂"。根因是两者根本不是一套版式 ——
-             真实卡: MaxWidth=720 居中 / Margin=0,0,0,12 / CornerRadius=12 / Padding=18,16 /
-                     40×40 圆头像 + 昵称两行 + 整宽 16:9 封面(高可到 405) + 底部操作栏;
-             列表行: 头像块 + 右侧三条线, 高 84。
-           于是"一屏铺满"这件事在两边算出完全不同的结果: 真实卡一屏 2~3 张, 列表行一屏十几条,
-           骨架消失的瞬间高度从"十几条扁行"塌成"两三张高卡" —— 这就是割裂感的来源。
+         必须单独一套版式, 不能复用 SkeletonListRow(通用列表行): 两者根本不是一套版式 ——
+           真实卡: MaxWidth=720 居中 / Margin=0,0,0,12 / CornerRadius=12 / Padding=18,16 /
+                   40×40 圆头像 + 昵称两行 + 整宽 16:9 封面(高可到 405) + 底部操作栏;
+           列表行: 头像块 + 右侧三条线, 高 84。
+         于是"一屏铺满"在两边算出完全不同的结果: 真实卡一屏 2~3 张, 列表行一屏十几条,
+         骨架消失的瞬间高度从"十几条扁行"塌成"两三张高卡", 造成割裂感。
 
-         ★★★ 三个"必须与 DynamicCard 一致"的度量(改一处要改两处, 有契约测试钉着):
+         三个必须与 DynamicCard 一致的度量(改一处要改两处, 有契约测试钉着):
            ① 外壳: MaxWidth=720 + HorizontalAlignment=Center + Margin=0,0,0,12 +
               CornerRadius=12 + Padding=18,16 —— 连 1px 描边都保留:
               SkeletonCardBackgroundBrush 在浅色下是 #66FFFFFF, 白底上单靠底色读不出卡片边界。
            ② 头部: 40×40 圆头像(CornerRadius=20) + 昵称/时间两行, 右侧留出「更多」按钮的位置。
            ③ 封面: 整宽 16:9, 圆角 8, 封顶 405 —— 与 DynamicCard.FitVideoHost(host, 405) 同一个封顶值。
 
-         ★ 封面高度走现成的 helpers:AspectRatioDecorator(它的注释就写着"放进任何宽度受限的容器都能用"),
-           不必在这里再抄一遍 DynamicCard 的 SizeChanged 定高逻辑; 两者算出的高度是同一个式子。
-         ★ 骨架里**不写任何文字**: 灰块本身就是"内容还没来"的语义(见 SkeletonResourceContractTests
+         封面高度走现成的 helpers:AspectRatioDecorator(放进任何宽度受限的容器都能用),
+         不必再抄一遍 DynamicCard 的 SizeChanged 定高逻辑; 两者算出的高度是同一个式子。
+         骨架里不写任何文字: 灰块本身就是"内容还没来"的语义(见 SkeletonResourceContractTests
            的「骨架XAML里不含文字节点」)。所以每块灰条都显式给 Height —— 没有子元素的 Border
            在 StackPanel 里会被量成 0 高。 -->
     <Border MaxWidth="720" HorizontalAlignment="Center" Margin="0,0,0,12"
@@ -82,8 +81,8 @@
             </helpers:AspectRatioDecorator>
 
             <!-- ===== 底部操作栏: 转发 / 评论 / 点赞, 三等分 =====
-                 ★ 位置与 DynamicCard 的操作栏同一处(Margin=0,14,0,0 + 三列 *): 骨架消失后
-                   这三块灰条正落在三个按钮上, 不会左右跳。 -->
+                 位置与 DynamicCard 的操作栏同一处(Margin=0,14,0,0 + 三列 *): 骨架消失后
+                 这三块灰条正落在三个按钮上, 不会左右跳。 -->
             <Grid Margin="0,14,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />

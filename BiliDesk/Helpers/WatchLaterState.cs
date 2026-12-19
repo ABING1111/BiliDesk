@@ -6,15 +6,15 @@ using BiliDesk.Services;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// 「稍后再看」的全局状态(2026-11-12 用户要求"加入后按钮变成对勾, 再次点击移除, 且状态持久化")。
+/// 「稍后再看」的全局状态: 加入后按钮变成对勾, 再次点击移除, 状态持久化。
 ///
-/// ★ 单一真相在**服务端列表**: 启动/首次需要时拉一次全量 aid 集合, 增删成功后本地立即同步。
-///   所以"持久化"不靠本地文件 —— 下次启动重新拉一次, 状态与账号里的稍后再看完全一致,
-///   直到视频真的从列表里被移除。
-/// ★ 变更通过 <see cref="Changed"/> 广播: 所有页面上的所有卡片同时刷新按钮图标,
-///   不需要重新进页面, 也不会出现"这边显示已加入、那边还显示旗帜"。
-/// ★ 未登录 / 拉取失败时集合为空且 <see cref="IsLoaded"/> 为 false: 按钮按"未加入"显示,
-///   点击时再提示登录 —— 不要把"没查到"当成"不在列表里"去渲染成负面状态。
+/// 单一真相在服务端列表: 启动/首次需要时拉一次全量 aid 集合, 增删成功后本地立即同步。
+/// 所以"持久化"不靠本地文件 —— 下次启动重新拉一次, 状态与账号里的稍后再看完全一致,
+/// 直到视频真的从列表里被移除。
+/// 变更通过 <see cref="Changed"/> 广播: 所有页面上的所有卡片同时刷新按钮图标,
+/// 不需要重新进页面, 也不会出现"这边显示已加入、那边还显示旗帜"。
+/// 未登录 / 拉取失败时集合为空且 <see cref="IsLoaded"/> 为 false: 按钮按"未加入"显示,
+/// 点击时再提示登录 —— 不要把"没查到"当成"不在列表里"去渲染成负面状态。
 /// </summary>
 public static class WatchLaterState
 {
@@ -36,7 +36,7 @@ public static class WatchLaterState
 
     static WatchLaterState()
     {
-        // ★ 登录 / 退出登录 / 切账号: 本地集合整份作废, 再按服务端重新拉一次。
+        // 登录 / 退出登录 / 切账号: 本地集合整份作废, 再按服务端重新拉一次。
         //   不这么做的话, "登出后用另一个账号登录"会继续沿用上一个账号的 aid 集合:
         //   _loaded 仍为 true ⇒ EnsureLoadedAsync 直接短路 ⇒ 所有卡片显示旧账号的对勾,
         //   直到重启才恢复。
@@ -45,9 +45,9 @@ public static class WatchLaterState
 
     /// <summary>
     /// 会话变了: 清空集合, 已登录就按服务端重拉。
-    /// ★ 必须编组到 UI 线程: SessionManager.Changed 的触发点不只有 UI 线程上的登录/登出,
-    ///   启动时线程池上的 buvid 预热也会走 Save() → Changed(见 SessionManager 的 _gate 说明);
-    ///   而 <see cref="Changed"/> 的订阅者(视频卡片)会直接改 WPF 控件。
+    /// 必须编组到 UI 线程: SessionManager.Changed 的触发点不只有 UI 线程上的登录/登出,
+    /// 启动时线程池上的 buvid 预热也会走 Save() → Changed(见 SessionManager 的 _gate 说明);
+    /// 而 <see cref="Changed"/> 的订阅者(视频卡片)会直接改 WPF 控件。
     /// </summary>
     private static void OnSessionChanged()
     {

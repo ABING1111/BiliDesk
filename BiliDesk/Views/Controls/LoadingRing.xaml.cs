@@ -8,21 +8,19 @@ namespace BiliDesk.Views.Controls;
 /// <summary>
 /// 转圈指示器。
 ///
-/// ★★★ 动画为什么从 XAML 搬到代码里(2026-12-13):
-///   原来用 <c>&lt;EventTrigger RoutedEvent="Loaded"&gt;</c> 起一个 Forever 的 Storyboard。
-///   这个控件有 44 个调用点, 而主窗口把页面实例**常驻**在 PageLayer 里(MainWindow.ShowPage),
-///   页面切走只是 Visibility 变掉, 元素并没有卸载 —— 于是那个 Storyboard 会一直转下去。
-///   几十个时钟同时空转, 合成器每帧都要为它们算一次变换, 是本项目里最容易捡到的一笔开销。
+/// 动画由代码起停而不是 XAML 的 Loaded 触发器:
+/// 主窗口把页面实例常驻在 PageLayer 里(MainWindow.ShowPage), 页面切走只是 Visibility 变掉,
+/// 元素并未卸载 —— XAML 里 Forever 的 Storyboard 会一直转下去, 几十个时钟同时空转。
 ///
-/// ★ 现在的起停规则:
+/// 起停规则:
 ///   Loaded          → 若可见则起;
 ///   IsVisibleChanged→ 可见则起, 不可见则停;
 ///   Unloaded        → 停并解绑。
-///   停止时不仅 Stop, 还要 <c>BeginAnimation(..., null)</c> 把属性上的动画值清掉 ——
-///   否则会**停在一个随机角度**上(半截的弧线比不转更难看)。
+/// 停止时不仅 Stop, 还要 <c>BeginAnimation(..., null)</c> 把属性上的动画值清掉 ——
+/// 否则会停在一个随机角度上(半截的弧线比不转更难看)。
 ///
-/// ★ 为什么不用 CompositionTarget.Rendering 自己算角度: 那会让本控件失去"WPF 原生动画"的
-///   线程亲和与优先级处理, 而且要自己处理每帧的 delta。Storyboard 在这里足够, 关键是别让它空转。
+/// 为什么不用 CompositionTarget.Rendering 自己算角度: 那会让本控件失去"WPF 原生动画"的
+/// 线程亲和与优先级处理, 而且要自己处理每帧的 delta。Storyboard 在这里足够, 关键是别让它空转。
 /// </summary>
 public partial class LoadingRing : UserControl
 {
@@ -53,8 +51,8 @@ public partial class LoadingRing : UserControl
 
     /// <summary>
     /// 起转(幂等: 已在转就什么都不做, IsVisibleChanged 与 Loaded 会重复触发)。
-    /// ★ 每次都是从 0 起转, 不接续停之前的角度 —— 停的时候已经把动画值清掉了,
-    ///   硬要接续就得先记住角度、再写回属性, 那点"跳格"在 1 秒一圈的转圈上根本看不出来。
+    /// 每次都是从 0 起转, 不接续停之前的角度 —— 停的时候已经把动画值清掉了,
+    /// 硬要接续就得先记住角度、再写回属性, 那点"跳格"在 1 秒一圈的转圈上根本看不出来。
     /// </summary>
     private void StartSpin()
     {

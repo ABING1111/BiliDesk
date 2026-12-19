@@ -4,12 +4,11 @@ using System.Collections.Generic;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// 直播流地址的线路轮换(2026-12-05 新增)。
+/// 直播流地址的线路轮换。
 ///
-/// ★ 为什么需要它: <c>getRoomPlayInfo</c> 的每个 codec 下都有一组 <c>url_info</c>
-///   (主线路 + 若干备用 CDN), 而原来只取 <c>infos[0]</c> —— 一条线路劣化时
-///   只能整条重连, 重连后**还是取同一条**, 于是"反复断流"变成死循环。
-///   现在把全部候选带出来, 断流重连时优先换一条 **host 不同**的线路。
+/// 为什么需要它: <c>getRoomPlayInfo</c> 的每个 codec 下都有一组 <c>url_info</c>
+/// (主线路 + 若干备用 CDN), 只取 <c>infos[0]</c> 时一条线路劣化后重连还是取同一条,
+/// 反复断流。所以把全部候选带出来, 断流重连时优先换一条 host 不同的线路。
 ///
 /// 纯逻辑: 不碰网络也不碰播放器, 单测直接喂地址列表断言。
 /// </summary>
@@ -26,8 +25,8 @@ public static class LiveUrlRotation
 
     /// <summary>
     /// 两条地址是不是同一条线路(同一个 host)。
-    /// ★ 解析不出 host 时按"不同"处理 —— 宁可多换一条, 也不要因为两个都解析失败
-    ///   就认定"没有别的线路可换"。
+    /// 解析不出 host 时按"不同"处理 —— 宁可多换一条, 也不要因为两个都解析失败
+    /// 就认定"没有别的线路可换"。
     /// </summary>
     public static bool SameHost(string? a, string? b)
     {

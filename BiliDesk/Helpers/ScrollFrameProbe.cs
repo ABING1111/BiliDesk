@@ -6,15 +6,15 @@ using BiliDesk.Services;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// 卡片墙滚动帧率探针(2026-11-29)。
+/// 卡片墙滚动帧率诊断。
 ///
-/// ★ **默认关闭、零开销**: 仅当环境变量 <c>BILIDESK_SCROLL_PROBE=1</c> 时挂载;
-///   未开启时所有入口(NotifyScroll/EnsureInstalled)立即返回, 不订阅任何事件、不分配内存。
-/// ★ 用途: 在**真实滚动**期间用 <see cref="CompositionTarget.Rendering"/> 记录帧间隔,
-///   滚动停手后把 p50 / p95 / max / 长帧数(&gt;33ms)写进诊断日志,
-///   作为"改前 / 改后"的客观对比数据(见 CardWallPanel 的可见带二分与重活节流)。
-/// ★ 为什么挂在 CardWallPanel.OnCoverScrollChanged: 那里是卡片墙唯一稳定收到滚动信号的入口,
-///   由它调 <see cref="NotifyScroll"/> —— 探针本身不参与任何布局/渲染逻辑。
+/// 默认关闭、零开销: 仅当环境变量 <c>BILIDESK_SCROLL_PROBE=1</c> 时挂载;
+/// 未开启时所有入口(NotifyScroll/EnsureInstalled)立即返回, 不订阅任何事件、不分配内存。
+/// 用途: 在真实滚动期间用 <see cref="CompositionTarget.Rendering"/> 记录帧间隔,
+/// 滚动停手后把 p50 / p95 / max / 长帧数(&gt;33ms)写进诊断日志,
+/// 作为性能优化前后的客观对比数据(见 CardWallPanel 的可见带二分与重活节流)。
+/// 挂在 CardWallPanel.OnCoverScrollChanged: 那里是卡片墙唯一稳定收到滚动信号的入口,
+/// 由它调 <see cref="NotifyScroll"/> —— 本类不参与任何布局/渲染逻辑。
 /// </summary>
 public static class ScrollFrameProbe
 {

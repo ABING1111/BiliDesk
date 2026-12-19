@@ -16,34 +16,29 @@ public enum VoutFreezeAction
 }
 
 /// <summary>
-/// “音频在走、画面却不再出帧”的判定(2026-11-22, issue #119)。
+/// “音频在走、画面却不再出帧”的判定(issue #119)。
 ///
-/// ★ 为什么需要它:
-///   用户点画面暂停/复播若干次后, 画面永久冻在最后一帧, 音频继续, 拖进度条也救不回来。
+/// 为什么需要它:
+///   画面暂停/复播若干次后, 画面可能永久冻在最后一帧, 音频继续, 拖进度条也救不回来。
 ///   根因在打包的 libvlc 3.0.24: 显示池需要超过 30 个 slice 时, 它对 NVIDIA 一律退回一个
 ///   “刚好够解码器用”的内部输出池; 暂停帧 + 显示缓冲帧把池占满后, 恢复时创建不出新的
 ///   DecoderOutputView, 解码/显示线程就停住了。音频走另一条 aout, 所以听起来一切正常。
 ///   上游在 VLC 3.0.25 才修(videolan/vlc#30187, MR 10436/10437), 而 NuGet 目前只有 3.0.24。
+///   用 `:avcodec-hw=none` 软解重建当前 input 后, DisplayedPictures 立刻恢复增长。
 ///
-/// ★ 为什么不能靠现有 StallRecoveryPolicy:
+/// 为什么不能靠现有 StallRecoveryPolicy:
 ///   那套只看 `_mp.Time` 是否冻结。本故障里音频时钟继续推进, Time 一直在走,
 ///   所以它永远不会触发。这里改用 VLC 的 `MediaStats.DisplayedPictures`(vout 真正
 ///   出帧的次数)作为“画面是否还活着”的判据。
 ///
-/// ★ 为什么是纯逻辑类:
+/// 为什么是纯逻辑类:
 ///   阈值/沉降/预算都是“看着心跳数字做决定”, 与 WPF、LibVLC 无关, 抽出来才能单测。
 ///
-/// 决策时间轴(全部以**合格的播放中采样**计, 暂停/拖动/缓冲的时间不计):
+/// 决策时间轴(全部以合格的播放中采样计, 暂停/拖动/缓冲的时间不计):
 ///   0s        观察到 DisplayedPictures 至少增长过一次 ⇒ 武装
 ///   4s        画面计数一直不涨、且媒体时钟同期推进 ≥ 2.5s ⇒ 第 1 次 Recover
 ///   之后      4s 沉降期(新 input 起播), 再重复; 同片最多 2 次
 ///   仍冻结     GiveUp(不再无限重建)
-///
-/// ★ 真机复现(2026-11-22, .probes/bd-probe-voutfreeze; GTX 1050 Ti + 1080p HEVC):
-///   连续第 35 次 pause/resume 后, DisplayedPictures 停在 5330、DecodedVideo 停在 9432,
-///   而 Time 继续从 160.5s 走到 165.0s(4.5 秒); 同一位置用 `:avcodec-hw=none` 重建后,
-///   DisplayedPictures 立刻恢复增长(9→25→41…)。这与用户报告的“画面冻住、音频继续、
-///   拖进度条也救不回来”完全一致, 也证明软解重建确实能恢复。
 /// </summary>
 public sealed class VoutFreezePolicy
 {
@@ -121,7 +116,7 @@ public sealed class VoutFreezePolicy
         if (_gaveUp) return VoutFreezeAction.None;
 
         // 不合格的拍子(暂停/拖动/缓冲/切走): 冻结窗口作废, 但保留已观察到的基线。
-        // ★ 暂停时间绝不能算进“画面停了 4 秒” —— 否则用户暂停再恢复会被误判。
+        // 暂停时间绝不能算进“画面停了 4 秒” —— 否则暂停再恢复会被误判。
         if (!eligible)
         {
             ClearFreezeWindow();

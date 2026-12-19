@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace BiliDesk.Models;
 
-// ★ 2026-11-07 由 Models.cs 拆分而来(纯移动、零逻辑改动)。本文件: 杂项: 离线缓存条目 / 赞助片段 / 主题与材质枚举 / UrlUtil
+// 杂项模型: 离线缓存条目 / 赞助片段 / 主题与材质枚举 / UrlUtil
 
 /// <summary>
 /// 离线缓存里的一条本地视频文件。
@@ -20,7 +20,7 @@ public class CacheEntry
     public long Bytes { get; set; }
 
     /// <summary>
-    /// 封面地址(2026-12-04 新增)。来自 <see cref="Services.DownloadedVideoStore"/> ——
+    /// 封面地址。来自 <see cref="Services.DownloadedVideoStore"/> ——
     /// 下载完成那一刻记下的接口封面。空串 = 旧文件没记录过, 界面显示占位图。
     /// </summary>
     public string Cover { get; set; } = "";
@@ -51,15 +51,15 @@ public class CacheEntry
 /// SponsorBlock 的一条片段标注(B 站社区众筹的"空降"数据)。
 /// 字段名对齐服务端返回, 见 Services/SponsorBlockService。
 ///
-/// ★ 2026-12-12: 上游项目已由社区接手(BiliFlashDrop / BilibiliSponsorBlock/plugin),
-///   数据源恢复, 本功能随之回归。服务端接口仍是 SponsorBlock 兼容的
-///   <c>GET /api/skipSegments?videoID=…&amp;cid=…</c>, 返回字段与本类一一对应。
+/// 上游项目已由社区接手(BiliFlashDrop / BilibiliSponsorBlock/plugin), 数据源已恢复。
+/// 服务端接口是 SponsorBlock 兼容的 <c>GET /api/skipSegments?videoID=…&amp;cid=…</c>,
+/// 返回字段与本类一一对应。
 /// </summary>
 public sealed class SponsorSegment
 {
     /// <summary>
-    /// 该片段所属**分 P** 的 cid。
-    /// ★ 必须和当前正在播的 cid 相同才允许使用 —— 多 P 视频的片段是按分 P 标注的,
+    /// 该片段所属分 P 的 cid。
+    /// 必须和当前正在播的 cid 相同才允许使用 —— 多 P 视频的片段是按分 P 标注的,
     /// 拿错分 P 的片段会把用户跳到完全不相干的位置。
     /// (服务端支持按 cid 过滤, 这里再校验一遍是防御性的。)
     /// </summary>
@@ -70,7 +70,7 @@ public sealed class SponsorSegment
 
     /// <summary>
     /// 动作类型: <c>skip</c>=跳过 / <c>full</c>=整条视频都是该类内容 / <c>mute</c>=静音 / <c>poi</c>=精彩时刻。
-    /// ★ 只有 skip 能当"区间"处理: full 的 segment 是 [0, 0], 当成区间跳会直接回到开头。
+    /// 只有 skip 能当"区间"处理: full 的 segment 是 [0, 0], 当成区间跳会直接回到开头。
     /// </summary>
     public string ActionType { get; set; } = "";
 
@@ -194,17 +194,14 @@ public enum AppTheme
 }
 
 /// <summary>
-/// 播放器浮层(控制栏 / 弹层 / 气泡 / OSD / 小窗栏)的配色模式(2026-12-13)。
+/// 播放器浮层(控制栏 / 弹层 / 气泡 / OSD / 小窗栏)的配色模式。
 ///
-/// ★ 为什么单独给播放器一个开关, 而不是直接跟随 <see cref="AppTheme"/>:
-///   播放器主题(控制栏/弹层/提示气泡/视频边带/聆听画布那一整套)压在视频画面上, 与"应用界面深浅色"
-///   是两个不同的可读性场景 —— 有人喜欢深色界面 + 深色播放器(看片时最不抢眼), 也有人希望
-///   亮色界面下播放器也是浅色(与界面统一)。硬绑在一起会让其中一方永远得不到想要的组合。
-/// ★ 2026-12-16: 设置里那一项从"控制栏配色"更名为「播放器主题」, 并搬到「通用 → 外观」
-///   (它管的不止控制栏); 播放器顶栏右上角另有一颗太阳/月亮按钮可以直接切(写的是
-///   显式 Light/Dark, 不走 <see cref="FollowApp"/>)。
-/// ★ 默认 <see cref="FollowApp"/>: 老配置缺字段时落到这里, 行为与新增本设置项之前一致
-///   (深色主题下就是原来那套深色玻璃)。
+/// 单独给播放器一个开关, 而不是直接跟随 <see cref="AppTheme"/>:
+/// 播放器主题(控制栏/弹层/提示气泡/视频边带/聆听画布那一整套)压在视频画面上,
+/// 与"应用界面深浅色"是两个不同的可读性场景, 硬绑在一起会让部分组合无法得到。
+/// 设置项名为「播放器主题」(在「通用 → 外观」); 播放器顶栏右上角的太阳/月亮按钮
+/// 直接写显式 Light/Dark, 不走 <see cref="FollowApp"/>。
+/// 默认 <see cref="FollowApp"/>: 老配置缺字段时落到这里, 深色主题下就是原来那套深色玻璃。
 /// </summary>
 public enum PlayerChromeTheme
 {
@@ -219,15 +216,15 @@ public enum PlayerChromeTheme
 }
 
 /// <summary>
-/// 图片查看器的配色模式(2026-12-19)。
+/// 图片查看器的配色模式。
 ///
-/// ★ 与「播放器主题」(<see cref="PlayerChromeTheme"/>) 以及应用主题都是独立的:
-///   查看器是一整块画布 + 浮动工具条, 浅色/深色要整体切换(画布底、顶栏、工具条胶囊、
-///   文字与图标一起变), 不能拆成"仅组件浅色"。
-/// ★ 默认 <see cref="FollowApp"/>: 老配置缺字段时落到这里 —— 浅色应用主题下查看器是浅色,
-///   深色应用主题下保持原来的深色。
-/// ★ 查看器底部工具条里的太阳/月亮按钮写的是**显式** Light/Dark, 不走 <see cref="FollowApp"/>,
-///   否则应用主题一变就把用户的选择冲掉。
+/// 与「播放器主题」(<see cref="PlayerChromeTheme"/>) 以及应用主题都是独立的:
+/// 查看器是一整块画布 + 浮动工具条, 浅色/深色要整体切换(画布底、顶栏、工具条胶囊、
+/// 文字与图标一起变), 不能拆成"仅组件浅色"。
+/// 默认 <see cref="FollowApp"/>: 老配置缺字段时落到这里 —— 浅色应用主题下查看器是浅色,
+/// 深色应用主题下保持深色。
+/// 查看器底部工具条里的太阳/月亮按钮写的是显式 Light/Dark, 不走 <see cref="FollowApp"/>,
+/// 否则应用主题一变就把用户的选择冲掉。
 /// </summary>
 public enum ImageViewerTheme
 {
@@ -242,15 +239,15 @@ public enum ImageViewerTheme
 }
 
 /// <summary>
-/// 窗口背景材质变体(2026-10-06 新增)。
+/// 窗口背景材质变体。
 ///
-/// ★★★ 为什么做这个而不是"模糊度": 系统**没有**任何 API 能改模糊半径
-///   (模糊半径是 DWM 写死的内部常量, 唯一能改的办法是注入 dwm.exe hook 私有符号, 普通应用做不到)。
-///   而"用哪种材质"是**官方开放**的 —— <c>DWMWA_SYSTEMBACKDROP_TYPE</c> 就是这个选择器。
-///   这是唯一既真实、又观感差异明显的可控项, 所以把这一层开放给用户。
+/// 为什么做这个而不是"模糊度": 系统没有任何 API 能改模糊半径
+/// (模糊半径是 DWM 写死的内部常量, 唯一能改的办法是注入 dwm.exe hook 私有符号, 普通应用做不到)。
+/// 而"用哪种材质"是官方开放的 —— <c>DWMWA_SYSTEMBACKDROP_TYPE</c> 就是这个选择器,
+/// 是唯一既真实、又观感差异明显的可控项。
 ///
-/// ★ 枚举值**直接等于** DWMWA_SYSTEMBACKDROP_TYPE 的取值(DWMSBT_*), 下发时不做映射 ——
-///   少一层转换就少一处能写错的地方。★ 别改这些数字。
+/// 枚举值直接等于 DWMWA_SYSTEMBACKDROP_TYPE 的取值(DWMSBT_*), 下发时不做映射 ——
+/// 少一层转换就少一处能写错的地方。别改这些数字。
 /// </summary>
 public enum BackdropMaterial
 {
@@ -258,7 +255,7 @@ public enum BackdropMaterial
     None = 1,
 
     /// <summary>
-    /// 云母(Mica, 2)。★ 它是**不透明**的: 只采样一次桌面壁纸、且**从不透出后面的窗口**。
+    /// 云母(Mica, 2)。它是不透明的: 只采样一次桌面壁纸、且从不透出后面的窗口。
     /// 所以选它等于放弃"透出桌面"这个效果, 换来的是更沉稳的壁纸色调。
     /// </summary>
     Mica = 2,
@@ -280,8 +277,7 @@ public enum BackdropMaterial
 ///   · <see cref="Web"/> —— 浏览器网页版「为你推荐」(wbi/index/top/feed/rcmd)。
 ///     单次最多 30 条, 通常更贴网页端口味。
 ///
-/// ★ 2026-10-03 曾因 App 端接口对第三方客户端不提供个性化而删除该选择;
-///   现在按用户要求恢复, 默认仍为 Web, 并在设置页如实说明差异。
+/// App 端接口对第三方客户端不提供个性化; 默认仍为 Web, 并在设置页如实说明差异。
 /// </summary>
 public enum RecommendSource
 {

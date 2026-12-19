@@ -119,7 +119,7 @@
                         Cursor="Hand" MouseLeftButtonUp="OnVideoClick">
                     <Grid>
                         <Border CornerRadius="8" helpers:Cover.Source="{Binding Item.VideoCover}" />
-                        <!-- 底部阴影 + 纯白时长(2026-11-28, 与 VideoCard 同一套角标画法) -->
+                        <!-- 底部阴影 + 纯白时长(与 VideoCard 同一套角标画法) -->
                         <Border VerticalAlignment="Bottom" Height="48" IsHitTestVisible="False"
                                 CornerRadius="0,0,8,8"
                                 Background="{StaticResource CoverBottomScrimBrush}" />
@@ -183,8 +183,8 @@
                                Margin="0,6,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource Lh200}"
                                Foreground="{DynamicResource TextPrimaryBrush}"
                                Visibility="{Binding HasTitle, Converter={StaticResource BoolToVis}}" />
-                    <!-- ★ 高度由代码按 16:9 算(见 UpdateVideoHeight): 原来写死 Height="160",
-                         全宽下同样是长条, 封面被 UniformToFill 裁掉上下(issue #122)。 -->
+                    <!-- 高度由代码按 16:9 算(见 UpdateVideoHeight): 写死高度在全宽下会成
+                         长条, 封面被 UniformToFill 裁掉上下(issue #122)。 -->
                     <Border x:Name="OrigVideoHost" Margin="0,8,0,0" CornerRadius="6" ClipToBounds="True"
                             Background="{DynamicResource PlaceholderBrush}"
                             Cursor="Hand" MouseLeftButtonUp="OnOrigVideoClick"
@@ -286,8 +286,8 @@
                                        FontSize="11"
                                        Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                         </Button>
-                        <!-- 表情: 点开下方的表情墙, 选中后把短代码插到光标处(2026-11-22)。
-                             ★ 与播放器评论输入面板同一颗按钮、同一个图标(E76E)。 -->
+                        <!-- 表情: 点开下方的表情墙, 选中后把短代码插到光标处。
+                             与播放器评论输入面板同一颗按钮、同一个图标(E76E)。 -->
                         <Button DockPanel.Dock="Right" x:Name="BtnComposerEmote"
                                 Style="{StaticResource SubtleButtonStyle}"
                                 Width="26" Height="26" Padding="0" Margin="0,0,4,0"
@@ -320,7 +320,7 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <!-- ★ 2026-11-28 与私信输入框一致, 评论框改为**跟随内容自动长高**:
+                        <!-- 与私信输入框一致, 评论框跟随内容自动长高:
                              不设 Height, 由 MinHeight(80)撑住静止态, 写长评时一行行长到
                              MaxHeight(220), 再多就在框内滚动。展开按钮退化为"固定展开"
                              (见 DynamicDetailView.ApplyComposerSize)。 -->
@@ -343,7 +343,7 @@
                                 Click="OnPostCommentClick"
                                 ToolTip="发表评论 (Enter)" />
                     </Grid>
-                    <!-- 表情墙(2026-11-22): 内嵌在输入框下方, 默认收起。与播放器评论面板同一套位置关系 -->
+                    <!-- 表情墙: 内嵌在输入框下方, 默认收起。与播放器评论面板同一套位置关系 -->
                     <controls:CommentEmotePanel x:Name="EmoteWall" Margin="0,6,0,0" />
                     <Grid Margin="0,6,0,0">
                         <TextBlock Text="Enter 发布 · Shift+Enter 换行" FontSize="{DynamicResource Fs110}"

@@ -18,8 +18,8 @@
         </Grid.RowDefinitions>
 
         <!-- ===== 顶部信息 =====
-             2026-11-21 用户要求: 合集名/封面太占视野, 下滑时自动隐藏, 回顶再展开 ——
-             与 UP 主主页同一套逻辑(Helpers/HeaderAutoHide), 所以这里叫 HeaderHost。 -->
+             下滑时自动隐藏, 回顶再展开 —— 与 UP 主主页同一套逻辑(Helpers/HeaderAutoHide),
+             所以这里叫 HeaderHost。 -->
         <Border x:Name="HeaderHost" Grid.Row="0" ClipToBounds="True"
                 Background="{DynamicResource PanelBackgroundBrush}"
                 BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1">
@@ -47,15 +47,15 @@
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                Visibility="{Binding HasIntro, Converter={StaticResource BoolToVis}}" />
 
-                    <!-- 合集订阅(2026-12-13)。
-                         ★ 只有**合集**能订阅(系列没有对应接口), 未登录也不显示 ——
-                           /x/web-interface/archive/relation 匿名返回 -101, 显示"未订阅"是错的。
-                         ★ 状态未知时(查询失败/还在查)整块隐藏: 宁可少一个按钮, 不给错的状态。
-                         ★ 两个按钮而不是一个改文案的按钮: 未订阅是**主行动**(强调色),
-                           已订阅是**反向操作**(次级样式)。用 Style 的 DataTrigger 去换 Style
-                           是不允许的(自引用), 所以拆成两个各自可见。
-                         ★ 字形颜色必须显式给 —— 全局隐式 TextBlock 样式带 Foreground setter,
-                           会吃掉 Button.Foreground(见 MEMORY 里图钉那次踩坑)。 -->
+                    <!-- 合集订阅。
+                         只有合集能订阅(系列没有对应接口), 未登录也不显示 ——
+                         /x/web-interface/archive/relation 匿名返回 -101, 显示"未订阅"是错的。
+                         状态未知时(查询失败/还在查)整块隐藏: 宁可少一个按钮, 不给错的状态。
+                         两个按钮而不是一个改文案的按钮: 未订阅是主行动(强调色),
+                         已订阅是反向操作(次级样式)。用 Style 的 DataTrigger 去换 Style
+                         是不允许的(自引用), 所以拆成两个各自可见。
+                         字形颜色必须显式给 —— 全局隐式 TextBlock 样式带 Foreground setter,
+                         会吃掉 Button.Foreground。 -->
                     <Grid Margin="0,12,0,0" HorizontalAlignment="Left"
                           Visibility="{Binding ShowSubscribeButton, Converter={StaticResource BoolToVis}}">
                         <Button Command="{Binding SubscribeCommand}"
@@ -109,9 +109,8 @@
                 </StackPanel>
             </ScrollViewer>
 
-            <!-- ===== 首屏骨架(2026-12-13) =====
-                 取代原来的居中大菊花。合集详情里的条目是 VideoItem(横封面视频卡),
-                 所以版式用 Video 而不是 Poster。 -->
+            <!-- ===== 首屏骨架 =====
+                 合集详情里的条目是 VideoItem(横封面视频卡), 所以版式用 Video 而不是 Poster。 -->
             <controls:SkeletonHost Kind="Video" IsActive="{Binding ShowSkeleton}" />
 
             <!-- 错误 / 空态(列表为空时才盖住整块) -->

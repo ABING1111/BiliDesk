@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace BiliDesk.Models;
 
-// ★ 2026-11-07 由 Models.cs 拆分而来(纯移动、零逻辑改动)。本文件: 分区面板菜单项
+// 视频卡片右键菜单的追加条目定义
 
 /// <summary>
 /// 供页面往「视频卡片」右键菜单里追加的条目定义。
@@ -27,17 +27,4 @@ public class CardMenuItem
     /// </summary>
     public string Glyph { get; set; } = "";
 }
-
-// ============================================================================
-// 番剧(PGC / 追番)
-//
-// 与 UGC 视频是**两套完全不同的资源体系**, 不能塞进 VideoItem:
-//   视频按 bv 号寻址, 封面 16:9; 番剧按 season_id / ep_id 寻址, 封面是竖版海报 3:4,
-//   一次拿回的是"一整季 + 它的分集列表"。所以这里单开一套模型。
-//
-// 接口面(2026-10-11 实测, 均带登录 Cookie):
-//   我的追番   x/space/bangumi/follow/list?vmid=&pn=&ps=&type=   type:1 追番 2 追剧
-//   番剧推荐   pgc/season/index/result?season_type=1&type=0&page=&ps=
-//   剧集详情   pgc/view/web/season?season_id=
-// ============================================================================
 

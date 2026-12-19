@@ -7,9 +7,9 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 「稍后再看」分页游标的不变量(2026-11-29: VM 的补帧泵移除、改由视图 DeferredFill 分帧后)。
+/// 「稍后再看」分页游标的不变量(分帧补内容由视图 DeferredFill 负责)。
 ///
-/// VM 现在只负责"往 Items 里放多少条"(数据游标 _shown), 容器生成不归它管;
+/// VM 只负责"往 Items 里放多少条"(数据游标 _shown), 容器生成不归它管;
 /// 这里钉住 HasMore 必须严格由 _shown 与完整清单长度决定 —— 写错就会"明明还有下一页却不再加载"
 /// 或"到底了还一直显示有更多"。
 /// </summary>

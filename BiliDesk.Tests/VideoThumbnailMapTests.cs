@@ -5,7 +5,7 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 进度条画面预览的换算逻辑(2026-11-29)。
+/// 进度条画面预览的换算逻辑。
 ///
 /// 数据来自 B 站 videoshot 雪碧图: 一张图是 10×10 网格, index[] 给出每帧起始秒。
 /// 这里穷举"时间→帧→图/列/行→裁剪矩形"的边界 —— 一旦算错, 表现是
@@ -139,10 +139,8 @@ public class VideoThumbnailMapTests
         Assert.Equal("", VideoThumbnailMap.NormalizeSpriteUrl("   "));
     }
 
-    // ------------------------------------------------------------------
-    // 2026-11-29 补: 接口 index[0] 是哨兵(恒为0), 第 k 格对应 index[k+1]。
-    // 不去掉它会帧号错位、且末尾越界到雪碧图的黑空格(用户报"最后几秒缩略图是黑色")。
-    // ------------------------------------------------------------------
+    // 接口 index[0] 是哨兵(恒为0), 第 k 格对应 index[k+1]。
+    // 不去掉它会帧号错位、且末尾越界到雪碧图的黑空格(最后几秒缩略图变黑)。
 
     [Fact]
     public void 去掉哨兵后逐帧时间与格数一致()
@@ -166,7 +164,7 @@ public class VideoThumbnailMapTests
     public void 末尾时间落到最后一个有效格而不是黑空格()
     {
         // 模拟真实短片: 原始 index 含哨兵, 去哨兵后 32 帧(0..211 秒), 10×10 一张图。
-        // 雪碧图第 32 格起是黑空格; 旧实现(不去哨兵)会把末尾落到第 32 格 = 黑。
+        // 雪碧图第 32 格起是黑空格; 不去哨兵会把末尾落到第 32 格 = 黑。
         var index = new int[33];
         index[0] = 0; // 哨兵
         var times = new[]
@@ -185,7 +183,7 @@ public class VideoThumbnailMapTests
         Assert.True(VideoThumbnailMap.TryLocate(last, 10, 10, 1, out var s, out var c, out var r));
         Assert.Equal((0, 1, 3), (s, c, r)); // 第 31 格 = 第 4 行第 2 列, 真实画面
 
-        // 对照: 旧实现直接索引含哨兵的原始数组会得到 32 —— 那正是雪碧图里的第一个黑格
+        // 对照: 直接索引含哨兵的原始数组会得到 32 —— 那正是雪碧图里的第一个黑格
         Assert.Equal(32, VideoThumbnailMap.FrameIndexAt(212, index));
     }
 

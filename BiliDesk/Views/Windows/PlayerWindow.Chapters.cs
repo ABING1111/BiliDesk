@@ -12,18 +12,16 @@ namespace BiliDesk.Views;
 
 public partial class PlayerWindow : FluentWindow
 {
-    // ------------------------------------------------------------ 章节(2026-11-21)
+    // ------------------------------------------------------------ 章节
     //
-    // 数据: /x/player/wbi/v2 的 data.view_points[] —— 与字幕**共用同一次请求**
+    // 数据: /x/player/wbi/v2 的 data.view_points[] —— 与字幕共用同一次请求
     //       (见 PlayerWindow.Subtitle.cs 的 LoadPlayerInfoAsync, 那边拿回 tracks + chapters)。
     // 渲染: 三处触点, 各管一件事 ——
     //   · 进度条刻度(ChapterMarks): "这个视频有分段";
     //   · 悬停/拖动气泡第二行(ProgressHintChapter): "这个点属于哪一章";
     //   · 控制栏章节胶囊(BtnChapters) + 弹层(ChapterPopup): 当前章名 + 跳转入口。
-    // 原则: **无章节的视频完全无痕** —— 不显示按钮/刻度, 也不给"该视频无章节"的提示。
-    //       B 站上大多数视频没有章节, 常驻一个死按钮只会添噪。
-    //
-    // ★ 不做的事(与用户确认过): 没有键盘快捷键, 没有跳章 OSD 提示。
+    // 原则: 无章节的视频完全无痕 —— 不显示按钮/刻度, 也不给"该视频无章节"的提示。
+    // 没有键盘快捷键, 也没有跳章 OSD 提示。
 
     /// <summary>本片章节(已按 FromMs 升序)。空/单章一律视为"无章节", 见 ApplyChapters。</summary>
     private List<VideoChapter> _chapters = new();
@@ -49,11 +47,9 @@ public partial class PlayerWindow : FluentWindow
     private const double ChapterCompactWidth = 820;
 
     /// <summary>
-    /// 章节刻度尺寸(2026-12-19 加粗为双色分割条):
-    /// 原来的 1.5×9 单色竖线太细, 而且取"主题文字色"—— 深色主题下与已播放白轨撞色,
-    /// 浅色主题下与已播放黑轨撞色, 一半时间几乎看不见。现在改成
-    /// 外层 5×12 深色底衬 + 内层 3×12 强调色芯: 无论轨道/面板是深是浅、已播未播,
-    /// 至少有一层能形成对比。两处刻度(控制栏 + 底部进度线)共用这组尺寸。
+    /// 章节刻度尺寸(双色分割条): 外层 5×12 深色底衬 + 内层 3×12 强调色芯,
+    /// 无论轨道/面板是深是浅、已播未播, 至少有一层能形成对比(单色线会与已播轨道撞色)。
+    /// 两处刻度(控制栏 + 底部进度线)共用这组尺寸。
     /// </summary>
     private const double ChapterMarkWidth = 5;
     private const double ChapterMarkHeight = 12;
@@ -76,8 +72,8 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 章节数据到达后落地。少于 2 章直接当"没有" —— 单章就是整片一段, 画刻度没有意义。
     ///
-    /// ★ 由 <see cref="LoadPlayerInfoAsync"/> 在 gen 校验之后调用, 所以换片时旧响应
-    ///   不会盖到新片上(与字幕同一条防串闸)。
+    /// 由 <see cref="LoadPlayerInfoAsync"/> 在 gen 校验之后调用, 所以换片时旧响应
+    /// 不会盖到新片上(与字幕同一条防串闸)。
     /// </summary>
     private void ApplyChapters(IReadOnlyList<VideoChapter>? chapters)
     {
@@ -96,8 +92,8 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 换片/换P 时把章节痕迹清干净(由 ResetForNewMedia 调用)。
-    /// ★ 入口按钮必须一起收起: 新片的章节要等下一次 player/v2 响应, 这中间几百毫秒里
-    ///   按钮若还挂着, 点开就是上一个视频的章节列表(与分P/合集同款的"串台"问题)。
+    /// 入口按钮必须一起收起: 新片的章节要等下一次 player/v2 响应, 这中间几百毫秒里
+    /// 按钮若还挂着, 点开就是上一个视频的章节列表(与分P/合集同款的"串台"问题)。
     /// </summary>
     private void ResetChaptersForNewMedia()
     {
@@ -149,7 +145,7 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 控制栏章节入口的两种形态: 宽窗 = "章节名 ⌄"; 窄窗 = 一个列表图标。
-    /// ★ 窄窗只收形态、不收入口 —— 视频区 600px 时仍然要能跳章。
+    /// 窄窗只收形态、不收入口 —— 视频区 600px 时仍然要能跳章。
     /// </summary>
     private void SetChapterCompact(bool compact)
     {
@@ -272,8 +268,8 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 填充章节弹层: 每项 = 缩略图 + 章名 + 起始时间, 选中当前章。
-    /// ★ 用 ItemsSource + ItemTemplate(而非往列表里塞 ListBoxItem): 条目里有缩略图与多列排版,
-    ///   容器自己当内容的话模板不参与, 只能手搓一整棵可视树。
+    /// 用 ItemsSource + ItemTemplate(而非往列表里塞 ListBoxItem): 条目里有缩略图与多列排版,
+    /// 容器自己当内容的话模板不参与, 只能手搓一整棵可视树。
     /// </summary>
     private void FillChapterMenu()
     {
@@ -306,8 +302,8 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 跳到第 index 章的开头。
-    /// ★ 走统一入口 <see cref="SeekTo"/>: 播完态重建 / 看门狗重发 / seek 静音全在那里面,
-    ///   自己写 `EngineTimeMs = x` 会漏掉其中几样(与跳过赞助片段同一个理由)。
+    /// 走统一入口 <see cref="SeekTo"/>: 播完态重建 / 看门狗重发 / seek 静音全在那里面,
+    /// 自己写 `EngineTimeMs = x` 会漏掉其中几样(与跳过赞助片段同一个理由)。
     /// </summary>
     private void JumpToChapter(int index)
     {

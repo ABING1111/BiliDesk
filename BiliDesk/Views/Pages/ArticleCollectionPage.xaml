@@ -70,7 +70,7 @@
                                Visibility="{Binding HasEntries, Converter={StaticResource InvBoolToVis}}" />
                 </StackPanel>
 
-                <!-- ===== 首屏骨架(2026-12-13) =====
+                <!-- ===== 首屏骨架 =====
                      文集条目是"左缩略图 + 右标题/作者"的行式版式, 用 ListRow。 -->
                 <controls:SkeletonHost Kind="ListRow" IsActive="{Binding ShowSkeleton}" />
 

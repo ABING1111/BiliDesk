@@ -10,26 +10,25 @@ using BiliDesk.Helpers;
 namespace BiliDesk.Services;
 
 /// <summary>
-/// 点播播放缓存服务(issue #67): 在应用内起一个**只监听回环地址**的极简 HTTP 代理, 带 Range 缓存。
+/// 点播播放缓存服务(issue #67): 在应用内起一个只监听回环地址的极简 HTTP 代理, 带 Range 缓存。
 ///
-/// ★ 为什么需要它: libVLC 的 HTTP access 只前向预读, 回退到已播位置必须重新向 CDN
-///   拉数据(3~4 秒缓冲); 而本仓库自带的 libVLC 3.0.24 的 http 插件**没有任何**
-///   "保留已下载数据"的选项(只认 http-proxy/reconnect/referrer/user-agent/network-caching)。
-///   唯一可行的修法是加一层本地缓存(见 issue #67 报告者的建议)。
+/// 为什么需要它: libVLC 的 HTTP access 只前向预读, 回退到已播位置必须重新向 CDN
+/// 拉数据(3~4 秒缓冲); 而 libVLC 3.0.24 的 http 插件没有任何"保留已下载数据"的选项
+/// (只认 http-proxy/reconnect/referrer/user-agent/network-caching), 只能加一层本地缓存。
 ///
-/// ★ 为什么用 <see cref="TcpListener"/> 自己写极简 HTTP, 而不是 <c>HttpListener</c>:
-///   HttpListener 走 Windows HTTP.sys, 需要 URL ACL, 且在受限环境/沙箱里会直接抛
-///   "句柄无效" 起不来(实测)。TcpListener 只是普通回环套接字, 无此依赖; 且我们只需要
-///   服务 libVLC 一个客户端、只需 GET/HEAD + 单个 Range, 控制面很小。
+/// 为什么用 <see cref="TcpListener"/> 自己写极简 HTTP, 而不是 <c>HttpListener</c>:
+/// HttpListener 走 Windows HTTP.sys, 需要 URL ACL, 且在受限环境/沙箱里会直接抛
+/// "句柄无效" 起不来。TcpListener 只是普通回环套接字, 无此依赖; 且只需服务 libVLC
+/// 一个客户端、只需 GET/HEAD + 单个 Range, 控制面很小。
 ///
-/// ★ 怎么接: <c>PlayerWindow.BuildMedia</c> 把远端流 URL 换成这里的代理 URL;
-///   libVLC 照常播放, 每个连接由 <see cref="PlaybackCacheEntry"/> 读穿缓存。
-///   本地文件 / 直播不接入(它们本就没有这个问题)。
+/// 怎么接: <c>PlayerWindow.BuildMedia</c> 把远端流 URL 换成这里的代理 URL;
+/// libVLC 照常播放, 每个连接由 <see cref="PlaybackCacheEntry"/> 读穿缓存。
+/// 本地文件 / 直播不接入。
 ///
-/// ★ 生命周期: 每窗口一个 <see cref="PlaybackCacheSession"/>; 窗口关闭即销毁并删缓存文件;
-///   进程启动时清空 <c>pcache</c> 目录兜底残留。
-/// ★ 安全: 只绑定 <c>127.0.0.1</c> 随机端口, 路径用随机 GUID, 无外网暴露。
-/// ★ 开关: 环境变量 <c>BILIDESK_PLAY_CACHE=0</c> 可完全关闭(回退直连, 便于 A/B 对比排查)。
+/// 生命周期: 每窗口一个 <see cref="PlaybackCacheSession"/>; 窗口关闭即销毁并删缓存文件;
+/// 进程启动时清空 <c>pcache</c> 目录兜底残留。
+/// 安全: 只绑定 <c>127.0.0.1</c> 随机端口, 路径用随机 GUID, 无外网暴露。
+/// 开关: 环境变量 <c>BILIDESK_PLAY_CACHE=0</c> 可完全关闭(回退直连, 便于对比排查)。
 /// </summary>
 public sealed class PlaybackCacheService
 {

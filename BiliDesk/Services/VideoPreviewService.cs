@@ -18,9 +18,9 @@ namespace BiliDesk.Services;
 /// <summary>
 /// 卡片预览的"显示面"。由 <see cref="VideoCard"/> 实现, 服务只负责驱动, 不直接碰卡片控件。
 ///
-/// ★ 为什么要这层接口: 服务是进程级单例, 若直接引用 VideoCard 会形成 Services → Views.Controls
-///   的反向依赖, 也让这个类没法脱离 WPF 单独理解。接口只用 <see cref="WriteableBitmap"/> 表达
-///   "把哪块画面贴上去", 卡片自己决定贴到哪个 Image、什么时候淡入淡出。
+/// 为什么要这层接口: 服务是进程级单例, 若直接引用 VideoCard 会形成 Services → Views.Controls
+/// 的反向依赖, 也让这个类没法脱离 WPF 单独理解。接口只用 <see cref="WriteableBitmap"/> 表达
+/// "把哪块画面贴上去", 卡片自己决定贴到哪个 Image、什么时候淡入淡出。
 /// </summary>
 public interface IVideoPreviewTarget
 {
@@ -35,7 +35,7 @@ public interface IVideoPreviewTarget
 }
 
 /// <summary>
-/// 视频卡片"悬停自动播放预览"的进程级单例（2026-12-19 阶段 D：改用 libmpv 软件渲染 API 重写）。
+/// 视频卡片"悬停自动播放预览"的进程级单例（libmpv 软件渲染 API）。
 ///
 /// 为什么走 libmpv 软件渲染而不是在卡片里嵌原生视频窗口：
 ///   · 卡片墙是虚拟化滚动列表，原生子窗口吃不到 WPF 的圆角裁剪、层级与滚动节拍；
@@ -197,8 +197,8 @@ public sealed class VideoPreviewService
             return cached.Url;
 
         // 列表接口不给 cid, 预览也只需要低清晰度(360P): 先取详情拿 cid, 再取流地址。
-        // ★ forceDash: 不能走播放器那条"≤720P 优先 durl"的近路 —— 长视频的 durl 是一个
-        //   整段巨型 MP4, 远端 avformat 打开它首帧极慢; DASH 是 fMP4 分片, 从第一片就能起播。
+        // forceDash: 不能走播放器那条"≤720P 优先 durl"的近路 —— 长视频的 durl 是一个
+        // 整段巨型 MP4, 远端 avformat 打开它首帧极慢; DASH 是 fMP4 分片, 从第一片就能起播。
         var (ok, _, detail) = await Svc.Api.GetVideoAsync(bvid);
         if (!ok || detail == null || detail.Cid <= 0) return null;
 
@@ -212,7 +212,7 @@ public sealed class VideoPreviewService
 
     /// <summary>
     /// 缓存条目数越过水位时清一次: 先清过期的, 仍超上限再按最旧淘汰。
-    /// ★ 淘汰规则本身在 <see cref="VideoPreviewPolicy.PickEvictions"/>(纯函数, 有单测)。
+    /// 淘汰规则本身在 <see cref="VideoPreviewPolicy.PickEvictions"/>(纯函数, 有单测)。
     /// </summary>
     private void SweepUrlCacheIfNeeded()
     {

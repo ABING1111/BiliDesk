@@ -5,19 +5,19 @@ using System.Text.Json;
 
 namespace BiliDesk.Models;
 
-// ★ 2026-11-21 新增: 视频章节(UP 主在进度条上标注的"分段章节")。
+// 视频章节(UP 主在进度条上标注的"分段章节")。
 //
-// 数据结构依据(bilibili-API-collect docs/video/player.md + 2026-11 实测):
-//   · 数据来自 GET /x/player/wbi/v2 的 data.view_points[] —— 和字幕轨是**同一个响应**,
+// 数据结构依据(bilibili-API-collect docs/video/player.md):
+//   · 数据来自 GET /x/player/wbi/v2 的 data.view_points[] —— 和字幕轨是同一个响应,
 //     所以章节不额外发请求(见 ApiClient.GetPlayerInfoAsync)。
 //   · 每项: { content, from, to, type, imgUrl, logoUrl, team_type, team_name }
-//       from / to 是**秒**(整数); content 是章节名; imgUrl 是 B 站自动截的章节封面。
-//   · 章节按 **cid** 返回: 多P 稿件每个 P 各有自己的章节。
-//   · 没有章节的视频给**空数组**(不是不返回这个字段), 所以"空"就是"无章节"。
+//       from / to 是秒(整数); content 是章节名; imgUrl 是 B 站自动截的章节封面。
+//   · 章节按 cid 返回: 多P 稿件每个 P 各有自己的章节。
+//   · 没有章节的视频给空数组(不是不返回这个字段), 所以"空"就是"无章节"。
 //   · imgUrl 常是 http:// 或协议相对地址("//i0.hdslb.com/..."), 统一补成 https。
 //
-// ★ 旧接口 /x/player/v2 **绝不能**用来兜底章节: 那条路有 CDN 缓存串扰(实测会返回别的
-//   视频的字幕, yt-dlp PR#11708 已确认), 章节同样不可信。见 ApiClient 里的说明。
+// 旧接口 /x/player/v2 绝不能用来兜底章节: 那条路有 CDN 缓存串扰(会返回别的
+// 视频的字幕, yt-dlp PR#11708 已确认), 章节同样不可信。见 ApiClient 里的说明。
 
 /// <summary>一个章节。时间统一存**毫秒**(与播放器内部一致, 绘制/跳转不用再换算)。</summary>
 public sealed class VideoChapter
@@ -106,15 +106,15 @@ public static class ChapterParser
 
     /// <summary>
     /// 章节数够不够撑起"章节功能"。
-    /// ★ 少于 2 章一律当没有: 单章视频就是"整片一段", 画刻度/给入口纯属噪音。
+    /// 少于 2 章一律当没有: 单章视频就是"整片一段", 画刻度/给入口纯属噪音。
     /// </summary>
     public static bool IsUsable(IReadOnlyList<VideoChapter> chapters) => chapters.Count >= 2;
 
     /// <summary>
     /// 找 timeMs 落在哪一章(返回下标; 找不到返回 -1)。
     ///
-    /// ★ 前置条件: <paramref name="chapters"/> 必须按 FromMs 升序(ChapterParser.Parse 的
-    ///   输出满足) —— 下面按下标二分, 乱序会静默返回错误章节。
+    /// 前置条件: <paramref name="chapters"/> 必须按 FromMs 升序(ChapterParser.Parse 的
+    /// 输出满足) —— 下面按下标二分, 乱序会静默返回错误章节。
     ///
     /// 语义刻意宽于"严格落在 [from, to) 内":
     ///   · 章节之间有空隙(服务端数据不严丝合缝)时, 算**前一个**章 —— 用户看到的章节名
@@ -148,7 +148,7 @@ public static class ChapterParser
 
     /// <summary>
     /// 章节时间戳的显示格式: 不足一小时 "mm:ss", 满一小时 "h:mm:ss"(与播放器时间标签同款)。
-    /// ★ 不能直接用 TimeSpan 的 "mm": 它不会进位到小时(项目里踩过这个坑, 见 FormatClock)。
+    /// 不能直接用 TimeSpan 的 "mm": 它不会进位到小时(项目里踩过这个坑, 见 FormatClock)。
     /// </summary>
     public static string FormatOffset(long ms)
     {
@@ -161,8 +161,8 @@ public static class ChapterParser
 
     /// <summary>
     /// 章节封面地址规范化: 补协议、http 升 https。
-    /// ★ 升 https 的理由: 播放器窗口里其它封面(CoverLoader)走的都是 https, 混着 http
-    ///   在部分网络下会被劫持/重定向, 而且没必要为一张缩略图留一条明文请求。
+    /// 升 https 的理由: 播放器窗口里其它封面(CoverLoader)走的都是 https, 混着 http
+    /// 在部分网络下会被劫持/重定向, 而且没必要为一张缩略图留一条明文请求。
     /// </summary>
     private static string NormalizeImageUrl(string raw)
     {
@@ -186,8 +186,8 @@ public static class ChapterParser
 
 /// <summary>
 /// 章节弹层里的一行(绑定用)。
-/// ★ 单独包一层而不是直接绑 VideoChapter: 弹层要"第几章"的序号(用于空标题兜底与
-///   无障碍读屏), 而模型本身不该带 UI 序号。
+/// 单独包一层而不是直接绑 VideoChapter: 弹层要"第几章"的序号(用于空标题兜底与
+/// 无障碍读屏), 而模型本身不该带 UI 序号。
 /// </summary>
 public sealed class ChapterRow
 {

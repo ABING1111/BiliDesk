@@ -10,16 +10,15 @@
     <!--
         「检查更新失败」弹窗(只由自动检查的失败路径打开, 见 UpdateChecker.NotifyFailureAsync)。
 
-        它存在的原因: 旧实现把所有失败都吞进一个空 catch —— 用户开着 VPN/代理、
-        GitHub 被干扰或出口 IP 被限流时, 自动更新永远"没反应", 看起来像功能坏了。
-        这里把原因、能做什么(重试 / 去发布页 / 关掉自动检查)一次讲清楚。
+        它存在的原因: 开着 VPN/代理、GitHub 被干扰或出口 IP 被限流时, 自动更新会静默失败,
+        看起来像功能坏了。这里把原因、能做什么(重试 / 去发布页 / 关掉自动检查)一次讲清楚。
 
-        ★ 文案按 UpdateCheckFailureKind 切换(见代码后置), 窗口本身只负责布局。
+        文案按 UpdateCheckFailureKind 切换(见代码后置), 窗口本身只负责布局。
     -->
     <Grid Background="{DynamicResource AppBackgroundBrush}">
         <StackPanel Margin="24,20,24,20">
 
-            <!-- ==================== Hero ==================== -->
+            <!-- Hero -->
             <Border CornerRadius="14" Padding="18,16"
                     Background="{DynamicResource AccentSoftFillBrush}">
                 <Grid>
@@ -30,7 +29,7 @@
 
                     <Border Width="46" Height="46" CornerRadius="12" VerticalAlignment="Center">
                         <Border.Background>
-                            <!-- ★ 资源 URI 必须带程序集名, 否则探针宿主会按入口程序集解析 -->
+                            <!-- 资源 URI 必须带程序集名, 否则测试宿主会按入口程序集解析 -->
                             <ImageBrush ImageSource="pack://application:,,,/BiliDesk;component/Assets/app.png"
                                        Stretch="UniformToFill" />
                         </Border.Background>
@@ -46,7 +45,7 @@
                 </Grid>
             </Border>
 
-            <!-- ==================== 原因说明 ==================== -->
+            <!-- 原因说明 -->
             <TextBlock x:Name="MessageText" Margin="2,16,2,0"
                        FontSize="{DynamicResource Fs130}" LineHeight="{DynamicResource Lh220}" TextWrapping="Wrap"
                        Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -59,7 +58,7 @@
                        FontSize="{DynamicResource Fs120}" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" Visibility="Collapsed"
                        Foreground="{DynamicResource TextTertiaryBrush}" />
 
-            <!-- ==================== 操作栏 ==================== -->
+            <!-- 操作栏 -->
             <Grid Margin="0,20,0,0">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Left"
                             VerticalAlignment="Center">

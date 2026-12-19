@@ -4,11 +4,11 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 诊断状态/事件流水的行为契约(2026-11-28 新增)。
+/// 诊断状态/事件流水的行为契约。
 ///
-/// ★ 这些数据是"冻结/崩溃现场"的唯一来源, 所以它的两条性质必须锁住:
-///   ① 状态是**覆盖写**的当前快照(不是流水) —— 读到的必须是"此刻"的;
-///   ② 流水是**只追加**的, 且有上限 —— 不能因为用户用了一整天就把内存撑爆。
+/// 这些数据是"冻结/崩溃现场"的唯一来源, 两条性质必须锁住:
+///   ① 状态是覆盖写的当前快照(不是流水) —— 读到的必须是"此刻"的;
+///   ② 流水是只追加的, 且有上限 —— 不能因为长时间使用把内存撑爆。
 /// </summary>
 public class DiagnosticsStateTests
 {
@@ -125,8 +125,8 @@ public class DiagnosticsStateTests
                 // 同名嵌套是两条记录(按栈记, 不去重)
                 Assert.Equal(2, DiagnosticsState.ActiveUiOperations.Count);
             }
-            // ★ 内层退出只该撤掉**一条**, 外层那条必须还在 ——
-            //   否则冻结现场会显示"什么也没在做", 把线索丢掉。
+            // 内层退出只该撤掉一条, 外层那条必须还在 ——
+            // 否则冻结现场会显示"什么也没在做", 把线索丢掉。
             Assert.Single(DiagnosticsState.ActiveUiOperations);
             Assert.Equal("同名", DiagnosticsState.CurrentUiOperation);
         }
@@ -143,8 +143,8 @@ public class DiagnosticsStateTests
             {
                 using (DiagnosticsState.BeginUiOperation("内层"))
                 {
-                    // ★ 顺序必须是"进入顺序": Dictionary 的枚举顺序不保证这个,
-                    //   一旦乱了, 报告里就会把外层的大步骤当成"当时在做的事"。
+                    // 顺序必须是"进入顺序": Dictionary 的枚举顺序不保证这个,
+                    // 一旦乱了, 报告里就会把外层的大步骤当成"当时在做的事"。
                     Assert.Equal(new[] { "外层", "中层", "内层" },
                         DiagnosticsState.ActiveUiOperations.ToArray());
                     Assert.Equal("内层", DiagnosticsState.CurrentUiOperation);

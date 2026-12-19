@@ -6,21 +6,21 @@
              PreviewMouseLeftButtonDown="OnCardPress"
              MouseLeave="OnCardLeave">
     <!--
-        搜索结果里的一个用户 / UP 主(2026-11-06 新增, issue #47)。
+        搜索结果里的一个用户 / UP 主(issue #47)。
 
         形态参考 B 站网页版「用户」分区: 头像 + 名字 + 认证 + 签名 + 粉丝/投稿,
         单列竖排 —— 按名字找账号时逐行扫比卡片墙快。
 
-        ★ 点击打开 UP 主主页(MouseLeftButtonUp)。与 VideoCard 一样必须做
-          "没有配对 Down 的 Up 不认"的判定: 搜索结果在窗口最大化等重排之后,
-          抬起坐标可能落到别的行上, 只靠 Up 会误打开别人的主页。
+        点击打开 UP 主主页(MouseLeftButtonUp)。与 VideoCard 一样必须做
+        "没有配对 Down 的 Up 不认"的判定: 搜索结果在窗口最大化等重排之后,
+        抬起坐标可能落到别的行上, 只靠 Up 会误打开别人的主页。
     -->
     <Border x:Name="Root" Margin="20,3" Padding="12,10" CornerRadius="10"
             Cursor="Hand" ToolTip="打开 UP 主主页"
             MouseLeftButtonUp="OnOpen">
-        <!-- ★★ 底色**只能**由下面的 Style 给: 在 Border 元素上再写一次 Background 是本地值,
-             优先级高于 Style 里的 Trigger, 悬停高亮会被永久压掉 —— 表现就是"鼠标移到
-             任意 UP 行、点下去都没有高亮提示"(2026-11-28 修)。 -->
+        <!-- 底色只能由下面的 Style 给: 在 Border 元素上再写一次 Background 是本地值,
+             优先级高于 Style 里的 Trigger, 悬停高亮会被永久压掉 —— 鼠标移到
+             任意 UP 行、点下去都没有高亮提示。 -->
         <Border.Style>
             <Style TargetType="Border">
                 <Setter Property="Background" Value="Transparent" />
@@ -49,16 +49,15 @@
             </Border>
 
             <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
-                <!-- 名字 + 认证徽章(2026-11-19 改版)。
-                     ★ 列宽必须是 Auto/Auto/* : 原来名字列是 *, 会把徽章顶到整整一行的最右边
-                       (离名字上千像素, 看着就是行尾莫名其妙一个勾 —— 用户原话"不明意义的勾")。
-                       Auto 让徽章紧跟名字, 末尾的 * 只吃空白(不需要往里放任何东西 ——
-                       Grid 默认 Stretch, 星列自然把剩下的宽度全占掉)。
-                     ★★ 名字还得能省略: Auto 列配 MaxWidth ⇒ 超长昵称在 420px 处截断,
-                       不会把徽章挤出可见区。
-                     ★★★ 徽章画成"实心圆 + 矢量对勾"而不是 E73E 字形: 裸对勾读不出"认证"
-                       的意思(用户不认识), 字形在不同 Windows 版本上还会糊。
-                       矢量对勾的做法与 FollowPage「全部已读」那个勾一致。 -->
+                <!-- 名字 + 认证徽章。
+                     列宽必须是 Auto/Auto/* : 名字列若是 *, 会把徽章顶到整整一行的最右边
+                     (离名字上千像素, 看着像行尾莫名其妙一个勾)。Auto 让徽章紧跟名字,
+                     末尾的 * 只吃空白(Grid 默认 Stretch, 星列自然把剩下的宽度全占掉)。
+                     名字还得能省略: Auto 列配 MaxWidth ⇒ 超长昵称在 420px 处截断,
+                     不会把徽章挤出可见区。
+                     徽章画成"实心圆 + 矢量对勾"而不是 E73E 字形: 裸对勾读不出"认证"
+                     的意思, 字形在不同 Windows 版本上还会糊。
+                     矢量对勾的做法与 FollowPage「全部已读」那个勾一致。 -->
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />

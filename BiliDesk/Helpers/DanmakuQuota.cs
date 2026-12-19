@@ -3,16 +3,14 @@ using System.Collections.Generic;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// 长视频弹幕的**配额采样**(2026-12-05 新增)。
+/// 长视频弹幕的配额采样。
 ///
-/// ★ 为什么需要它: 原来拉完所有分段后按时间排序, **从前往后填满 6000 条就 break** ——
-///   几小时的长视频弹幕量轻松上万, 于是后半段**一条弹幕都没有**(用户看到的是
-///   "播到一半弹幕突然绝迹")。这正是"长时间播放"才会暴露的问题。
-///
-/// ★ 修法两条:
-///   ① 上限随视频时长放宽(<see cref="MaxForDuration"/>, 最多 <see cref="HardMax"/>);
-///   ② 超过上限时**按段均分配额**(<see cref="PerSegmentQuota"/>) + 段内等间隔抽样
-///      (<see cref="SampleInto"/>), 保证整条时间轴上都有弹幕, 而不是只有开头。
+/// 为什么需要它: 若按时间排序后从前往后填满 6000 条就停, 几小时的长视频弹幕量轻松上万,
+/// 后半段会一条弹幕都没有。
+/// 做法两条:
+/// ① 上限随视频时长放宽(<see cref="MaxForDuration"/>, 最多 <see cref="HardMax"/>);
+/// ② 超过上限时按段均分配额(<see cref="PerSegmentQuota"/>) + 段内等间隔抽样
+///    (<see cref="SampleInto"/>), 保证整条时间轴上都有弹幕, 而不是只有开头。
 ///
 /// 纯逻辑: 不碰网络, 单测直接喂构造好的分段断言覆盖度。
 /// </summary>
@@ -35,15 +33,15 @@ public static class DanmakuQuota
     {
         if (durationSec <= LongVideoSeconds) return DefaultMax;
         var extraSegments = (durationSec - LongVideoSeconds) / 360;
-        // ★ 用 long 算: 时长取到 int.MaxValue 这种边界值时, extraSegments * 500 会溢出成负数,
-        //   负数再被"大于 HardMax 就封顶"的判断放过去, 上限就变成负的了。
+        // 用 long 算: 时长取到 int.MaxValue 这种边界值时, extraSegments * 500 会溢出成负数,
+        // 负数再被"大于 HardMax 就封顶"的判断放过去, 上限就变成负的了。
         var max = DefaultMax + (long)extraSegments * 500;
         return max > HardMax ? HardMax : (int)max;
     }
 
     /// <summary>
     /// 每个分段最多保留几条: 总上限按段数均分(至少 1 条), 尾部不饿死。
-    /// ★ 段数 &lt;= 0(拿不到时长)时按 1 段处理, 即"不抽样"。
+    /// 段数 &lt;= 0(拿不到时长)时按 1 段处理, 即"不抽样"。
     /// </summary>
     public static int PerSegmentQuota(int max, int segmentCount)
     {
@@ -55,9 +53,9 @@ public static class DanmakuQuota
 
     /// <summary>
     /// 从一个分段里等间隔抽 <paramref name="keep"/> 条追加到 <paramref name="output"/>。
-    /// ★ 调用前 <paramref name="segment"/> 必须已按时间排序(抽样才会在时间轴上均匀);
-    ///   条数不超过 <paramref name="keep"/> 时原样全收。
-    /// ★ 跳过空白文本, 与旧的合并逻辑一致。
+    /// 调用前 <paramref name="segment"/> 必须已按时间排序(抽样才会在时间轴上均匀);
+    /// 条数不超过 <paramref name="keep"/> 时原样全收。
+    /// 跳过空白文本, 与旧的合并逻辑一致。
     /// </summary>
     public static void SampleInto(List<RawDanmaku> segment, int keep, List<RawDanmaku> output)
     {

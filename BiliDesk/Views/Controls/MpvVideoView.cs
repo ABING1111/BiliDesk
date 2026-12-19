@@ -8,7 +8,7 @@ using System.Windows.Media;
 namespace BiliDesk.Views.Controls;
 
 /// <summary>
-/// libmpv 的视频宿主控件（替代 LibVLCSharp.WPF.VideoView，2026-12-19 阶段 C）。
+/// libmpv 的视频宿主控件（替代 LibVLCSharp.WPF.VideoView）。
 ///
 /// 结构（与旧 VideoView 同款 airspace 方案，PlayerWindow 的既有集成逻辑才能平移）：
 ///   · 本控件自己是 <see cref="HwndHost"/>：在 WPF 树里是一块原生子窗口（类名 "Static"，由

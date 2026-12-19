@@ -29,7 +29,7 @@ public static class UrlParser
     /// 为什么需要它: **App 端推荐流(app.bilibili.com/x/v2/feed/index)只给 avid, 不给 bvid**
     /// (items[].param / player_args.aid), 而本应用从播放、收藏到历史全链路都用 bvid。
     /// 走接口换算要多发一次请求(item 数 × 1 次), 不划算, 所以本地算。
-    /// 算法正确性已用热门 + 排行榜共 120 条真实数据双向校验(2026-09-27)。
+    /// 算法正确性已用热门 + 排行榜共 120 条真实数据双向校验。
     /// </summary>
     public static string AvToBv(long aid)
     {
@@ -98,9 +98,8 @@ public static class UrlParser
         var host = uri.Host.Equals("space.bilibili.com", StringComparison.OrdinalIgnoreCase);
         if (host)
         {
-            // 现行主页地址: space.bilibili.com/{mid}(AbsolutePath 就是 "/{mid}")
-            // 2026-11-07 修: 原来只有 /space/{mid} 一条正则, 现行域名下的地址永远提取不到 ——
-            // HandleUrl(重新接线后的统一入口)对空间链接会全部失灵。
+            // 现行主页地址: space.bilibili.com/{mid}(AbsolutePath 就是 "/{mid}")。
+            // 不能只靠 /space/{mid} 正则, 否则现行域名下的空间链接会全部提取失败。
             var seg = uri.AbsolutePath.Trim('/');
             var head = seg.Split('/')[0];
             return long.TryParse(head, out _) && head.Length > 0 ? head : null;
@@ -146,9 +145,9 @@ public static class UrlParser
     /// 从 URL 的查询串里取一个**整数**参数(找不到 / 不是整数 / 解析失败都返回 0)。
     ///
     /// 目前只服务一件事: 读 B 站 playurl 地址里的 <c>deadline</c>(Unix 秒) ——
-    /// 播放器据此在签名过期前刷新播放地址(2026-11-14, issue #81: 播几个小时后卡死)。
-    /// ★ 手写解析而不是 HttpUtility: 本工程不引 System.Web, 而且这里只认
-    ///   "key=十进制整数" 这一种形状(URL 里的值都没有转义)。
+    /// 播放器据此在签名过期前刷新播放地址(issue #81: 播几个小时后卡死)。
+    /// 手写解析而不是 HttpUtility: 本工程不引 System.Web, 而且这里只认
+    /// "key=十进制整数" 这一种形状(URL 里的值都没有转义)。
     /// </summary>
     public static long ExtractQueryLong(string? urlOrUri, string key)
     {

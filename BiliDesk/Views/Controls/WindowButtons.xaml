@@ -26,8 +26,8 @@
         <!-- 图标几何: 20×20 画布, 与工程其它线性图标同一套比例(1.6px 描边、圆头圆角)。
              坐标按 Material 那组图标在 24 视框里的墨迹比例换算到 20 画布:
              最小化横线 4.2~15.8、关闭叉 4.8~15.2、方框 2.8~17.2。
-             ★ 放在 UserControl.Resources 而不是按钮的 StackPanel.Resources: 代码后置
-               用 FindResource 换最大化/还原图标, 查找只往**上**走 —— 放在子元素的资源字典里找不到。 -->
+             放在 UserControl.Resources 而不是按钮的 StackPanel.Resources: 代码后置
+             用 FindResource 换最大化/还原图标, 查找只往上走 —— 放在子元素的资源字典里找不到。 -->
         <PathGeometry x:Key="CaptionMinimizeGeometry"
                       Figures="M 4.2,10 H 15.8" />
         <PathGeometry x:Key="CaptionMaximizeGeometry"
@@ -72,8 +72,8 @@
             </Style>
 
             <!-- 关闭键专用模板: 平时透明底(与 min/max 一致), 悬停铺危险红, 按下更深。
-                 ★ 关闭键不跟用户改的主题色走: 它的语义是"关闭", 红色在两套色板里都是 #C42B1C,
-                   悬停时一眼可辨。底色走 DynamicResource 而不是 StaticResource 是必须的 ——
+                 关闭键不跟主题色走: 它的语义是"关闭", 红色在两套色板里都是 #C42B1C,
+                 悬停时一眼可辨。底色走 DynamicResource 而不是 StaticResource 是必须的 ——
                    换肤时 ThemeService 只替换 Application.Resources 里的笔刷对象, 不重建模板;
                    StaticResource 在模板解析那一刻就把旧笔刷焊死了。 -->
             <Style x:Key="CapBtnClose" TargetType="Button" BasedOn="{StaticResource CapBtn}">
@@ -102,7 +102,7 @@
             <Style x:Key="CapGlyph" TargetType="Path">
                 <Setter Property="Width" Value="20" />
                 <Setter Property="Height" Value="20" />
-                <!-- ★ 不写 Stretch: 几何坐标已经落在 20 画布内。
+                <!-- 不写 Stretch: 几何坐标已经落在 20 画布内。
                      最小化那条线的高度是 0, Uniform/Fill 拉伸会拿它当分母, 反而画不出来。 -->
                 <Setter Property="Stretch" Value="None" />
                 <Setter Property="StrokeThickness" Value="1.6" />

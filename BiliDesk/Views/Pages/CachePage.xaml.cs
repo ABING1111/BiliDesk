@@ -54,7 +54,7 @@ public partial class CachePage : UserControl
     /// 右下角工具列的返回按钮: 回"上一级"。
     /// 目标与鼠标侧键 / Esc 一致(见 MainViewModel.ResolveBackTarget): 有来源页就回来源页,
     /// 没有才回到入口页「我的」。
-    /// ★ 走 GoBackFromChild 而不是 Navigate: 这样刚离开的本页会进前进栈, 侧键前进能回来。
+    /// 走 GoBackFromChild 而不是 Navigate: 这样刚离开的本页会进前进栈, 侧键前进能回来。
     /// </summary>
     private void OnBackToMineClick(object sender, RoutedEventArgs e)
         => App.MainVm.GoBackFromChild(PageKey.Cache);
@@ -87,8 +87,8 @@ public partial class CachePage : UserControl
     }
 
     /// <summary>
-    /// 「中断下载」(2026-12-04): 取这一行的 ActiveDownloadItem 交给 VM。
-    /// ★ 确认对话框在 VM 里弹 —— 这里只做转发, 与播放/删除的写法保持一致。
+    /// 「中断下载」: 取这一行的 ActiveDownloadItem 交给 VM。
+    /// 确认对话框在 VM 里弹 —— 这里只做转发, 与播放/删除的写法保持一致。
     /// </summary>
     private void OnCancelDownloadClick(object sender, RoutedEventArgs e)
     {
@@ -96,7 +96,7 @@ public partial class CachePage : UserControl
             Vm?.CancelDownloadCommand.Execute(item);
     }
 
-    /// <summary>「暂停」(2026-12-13): 保留断点, 可在离线页继续。</summary>
+    /// <summary>「暂停」: 保留断点, 可在离线页继续。</summary>
     private void OnPauseDownloadClick(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is ActiveDownloadItem item)

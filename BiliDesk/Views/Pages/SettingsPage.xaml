@@ -5,30 +5,22 @@
              xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
              Background="{DynamicResource AppBackgroundBrush}">
     <!--
-        设置页 2026-10-03 重做(参考外部应用设置页截图), 2026-11-14 改进折叠吸顶:
+        设置页布局:
           · 顶部: 页面大标题「应用设置」+ 居中悬浮的胶囊 Tab(通用 / 播放 / 快捷键 / 数据管理 / 关于),
             选中的 Tab 由柔和强调色胶囊铺底(SettingsTabStyle)。
-          · ★ 折叠吸顶(2026-11-14 用户要求"只折叠吸顶胶囊, 不要改变胶囊大小"):
-            只有那颗 Tab 胶囊吸顶 —— 它先跟着内容一起上滑, 碰到视口顶部后钉住;
-            大标题照常滚走, 没有整条吸顶栏、没有背景色块/分隔线(之前那套"缩小版头部"
-            会露出半透明画幅, 已删除)。胶囊只有一个实例, 尺寸/字号/内边距全程不变,
-            滚动时由 code-behind 用 TranslateTransform 抵消滚动量(见 Helpers/StickyPin,
-            收藏页/历史页共用同一份)。
+          · 折叠吸顶: 只有 Tab 胶囊吸顶 —— 先跟着内容上滑, 碰到视口顶部后钉住;
+            大标题照常滚走, 没有整条吸顶栏、背景色块或分隔线。胶囊只有一个实例, 尺寸/字号/内边距全程不变,
+            滚动时由 code-behind 用 TranslateTransform 抵消滚动量(见 Helpers/StickyPin, 收藏页/历史页共用)。
           · 区块标题: 左侧一根强调色竖条 + 加粗小标题。
           · 卡片: 白底大圆角(SettingsCardStyle), 一行一设置项 —— 左标题+描述, 右控件,
-            行间用更淡的分隔线。布尔项用 SettingsToggleStyle 开关,
-            枚举项用 SettingsComboStyle 下拉。
-        功能一个不少: 旧页的每一项绑定都原样搬进新布局, VM 只加了 Tab 投影属性。
+            行间用更淡的分隔线。布尔项用 SettingsToggleStyle 开关, 枚举项用 SettingsComboStyle 下拉。
         五个 Tab 的内容在 Settings/SettingsTabs.xaml(独立 ResourceDictionary,
         模板里不能挂事件, 关于页的 GitHub 仓库 / 反馈外链因此改走命令)。
 
-        ★ 2026-11-28 新增设置项搜索(用户要求"按钮放在胶囊的右边, 默认收缩态"):
-          · 形态完全复用收藏页/历史页的 controls:TabSearchBox: 收起是磨砂圆,
-            点击原地展开成输入框; Esc / 失焦 / 点外面按共用控件自己的规则收起。
-          · 胶囊**保持正中**: 吸顶行是三列 *(占位) / Auto(胶囊) / *(搜索),
-            搜索圆挂在胶囊右缘 12px 处, 展开时向右生长, 不会把胶囊推歪。
-          · 命中后由右上角的悬浮卡片列出(见文件末尾), 点一行 = 切 Tab + 滚到那一行 + 高亮;
-            索引与匹配规则在 Models/SettingsSearchCatalog。
+        设置项搜索: 复用收藏页/历史页的 controls:TabSearchBox, 默认收起成磨砂圆, 点击原地展开成输入框,
+        Esc / 失焦 / 点外面按共用控件自己的规则收起。吸顶行三列 *(占位) / Auto(胶囊) / *(搜索),
+        搜索圆挂在胶囊右缘 12px 处向右生长, 胶囊保持正中。命中后由右上角的悬浮卡片列出(见文件末尾),
+        点一行 = 切 Tab + 滚到那一行 + 高亮; 索引与匹配规则在 Models/SettingsSearchCatalog。
     -->
     <Grid>
         <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto"
@@ -39,7 +31,7 @@
 
                     <!-- ============ 标题行(随内容滚动) ============
                          胶囊本身在下面(滚动内容的最后一个子元素, 这样才能盖住卡片并吸顶),
-                         这里只留一个同尺寸的透明占位, 保证内容区起始位置与原布局一致。 -->
+                         这里只留一个同尺寸的透明占位, 保证内容区起始位置不变。 -->
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -58,12 +50,11 @@
 
                     <!-- ============ 内容区 ============
                          Tab 切换 = ContentControl + DataTriggers 换 ContentTemplate。
-                         ★ Content 必须保持是 **VM 本身**({Binding}): 模板里所有 Command / 属性绑定
-                           都以 Content 为数据源 —— 之前把它设成 "{Binding TabIndex}"(一个 int),
-                           所有按钮的绑定就全落空了(真机症状: 五个 Tab 的功能全没反应)。
-                           Triggers 只负责读 TabIndex 换模板, 不动 Content。
-                         ★ x:Name 给搜索定位用: 只在**当前 Tab 的模板**里按标题找行 ——
-                           不能从页面根找, 右上角结果卡片里也有同样的标题文字。 -->
+                         Content 必须保持是 VM 本身({Binding}): 模板里所有 Command / 属性绑定都以 Content
+                         为数据源, 设成 "{Binding TabIndex}"(一个 int) 会让所有按钮绑定落空。
+                         Triggers 只负责读 TabIndex 换模板, 不动 Content。
+                         x:Name 给搜索定位用: 只在当前 Tab 的模板里按标题找行 ——
+                         不能从页面根找, 右上角结果卡片里也有同样的标题文字。 -->
                     <ContentControl x:Name="TabContent" Margin="0,4,0,0" HorizontalAlignment="Stretch"
                                     Focusable="False"
                                     Content="{Binding}">
@@ -96,30 +87,27 @@
                     </ContentControl>
                 </StackPanel>
 
-                <!-- ============ 高亮层(2026-11-28) ============
-                     搜索跳转后那一行的强调色闪烁。放在内容流里的**浮层**(不占位、不参与命中测试),
+                <!-- ============ 高亮层 ============
+                     搜索跳转后那一行的强调色闪烁。放在内容流里的浮层(不占位、不参与命中测试),
                      这样色带能随内容一起滚动、也被 ScrollViewer 正确裁剪。
-                     ★ 为什么不用改行的 Background: 行元素只有内容框那么大, 行间距(14)与卡片
-                       内边距(26)都盖不到, 高亮看起来是一小块而不是"这一条"。这里按"行的外边距盒"
-                       铺满卡片内宽, 视觉上才是一条完整的色带。
-                     ★ ZIndex 1: 压在卡片之上、吸顶行之下(吸顶行是最后一个子元素)。 -->
+                     不改行的 Background: 行元素只有内容框那么大, 行间距(14)与卡片内边距(26)都盖不到,
+                     高亮看起来是一小块。这里按行的外边距盒铺满卡片内宽, 视觉上才是一条完整的色带。
+                     ZIndex 1: 压在卡片之上、吸顶行之下(吸顶行是最后一个子元素)。 -->
                 <Canvas x:Name="HighlightLayer" IsHitTestVisible="False"
                         Panel.ZIndex="1" />
 
                 <!-- ============ 吸顶行: Tab 胶囊(正中) + 可折叠搜索(右侧) ============
-                     ★ 只有一个实例: 不再有"缩小版"副本, 尺寸/样式与原来的胶囊完全一致。
-                     ★ 必须是滚动内容的**最后一个子元素**: 它要画在卡片之上; 滚动过程中由
-                       code-behind 反向平移抵消滚动量, 到距顶端 8px 处钉住(见 Helpers/StickyPin)。
-                     ★ 只有这一行, 没有整条背景/分隔线 —— 内容从它两侧与下方正常经过。
-                     ★ 三列 *(占位) / Auto(胶囊) / *(搜索): 胶囊因此**始终在正中**;
-                       搜索圆挂在它右缘 12px 处, 展开时向右长, 也不会把胶囊推歪
-                       (2026-11-28 用户要求"按钮放在胶囊的右边, 胶囊保持正中")。
-                     ★ 行本身不画任何东西 ⇒ 不参与命中测试; IsHitTestVisibleInChrome 只标在
-                       胶囊与搜索控件上, 顶部那条空白仍然可以拖动窗口。
-                     ★ 钉住后顶端会进入窗口标题栏区域(CaptionHeight=20):
-                       IsHitTestVisibleInChrome 让那块区域里的点击仍然落到 Tab 上,
-                       而不是被 WindowChrome 当成"拖动窗口"吞掉。 -->
-                <!-- ★ 底色用 FrostedPanelBrush(磨砂浮层): 胶囊吸顶后压在卡片封面上,
+                     只有一个实例, 尺寸/样式全程不变。
+                     必须是滚动内容的最后一个子元素: 它要画在卡片之上; 滚动过程中由
+                     code-behind 反向平移抵消滚动量, 到距顶端 8px 处钉住(见 Helpers/StickyPin)。
+                     只有这一行, 没有整条背景/分隔线 —— 内容从它两侧与下方正常经过。
+                     三列 *(占位) / Auto(胶囊) / *(搜索): 胶囊始终在正中; 搜索圆挂在它右缘 12px 处,
+                     展开时向右长, 不会把胶囊推歪。
+                     行本身不画任何东西 ⇒ 不参与命中测试; IsHitTestVisibleInChrome 只标在胶囊与搜索控件上,
+                     顶部那条空白仍可拖动窗口。
+                     钉住后顶端会进入窗口标题栏区域(CaptionHeight=20): IsHitTestVisibleInChrome 让那块区域
+                     里的点击仍落到 Tab 上, 而不是被 WindowChrome 当成"拖动窗口"吞掉。 -->
+                <!-- 底色用 FrostedPanelBrush(磨砂浮层): 胶囊吸顶后压在卡片封面上,
                       亚克力下要半透明、又要把封面压住保证标签可读 —— PanelBackgroundBrush 太透会糊字,
                       FlyoutBackgroundBrush 又全不透明成死白。这一档是两者的平衡(见 ThemeService)。 -->
                 <Grid x:Name="StickyRow" VerticalAlignment="Top" Margin="0,20,0,0"
@@ -133,13 +121,13 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
-                    <!-- 投影底层(2026-12-04): 空 Border 承载磨砂底 + 投影, 下面的内容层透明 ⇒
+                    <!-- 投影底层: 空 Border 承载磨砂底 + 投影, 下面的内容层透明 ⇒
                          投影不会把 Tab 文字栅格化; 填充只在这一层, 亚克力半透明度不叠实。 -->
                     <Border Grid.Column="1" Style="{StaticResource CapsuleShadowLayerStyle}" />
 
-                    <!-- ★ 2026-12-10 用户要求"给 tab 栏加上一层描边": 原 CardBorderBrush 只有 8%,
-                         胶囊压在白底上几乎看不出边界; 改挂 TabCapsuleBorderBrush(20% 档, 深色同档白)。
-                         该键只服务吸顶胶囊 Tab 栏, 不动卡片/输入框的边框。 -->
+                    <!-- Tab 栏描边: CardBorderBrush 只有 8%, 胶囊压在白底上几乎看不出边界;
+                         这里挂 TabCapsuleBorderBrush(20% 档, 深色同档白), 该键只服务吸顶胶囊 Tab 栏,
+                         不动卡片/输入框的边框。 -->
                     <Border x:Name="StickyCapsule" Grid.Column="1"
                             VerticalAlignment="Top" HorizontalAlignment="Center"
                             Background="Transparent"
@@ -165,10 +153,10 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- 可折叠搜索(2026-11-28): 与收藏页/历史页同一个控件(controls:TabSearchBox)。
+                    <!-- 可折叠搜索: 与收藏页/历史页同一个控件(controls:TabSearchBox)。
                          收起是磨砂圆, 点击原地展开成输入框(左对齐 ⇒ 向右长), 胶囊不动。
-                         ★ 高度绑到胶囊: 收起态直径 = 胶囊高度, 两个圆头在同一水平线上。
-                         ★ 回车 = 跳到第一条命中(见 SettingsPage.OnSearchKeyDown)。 -->
+                         高度绑到胶囊: 收起态直径 = 胶囊高度, 两个圆头在同一水平线上。
+                         回车 = 跳到第一条命中(见 SettingsPage.OnSearchKeyDown)。 -->
                     <controls:TabSearchBox x:Name="SearchPill" Grid.Column="2"
                                            HorizontalAlignment="Left" VerticalAlignment="Top"
                                            Margin="12,0,0,0"
@@ -181,14 +169,13 @@
             </Grid>
         </ScrollViewer>
 
-        <!-- ============ 搜索结果卡片(2026-11-28) ============
-             固定在页面右上、**不随内容滚动**(放在 ScrollViewer 之外), 关键词非空时出现。
-             ★ 为什么不用 Popup: Popup 是独立 HWND, 定位要跟着窗口移动/缩放重算; 而且
-               StaysOpen=False 会抢走输入框的焦点 —— 用户刚打一个字卡片就关了。
-               这里就是普通浮层 Border, 显隐由 VM 的 HasSearch 驱动。
-             ★ 底色用 FlyoutBackgroundBrush(恒不透明): 它压在设置卡片上, 亚克力下用
-               PanelBackgroundBrush 会透出底下的行文字, 糊成一片。
-             ★ 每行整块可点(AboutLinkButtonStyle), 点一下 = 切 Tab + 滚过去 + 高亮。 -->
+        <!-- ============ 搜索结果卡片 ============
+             固定在页面右上、不随内容滚动(放在 ScrollViewer 之外), 关键词非空时出现。
+             不用 Popup: Popup 是独立 HWND, 定位要跟着窗口移动/缩放重算; 而且 StaysOpen=False
+             会抢走输入框的焦点 —— 刚打一个字卡片就关了。这里就是普通浮层 Border, 显隐由 VM 的 HasSearch 驱动。
+             底色用 FlyoutBackgroundBrush(恒不透明): 它压在设置卡片上, 亚克力下用 PanelBackgroundBrush
+             会透出底下的行文字, 糊成一片。
+             每行整块可点(AboutLinkButtonStyle), 点一下 = 切 Tab + 滚过去 + 高亮。 -->
         <Border x:Name="SearchResultPanel"
                 Width="360" MaxHeight="400"
                 HorizontalAlignment="Right" VerticalAlignment="Top"

@@ -14,23 +14,22 @@ namespace BiliDesk.Services;
 /// 短视频的"本地合流缓存": 把 DASH 的 1080P 音视频下到本地、合成一个 mp4 存起来,
 /// 之后播的就是这个本地文件 —— 于是既能 1080P, 又拿到"本地文件"才有的快跳转与完整结尾。
 ///
-/// 为什么这么做(2026-09-25 实测, 详见 Helpers/DashRemuxer 的对照表):
+/// 为什么这么做(详见 Helpers/DashRemuxer 的对照表):
 ///   远端双流(DASH + input-slave)跳到 60s 要 1383ms 才恢复画面;
 ///   换成单个本地文件后是 470ms / 349ms —— 因为 `input-slave` 的跳转只作用在主输入上。
-///   ★ 2026-11-05: 表里"结尾固定少 1.9 秒"已查明是 libvlc mp4 demux 读不出 fMP4
-///   最后分片的 bug, 现由 Media 级 `:demux=avformat` 修复(见 PlayerWindow.BuildMedia);
-///   合流如今只剩"seek 更快更准"这一个收益。
 ///   本地 MPD 方案(交给 VLC 的 adaptive 模块)实测更差(3805ms), 已否决。
+///   合流现在只剩"seek 更快更准"这一个收益(结尾少 1.9 秒是 libvlc mp4 demux 读不出
+///   fMP4 最后分片的 bug, 现由 Media 级 `:demux=avformat` 修复, 见 PlayerWindow.BuildMedia)。
 ///
-/// 起播策略(用户 2026-09-25 选定): **下完再播** —— 命中缓存直接播本地; 没有就边下边显示进度
-/// (遮罩上"正在下载高清视频 N%"), 下完合流再播。曾试过"先用远端 DASH 开播、后台合流、就绪后换源",
-/// 真机上换源那一下暴露了容器定位问题(见 DashRemuxer 的说明), 已删除。
+/// 起播策略: 下完再播 —— 命中缓存直接播本地; 没有就边下边显示进度
+/// (遮罩上"正在下载高清视频 N%"), 下完合流再播。不采用"先用远端 DASH 开播、后台合流、
+/// 就绪后换源", 换源那一下会暴露容器定位问题(见 DashRemuxer 的说明)。
 ///
-/// 磁盘策略("允许写盘但要清理"): 目录默认 <c>%LocalAppData%\BiliDesk\vcache</c>
-/// (2026-10-11 起内部缓存不再随用户设置移动, 固定在 AppPaths.CacheRoot = 数据目录下),
-/// 每次写完都 Prune —— 超过 14 天、超过 50 个、总量超 500MB 的一律按"最久没动过"先删;
-/// 中断残留的 .part/.tmp 也会被清掉。单片按码率估算超过 8MB 的直接不做(不值得占盘)。
-/// 另外启动时也会 Prune 一次(见 App.OnStartup), 免得用户长时间不看视频时旧缓存一直占着。
+/// 磁盘策略("允许写盘但要清理"): 目录固定在 AppPaths.CacheRoot 下的 vcache
+/// (内部缓存不随用户设置移动), 每次写完都 Prune —— 超过 14 天、超过 50 个、
+/// 总量超 500MB 的一律按"最久没动过"先删; 中断残留的 .part/.tmp 也会被清掉。
+/// 单片按码率估算超过 8MB 的直接不做(不值得占盘)。
+/// 另外启动时也会 Prune 一次(见 App.OnStartup), 免得长时间不看视频时旧缓存一直占着。
 /// </summary>
 public static class ShortVideoCache
 {
@@ -58,10 +57,8 @@ public static class ShortVideoCache
     }
 
     /// <summary>
-    /// 缓存目录。默认在数据目录下(它要跨会话复用), 但**跟随用户在设置里自定义的缓存位置** ——
-    /// 短视频合流产物是占盘最大的一块, 用户把缓存挪到别的盘时它必须一起走,
-    /// 否则"改了缓存位置但 C 盘还是越来越小"。
-    /// ★ 读的是 AppPaths.VideoCacheDir(单一来源), 不要再自己拼 Path.Combine。
+    /// 缓存目录, 固定在数据目录下(AppPaths.CacheRoot, 跨会话复用, 不随用户设置移动)。
+    /// 读的是 AppPaths.VideoCacheDir(单一来源), 不要再自己拼 Path.Combine。
     /// </summary>
     public static string Dir => AppPaths.VideoCacheDir;
 
@@ -73,10 +70,9 @@ public static class ShortVideoCache
 
     /// <summary>单片上限(按码率估算)。超过就不做本地合流 —— 为"拖进度条顺一点"占太多盘不值</summary>
     /// <remarks>
-    /// ★ 2026-10-30 从 150MB 收到 8MB: 只要体积一超就必然把"起播"拖成"下载"。
-    ///   实测(探针 bd-probe-startcfix)15.3MB / 58 秒的片子要 **3.6 秒**下载+合流,
-    ///   仍会让人盯着"正在准备高清播放…"。8MB 在常见线路上 1~2 秒能下完,
-    ///   才对得起"极短片秒开"这个前提; 更大的直接流式起播。
+    /// 上限 8MB: 只要体积一超就必然把"起播"拖成"下载" —— 15.3MB / 58 秒的片子
+    ///   要 3.6 秒下载+合流, 仍会让人盯着"正在准备高清播放…"。8MB 在常见线路上
+    ///   1~2 秒能下完, 才对得起"极短片秒开"这个前提; 更大的直接流式起播。
     /// </remarks>
     private const long MaxSingleBytes = 8L * 1024 * 1024;
 
@@ -87,9 +83,9 @@ public static class ShortVideoCache
     /// 单次"下载 + 合流"的总超时。到点就放弃本地合流、回落远端 DASH ——
     /// 与其让用户对着进度条等到怀疑人生, 不如先按旧体验播起来。
     ///
-    /// ★ 2026-10-30: 45s → 2.5s。现在只有极短片(≤60s / ≤8MB)才走这条路;
-    ///   实测 15.3MB 要 3.6 秒, 8MB 在常见线路上 1~2 秒 —— 2.5 秒是"还值得等"的上限。
-    ///   超时过的视频由播放器记进"本会话不再尝试"的集合, 不会每次都白等。
+    /// 2.5 秒: 只有极短片(≤60s / ≤8MB)才走这条路; 15.3MB 要 3.6 秒, 8MB 在常见线路上
+    ///   1~2 秒 —— 2.5 秒是"还值得等"的上限。超时过的视频由播放器记进
+    ///   "本会话不再尝试"的集合, 不会每次都白等。
     /// </summary>
     private static readonly TimeSpan TotalTimeout = TimeSpan.FromSeconds(2.5);
 
@@ -100,12 +96,11 @@ public static class ShortVideoCache
     ///  修好之后如果不换版本, 已经缓存过的那几条视频仍然会复现同样的症状)。
     /// v1: 首版(分片 MP4, mfhd 序列号没重新编号);
     /// v2: mfhd 序列号重新编号 + elst.segment_duration 补成真实时长;
-    /// v3: **改成"展开成普通 MP4"**(完整 stbl 表, 与 B 站自己的单流文件同构) —— 分片 MP4
+    /// v3: 改成"展开成普通 MP4"(完整 stbl 表, 与 B 站自己的单流文件同构) —— 分片 MP4
     ///     在跳转时只能靠解复用器边扫边定位, 真机上表现为花屏 + 音轨不同步。
     /// v4: elst 空编辑(media_time=-1)的 segment_duration 不再补全片时长 —— 旧版合成的文件里,
     ///     音频那条空编辑被放大成全片时长, 播放器把整条音频轨当成静默编辑期,
-    ///     症状是"整条视频有画面没声音"(2026-10-03 修)。带 v3 前缀的文件由 Prune 清掉, 自动重下。
-    /// 带旧版本前缀的文件由 Prune 清掉, 相当于自动重下。
+    ///     症状是"整条视频有画面没声音"。带旧版本前缀的文件由 Prune 清掉, 自动重下。
     /// </summary>
     private const string FormatVersion = "v4";
 
@@ -203,7 +198,7 @@ public static class ShortVideoCache
         catch (OperationCanceledException)
         {
             // 用户换片/关窗, 或超时放弃 —— 都属正常路径, 不记日志。
-            // ★ 区分两种: 外层 ct 没被取消 ⇒ 是我们自己的 2.5s 预算到点。
+            // 区分两种: 外层 ct 没被取消 ⇒ 是我们自己的 2.5s 预算到点。
             return new PrepareResult(null, !ct.IsCancellationRequested);
         }
         catch (Exception ex)

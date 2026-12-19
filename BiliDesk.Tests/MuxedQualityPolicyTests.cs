@@ -6,8 +6,8 @@ namespace BiliDesk.Tests;
 /// <summary>
 /// durl 取流结果是否满足用户显式选择的清晰度。
 ///
-/// ★ 回归背景(2026-11-20): durl 部分视频没有 480P 单流, 请求 qn=32 会静默返回
-///   quality=16。若不拦住, 用户点 480P 实际看到 360P。
+/// 回归背景: durl 部分视频没有 480P 单流, 请求 qn=32 会静默返回 quality=16。
+/// 若不拦住, 点 480P 实际看到 360P。
 /// </summary>
 public class MuxedQualityPolicyTests
 {

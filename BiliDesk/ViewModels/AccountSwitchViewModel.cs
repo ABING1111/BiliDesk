@@ -11,15 +11,15 @@ using BiliDesk.Services;
 namespace BiliDesk.ViewModels;
 
 /// <summary>
-/// 「切换账号」面板(2026-12-13)。
+/// 「切换账号」面板。
 ///
-/// ★★ 为什么它挂在 <see cref="MainViewModel"/> 上而不是「我的」页:
-///   面板的遮罩必须盖住**左侧导航栏**(用户 2026-12-13 反馈"阴影没覆盖到左侧侧栏")。
-///   页面级的浮层只覆盖内容区, 所以它只能挂在 MainWindow 的根 Grid 上(与动态详情遮罩同款)。
+/// 为什么它挂在 <see cref="MainViewModel"/> 上而不是「我的」页:
+/// 面板的遮罩必须盖住左侧导航栏; 页面级的浮层只覆盖内容区,
+/// 所以它只能挂在 MainWindow 的根 Grid 上(与动态详情遮罩同款)。
 ///
-/// ★ 账号列表来自 <see cref="SessionManager.Accounts"/>(启动时按最近使用倒序, 运行期顺序稳定);
-///   切换成功后 Session.Changed 会驱动各页面自行刷新, 这里不需要手动通知页面。
-/// ★ 切号只更新每行的 IsCurrent, 不重建集合 —— 否则账号行会在点击后整体错位(见 Reload)。
+/// 账号列表来自 <see cref="SessionManager.Accounts"/>(启动时按最近使用倒序, 运行期顺序稳定);
+/// 切换成功后 Session.Changed 会驱动各页面自行刷新, 这里不需要手动通知页面。
+/// 切号只更新每行的 IsCurrent, 不重建集合 —— 否则账号行会在点击后整体错位(见 Reload)。
 /// </summary>
 public sealed class AccountSwitchViewModel : ObservableObject
 {
@@ -121,10 +121,10 @@ public sealed class AccountSwitchViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 打开面板时, 对**缺昵称或头像**的账号各补一次 nav(2026-12-13)。
-    /// ★ 历史账号的 Name/Face 是空的(那时还没接 nav), 不补的话切号面板只能显示"账号 {mid}"+默认图标。
-    /// ★ 用各账号自己的凭据请求(Session.RefreshAccountProfileAsync), 不动当前会话;
-    ///   全部补完后 Reload 一次刷新行 —— 同序时只翻属性, 行实例不变, 不会整列跳。
+    /// 打开面板时, 对缺昵称或头像的账号各补一次 nav。
+    /// 历史账号的 Name/Face 可能是空的, 不补的话切号面板只能显示"账号 {mid}"+默认图标。
+    /// 用各账号自己的凭据请求(Session.RefreshAccountProfileAsync), 不动当前会话;
+    /// 全部补完后 Reload 一次刷新行 —— 同序时只翻属性, 行实例不变, 不会整列跳。
     /// </summary>
     private async Task RefreshMissingProfilesAsync()
     {
@@ -159,11 +159,10 @@ public sealed class AccountSwitchViewModel : ObservableObject
         var current = Svc.Session.CurrentMid;
         var snapshot = Svc.Session.Accounts;
 
-        // ★★ 成员和顺序都没变时只翻每行的 IsCurrent, 不重建集合(2026-12-13 用户报
-        //   "切号后预选的账号往下移一格、原先的账号往上移")。
-        //   ObservableCollection 的 Clear+Add 会让 ItemsControl 丢掉全部容器、重新生成,
-        //   滚动位置也回到顶部; 这一下重建恰好发生在点击之后, 视觉上就是整列账号错位。
-        //   切号本来只该让对勾换一行 —— 行本身必须原地不动。
+        // 成员和顺序都没变时只翻每行的 IsCurrent, 不重建集合。
+        // ObservableCollection 的 Clear+Add 会让 ItemsControl 丢掉全部容器、重新生成,
+        // 滚动位置也回到顶部; 这一下重建恰好发生在点击之后, 视觉上就是整列账号错位
+        // (切号后账号看起来上下移了一格)。切号只该让对勾换一行 —— 行本身必须原地不动。
         var sameOrder = Accounts.Count == snapshot.Count;
         if (sameOrder)
         {
@@ -190,10 +189,10 @@ public sealed class AccountSwitchViewModel : ObservableObject
     /// <summary>
     /// 切号后把 WebView2 Profile 里的 Cookie 换成新账号的。
     ///
-    /// ★ 为什么必须做: 内嵌网页(BrowserWindow 打开的网页)读的是浏览器 Profile,
-    ///   不换的话用户点开网页还是**上一个账号**的登录态 —— 接口已换、网页没换, 最容易让人以为切号失败。
-    /// ★ 复用登录/登出那两条路已有的两个方法(先清再写), 不另写一份 Cookie 逻辑。
-    /// ★ fire-and-forget: 起一个隐藏 WebView2 要几百毫秒, 不该拖住切号这个动作。
+    /// 为什么必须做: 内嵌网页(BrowserWindow 打开的网页)读的是浏览器 Profile,
+    /// 不换的话点开网页还是上一个账号的登录态 —— 接口已换、网页没换, 最容易让人以为切号失败。
+    /// 复用登录/登出那两条路已有的两个方法(先清再写), 不另写一份 Cookie 逻辑。
+    /// fire-and-forget: 起一个隐藏 WebView2 要几百毫秒, 不该拖住切号这个动作。
     /// </summary>
     private static void SyncWebProfileForCurrentAccount()
     {
@@ -227,8 +226,8 @@ public sealed class AccountSwitchViewModel : ObservableObject
 /// <summary>
 /// 「切换账号」面板里的一行。
 ///
-/// ★ 为什么不直接绑 <see cref="AccountEntry"/>: 列表还要表达"这一行是不是当前账号"——
-///   那是**会话状态**而不是账号属性, 塞进 AccountEntry 会让模型变成两件事的混合体。
+/// 为什么不直接绑 <see cref="AccountEntry"/>: 列表还要表达"这一行是不是当前账号"——
+/// 那是会话状态而不是账号属性, 塞进 AccountEntry 会让模型变成两件事的混合体。
 /// </summary>
 public sealed class AccountItem : ObservableObject
 {
@@ -260,7 +259,7 @@ public sealed class AccountItem : ObservableObject
 
     /// <summary>
     /// 用新的快照原地刷新这一行。
-    /// ★ 必须保留同一个 AccountItem 实例: 换实例等于换行容器, 正是"行会跳"的来源。
+    /// 必须保留同一个 AccountItem 实例: 换实例等于换行容器, 正是"行会跳"的来源。
     /// </summary>
     public void Update(AccountEntry entry, bool isCurrent)
     {

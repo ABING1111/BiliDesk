@@ -3,12 +3,12 @@ using System.Collections.Generic;
 namespace BiliDesk.Models;
 
 /// <summary>
-/// 一条直播弹幕(2026-11-13 新增)。
+/// 一条直播弹幕。
 ///
-/// ★ 为什么单独一个类型而不复用 <see cref="Helpers.RawDanmaku"/>:
-///   直播弹幕没有"出现时间"这个概念 —— 它是**到达即显示**, 而 RawDanmaku.Time 是点播
-///   弹幕按时间轴排序/二分定位的关键字段。硬塞一个假时间进去, 会让"这条弹幕是什么时候的"
-///   变成一处随时可能被误读的隐式约定; 直播侧只保留真正需要的四个字段。
+/// 为什么单独一个类型而不复用 <see cref="Helpers.RawDanmaku"/>:
+/// 直播弹幕没有"出现时间"这个概念 —— 它是到达即显示, 而 RawDanmaku.Time 是点播
+/// 弹幕按时间轴排序/二分定位的关键字段。硬塞一个假时间进去, 会让"这条弹幕是什么时候的"
+/// 变成一处随时可能被误读的隐式约定; 直播侧只保留真正需要的字段。
 /// </summary>
 public readonly struct LiveDanmakuItem
 {
@@ -60,7 +60,7 @@ public readonly struct LiveDanmakuItem
 /// </summary>
 public sealed class LiveDanmakuEndpoint
 {
-    /// <summary>真实房间号。★ 短号必须换成长号, 否则会连到别的/不存在的房间。</summary>
+    /// <summary>真实房间号。短号必须换成长号, 否则会连到别的/不存在的房间。</summary>
     public long RealRoomId { get; init; }
 
     /// <summary>主播 UID(room_init 的 uid), 当前只用于诊断。</summary>

@@ -4,7 +4,7 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 软解时的解码线程上限(2026-12-16, issue #185)。
+/// 软解时的解码线程上限(issue #185)。
 ///
 /// 锁住的是**行为契约**: 线程数夹在 2~4 之间、硬解路径不加任何解码选项、
 /// 软解路径同时带上 `:avcodec-hw=none` 与 `:avcodec-threads=`。

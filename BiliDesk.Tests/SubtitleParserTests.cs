@@ -7,8 +7,8 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 字幕 JSON 的解析纯逻辑(2026-11-15)。
-/// ★ 样本结构依据 2026-11 实测的 /x/player/wbi/v2 响应与 aisubtitle.hdslb.com 的字幕本体。
+/// 字幕 JSON 的解析纯逻辑。
+/// 样本结构依据 /x/player/wbi/v2 响应与 aisubtitle.hdslb.com 的字幕本体。
 /// </summary>
 public class SubtitleParserTests
 {
@@ -69,8 +69,8 @@ public class SubtitleParserTests
         Assert.False(zh.IsAi);
 
         var ai = tracks.Single(t => t.Lan == "ai-zh");
-        // ★ v1 优先(2026-11-15): v2 是混淆地址(控制字符 path), 请求必然 400。
-        //   样本里 ai 轨的 v1 是 /bfs/ai_subtitle/prod/22.json, 必须选中它。
+        // v1 优先: v2 是混淆地址(控制字符 path), 请求必然 400。
+        // 样本里 ai 轨的 v1 是 /bfs/ai_subtitle/prod/22.json, 必须选中它。
         Assert.Equal("https://aisubtitle.hdslb.com/bfs/ai_subtitle/prod/22.json", ai.Url);
         Assert.True(ai.IsAi);
         // 显示名: AI 轨追加标注; 服务端给的 lan_doc 已含"自动生成"则不重复
@@ -142,7 +142,7 @@ public class SubtitleParserTests
         Assert.Equal(2, tracks.Count);
     }
 
-    // ------------------------------------------------------------ DisplayName(2026-11-25)
+    // ------------------------------------------------------------ DisplayName
 
     [Fact]
     public void 显示名_零宽或空白名_回落到语言代码()
@@ -203,7 +203,7 @@ public class SubtitleParserTests
         Assert.Empty(SubtitleParser.ParseBody(Data("{}")));
     }
 
-    // ------------------------------------------------------------ host 兜底(2026-11-15 用户实测)
+    // ------------------------------------------------------------ host 兜底
 
     [Fact]
     public void 换域兜底_subtitle点bilibili域_换成hdslb域_路径保留()

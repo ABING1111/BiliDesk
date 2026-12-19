@@ -14,8 +14,7 @@ namespace BiliDesk.Services;
 
 /// <summary>
 /// 哔哩哔哩 API 客户端: 带浏览器 UA、Cookie、WBI 签名与风控降级逻辑。
-/// ★ 2026-11-07 由单文件拆成 17 个 partial 分片(纯移动、零逻辑改动),
-///   分片清单与动机见 ApiClient.Core.cs 头部说明。
+/// 分片清单与动机见 ApiClient.Core.cs 头部说明。
 /// </summary>
 public partial class ApiClient
 {
@@ -135,8 +134,8 @@ public partial class ApiClient
     /// 接口: /svr_sync/v1/svr_sync/fetch_session_msgs (GET, Cookie 认证)。
     /// 返回结果按 msg_seqno 升序排好(旧 → 新), 直接可以正序渲染。
     ///
-    /// ★ 2026-11-14: 额外解析 data.e_infos(本次会话用到的表情表), 并把它挂到
-    ///   每一条**真的用到**该表情的消息上(MsgItem.Emotes)。表情是自定义图片,
+    /// 额外解析 data.e_infos(本次会话用到的表情表), 并把它挂到
+    ///   每一条真的用到该表情的消息上(MsgItem.Emotes)。表情是自定义图片,
     ///   没有 Unicode 对应, 只能靠短代码替换成内联图片。
     /// </summary>
     public async Task<(bool ok, string? err, List<MsgItem>? items, bool hasMore)> GetMsgHistoryAsync(
@@ -185,7 +184,7 @@ public partial class ApiClient
                     {
                         if (em.ValueKind != JsonValueKind.Object) continue;
                         var text = GetStr(em, "text");
-                        // ★ 实测字段名是 **url**(不是 uri): 文档写的是 uri, 真实返回是 url。
+                        // 实测字段名是 url(不是 uri): 文档写的是 uri, 真实返回是 url。
                         //   两个都读, 免得服务端哪天又改回去。
                         var uri = UrlUtil.Normalize(GetStr(em, "url"));
                         if (uri.Length == 0) uri = UrlUtil.Normalize(GetStr(em, "uri"));
@@ -242,12 +241,11 @@ public partial class ApiClient
                                 item.Text = ExtractSystemTip(content);
                                 break;
 
-                            // ★ issue #148: 转发到私信的视频/番剧/专栏等走这两类。
+                            // issue #148: 转发到私信的视频/番剧/专栏等走这两类。
                             //   msg_type=7 分享消息(source=5 视频, 带 bvid/title/thumb/author);
                             //   msg_type=11 视频推送(带 bvid/title/cover/rid)。
-                            //   以前落到 default 只从 JSON 里取出了 title ⇒ 界面上只剩一行标题、点不了。
-                            //   现在解析成可点击的分享卡片(见 Helpers/MsgShareParser.cs)。解析不出来
-                            //   再退回旧行为(至少显示标题), 不让消息凭空消失。
+                            //   解析成可点击的分享卡片(见 Helpers/MsgShareParser.cs); 解析不出来
+                            //   再退回只显示标题, 不让消息凭空消失。
                             case 7:   // 分享消息(视频/番剧/专栏/动态…)
                             case 11:  // 视频推送
                                 item.Share = MsgShareParser.Parse(content, msgType);
@@ -266,10 +264,10 @@ public partial class ApiClient
 
                         // 把这条消息**真的用到**的表情挑出来挂上(没用到就不占内存)
                         //
-                        // ★ 用 Shortcodes 扫而不是遍历整张表做 Contains(2026-11-28):
+                        // 用 Shortcodes 扫而不是遍历整张表做 Contains:
                         //   一张 e_infos 可能几十条、一页 30 条消息 —— 逐条 × 逐表情的
                         //   Contains 是纯浪费; 而且正文里的短代码本来就只有零到几个。
-                        // ★ 这里**只**用服务端 e_infos。它漏掉的表情由 MessagesViewModel
+                        // 这里只用服务端 e_infos。它漏掉的表情由 MessagesViewModel
                         //   拿本地表情面板补(见 AttachEmotes / FillMissingEmotes) ——
                         //   ApiClient 不该反向依赖界面侧的表情缓存。
                         if (emotes.Count > 0 && item.Text.Length > 0)
@@ -301,7 +299,7 @@ public partial class ApiClient
         if (receiverId <= 0) return Task.FromResult<(bool, string?)>((false, "缺少接收者"));
         if (string.IsNullOrWhiteSpace(text)) return Task.FromResult<(bool, string?)>((false, "消息不能为空"));
 
-        // ★ 补 new_face_version=1: 新版表情包的短代码(如 [tv_doge])只在声明新版本时被识别;
+        // 补 new_face_version=1: 新版表情包的短代码(如 [tv_doge])只在声明新版本时被识别;
         //   不传的话服务端会把 [doge] 之类自动转换, 用户看到的和发出去的不一致。
         return SendMsgCoreAsync(receiverId, 1,
             JsonSerializer.Serialize(new { content = text }), extra: ("msg[new_face_version]", "1"));
@@ -344,7 +342,7 @@ public partial class ApiClient
     /// <summary>
     /// 文字/图片共用的发送核心。
     ///
-    /// ★ 抽出来的理由: 两者的参数只有 msg_type 与 content 不同, 其余(Cookie / csrf /
+    /// 抽出来的理由: 两者的参数只有 msg_type 与 content 不同, 其余(Cookie / csrf /
     ///   dev_id / 时间戳 / Referer)必须逐字一致 —— 各写一份迟早有一处漏掉 csrf 或 dev_id,
     ///   表现是"文字能发、图片报 -400", 很难往参数差异上想。
     /// </summary>
@@ -383,7 +381,7 @@ public partial class ApiClient
     /// <summary>
     /// 把发送接口的错误码翻成人话。
     ///
-    /// ★ 必须按**错误码**判断, 不能按 message 字符串: PostFormCodeAsync 会用服务端的
+    /// 必须按错误码判断, 不能按 message 字符串: PostFormCodeAsync 会用服务端的
     ///   message 覆盖掉 "code NNNNN", 而同一个码的 message 文案会随服务端版本变
     ///   (有时是中文, 有时只是 "请求错误") —— 按字符串匹配迟早全部失效。
     /// </summary>
@@ -406,10 +404,10 @@ public partial class ApiClient
     /// <summary>
     /// 上传一张图片到 B 站图床, 返回可直接发私信的地址与尺寸。
     ///
-    /// ★ 为什么走"动态图片"这条通道: 私信没有公开的独立上传接口, 但私信接口只校验
+    /// 为什么走"动态图片"这条通道: 私信没有公开的独立上传接口, 但私信接口只校验
     ///   "是不是 B 站图床的地址", 不校验来源通道。`x/dynamic/feed/draw/upload_bfs`
     ///   是最稳的一条(带 csrf、返回宽高), 失败时退回老的 drawImage/upload。
-    /// ★ 超时单独放宽到 60 秒: 主 HttpClient 是 15 秒, 那是给 JSON 接口定的;
+    /// 超时单独放宽到 60 秒: 主 HttpClient 是 15 秒, 那是给 JSON 接口定的;
     ///   一张 5MB 的图在慢网上传不完, 会表现为"选了图没反应"。
     /// </summary>
     public async Task<(bool ok, string? err, string url, int width, int height)> UploadMsgImageAsync(
@@ -465,7 +463,7 @@ public partial class ApiClient
             req.Headers.TryAddWithoutValidation("Referer", MsgReferer);
             req.Headers.TryAddWithoutValidation("Origin", "https://message.bilibili.com");
 
-            // ★ 独立超时: 上传比 JSON 接口慢得多, 用主 _http 的 15 秒会中途掐断
+            // 独立超时: 上传比 JSON 接口慢得多, 用主 _http 的 15 秒会中途掐断
             using var uploadHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
             uploadHttp.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", Ua);
             using var resp = await uploadHttp.SendAsync(req);
@@ -643,7 +641,7 @@ public partial class ApiClient
                     Encoding.UTF8, "application/json")
             };
             req.Headers.TryAddWithoutValidation("Referer", "https://www.bilibili.com/");
-            // ★ 先补指纹再拼 cookie(2026-10-31): 未登录时 BuildCookieHeader() 可能一个 cookie
+            // 先补指纹再拼 cookie: 未登录时 BuildCookieHeader() 可能一个 cookie
             //   都不剩 —— 而 gaia-vgate 是风控网关, 裸游客请求它大概率不放行, voucher 验证
             //   流程等于白走。EnsureBuvidAsync 有内存/磁盘两级缓存, 已有指纹时零网络开销。
             await EnsureBuvidAsync();

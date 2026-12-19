@@ -10,8 +10,8 @@
         图标是电视轮廓 + 三根主题强调色声波条:
           · 正在播放时逐帧改三根条的高度(正弦 + 相位, 与「听视频」同一套算法);
           · 暂停/播完时停在静态高度 —— 按钮仍留着, 方便回到暂停中的视频。
-        ★ 定时器由 code-behind 管: 页面不可见 / 播放器暂停时立刻停,
-          不让一个隐藏的控件白烧 30fps(与 ListenWave 同一条经验)。
+        定时器由 code-behind 管: 页面不可见 / 播放器暂停时立刻停,
+        不让一个隐藏的控件白烧 30fps(与 ListenWave 同一条经验)。
     -->
     <Button x:Name="BtnPlayPage" Style="{StaticResource FloatingIconButtonStyle}"
             Click="OnClick" ToolTip="播放页"

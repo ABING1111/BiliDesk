@@ -49,8 +49,8 @@ public class TrayService : IDisposable
                 Icon = LoadAppIcon()
             };
             _icon.DoubleClick += (_, _) => ShowMainWindow();
-            // ★ 右键菜单改用 WPF 的 ContextMenu(主题里有全局 ContextMenu/MenuItem 样式):
-            //   WinForms 的 ContextMenuStrip 是系统旧风格, 与应用内其它界面明显不一致。
+            // 右键菜单用 WPF 的 ContextMenu(主题里有全局 ContextMenu/MenuItem 样式):
+            // WinForms 的 ContextMenuStrip 是系统旧风格, 与应用内其它界面明显不一致。
             _icon.MouseUp += (_, e) =>
             {
                 if (e.Button == System.Windows.Forms.MouseButtons.Right) ShowTrayMenu();
@@ -68,7 +68,7 @@ public class TrayService : IDisposable
 
     /// <summary>
     /// 在鼠标位置弹出 WPF 托盘菜单(主题样式来自 Themes/Styles.xaml 的全局 ContextMenu 样式)。
-    /// ★ 必须在 UI 线程构造/打开菜单: NotifyIcon 的事件跑在它自己的消息线程上。
+    /// 必须在 UI 线程构造/打开菜单: NotifyIcon 的事件跑在它自己的消息线程上。
     /// </summary>
     private void ShowTrayMenu()
     {
@@ -119,7 +119,7 @@ public class TrayService : IDisposable
         if (_mouseOutsideHook == IntPtr.Zero)
         {
             var proc = new LowLevelMouseProc(OnGlobalMouseDown);
-            _mouseOutsideHookProc = proc; // ★ 必须用字段持住委托, 否则被 GC 回收后钩子回调直接失效
+            _mouseOutsideHookProc = proc; // 必须用字段持住委托, 否则被 GC 回收后钩子回调直接失效
             _mouseOutsideHook = SetWindowsHookEx(WH_MOUSE_LL, proc, IntPtr.Zero, 0);
         }
     }
@@ -154,8 +154,8 @@ public class TrayService : IDisposable
                     var info = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
                     if (IsOutsideTrayMenu(info.pt))
                     {
-                        // ★ 不吞这次点击(末尾照样 CallNextHookEx): 菜单先收起, 点击照常落到目标窗口,
-                        //   和系统原生菜单手感一致。用 BeginInvoke 避免在钩子回调里重入 WPF。
+                        // 不吞这次点击(末尾照样 CallNextHookEx): 菜单先收起, 点击照常落到目标窗口,
+                        // 和系统原生菜单手感一致。用 BeginInvoke 避免在钩子回调里重入 WPF。
                         var menu = _trayMenu;
                         if (menu is { IsOpen: true })
                             menu.Dispatcher.BeginInvoke(new Action(() =>
@@ -238,9 +238,9 @@ public class TrayService : IDisposable
     }
 
     /// <summary>
-    /// 把主窗口显示到前台(托盘双击 / 用户再次双击 exe 两处共用)。
-    /// ★ 必须是 public: 单实例的"请显形"通知(App.OnStartup 里订阅)也要复用它 ——
-    ///   两处各写一份必然出现"托盘能叫出来、双击 exe 叫不出来"这种不一致。
+    /// 把主窗口显示到前台(托盘双击 / 再次双击 exe 两处共用)。
+    /// 必须是 public: 单实例的"请显形"通知(App.OnStartup 里订阅)也要复用它 ——
+    /// 两处各写一份必然出现"托盘能叫出来、双击 exe 叫不出来"这种不一致。
     /// </summary>
     public void ShowMainWindow()
     {
@@ -278,14 +278,12 @@ public class TrayService : IDisposable
     }
 
     /// <summary>
-    /// 发一条**系统通知**(托盘气泡)。
+    /// 发一条系统通知(托盘气泡)。
     ///
-    /// ★ 为什么用它而不是再做一套通知: 项目已经为了"关闭到托盘"持有 WinForms 的
-    ///   NotifyIcon(见类注释), 气泡就是它自带的能力, 复用不会多占一个托盘图标。
-    ///   再引一套 UWP toast / CommunityToolkit 只为了这一条通知不划算。
-    ///
-    /// ★ 必须在托盘初始化过之后调才有用(<see cref="Initialize"/> 失败时 _icon 为 null)。
-    ///   失败一律静默 —— 通知是锦上添花, 绝不能因为它把下载流程带崩。
+    /// 为什么用它而不是再做一套通知: 项目已经为了"关闭到托盘"持有 WinForms 的
+    /// NotifyIcon(见类注释), 气泡就是它自带的能力, 复用不会多占一个托盘图标。
+    /// 必须在托盘初始化过之后调才有用(<see cref="Initialize"/> 失败时 _icon 为 null)。
+    /// 失败一律静默 —— 通知是锦上添花, 绝不能因为它把下载流程带崩。
     /// </summary>
     /// <param name="title">标题, 建议 ≤ 40 字(气泡标题超长会被系统截断)</param>
     /// <param name="message">正文, 建议 ≤ 80 字</param>

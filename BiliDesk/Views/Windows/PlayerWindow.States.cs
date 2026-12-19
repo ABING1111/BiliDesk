@@ -33,9 +33,9 @@ public partial class PlayerWindow : FluentWindow
     private async Task RefreshFavStateAsync()
     {
         if (_aid <= 0 || !Svc.Session.HasLogin || _closing) return;
-        // ★★ 请求回来时 _aid 可能已经换成下一条视频了。缓存按 aid 索引, 写回前必须确认
-        //   这仍是当前这一条 —— 否则会把上一条视频的收藏夹列表挂到新视频的 aid 上,
-        //   之后勾选窗的预勾选与 add/del 差集都会基于错的列表。
+        // 请求回来时 _aid 可能已经换成下一条视频了。缓存按 aid 索引, 写回前必须确认
+        // 这仍是当前这一条 —— 否则会把上一条视频的收藏夹列表挂到新视频的 aid 上,
+        // 之后勾选窗的预勾选与 add/del 差集都会基于错的列表。
         var aid = _aid;
         var folders = _favFoldersAid == aid ? _favFolders : null;
         if (folders == null)
@@ -130,8 +130,8 @@ public partial class PlayerWindow : FluentWindow
         _favBusy = true;
         try
         {
-            // ★ 下面每个 await 之后都要确认还停在这条视频上(见 RefreshFavStateAsync 的说明):
-            //   这份列表与 aid 一一对应, 换片后拿它去开窗/提交就是改错了视频。
+            // 下面每个 await 之后都要确认还停在这条视频上(见 RefreshFavStateAsync 的说明):
+            // 这份列表与 aid 一一对应, 换片后拿它去开窗/提交就是改错了视频。
             var aid = _aid;
             // 点亮态查询已经拿过一次; 同一条视频点按钮时直接用那份, 不再打一次接口。
             var folders = _favFoldersAid == aid ? _favFolders : null;
@@ -150,16 +150,15 @@ public partial class PlayerWindow : FluentWindow
                 _favFoldersAid = aid;
             }
             if (_closing || aid != _aid) return;
-            // ★ 一个收藏夹都没有时**也**打开勾选窗(2026-11-19): 窗口左下角就是「新建收藏夹」,
-            //   建完默认勾选、点确定即可收藏。以前这里直接 Toast"请先去 B 站创建一个",
-            //   在应用里根本没有出路 —— 新建入口补上之后那句话就可以删了。
+            // 一个收藏夹都没有时也打开勾选窗: 窗口左下角就是「新建收藏夹」,
+            // 建完默认勾选、点确定即可收藏。
 
             // 模态弹窗(Owner 指向播放器): 播放器若正在关窗, 不再开新窗
             if (_closing) return;
             var picker = new FavFolderPickerWindow(folders, _videoTitle) { Owner = this };
             picker.ShowDialog();
-            // ★ 弹窗是模态的, 但播放器/自动连播仍可能在它开着的时候换片 ——
-            //   换过片就把这次勾选丢掉, 别提交到新视频上。
+            // 弹窗是模态的, 但播放器/自动连播仍可能在它开着的时候换片 ——
+            // 换过片就把这次勾选丢掉, 别提交到新视频上。
             if (_closing || aid != _aid || !picker.Confirmed) return;
 
             var addIds = picker.AddedIds;
@@ -248,8 +247,7 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
-    /// 左键点 UP 头像/名字 → UP 主主页。
-    /// 原"UP 主页"文字入口已删(2026-09-26 用户要求), 这就是 UP 入口的唯一落点;
+    /// 左键点 UP 头像/名字 → UP 主主页, 这是 UP 入口的唯一落点;
     /// 头像的右键菜单(看大图/下载)走 ContextMenu, 与左键互不干扰。
     /// </summary>
     private void OnUpAvatarClick(object sender, MouseButtonEventArgs e) => OnUpPageClick(sender, e);
@@ -279,9 +277,5 @@ public partial class PlayerWindow : FluentWindow
         }
     }
 
-    /// <summary>
-    /// "网页版"入口已随第二行小字链接一起删除(2026-09-26 用户要求)。
-    /// 别处要"跳系统浏览器"时, 用 Process.Start(url) { UseShellExecute = true } 即可。
-    /// </summary>
 
 }

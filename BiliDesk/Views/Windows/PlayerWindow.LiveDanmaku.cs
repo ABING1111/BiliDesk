@@ -17,19 +17,19 @@ namespace BiliDesk.Views;
 
 public partial class PlayerWindow : FluentWindow
 {
-    // ------------------------------------------------------------ 直播弹幕(2026-11-13)
+    // ------------------------------------------------------------ 直播弹幕
     //
     // 与点播弹幕的关系:
-    //   · **共用渲染层** —— 泳道/字号/速度/透明度/胶囊/区域占比/类型过滤全部沿用,
+    //   · 共用渲染层 —— 泳道/字号/速度/透明度/胶囊/区域占比/类型过滤全部沿用,
     //     这里只负责"消息从哪来"和"什么时候上屏"。
-    //   · 点播是"按时间轴游标派发"(_danmaku + DispatchDanmaku);
-    //     直播是"到达即显示", 没有时间轴, 因此不碰 _danmaku / _indexInLib。
+    //   · 点播是按时间轴游标派发(_danmaku + DispatchDanmaku);
+    //     直播是到达即显示, 没有时间轴, 因此不碰 _danmaku / _indexInLib。
     //
-    // ★ 三条必须遵守的约束:
-    //   ① WS 回调在后台线程: 事件里只入队, 绝不再碰 WPF 对象;
-    //   ② 直播间弹幕量可以很猛(热门房间几十条/秒): 100ms 批量出队 + 每批限 8 条,
+    // 三条必须遵守的约束:
+    //   ① WS 回调在后台线程: 事件里只入队, 绝不碰 WPF 对象;
+    //   ② 直播间弹幕量可以很猛(热门房间几十条/秒): 批量出队并限流,
     //      超出交给 AddDanmaku 现有的"同屏 80 条/无泳道即丢弃"兜底;
-    //   ③ 不播放/暂停/缓冲时**直接丢队列** —— 直播弹幕没有"补播"的意义,
+    //   ③ 不播放/暂停/缓冲时直接丢队列 —— 直播弹幕没有"补播"的意义,
     //      攒下来的旧消息一旦恢复播放会一次性糊上来。
 
     private LiveDanmakuService? _liveDanmaku;
@@ -43,15 +43,15 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 右侧聊天列表是否跟着最新消息自动滚动。
-    /// ★ 用户往上翻看历史时置 false, 滚回底部自动恢复; 否则新消息会把用户正在看的内容顶走。
-    /// ★ 这是"每次进入直播间"的瞬时态, 已登记在 PerMediaStateFields 里。
+    /// 用户往上翻看历史时置 false, 滚回底部自动恢复; 否则新消息会把用户正在看的内容顶走。
+    /// 这是"每次进入直播间"的瞬时态, 已登记在 PerMediaStateFields 里。
     /// </summary>
     private bool _liveChatAutoScroll = true;
 
     /// <summary>
-    /// 发送弹幕的在途闸(2026-11-28)。
-    /// ★ 防止 Enter 连按 / 发送按钮连点把同一条弹幕发多次。
-    /// ★ 属于"这一路片源"的瞬时态: 换片/换直播间必须复位, 已登记在 PerMediaStateFields 里。
+    /// 发送弹幕的在途闸。
+    /// 防止 Enter 连按 / 发送按钮连点把同一条弹幕发多次。
+    /// 属于"这一路片源"的瞬时态: 换片/换直播间必须复位, 已登记在 PerMediaStateFields 里。
     /// </summary>
     private bool _sendingLiveDanmaku;
 
@@ -60,10 +60,9 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 每个聊天批次最多往列表里追加几条(热门房间削峰; 超出的消息只丢列表, 不影响滚动弹幕)。
-    /// ★ 2026-11-17: 配合"每 3 个 tick(≈100ms)一批"—— 批次**大小与频率都与原来一致**
-    ///   (原实现也是每 100ms 最多 16 条), 所以列表密度不变。
-    ///   真正的优化在别处: 裁剪改成一次裁一批(见 TrimLiveChatAndScroll),
-    ///   徽章笔刷改成缓存(见 LiveAdminBadgeBrushes), 这两项才是 UI 线程的主要开销。
+    /// 配合"每 3 个 tick(≈100ms)一批"保持列表密度不变。
+    /// 主要优化在别处: 裁剪改成一次裁一批(见 TrimLiveChatAndScroll),
+    /// 徽章笔刷改成缓存(见 LiveAdminBadgeBrushes), 这两项才是 UI 线程的主要开销。
     /// </summary>
     private const int LiveChatMaxPerBatch = 16;
 
@@ -78,15 +77,15 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 聊天"待显示缓冲"的上限。
-    /// ★ 它只在两个批次点之间攒消息(约 100ms), 正常量远小于这个值;
-    ///   设成 64 是给热门房间的突发峰值留余量, 同时保证内存不会因为堆积而失控。
+    /// 它只在两个批次点之间攒消息(约 100ms), 正常量远小于这个值;
+    /// 设成 64 是给热门房间的突发峰值留余量, 同时保证内存不会因为堆积而失控。
     /// </summary>
     private const int LiveChatPendingMax = 64;
 
     /// <summary>攒着还没灌进右侧列表的聊天消息(见 FlushLiveChatPending)。</summary>
     private readonly List<LiveDanmakuItem> _liveChatPending = new();
 
-    /// <summary>右侧聊天列表的一行。★ 必须 public: XAML 的 {Binding} 通过反射读属性。</summary>
+    /// <summary>右侧聊天列表的一行。必须 public: XAML 的 {Binding} 通过反射读属性。</summary>
     public sealed class LiveChatEntry
     {
         public string UserName { get; init; } = "";
@@ -111,18 +110,16 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 每个 tick 最多渲染几条。
-    /// ★ 2026-11-17: 从 8 降到 3 —— tick 也从 100ms 缩到 33ms(见 LiveDanmakuPumpInterval),
-    ///   单位时间的上限反而略降, 但**上屏更细**。原来 100ms 一口气放 8 条, 这 8 条是同一帧
-    ///   贴到右边缘的, 观感是"一坨一坨地涌"; 现在每 33ms 只放 3 条, 连续感明显更好。
-    ///   上限仍是 3/33ms ≈ 90 条/秒, 远高于热门房间的常见速率, 不会因为削峰把弹幕丢掉。
+    /// tick 为 33ms(见 LiveDanmakuPumpInterval), 每 tick 只放 3 条上屏更细、连续感更好;
+    /// 上限 3/33ms ≈ 90 条/秒, 远高于热门房间的常见速率, 不会因为削峰把弹幕丢掉。
     /// </summary>
     private const int LiveDanmakuMaxPerTick = 3;
 
     /// <summary>
     /// 同一批里相邻两条弹幕的出生时间错开多少秒。
-    /// ★ 一个 tick 里上屏的几条如果 SpawnClock 完全相同, 它们会永远并排贴在一起飞 ——
-    ///   哪怕只错开 60ms, 视觉上就是"依次进场"。媒体时钟下这点偏移会被校准吸收,
-    ///   直播时钟是纯墙钟, 错开多少就是多少, 所以这个值必须小且固定。
+    /// 一个 tick 里上屏的几条如果 SpawnClock 完全相同, 它们会永远并排贴在一起飞 ——
+    /// 哪怕只错开 60ms, 视觉上就是"依次进场"。媒体时钟下这点偏移会被校准吸收,
+    /// 直播时钟是纯墙钟, 错开多少就是多少, 所以这个值必须小且固定。
     /// </summary>
     private const double LiveDanmakuSpawnStaggerSeconds = 0.06;
 
@@ -134,18 +131,17 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 出队节拍。
-    /// ★ 2026-11-17: 100ms → 33ms。100ms 的节拍本身就会让弹幕"一涌一涌"(人眼对 100ms
-    ///   的批次非常敏感), 而 33ms 与 30fps 同拍, 上屏时机自然得多。
-    /// ★ 用 Normal 优先级而不是默认值: 默认 Background 会被布局/输入排在后面,
-    ///   热门房间聊天列表正在重排时, 弹幕的上屏时机会被推迟上百毫秒 —— 那也是一顿。
+    /// 33ms 与 30fps 同拍, 上屏时机自然; 100ms 的批次人眼很敏感, 会显得一涌一涌。
+    /// 用 Normal 优先级而不是默认值: 默认 Background 会被布局/输入排在后面,
+    /// 热门房间聊天列表正在重排时, 弹幕的上屏时机会被推迟上百毫秒 —— 那也是一顿。
     /// </summary>
     private static readonly TimeSpan LiveDanmakuPumpInterval = TimeSpan.FromMilliseconds(33);
 
     /// <summary>
     /// 开始接收某个直播间的弹幕。
     ///
-    /// ★ 幂等: 同一个房间且连接任务还活着时直接返回 —— 直播 EOF 后点"重播"会重走
-    ///   LoadLiveAsync, 那时不应该把弹幕连接拆了重建(会丢消息, 也会多打两次接口)。
+    /// 幂等: 同一个房间且连接任务还活着时直接返回 —— 直播 EOF 后点"重播"会重走
+    /// LoadLiveAsync, 那时不应该把弹幕连接拆了重建(会丢消息, 也会多打两次接口)。
     /// </summary>
     private void StartLiveDanmaku(long roomId)
     {
@@ -171,8 +167,8 @@ public partial class PlayerWindow : FluentWindow
         _liveDanmakuPump?.Stop();
         _liveInfoTimer?.Stop();
 
-        // ★ 直播时钟模式必须一起退出(2026-11-17): 否则切回点播后 CalibrateDanmakuClock
-        //   会继续被"直播模式"忽略, 弹幕时钟再也不跟媒体时间对齐 —— 拖进度条后弹幕不纠偏。
+        // 直播时钟模式必须一起退出: 否则切回点播后 CalibrateDanmakuClock
+        // 会继续被"直播模式"忽略, 弹幕时钟再也不跟媒体时间对齐 —— 拖进度条后弹幕不纠偏。
         _dmClockLive = false;
 
         var service = _liveDanmaku;
@@ -190,8 +186,8 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 清掉"还没上屏"与"上屏后还在飞"的直播弹幕。
-    /// ★ 直播重连/重建 Media 会把媒体时间归零, 而在飞弹幕的出生时间是旧时间轴上的值 ——
-    ///   不清掉的话它们会卡在右边缘一动不动, 直到新时钟追上旧值(可能几分钟)。
+    /// 直播重连/重建 Media 会把媒体时间归零, 而在飞弹幕的出生时间是旧时间轴上的值 ——
+    /// 不清掉的话它们会卡在右边缘一动不动, 直到新时钟追上旧值(可能几分钟)。
     /// </summary>
     private void ResetLiveDanmakuLayer()
     {
@@ -212,8 +208,8 @@ public partial class PlayerWindow : FluentWindow
     {
         if (_liveDanmakuPump == null)
         {
-            // ★ Normal 优先级: 默认(Background)会被布局/输入排在后面, 热门房间聊天列表
-            //   正在重排时弹幕上屏会被推迟上百毫秒 —— 那也是一顿(见 LiveDanmakuPumpInterval)。
+            // Normal 优先级: 默认(Background)会被布局/输入排在后面, 热门房间聊天列表
+            // 正在重排时弹幕上屏会被推迟上百毫秒 —— 那也是一顿(见 LiveDanmakuPumpInterval)。
             _liveDanmakuPump = new DispatcherTimer(DispatcherPriority.Normal)
             {
                 Interval = LiveDanmakuPumpInterval
@@ -234,9 +230,8 @@ public partial class PlayerWindow : FluentWindow
 
     private void OnLiveDanmakuStateChanged(LiveDanmakuConnectionState state, string? message)
     {
-        // ★ 2026-12-05: 以前这里**只**处理 NeedLogin —— 重连预算用尽(Disconnected)和硬失败
-        //   (Failed)被完全忽略, 用户看到的就是"弹幕突然不动了", 既没有提示也没有重连入口。
-        //   长时看直播最容易撞上这两条(CDN 轮换 / 切源 / 网络抖动累计断线)。
+        // 必须同时处理重连预算用尽(Disconnected)和硬失败(Failed):
+        // 否则弹幕会突然不动, 既没有提示也没有重连入口(长时直播容易因 CDN 轮换 / 网络抖动撞上)。
         if (state is not (LiveDanmakuConnectionState.Connecting
             or LiveDanmakuConnectionState.Connected
             or LiveDanmakuConnectionState.NeedLogin
@@ -286,7 +281,7 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 直播弹幕连接状态的界面反馈: 聊天区标题旁的那行小字 + 「重连」按钮。
-    /// ★ 只有"真的连不上了"才亮按钮; 重连中/已连上时收起, 免得用户以为每次都在报错。
+    /// 只有"真的连不上了"才亮按钮; 重连中/已连上时收起, 免得用户以为每次都在报错。
     /// </summary>
     private void SetLiveDanmakuLinkState(bool disconnected, string hint)
     {
@@ -298,8 +293,8 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 「重连」按钮: 重建一条弹幕连接。
-    /// ★ 新建 service 实例 ⇒ 重连预算天然归零(见 <see cref="LiveDanmakuReconnectPolicy"/>),
-    ///   所以这条路径是"预算用尽"之后唯一的自助恢复手段。
+    /// 新建 service 实例 ⇒ 重连预算天然归零(见 <see cref="LiveDanmakuReconnectPolicy"/>),
+    /// 所以这条路径是"预算用尽"之后唯一的自助恢复手段。
     /// </summary>
     private void OnLiveDanmakuReconnectClick(object sender, RoutedEventArgs e)
     {
@@ -315,18 +310,15 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 每 33ms 把队列里的弹幕放上屏 / 追加到右侧聊天列表。
     ///
-    /// ★ 两个落点的活跃条件不同, 必须分开判断:
-    ///   · 右侧聊天列表: **只要还在直播就追加**, 与播放状态、弹幕开关无关 ——
-    ///     用户暂停或关掉滚动弹幕时, 聊天记录仍然应该继续走(参考图里就是常驻一块聊天区)。
+    /// 两个落点的活跃条件不同, 必须分开判断:
+    ///   · 右侧聊天列表: 只要还在直播就追加, 与播放状态、弹幕开关无关 ——
+    ///     暂停或关掉滚动弹幕时, 聊天记录仍应继续走。
     ///   · 视频上的滚动弹幕: 只在真正播放且弹幕时钟已起来时渲染。
     ///     缓冲/暂停时到达的消息不再补播, 否则恢复播放会一次性糊上来。
     ///
-    /// ★ 2026-11-17 两处节奏调整(修"弹幕一涌一涌 / 位移卡顿"):
-    ///   ① tick 从 100ms 缩到 33ms、每 tick 只放 3 条, 同一批的出生时间再错开 60ms ——
-    ///      原来 100ms 一口气放 8 条, 那 8 条是同一帧贴到右边缘的, 看着就是"一坨";
-    ///   ② 聊天列表改成**每 3 个 tick(≈100ms)批量追加一次**(批次大小与原实现相同):
-    ///      气泡模板很重(Border+Grid+3 个 Run), 33ms 就往里塞一批会把 UI 线程切碎,
-    ///      反而把弹幕的位移拖卡。
+    /// 节奏: tick 33ms、每 tick 只放 3 条, 同一批出生时间错开 60ms;
+    /// 聊天列表每 3 个 tick(≈100ms)批量追加一次 —— 气泡模板很重(Border+Grid+3 个 Run),
+    /// 33ms 就塞一批会把 UI 线程切碎, 反而把弹幕的位移拖卡。
     /// </summary>
     private void OnLiveDanmakuPumpTick(object? sender, EventArgs e)
     {
@@ -338,8 +330,8 @@ public partial class PlayerWindow : FluentWindow
 
         // 队列空就立刻返回: 下面每 tick 都要读一次 EngineIsPlaying(原生调用),
         // 33ms 一拍空转也白搭。
-        // ★ 但攒着的聊天消息还没灌进去时不能返回 —— 否则最后一批会卡在缓冲里,
-        //   直到下一条弹幕到达才补上(表现为"聊天列表忽然不动了")。
+        // 但攒着的聊天消息还没灌进去时不能返回 —— 否则最后一批会卡在缓冲里,
+        // 直到下一条弹幕到达才补上(表现为"聊天列表忽然不动了")。
         if (_liveDanmakuQueue.IsEmpty && _liveChatPending.Count == 0) return;
 
         var canRender = _mpv != null && EngineIsPlaying && _dmClockRunning && _danmakuOn;
@@ -353,10 +345,9 @@ public partial class PlayerWindow : FluentWindow
 
         while (_liveDanmakuQueue.TryDequeue(out var item))
         {
-            // ① 右侧聊天列表: **先攒进待显示缓冲**, 到批次点再一次性灌进 ObservableCollection。
-            //    ★ 不能"本 tick 不是批次点就丢掉" —— 队列每 tick 都会被清空, 那样 2/3 的
-            //      聊天消息会凭空消失(弹幕列表是给人看记录的, 不能这么削峰)。
-            //    ★ 缓冲本身有上限: 热门房间一秒几百条时, 保住最新的那些就够了。
+            // ① 右侧聊天列表: 先攒进待显示缓冲, 到批次点再一次性灌进 ObservableCollection。
+            //    不能"本 tick 不是批次点就丢掉" —— 队列每 tick 都会被清空, 那样 2/3 的
+            //    聊天消息会凭空消失。缓冲本身有上限: 热门房间一秒几百条时保住最新的即可。
             if (_liveChatPending.Count < LiveChatPendingMax)
                 _liveChatPending.Add(item);
 
@@ -374,8 +365,8 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 把攒下的聊天消息批量灌进右侧列表。
-    /// ★ 一批最多 <see cref="LiveChatMaxPerBatch"/> 条; 超出的直接丢最旧的 ——
-    ///   这是**列表显示**的削峰, 与滚动弹幕完全无关。
+    /// 一批最多 <see cref="LiveChatMaxPerBatch"/> 条; 超出的直接丢最旧的 ——
+    /// 这是列表显示的削峰, 与滚动弹幕完全无关。
     /// </summary>
     private void FlushLiveChatPending()
     {
@@ -391,8 +382,8 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 把一条弹幕追加到右侧聊天列表。
-    /// ★ 正文颜色规则: 默认/白色 → 主题主文字色(浅色面板上白字看不见);
-    ///   真正的彩色弹幕 → 它的原色。关掉「彩色弹幕」时同样回落主题色。
+    /// 正文颜色规则: 默认/白色 → 主题主文字色(浅色面板上白字看不见);
+    /// 真正的彩色弹幕 → 它的原色。关掉「彩色弹幕」时同样回落主题色。
     /// </summary>
     private void AppendLiveChat(LiveDanmakuItem item)
     {
@@ -407,8 +398,8 @@ public partial class PlayerWindow : FluentWindow
         {
             badgeText = "房管";
             badgeTip = "房管";
-            // ★ 走缓存: TryFindResource 会走一遍资源查找链, 热门房间每秒几十条房管消息,
-            //   每条查两次纯属浪费(2026-11-17)。笔刷本身由 ThemeService 就地改色, 引用可长期持有。
+            // 走缓存: TryFindResource 会走一遍资源查找链, 热门房间每秒几十条房管消息,
+            // 每条查两次纯属浪费。笔刷本身由 ThemeService 就地改色, 引用可长期持有。
             var (adminBg, adminFg) = LiveAdminBadgeBrushes();
             badgeBrush = adminBg;
             badgeTextBrush = adminFg;
@@ -438,7 +429,7 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 房管徽章的两支笔刷(背景 / 文字), 首次取到后缓存。
-    /// ★ 缓存的是**资源引用本身**: ThemeService 换肤时是就地改色, 引用不变, 所以缓存不会失效。
+    /// 缓存的是资源引用本身: ThemeService 换肤时是就地改色, 引用不变, 所以缓存不会失效。
     /// </summary>
     private (Brush Background, Brush Foreground) LiveAdminBadgeBrushes()
     {
@@ -481,7 +472,7 @@ public partial class PlayerWindow : FluentWindow
     {
         if (_danmakuColorful && color != 0xFFFFFF && color != 0) return DanmakuBrush(color);
 
-        // 白色/关闭彩色: 用主题主文字色。★ 不能返回 null —— TextBlock.Foreground 绑到 null
+        // 白色/关闭彩色: 用主题主文字色。不能返回 null —— TextBlock.Foreground 绑到 null
         // 会把正文变成默认黑/透明, 深色主题下整块聊天看不见。
         // (ThemeService 的笔刷是就地改色的, 这里拿到的引用在换肤后依然有效。)
         return TryFindResource("TextPrimaryBrush") as Brush ?? Brushes.White;
@@ -490,9 +481,9 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 裁掉过旧的消息, 并在用户没有往上翻时贴到底部。
     ///
-    /// ★ 2026-11-17: 改成"超了就一次裁掉一批", 不再逐条 RemoveAt(0)。
-    ///   ObservableCollection.RemoveAt(0) 每次都要让 ListBox 把**整个**集合往下挪一位,
-    ///   热门房间每 100ms 都在触发, 逐条裁比批量裁多出几十倍的布局通知。
+    /// 超了就一次裁掉一批, 不再逐条 RemoveAt(0):
+    /// ObservableCollection.RemoveAt(0) 每次都要让 ListBox 把整个集合往下挪一位,
+    /// 热门房间每 100ms 都在触发, 逐条裁比批量裁多出几十倍的布局通知。
     /// </summary>
     private void TrimLiveChatAndScroll()
     {
@@ -534,8 +525,8 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 直播/点播切换右侧面板: 直播显示聊天列表, 点播显示原来的信息面板。
-    /// ★ 只改 InfoPanel **内部**的两块内容; InfoPanel 本身的显隐归 ApplyInfoPanelState
-    ///   (全屏/铺满窗口统一收栏), 这里不碰 —— 否则两套开关会互相打架。
+    /// 只改 InfoPanel 内部的两块内容; InfoPanel 本身的显隐归 ApplyInfoPanelState
+    /// (全屏/铺满窗口统一收栏), 这里不碰 —— 否则两套开关会互相打架。
     /// </summary>
     private void UpdateLiveLayout()
     {
@@ -562,14 +553,14 @@ public partial class PlayerWindow : FluentWindow
         UpdateLiveDanmakuComposer();
     }
 
-    // ------------------------------------------------------------ 发送弹幕(2026-11-28)
+    // ------------------------------------------------------------ 发送弹幕
 
     /// <summary>
     /// 发送区(输入框 / 占位提示 / 发送按钮)的可用状态。
     ///
-    /// ★ 与评论输入框同一套前提: 已登录 + 当前是直播。
-    ///   未登录时直接禁用输入, 比让用户敲完一大段再点发送报错要好。
-    /// ★ 登录态变化会走 Svc.Session.Changed → UpdateButtonState → 这里, 不需要额外订阅。
+    /// 与评论输入框同一套前提: 已登录 + 当前是直播。
+    /// 未登录时直接禁用输入, 比让用户敲完一大段再点发送报错要好。
+    /// 登录态变化会走 Svc.Session.Changed → UpdateButtonState → 这里, 不需要额外订阅。
     /// </summary>
     private void UpdateLiveDanmakuComposer()
     {
@@ -613,8 +604,8 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// Enter 发送。
-    /// ★ 用 Preview 阶段拦: 直播弹幕是单行, 不需要 Shift+Enter 换行;
-    ///   把 Enter 直接吃掉可以避免 TextBox 自己插入换行/发出提示音。
+    /// 用 Preview 阶段拦: 直播弹幕是单行, 不需要 Shift+Enter 换行;
+    /// 把 Enter 直接吃掉可以避免 TextBox 自己插入换行/发出提示音。
     /// </summary>
     private void OnLiveDanmakuDraftPreviewKeyDown(object sender, KeyEventArgs e)
     {
@@ -629,12 +620,12 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 发送一条直播文本弹幕。
     ///
-    /// ★ 成功只清空输入, 不本地插假消息: 服务端会把这条弹幕原样回推 WS
-    ///   (带真实昵称/勋章/房管身份), 右侧聊天列表与滚动弹幕都会自然显示。
-    ///   本地再插一条只会在回显到达时变成两条。
-    /// ★ 失败**不清空**输入: 网络抖一下就把用户写的字抹掉是最让人恼火的行为。
-    /// ★ 请求返回时直播间可能已经换了: 用 _liveRoomId(片源标识, 不随 room_info 回填变化)
-    ///   做代次校验, 避免旧请求的 Toast/状态复位跑到新直播间里。
+    /// 成功只清空输入, 不本地插假消息: 服务端会把这条弹幕原样回推 WS
+    /// (带真实昵称/勋章/房管身份), 右侧聊天列表与滚动弹幕都会自然显示;
+    /// 本地再插一条只会在回显到达时变成两条。
+    /// 失败不清空输入: 网络抖一下就把用户写的字抹掉最恼人。
+    /// 请求返回时直播间可能已经换了: 用 _liveRoomId(片源标识, 不随 room_info 回填变化)
+    /// 做代次校验, 避免旧请求的 Toast/状态复位跑到新直播间里。
     /// </summary>
     private async Task SendLiveDanmakuAsync()
     {
@@ -686,8 +677,8 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 发送时使用的直播间号。
-    /// ★ 直播发送接口按真实长号工作; room_info 回来后 <see cref="LiveRoomInfo.RoomId"/>
-    ///   就是真实号, 比卡片上的展示号可靠。拿不到时才回退 _liveRoomId。
+    /// 直播发送接口按真实长号工作; room_info 回来后 <see cref="LiveRoomInfo.RoomId"/>
+    /// 就是真实号, 比卡片上的展示号可靠。拿不到时才回退 _liveRoomId。
     /// </summary>
     private long CurrentLiveSendRoomId()
     {
@@ -725,7 +716,7 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 相同文本在 <see cref="LiveDanmakuRepeatWindowMs"/> 内是否已经出现够多次。
-    /// ★ 用墙钟而不是弹幕时钟: 暂停/缓冲时墙钟仍在走, 去重窗口不会因此被拉长。
+    /// 用墙钟而不是弹幕时钟: 暂停/缓冲时墙钟仍在走, 去重窗口不会因此被拉长。
     /// </summary>
     private bool IsLiveDanmakuRepeat(string text)
     {

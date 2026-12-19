@@ -5,7 +5,7 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 音轨 ID 选择逻辑(2026-12-16, 修「自动重选音轨把声音彻底关掉」)。
+/// 音轨 ID 选择逻辑(防止自动重选音轨把声音彻底关掉)。
 ///
 /// 锁住 LibVLC 3.0.24 的真实契约: AudioTrackDescription 长这样 [-1:Disable, 1:Track 1],
 /// 视频 ES 占 ID 0、音频 ES 占 ID 1 —— 选回音轨必须挑真实 ID, 不能写死 0/-1。

@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace BiliDesk.Models;
 
-// ★ 2026-11-07 由 Models.cs 拆分而来(纯移动、零逻辑改动)。本文件: 视频: 卡片 / 详情 / 分P / 合集(季与集) / DASH 流描述
+// 视频相关模型: 卡片 / 详情 / 分P / 合集(季与集) / DASH 流描述
 
 /// <summary>视频卡片信息(跨页面通用)</summary>
 public class VideoItem : System.ComponentModel.INotifyPropertyChanged
@@ -35,14 +35,14 @@ public class VideoItem : System.ComponentModel.INotifyPropertyChanged
 
     /// <summary>
     /// 已观看位置(秒)。只有云端历史会填(接口的 <c>progress</c>)。
-    /// ★ &lt;= 0 一律当"不知道": 接口给的 <b>-1</b> 表示**已看完**, 那正是"信息量为零"的情况,
-    ///   卡片上既画不出进度条也不该显示"已看"。
+    /// &lt;= 0 一律当"不知道": 接口给的 <b>-1</b> 表示已看完, 那正是"信息量为零"的情况,
+    /// 卡片上既画不出进度条也不该显示"已看"。
     /// </summary>
     public int ProgressSec { get; set; }
 
     /// <summary>
     /// 观看进度 0~1(绑到填充条的 ScaleX)。不知道 / 已经看完 / 时长缺失都是 0。
-    /// ★ 用 RenderTransform 缩放而不是改 Width: 不参与布局, 也就不需要"比例 → 宽度"的转换器。
+    /// 用 RenderTransform 缩放而不是改 Width: 不参与布局, 也就不需要"比例 → 宽度"的转换器。
     /// </summary>
     public double ProgressRatio =>
         DurationSec > 0 && ProgressSec > 0 && ProgressSec < DurationSec
@@ -53,9 +53,9 @@ public class VideoItem : System.ComponentModel.INotifyPropertyChanged
     public bool ShowProgressBar => ProgressRatio > 0.01;
 
     /// <summary>
-    /// 时长角标的文字: 知道进度时是"已看 / 总长"(<c>1:20 / 1:21</c>), 否则就是原来的总时长。
-    /// ★ 其它页面没有 <see cref="ProgressSec"/>, 取到的就是 <see cref="Duration"/> 本身,
-    ///   角标一字不变(卡片是全站共用的, 见 VideoCard.xaml 头部说明)。
+    /// 时长角标的文字: 知道进度时是"已看 / 总长"(<c>1:20 / 1:21</c>), 否则就是总时长。
+    /// 其它页面没有 <see cref="ProgressSec"/>, 取到的就是 <see cref="Duration"/> 本身,
+    /// 角标一字不变(卡片是全站共用的, 见 VideoCard.xaml 头部说明)。
     /// </summary>
     public string DurationBadgeText =>
         ProgressRatio > 0
@@ -64,8 +64,8 @@ public class VideoItem : System.ComponentModel.INotifyPropertyChanged
 
     /// <summary>
     /// 播放量。<see cref="ViewCountText"/> 空串时卡片隐藏那枚胶囊 ——
-    /// ★ 云端历史**故意不填**(用户 2026-11-28 要求"历史卡片去掉播放量"), 字段仍在接口里,
-    ///   是"不显示"而不是"拿不到", 别把它当成解析 bug 修回去。
+    /// 云端历史故意不填(历史卡片不显示播放量), 字段仍在接口里,
+    /// 是"不显示"而不是"拿不到", 别把它当成解析 bug 修回去。
     /// </summary>
     public long ViewCount { get; set; }
     public long DanmakuCount { get; set; }
@@ -81,12 +81,12 @@ public class VideoItem : System.ComponentModel.INotifyPropertyChanged
     /// <summary>
     /// 当前登录用户**是否已关注**该 UP 主。
     ///
-    /// ★ 首页推荐流: `wbi/index/top/feed/rcmd` 的每条 item 自带 `is_followed`
-    ///   (0 未关注 / 1 已关注), 推荐理由 `rcmd_reason.reason_type == 1` 也是同一个含义。
-    /// ★ 搜索页: 搜索接口不下发这个信息, 由 SearchViewModel 在结果展示后拿本页作者 mid
-    ///   批量查 `/x/relation/relations`, 再回来置 true(见 MarkFollowedAuthorsAsync)。
-    ///   所以这里必须带变更通知: 值是在条目已经绑到卡片上之后才改的, 没有 INPC 标签不会出现。
-    ///   其它列表(热门/排行/收藏/动态/空间)不下发也不回填, 保持 false 自动隐藏。
+    /// 首页推荐流: `wbi/index/top/feed/rcmd` 的每条 item 自带 `is_followed`
+    /// (0 未关注 / 1 已关注), 推荐理由 `rcmd_reason.reason_type == 1` 也是同一个含义。
+    /// 搜索页: 搜索接口不下发这个信息, 由 SearchViewModel 在结果展示后拿本页作者 mid
+    /// 批量查 `/x/relation/relations`, 再回来置 true(见 MarkFollowedAuthorsAsync)。
+    /// 所以这里必须带变更通知: 值是在条目已经绑到卡片上之后才改的, 没有 INPC 标签不会出现。
+    /// 其它列表(热门/排行/收藏/动态/空间)不下发也不回填, 保持 false 自动隐藏。
     /// </summary>
     private bool _isAuthorFollowed;
     public bool IsAuthorFollowed
@@ -101,7 +101,7 @@ public class VideoItem : System.ComponentModel.INotifyPropertyChanged
     }
 
     /// <summary>
-    /// 点赞数。**当前卡片上不显示**(用户要求把"N点赞"从卡片撤掉), 但解析照旧保留 ——
+    /// 点赞数。当前卡片上不显示, 但解析照旧保留 ——
     /// 将来要恢复显示或做按赞排序时, 不必再回头改一遍所有列表解析。
     /// </summary>
     public long LikeCount { get; set; }
@@ -110,18 +110,18 @@ public class VideoItem : System.ComponentModel.INotifyPropertyChanged
     /// 稿件 avid。
     /// 收藏相关接口(/x/v3/fav/resource/deal)只认 avid, 不认 bvid, 所以列表解析时
     /// 顺手把它带上; 为 0 表示这条来源没有提供(例如搜索接口), 用到时再按 bvid 补查。
-    /// ★ 2026-11-08: 首页推荐流也有 aid —— 它放在 `id` 字段里(不是 `aid`)。
-    ///   推荐流的翻页游标要用它拼 `last_showlist=av_{aid}`, 缺了就少一层服务端避重。
-    /// ★ 2026-11-15: 热门/排行/分区/空间/相关这些列表接口都给 aid(或能按 bvid 换算),
-    ///   解析侧已兜底(见 ApiClient.ParseVideoItem) —— 卡片右上角「稍后再看」的选中态
-    ///   就是拿它比对全局集合的, 缺了按钮永远不亮。
+    /// 首页推荐流也有 aid —— 它放在 `id` 字段里(不是 `aid`), 推荐流的翻页游标要用它拼
+    /// `last_showlist=av_{aid}`, 缺了就少一层服务端避重。
+    /// 热门/排行/分区/空间/相关这些列表接口都给 aid(或能按 bvid 换算),
+    /// 解析侧已兜底(见 ApiClient.ParseVideoItem) —— 卡片右上角「稍后再看」的选中态
+    /// 就是拿它比对全局集合的, 缺了按钮永远不亮。
     /// </summary>
     public long Aid { get; set; }
 
     /// <summary>
     /// 补齐 avid: 接口给了就用接口的, 没给就按 bvid 本地换算(见 UrlParser.BvToAv,
     /// 算法已用热门 + 排行榜真实数据双向校验), 换不出来(空/非法 bvid)返回 0。
-    /// ★ 抽成纯函数是为了能单测 —— 换算错了「稍后再看」会把对勾加到别的视频头上。
+    /// 抽成纯函数是为了能单测 —— 换算错了「稍后再看」会把对勾加到别的视频头上。
     /// </summary>
     public static long ResolveAid(long aid, string? bvid)
         => aid > 0 ? aid : Utils.UrlParser.BvToAv(bvid);
@@ -173,13 +173,13 @@ public class VideoItem : System.ComponentModel.INotifyPropertyChanged
     /// <summary>
     /// 本页搜索的命中标记(仅 UI 用, 不参与业务)。false = 当前关键词没搜到这一条。
     ///
-    /// ★★ 为什么做成条目属性, 而不是给列表挂 CollectionView.Filter(2026-11-20):
-    ///   历史 / 收藏的卡片墙是**零虚拟化**的(ItemsControl + CardWallPanel), 一次 Reset
-    ///   会让整墙卡片销毁重建 —— 当年历史页的搜索就是因此被整个拿掉(2000 条时一次清空
-    ///   筛选冻结 24.7 秒)。这里改成只翻条目上的这个 bool, 卡片容器**原地保留**,
-    ///   列表模板只把未命中的容器收成 Collapsed(见 HistoryPage 的 ItemContainerStyle),
-    ///   所以输入 / 清空关键词都不会重建任何卡片。
-    /// ★ 默认 true: 其它页面(首页/搜索/稍后再看…)根本不绑它, 也就永远不会藏东西。
+    /// 做成条目属性而不是给列表挂 CollectionView.Filter:
+    /// 历史 / 收藏的卡片墙是零虚拟化的(ItemsControl + CardWallPanel), 一次 Reset
+    /// 会让整墙卡片销毁重建(2000 条时一次清空筛选冻结 24.7 秒)。
+    /// 这里只翻条目上的这个 bool, 卡片容器原地保留,
+    /// 列表模板只把未命中的容器收成 Collapsed(见 HistoryPage 的 ItemContainerStyle),
+    /// 所以输入 / 清空关键词都不会重建任何卡片。
+    /// 默认 true: 其它页面(首页/搜索/稍后再看…)根本不绑它, 也就永远不会藏东西。
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsSearchMatch
@@ -195,19 +195,19 @@ public class VideoItem : System.ComponentModel.INotifyPropertyChanged
 
     /// <summary>
     /// 播放数展示串。0 时返回空串 —— 动态时间线等来源拿不到播放数,
-    /// 显示"▶ 0"是错误信息(截图实测), 拿不到就整组角标隐藏(与弹幕数同款约定)。
+    /// 显示"▶ 0"是错误信息, 拿不到就整组角标隐藏(与弹幕数同款约定)。
     /// </summary>
     public string ViewCountText => ViewCount > 0 ? FormatCount(ViewCount) : "";
     /// <summary>弹幕数的展示串(封面左下角角标)。0 或未知时为空, 由界面隐藏。</summary>
     public string DanmakuCountText => DanmakuCount > 0 ? FormatCount(DanmakuCount) : "";
 
     /// <summary>
-    /// 卡片封面左下角**弹幕角标**的文字(2026-11-28, 对标 B 站卡片: 播放量 + 弹幕数 + 时长)。
+    /// 卡片封面左下角弹幕角标的文字(对标 B 站卡片: 播放量 + 弹幕数 + 时长)。
     ///
-    /// ★ 历史条目返回空串: 它与播放量同一口径 —— 云端历史**故意不填** ViewCount
-    ///   (用户 2026-11-28 要求"历史卡片去掉播放量"), 历史卡片上只留时长与进度,
-    ///   单独挂一个弹幕数反而和别的卡片对不上。
-    /// ★ 其它来源拿不到 DanmakuCount(部分列表接口不下发)时也返回空串, 角标自动隐藏。
+    /// 历史条目返回空串: 它与播放量同一口径 —— 云端历史故意不填 ViewCount
+    /// (历史卡片不显示播放量), 历史卡片上只留时长与进度,
+    /// 单独挂一个弹幕数反而和别的卡片对不上。
+    /// 其它来源拿不到 DanmakuCount(部分列表接口不下发)时也返回空串, 角标自动隐藏。
     /// </summary>
     public string DanmakuBadgeText => HasViewTime ? "" : DanmakuCountText;
 
@@ -220,10 +220,10 @@ public class VideoItem : System.ComponentModel.INotifyPropertyChanged
     /// <summary>
     /// 观看时间的口语化文本: "今天 14:30" / "昨天 21:05" / "11月20日 18:40"(跨年带年份)。
     ///
-    /// ★ 只有**云端历史**会填(见 ApiClient.GetCloudHistoryAsync)。别的列表里的 Pubdate 是
-    ///   "发布时间", 拿同一套措辞显示成"今天"就是错的信息, 所以这里做成显式写入的字段,
-    ///   而不是像 <see cref="PubDateShort"/> 那样从 Pubdate 无条件推算。
-    /// ★ 卡片把显示在**第二行右端**(卡片右下角), 见 VideoCard.xaml。
+    /// 只有云端历史会填(见 ApiClient.GetCloudHistoryAsync)。别的列表里的 Pubdate 是
+    /// "发布时间", 拿同一套措辞显示成"今天"就是错的信息, 所以这里做成显式写入的字段,
+    /// 而不是像 <see cref="PubDateShort"/> 那样从 Pubdate 无条件推算。
+    /// 卡片把它显示在第二行右端(卡片右下角), 见 VideoCard.xaml。
     /// </summary>
     public string ViewTimeText { get; set; } = "";
 
@@ -245,11 +245,11 @@ public class VideoItem : System.ComponentModel.INotifyPropertyChanged
     /// <summary>
     /// <see cref="Pubdate"/> 是不是**从展示文本反推**出来的近似值(而不是接口给的真实时间戳)。
     ///
-    /// ★ 只有动态接口的扁平路径会置 true: 它只给 "2小时前" / "昨天 18:45", 不给时间戳,
-    ///   于是拿本机时钟反推 —— 误差 = 服务端渲染那一刻到现在的间隔(通常几分钟到几小时)。
-    ///   modules 路径有真实 pub_ts, 空间投稿有真实 created, 都保持 false。
-    /// ★ 用途只有一个: 悬停提示加"约"字(见 <see cref="PubFullText"/>)。
-    ///   **不要**拿它去做排序/去重之类的判断 —— 近似值量级够用, 精确比较不够。
+    /// 只有动态接口的扁平路径会置 true: 它只给 "2小时前" / "昨天 18:45", 不给时间戳,
+    /// 于是拿本机时钟反推 —— 误差 = 服务端渲染那一刻到现在的间隔(通常几分钟到几小时)。
+    /// modules 路径有真实 pub_ts, 空间投稿有真实 created, 都保持 false。
+    /// 用途只有一个: 悬停提示加"约"字(见 <see cref="PubFullText"/>)。
+    /// 不要拿它去做排序/去重之类的判断 —— 近似值量级够用, 精确比较不够。
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool PubDateApprox { get; set; }
@@ -257,13 +257,13 @@ public class VideoItem : System.ComponentModel.INotifyPropertyChanged
     /// <summary>
     /// 动态卡片头部**直接显示**的发布时间。
     ///
-    /// ★ 定稿(用户 2026-10-15): 直接显示说"人话", 精确时间放悬停(<see cref="PubFullText"/>)。
-    ///   · 动态流: 用**接口原文**("昨天 18:45" / "2小时前") —— 服务端已排好版, 比本地推算准;
-    ///   · 单 UP 的空间投稿: 接口只给时间戳、没有原文, 就按本机时钟算相对时间
-    ///     (见 <see cref="FormatPubRelative"/>)—— 两处观感必须一致, 否则同一页里
-    ///     一个"3小时前"、一个"10-14 18:45", 是两种语言。
-    /// ★ 原文是服务端渲染那一刻算的, 页面开着不动它就一直是"2小时前";
-    ///   悬停看到的精确时间由解析出的 Pubdate 算, 不受这个影响。
+    /// 直接显示说"人话", 精确时间放悬停(<see cref="PubFullText"/>)。
+    /// · 动态流: 用接口原文("昨天 18:45" / "2小时前") —— 服务端已排好版, 比本地推算准;
+    /// · 单 UP 的空间投稿: 接口只给时间戳、没有原文, 就按本机时钟算相对时间
+    ///   (见 <see cref="FormatPubRelative"/>)—— 两处观感必须一致, 否则同一页里
+    ///   一个"3小时前"、一个"10-14 18:45", 是两种语言。
+    /// 原文是服务端渲染那一刻算的, 页面开着不动它就一直是"2小时前";
+    /// 悬停看到的精确时间由解析出的 Pubdate 算, 不受这个影响。
     /// </summary>
     public string PubText
     {
@@ -297,11 +297,11 @@ public class VideoItem : System.ComponentModel.INotifyPropertyChanged
     }
 
     /// <summary>
-    /// 悬停提示用的完整时间("2026-09-20 14:30")。拿不到时回落到 PubText。
+    /// 悬停提示用的完整时间("yyyy-MM-dd HH:mm")。拿不到时回落到 PubText。
     ///
-    /// ★ 近似值会带上"约": 动态接口只给 "2小时前" 这种原文, Pubdate 是拿本机时钟**反推**的
-    ///   (误差 = 服务端渲染到现在的间隔), 详细见 <see cref="PubDateApprox"/>。
-    ///   直接显示到分钟会让用户以为那是服务端的精确发布时间 —— 加一个字就不用为此解释。
+    /// 近似值会带上"约": 动态接口只给 "2小时前" 这种原文, Pubdate 是拿本机时钟反推的
+    /// (误差 = 服务端渲染到现在的间隔), 详细见 <see cref="PubDateApprox"/>。
+    /// 直接显示到分钟会让人以为那是服务端的精确发布时间 —— 加一个字就不用为此解释。
     /// </summary>
     public string PubFullText
         => Pubdate > 0 ? (PubDateApprox ? "约 " : "") + FormatPubDateTimeFull(Pubdate)
@@ -320,15 +320,13 @@ public class VideoItem : System.ComponentModel.INotifyPropertyChanged
 
     /// <summary>
     /// 动态卡片右侧那行数据("1.2万 播放 · 345 弹幕")。两项都拿不到时为空串, 由界面隐藏整行。
-    /// ★ 与封面上那两枚独立角标分开: 动态卡的封面只留时长, 播放/弹幕挪到标题下面,
-    ///   所以要拼成一句话而不是两个独立字符串(见 DynamicCard)。
+    /// 与封面上那两枚独立角标分开: 动态卡的封面只留时长, 播放/弹幕挪到标题下面,
+    /// 所以要拼成一句话而不是两个独立字符串(见 DynamicCard)。
     ///
-    /// ★★ 实测(2026-10-17, 6 页 104 条真实动态): 动态接口的**扁平条目不给任何计数** ——
-    ///   字段只有 id_str/author/pub_time/type/rid/title/cover/jump_url/visible/fold,
-    ///   没有 stat, 也没有平铺的 play / video_review。而扁平是主路径 ⇒ **这行在动态页
-    ///   实际上永远是空的**(下面 modules 兼容分支给的 stat 才有值, 那条路实测不走到)。
-    ///   保留它是因为 modules 形态确实带 play/danmaku(且注释里写着服务端对某些客户端
-    ///   形态会返回 modules); 但别指望在动态页看到它 —— 想让它亮起来得换接口或额外请求。
+    /// 动态接口的扁平条目不给任何计数(字段只有 id_str/author/pub_time/type/rid/title/cover/
+    /// jump_url/visible/fold, 没有 stat 也没有平铺的 play / video_review), 而扁平是主路径,
+    /// 所以这行在动态页实际上永远是空的(modules 兼容分支给的 stat 才有值, 那条路不走)。
+    /// 保留它是因为 modules 形态确实带 play/danmaku; 想让它亮起来得换接口或额外请求。
     /// </summary>
     public string DynamicStatText
     {
@@ -358,16 +356,15 @@ public class VideoItem : System.ComponentModel.INotifyPropertyChanged
     }
 
     /// <summary>
-    /// 观看时间说成人话(历史卡片第二行右端, 用户 2026-11-28 要求):
-    /// 今天 → "今天 14:30"; 昨天 → "昨天 21:05"; 更早 → "11月20日 18:40"; 跨年 → "2024-11-20 18:40"。
+    /// 观看时间说成人话(历史卡片第二行右端):
+    /// 今天 → "今天 14:30"; 昨天 → "昨天 21:05"; 更早 → "11月20日 18:40"; 跨年 → "yyyy-MM-dd HH:mm"。
     ///
-    /// ★ 与 <see cref="FormatPubRelative"/> 的分工: 那个是"多久以前"(刚刚/N分钟前/2小时前),
-    ///   适合动态流, 但历史记录里"3小时前"远不如"今天 11:20"好认 —— 用户要的是**钟点**。
-    /// ★ 跨年为什么退成短横线而不是"2024年11月20日": 卡片最窄只有 220, 第二行左边还要放 UP 名。
-    ///   实测 MetaTextStyle 下"2024年11月20日 18:40"占 128.7px, 只剩 83px 给作者(它按 100 排版)——
-    ///   作者名就会被裁掉半截;"2024-11-20 18:40"只占 104px, 留得下。格式与
-    ///   <see cref="FormatPubDateTimeFull"/> 一致。
-    /// ★ 按**本机时区**折算(与全站其它时间显示一致), 时间戳越界时返回空串不让它抛。
+    /// 与 <see cref="FormatPubRelative"/> 的分工: 那个是"多久以前"(刚刚/N分钟前/2小时前),
+    /// 适合动态流, 但历史记录里"3小时前"远不如"今天 11:20"好认 —— 要的是钟点。
+    /// 跨年用短横线而不是"yyyy年M月d日": 卡片最窄只有 220, 第二行左边还要放 UP 名;
+    /// 中文日期格式占 128.7px 会裁掉作者名, "yyyy-MM-dd HH:mm" 只占 104px 留得下。
+    /// 格式与 <see cref="FormatPubDateTimeFull"/> 一致。
+    /// 按本机时区折算(与全站其它时间显示一致), 时间戳越界时返回空串不让它抛。
     /// </summary>
     public static string FormatViewTime(long viewAt)
     {
@@ -461,26 +458,25 @@ public class VideoDetail
 
     /// <summary>
     /// 该视频所属的合集(ugc_season); 不属于任何合集时为 null。
-    /// ★ 跟着 view 接口一起解析, 而不是让播放器再单独请求一次 —— 见 ApiClient.GetVideoAsync。
+    /// 跟着 view 接口一起解析, 而不是让播放器再单独请求一次 —— 见 ApiClient.GetVideoAsync。
     /// </summary>
     public SeasonInfo? Season { get; set; }
 
     /// <summary>
     /// 该视频的全部分P。**只有一个 P 时也会有一项**(即 pages[0]), 由界面自己判断要不要露入口。
     ///
-    /// ★ 分P 与合集是两回事, 不能互相替代:
-    ///   合集(Season) = 多个**独立稿件**, 每集有自己的 bvid/封面/播放量;
-    ///   分P(Pages)   = **同一个稿件**被切成几段, bvid 完全一样, 换段只换 cid。
-    ///   「克拉克森的农场 1-5季」(BV1JMbw62E72) 是 40 个 P 的**单个稿件**, 没有 ugc_season ——
-    ///   这正是原先"合集"入口不出现、用户没法选集的原因(2026-10-11)。
+    /// 分P 与合集是两回事, 不能互相替代:
+    /// 合集(Season) = 多个独立稿件, 每集有自己的 bvid/封面/播放量;
+    /// 分P(Pages)   = 同一个稿件被切成几段, bvid 完全一样, 换段只换 cid。
+    /// 40 个 P 的单个稿件(如 BV1JMbw62E72)没有 ugc_season, 不能只靠合集入口选集。
     /// </summary>
     public List<VideoPage> Pages { get; set; } = new();
 }
 
 /// <summary>
-/// 视频简介里的一段(view 接口 <c>desc_v2</c> 的一项, 2026-12-19)。
-/// ★ <see cref="IsMention"/> 为 true 时 <see cref="Text"/> 是**不带 @ 的昵称**,
-///   显示文字走 <see cref="Helpers.VideoDescParser.MentionDisplayText"/>。
+/// 视频简介里的一段(view 接口 <c>desc_v2</c> 的一项)。
+/// <see cref="IsMention"/> 为 true 时 <see cref="Text"/> 是不带 @ 的昵称,
+/// 显示文字走 <see cref="Helpers.VideoDescParser.MentionDisplayText"/>。
 /// </summary>
 public sealed class VideoDescSegment
 {
@@ -493,8 +489,8 @@ public sealed class VideoDescSegment
 /// <summary>
 /// 一个分P(view 接口的 pages[] 之一)。
 ///
-/// ★ duration 的单位是**秒**(2026-10-11 实测 BV1JMbw62E72: P1 = 5395, 对应 90 分钟正片;
-///   若按毫秒读就是 5.4 秒)。这与番剧分集(duration 毫秒)正好相反, 别串。
+/// duration 的单位是秒(如 P1 = 5395 对应 90 分钟正片; 若按毫秒读就是 5.4 秒)。
+/// 这与番剧分集(duration 毫秒)正好相反, 别串。
 /// </summary>
 public sealed class VideoPage
 {
@@ -569,9 +565,8 @@ public sealed class SeasonEpisode
 
     /// <summary>
     /// 发布日期的短格式(合集条目第二行右侧)。
-    /// ★ 复用 <see cref="VideoItem.FormatPubDateShort"/> —— 这条以前**漏了**:
-    ///   XAML 里绑着 `{Binding PubDateShort}` 而模型没有这个属性, WPF 对绑定到不存在的属性
-    ///   是**静默空白、编译零警告**(项目笔记里记过这个坑), 表现就是每一条的日期都是空的。
+    /// 复用 <see cref="VideoItem.FormatPubDateShort"/>。注意: XAML 绑定到不存在的属性时
+    /// WPF 静默空白、编译零警告, 漏掉这个属性会导致每条日期都是空的。
     /// </summary>
     public string PubDateShort => VideoItem.FormatPubDateShort(Pubdate);
     public string IndexText => "第 " + Index + " 集";

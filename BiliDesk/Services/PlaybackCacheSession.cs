@@ -6,13 +6,13 @@ namespace BiliDesk.Services;
 
 /// <summary>
 /// 一个 <c>PlayerWindow</c> 的播放缓存会话: 持有该窗口所有远端流的缓存条目,
-/// 窗口关闭时整体销毁并删除缓存文件(issue #67 要求的"关闭整条视频后再清除缓存")。
+/// 窗口关闭时整体销毁并删除缓存文件(issue #67: 关闭整条视频后再清除缓存)。
 ///
-/// ★ 缓存键 = **原始 URL**(不含代理前缀): 同一 URL 的重建 / <c>:start-time</c> 重跳
-///   会复用同一个缓存文件, 不会因为一次 seek 兜底重建就把辛苦攒下的缓存丢掉。
-/// ★ 会话级字节预算 <see cref="PlaybackCacheService.MaxSessionBytes"/>: 超出时优先淘汰
-///   **长时间没被访问**的旧条目(例如切清晰度/连播留下的上一条), 绝不淘汰正在写入或
-///   刚刚还在读的条目 —— 那会让正在播的输入 404。
+/// 缓存键 = 原始 URL(不含代理前缀): 同一 URL 的重建 / <c>:start-time</c> 重跳
+/// 会复用同一个缓存文件, 不会因为一次 seek 兜底重建就把辛苦攒下的缓存丢掉。
+/// 会话级字节预算 <see cref="PlaybackCacheService.MaxSessionBytes"/>: 超出时优先淘汰
+/// 长时间没被访问的旧条目(例如切清晰度/连播留下的上一条), 绝不淘汰正在写入或
+/// 刚刚还在读的条目 —— 那会让正在播的输入 404。
 /// </summary>
 internal sealed class PlaybackCacheSession : IDisposable
 {

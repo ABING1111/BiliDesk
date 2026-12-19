@@ -4,10 +4,10 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 播放器弹层「点一下展开, 再点一下收起」的纯判定逻辑(2026-11-14)。
+/// 播放器弹层「点一下展开, 再点一下收起」的纯判定逻辑。
 ///
 /// 背景: StaysOpen=False 的弹层在"再点入口按钮"那一下的 MouseDown 阶段就被 WPF 自动收起,
-/// Click 到达时 IsOpen 恒为 false —— 旧写法(无条件展开/取反 IsOpen)永远收不起来。
+/// Click 到达时 IsOpen 恒为 false —— 无条件展开或直接取反 IsOpen 永远收不起来。
 /// 这里穷举判定三分支: 展开 / 收起 / 抑制窗口内保持收起。
 /// </summary>
 public class PopupToggleTests

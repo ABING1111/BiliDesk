@@ -4,9 +4,9 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 私信页"查看更早的消息"前插锚点补偿的纯逻辑断言(2026-12-12 渲染压力优化)。
-/// ★ 这条性质是离屏降级**能不能做**的前提: 降级冻结了元素高度,
-///   所以 ExtentHeight 的增量只反映真正插入的内容, 补偿量不受降级影响。
+/// 私信页"查看更早的消息"前插锚点补偿的纯逻辑断言(渲染压力优化)。
+/// 这条性质是离屏降级能不能做的前提: 降级冻结了元素高度,
+/// 所以 ExtentHeight 的增量只反映真正插入的内容, 补偿量不受降级影响。
 /// </summary>
 public class MessageAnchorPolicyTests
 {
@@ -38,7 +38,7 @@ public class MessageAnchorPolicyTests
     [Fact]
     public void 降级不改变补偿量_因为高度被冻结了()
     {
-        // ★ 本策略最关键的一条性质。
+        // 本策略最关键的一条性质。
         // 场景: 列表里有 100 条消息, 其中 90 条已降级成占位模板(高度冻结),
         //       现在前插 10 条历史消息。
         // 若降级会改变高度 ⇒ ExtentHeight 增量就混进了降级的影响, 补偿量失真。

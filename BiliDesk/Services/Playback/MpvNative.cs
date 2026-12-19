@@ -81,11 +81,11 @@ internal struct MpvEventLogMessage
 /// <summary>
 /// libmpv-2.dll 的最小 P/Invoke 面（对应 client.h MPV_CLIENT_API_VERSION 2.7，mpv v0.42 构建）。
 ///
-/// ★ 只保留引擎真正要用的导出：生命周期 / 选项与属性 / 命令 / 事件与日志 / 属性观察。
+/// 只保留引擎真正要用的导出：生命周期 / 选项与属性 / 命令 / 事件与日志 / 属性观察。
 ///   （逐文件选项不走 command_node：mpv 0.42 的 loadfile 第 4 参在实测里没生效；
 ///     改用初始化后设 options/audio-files、options/start 两个属性再 loadfile，见 MpvPlayerEngine.Load。）
 ///   任何扩展（render API 等）加到对应类里，不要在这里堆无关导出。
-/// ★ 所有字符串参数按 UTF-8 传递；返回的 char* 由 mpv 分配，必须 mpv_free。
+/// 所有字符串参数按 UTF-8 传递；返回的 char* 由 mpv 分配，必须 mpv_free。
 /// </summary>
 internal static class MpvNative
 {

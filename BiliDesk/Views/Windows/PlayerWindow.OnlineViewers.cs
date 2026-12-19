@@ -10,7 +10,7 @@ namespace BiliDesk.Views;
 
 public partial class PlayerWindow : FluentWindow
 {
-    // ------------------------------------------------------------ 信息栏「N 人正在看」(2026-12-06)
+    // ------------------------------------------------------------ 信息栏「N 人正在看」
     //
     // 位置: 右侧信息栏元信息行的发布日期右侧(见 PlayerWindow.xaml 的 OnlineWatchersPanel)。
     // 数据: /x/player/online/total, 每 30 秒一轮(与网页端同款统计窗口)。
@@ -62,9 +62,9 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 拉一次在线人数并刷新界面。
     ///
-    /// ★ 防串台: 请求前后各取一次 bvid/cid 快照, 回来时若已换片/换分P 就丢弃这次结果 ——
-    ///   与弹幕/字幕/相关视频同一条闸门思路。
-    /// ★ 失败不清空: ok=false(网络抖动 / -412)时直接返回, 界面上保留上一次的数字, 避免闪烁。
+    /// 防串台: 请求前后各取一次 bvid/cid 快照, 回来时若已换片/换分P 就丢弃这次结果 ——
+    /// 与弹幕/字幕/相关视频同一条闸门思路。
+    /// 失败不清空: ok=false(网络抖动 / -412)时直接返回, 界面上保留上一次的数字, 避免闪烁。
     /// </summary>
     private async Task RefreshOnlineViewersAsync()
     {

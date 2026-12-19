@@ -6,8 +6,8 @@ namespace BiliDesk.Tests;
 /// <summary>
 /// UP 主页「合集和系列」卡片的数据展示规则。
 ///
-/// ★ 合集接口的 meta.name 自带「合集·」前缀, 系列接口通常只有裸名字 ——
-///   DisplayTitle 必须两种都认, 否则会出现「合集·合集·xxx」。
+/// 合集接口的 meta.name 自带「合集·」前缀, 系列接口通常只有裸名字 ——
+/// DisplayTitle 必须两种都认, 否则会出现「合集·合集·xxx」。
 /// </summary>
 public class SpaceCollectionTests
 {

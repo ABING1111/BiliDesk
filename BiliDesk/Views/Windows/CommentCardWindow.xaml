@@ -7,14 +7,14 @@
         ShowInTaskbar="False" ResizeMode="NoResize" WindowStartupLocation="Manual"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal">
     <!--
-        覆盖在整个播放器之上的「评论卡片」宿主窗(2026-12-04)。
+        覆盖在整个播放器之上的「评论卡片」宿主窗。
 
-        ★ 为什么是独立顶层窗口而不是播放器里的 Grid 浮层:
-          播放器视频区是 LibVLC 的 HwndHost(airspace), 同窗口的 WPF 元素无论 ZIndex
-          多高都会被视频 HWND 盖住。独立顶层窗口天然在 owner 之上, 才能实现
-          "遮罩压暗整个播放器 + 居中卡片"的图文动态详情观感。
-        ★ 遮罩铺满整块窗口, 点遮罩空白关闭; 点卡片内部不关闭(OnScrimClick 判定)。
-        ★ 底色用恒不透明的 OverlaySurfaceBrush, 深/浅主题都能读清, 不会被视频透上来。
+        为什么是独立顶层窗口而不是播放器里的 Grid 浮层:
+        播放器视频区是 LibVLC 的 HwndHost(airspace), 同窗口的 WPF 元素无论 ZIndex
+        多高都会被视频 HWND 盖住。独立顶层窗口天然在 owner 之上, 才能实现
+        "遮罩压暗整个播放器 + 居中卡片"的图文动态详情观感。
+        遮罩铺满整块窗口, 点遮罩空白关闭; 点卡片内部不关闭(OnScrimClick 判定)。
+        底色用恒不透明的 OverlaySurfaceBrush, 深/浅主题都能读清, 不会被视频透上来。
     -->
     <Grid x:Name="Scrim" Background="#73000000" MouseLeftButtonUp="OnScrimClick">
         <Border x:Name="CardBorder" Width="760"

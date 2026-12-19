@@ -14,25 +14,12 @@
     -->
     <UserControl.Resources>
         <!-- 选集按钮。
-             ★★★ **普通态 / 当前集是两个 Setter 集合, 不是两个 Style** ——
-               2026-10-11 踩过: 原来写成
-                 <Style TargetType="Button" BasedOn="{StaticResource EpisodeButtonStyle}">
-                   <Style.Triggers>
-                     <DataTrigger Binding="{Binding IsCurrent}" Value="True">
-                       <Setter Property="Style" Value="{StaticResource EpisodeCurrentStyle}" />
-               WPF **明确禁止** Style 的 Setter 去改被应用对象的 Style 属性,
-               抛 `System.ArgumentException: 不允许 Style 对象影响它所应用于的对象的 Style 属性`
-               (栈顶是 `Setter.Seal()`)。
-               ★ 它**不是在 InitializeComponent 时炸** —— Setter 是**延迟 Seal** 的, 真正抛在
-                 按钮被 ItemsControl 真正生成容器、走布局那一刻。所以"页面能 new 出来、
-                 探针也过了"都证明不了它没事: 一季 307 集 = 307 个按钮 = 307 次抛异常 =
-                 307 个错误弹窗, 最后把内存耗尽("无法创建新的堆栈防护页面")。
-               ⇒ 正确做法: 两种外观写在**同一个 Style 的触发器里**, 只切属性值。
-
-             ★ 触发器的**声明顺序就是优先级**(= 优先级规则里"后声明的同类触发器胜出"),
-               所以把 IsCurrent 放在 IsMouseOver **之后**:
-               悬停非当前集 → 悬停态; 悬停当前集 → 保持当前态(不闪回浅灰)。
-               反过来写的话, 鼠标扫过当前集会让它"掉色", 一眼看去像高亮丢了。 -->
+             普通态 / 当前集写在同一个 Style 的触发器里, 只切属性值; 不能用 Style 的 Setter 去改
+             被应用对象的 Style 属性 —— WPF 明确禁止, 会抛 ArgumentException("不允许 Style 对象影响它所应用于的对象的 Style 属性")。
+             该异常由 Setter 延迟 Seal 触发, 直到 ItemsControl 生成容器时才抛出(一季几百集就是几百次异常),
+             所以页面能 new 出来不代表没事。
+             触发器的声明顺序就是优先级(后声明的同类触发器胜出), 因此 IsCurrent 放在 IsMouseOver 之后:
+             悬停非当前集 → 悬停态; 悬停当前集 → 保持当前态(不闪回浅灰)。 -->
         <Style x:Key="EpisodeButtonStyle" TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
             <Setter Property="Background" Value="{DynamicResource ControlFillDefaultBrush}" />
@@ -50,9 +37,8 @@
                                 Background="{TemplateBinding Background}"
                                 BorderThickness="1"
                                 BorderBrush="Transparent">
-                            <!-- ★ Foreground 不在 ContentPresenter 上写死: 它靠继承从按钮拿,
-                                 触发器改 Button.Foreground 时文字才会跟着变色
-                                 (项目笔记里那条"隐式样式 Foreground 吃掉继承色"的反面)。 -->
+                            <!-- Foreground 不在 ContentPresenter 上写死: 它靠继承从按钮拿,
+                                 触发器改 Button.Foreground 时文字才会跟着变色。 -->
                             <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"
                                               Margin="{TemplateBinding Padding}"
                                               RecognizesAccessKey="True" />
@@ -89,9 +75,9 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- ===== 详情页头骨架(2026-12-13) =====
-             取代原来的居中转圈。版式与下方真实页头同构: 海报 + 标题两行 + chip 行 + 简介。
-             ★ 必须 Grid.RowSpan="2": 页头跨标题行与内容行, 只占一行会偏下。 -->
+        <!-- ===== 详情页头骨架 =====
+             版式与下方真实页头同构: 海报 + 标题两行 + chip 行 + 简介。
+             必须 Grid.RowSpan="2": 页头跨标题行与内容行, 只占一行会偏下。 -->
         <controls:SkeletonHost Grid.RowSpan="2" Kind="DetailHeader" IsActive="{Binding ShowSkeleton}" />
 
         <ScrollViewer Grid.RowSpan="2" VerticalScrollBarVisibility="Auto"
@@ -124,19 +110,19 @@
                                    Foreground="{DynamicResource AccentTextBrush}"
                                    Visibility="{Binding MetaLine, Converter={StaticResource StrToVis}}" />
 
-                        <!-- 简介: 2026-11-14 换 LinkTextBlock, 简介里的链接也能点(点开走内置浏览器) -->
+                        <!-- 简介: LinkTextBlock, 简介里的链接也能点(点开走内置浏览器) -->
                         <controls:LinkTextBlock SourceText="{Binding Evaluate}" FontSize="{DynamicResource Fs120}"
                                    Margin="0,14,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" MaxHeight="{DynamicResource Mh19x4}"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    Visibility="{Binding Evaluate, Converter={StaticResource StrToVis}}" />
                     </StackPanel>
 
-                    <!-- 追番 + 播放最新一集(2026-11-19)。
-                         ★ 追番按钮用 FollowToggleButtonStyle: 它的 IsFollowed 触发器会在
-                           已追时把底色压成浅灰(与 UP 主主页同一套观感), 并且已经处理了
-                           "全局隐式 TextBlock 样式吃掉 Foreground"的坑。
-                         ★ 状态来源是 Svc.BangumiFollow(查「我的追番」列表) ——
-                           详情接口的 user_status.follow 实测不可信, 见 BangumiFollowCache 的说明。 -->
+                    <!-- 追番 + 播放最新一集。
+                         追番按钮用 FollowToggleButtonStyle: 它的 IsFollowed 触发器会在
+                         已追时把底色压成浅灰(与 UP 主主页同一套观感), 并且已经处理了
+                         "全局隐式 TextBlock 样式吃掉 Foreground"的坑。
+                         状态来源是 Svc.BangumiFollow(查「我的追番」列表) ——
+                         详情接口的 user_status.follow 不可信, 见 BangumiFollowCache 的说明。 -->
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top"
                                 Visibility="{Binding HasDetail, Converter={StaticResource BoolToVis}}">
                         <Button Content="{Binding FollowButtonText}"

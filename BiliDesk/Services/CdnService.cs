@@ -6,46 +6,23 @@ using BiliDesk.Models;
 namespace BiliDesk.Services;
 
 /// <summary>
-/// CDN(线路)选择。★ 2026-10-03 新增, 2026-11-21 大幅收缩。
+/// CDN(线路)选择。只剩两件事: 跟随服务端(默认, 不换 host)与手动指定 CDN, 两者都能屏蔽 PCDN。
+/// <see cref="CdnSelectMode.Auto"/> 成员仍保留, 但只是 settings.json 的反序列化兼容。
 ///
-/// 做什么(现在只剩两件事):
-///   · 跟随服务端(默认): 不换 host, 用接口给的线路;
-///   · 手动指定: 用用户选定的那一家 CDN;
-///   · 两者都能屏蔽 PCDN(点对点分发)。
+/// 自动测速策略已移除: 换 host 后部分线路的持续吞吐/抖动反而更差(卡顿变多),
+/// 且它引入的缓存/预热/测速报告与"能否正常播放、能否拖进度条"无关。
 ///
-/// ★★★ 2026-11-21 删除"自动测速"策略。
-///   它曾按实测吞吐从候选线路里挑最快的一条, 但两个问题始终没解决:
-///     ① 换 host 后部分线路的**持续吞吐/抖动**反而更差, 用户体感是"卡顿变多"
-///        (这也是 2026-11-05 就把默认改成"跟随服务端"的原因);
-///     ② 它连带引入了一整套缓存/后台预热/测速报告, 而这些的收益只体现在
-///        "挑一条更快的", 与"能不能正常播、能不能拖进度条"都无关。
-///   现在只留"跟随服务端"与"手动指定"。注意 <see cref="CdnSelectMode.Auto"/> 成员
-///   **仍然存在**, 但那只是 settings.json 的反序列化兼容(见该枚举的注释)。
+/// 换 host 的边界: 同一份视频的 baseUrl/backupUrl 只有 host 不同, path 与 query(含签名)一致,
+/// 所以换 host 通常有效; 但模板 host 为 `*.mcdn.bilivideo.cn` 时签名与该 host 绑死,
+/// 换成任何标准 CDN 一律 403, 因此本类永远不会拿 mcdn 主机当模板(见 IsSwappableTemplate)。
+/// 其它 host(`upos-sz-mirror*` / `estgoss` / `bcache` / `*.edge.mountaintoys.cn`)均可替换。
 ///
-/// ★★ 换 host 的边界(2026-10-03 实测, 见 .probes/bd-probe-matrix):
-///   同一份视频的 baseUrl/backupUrl **只有 host 不同**, path 与 query(含签名)一致,
-///   所以"换 host"通常有效。但有**一个明确例外**:
-///     · 模板 host 是 `*.mcdn.bilivideo.cn` → 换成任何标准 CDN **一律 403**
-///       (实测 4 个视频 × 9 家 = 36 次全部 403, 签名与这个 host 绑死);
-///     · 模板 host 是其它(`upos-sz-mirror*` / `estgoss` / `bcache` /
-///       `*.edge.mountaintoys.cn`) → 换 9 家**全部成功**(实测 72/72)。
-///   所以本类**永远不会拿 mcdn 主机当模板**去做替换(见 IsSwappableTemplate)。
+/// PCDN 有两种写法(也见 CdnOption): 域名带 `mcdn.` / `pcdn.`, 或伪装域名
+/// `*.edge.mountaintoys.cn` —— 域名看不出特征, 靠 query 里的 `os=mcdn` 认, 只看域名会漏掉。
 ///
-/// ★★ 另一个实测发现(也见 CdnOption): PCDN 有两种写法
-///   · 域名带 `mcdn.` / `pcdn.`;
-///   · **伪装域名**: `*.edge.mountaintoys.cn`, 域名看不出特征, 靠 query 里的 `os=mcdn` 认。
-///   旧实现只看域名, 会漏掉第二种 —— 这正是"屏蔽 PCDN"要客户端自己判断的原因。
-///
-/// ★★★ 2026-11-20 勘误: **不要**按 host 名给线路打"不能 seek"的黑名单。
-///   曾经(055bd9a)按"华为云系线路对条件 Range 返回 412"的结论, 把
-///   mirrorhw / mirror08c / tf-all-hw 排除在选路之外。当晚用户报"还是时好时坏",
-///   复测(bd-probe-seek412 / bd-probe-vlcseek)发现那个结论**不成立**:
-///     · 同一份签名换到任何 host, 条件 Range(闭区间/开放区间)在 5M~350M 偏移上
-///       全部 206, ETag 连续 4 次连接也完全一致 —— 复现不出 412;
-///     · 被排除的 mirrorhw 实测 :start-time 成功率 5/5, 反而是白名单里的
-///       mirroraliov 是 0/5 —— 黑名单把好线路排掉、把坏线路留下。
-///   真正的缺陷在**重建定位**上(见 PlayerWindow 的 :start-time 兜底), 与线路无关,
-///   所以本类不再参与"能不能 seek"的判断。
+/// 不要按 host 名给线路打"不能 seek"的黑名单: 同一份签名换到任何 host, 条件 Range 全部 206,
+/// 复现不出 412。真正的缺陷在重建定位上(见 PlayerWindow 的 :start-time 兜底), 与线路无关,
+/// 所以本类不参与"能不能 seek"的判断。
 /// </summary>
 public sealed class CdnService
 {
@@ -57,7 +34,7 @@ public sealed class CdnService
     /// 给一条媒体 URL 选线路。
     ///
     /// 返回的 URL 只换了 host(scheme/path/query 原样保留)。
-    /// ★ 保留 Task 返回值以免改动调用点签名(它从来不会真的异步等待)。
+    /// 保留 Task 返回值以免改动调用点签名(它从来不会真的异步等待)。
     /// </summary>
     /// <param name="url">服务端给的一条 baseUrl(作为原样回退用)</param>
     /// <param name="allCandidates">该流的全部候选(含 baseUrl 与所有 backupUrl)</param>
@@ -82,8 +59,7 @@ public sealed class CdnService
     ///
     /// 为什么音轨不单独挑: 它只有 0.1~0.2Mbps, 单独挑一条纯属浪费; 而且它与视频
     /// 属于同一个 input(DASH 靠 input-slave 挂进来), 用同一家 CDN 反而更稳。
-    /// ★ 2026-11-20 勘误: 音轨**不需要**绕开任何线路。实测"只换音轨 host"时
-    ///   :start-time 成功率 12/12 —— 拖垮定位的是视频那条流的 host 替换, 不是音轨。
+    /// 音轨不需要绕开任何线路: 拖垮定位的是视频那条流的 host 替换, 不是音轨。
     /// </summary>
     public string SelectSecondaryUrl(string url, IReadOnlyList<string> allCandidates)
     {
@@ -103,8 +79,8 @@ public sealed class CdnService
     /// <summary>
     /// 组出可用的候选池: 先按「屏蔽 PCDN」过滤, 再兜底到不过滤。
     ///
-    /// ★ 过滤后一条不剩时宁可不过滤 —— 换 CDN/PCDN 偏好是锦上添花,
-    ///   绝不能因为它让本来能播的视频播不了。
+    /// 过滤后一条不剩时宁可不过滤 —— 换 CDN/PCDN 偏好是锦上添花,
+    /// 绝不能因为它让本来能播的视频播不了。
     /// </summary>
     private static List<string> BuildPool(string url, IReadOnlyList<string> allCandidates)
     {
@@ -129,8 +105,8 @@ public sealed class CdnService
     /// <summary>
     /// 这条线路能不能当"换 host 的模板"。
     ///
-    /// ★ 实测: `*.mcdn.bilivideo.cn` 的签名与该 host 绑死, 换成任何标准 CDN 都 403,
-    ///   所以它不能当模板。其它 host(含伪装成 edge.* 但 os=mcdn 的那些)都可以。
+    /// `*.mcdn.bilivideo.cn` 的签名与该 host 绑死, 换成任何标准 CDN 都 403,
+    /// 所以它不能当模板。其它 host(含伪装成 edge.* 但 os=mcdn 的那些)都可以。
     /// </summary>
     private static bool IsSwappableTemplate(string url)
     {
@@ -161,9 +137,9 @@ public sealed class CdnService
     /// <summary>
     /// 这条线路是不是 PCDN(点对点分发)。
     ///
-    /// ★ 两个来源都要认(2026-10-03 实测):
+    /// 两个来源都要认:
     ///   1. 域名带 `mcdn.` / `pcdn.`;
-    ///   2. **伪装域名**: 实测 B 站给过 `mv0bz14m.edge.mountaintoys.cn` /
+    ///   2. 伪装域名: 实测 B 站给过 `mv0bz14m.edge.mountaintoys.cn` /
     ///      `b-baacc8r65...edge.mountaintoys.cn`, 域名完全看不出 PCDN 特征,
     ///      但 query 里带 `os=mcdn`。只看域名会漏掉它们。
     /// </summary>

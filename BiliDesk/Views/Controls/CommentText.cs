@@ -16,16 +16,12 @@ namespace BiliDesk.Views.Controls;
 /// <summary>
 /// 评论正文(带 B 站表情与可点链接), 支持**拖选复制**。
 ///
-/// 表情是自定义图片, 只能内联进文字流(InlineUIContainer)。之前用 TextBlock 承载 ——
-/// TextBlock 不能选中, 评论区只能靠右键"复制评论文字"兜底, 用户明确要回拖选复制。
-/// 换成只读的 RichTextBox: 同样支持 InlineUIContainer, 还自带选中 / Ctrl+C / 拖拽选择。
+/// 表情是自定义图片, 只能内联进文字流(InlineUIContainer)。用只读 RichTextBox 而不是
+/// TextBlock: 同样支持 InlineUIContainer, 还自带拖选 / Ctrl+C 复制。
 ///
-/// ★ 2026-11-14 加链接识别: 正文里的 http(s)/www./B 站域名渲染成 Hyperlink,
-///   单击用**内置浏览器**打开(见 RichTextBuilder.CreateLink / LinkLauncher)。
-///   因此本控件必须 <c>IsDocumentEnabled = true</c>, 否则只读框里的链接点不动。
-///
-/// 性能说明: RichTextBox 比 TextBlock 重, 但评论区一屏就几十条且列表有虚拟化,
-/// 这份开销换复制能力是值得的。
+/// 链接识别: 正文里的 http(s)/www./B 站域名渲染成 Hyperlink, 单击用内置浏览器打开
+/// (见 RichTextBuilder.CreateLink / LinkLauncher)。因此本控件必须 <c>IsDocumentEnabled = true</c>,
+/// 否则只读框里的链接点不动。
 ///
 /// 高度自适应的三件事(少一件内容就会被裁掉一行):
 ///   1. VerticalScrollBarVisibility=Disabled —— 让文档把高度撑开而不是滚动;
@@ -36,36 +32,27 @@ namespace BiliDesk.Views.Controls;
 public class CommentText : RichTextBox
 {
     /// <summary>
-    /// RichTextBox 的文档视图在**排版阶段**会把 <see cref="FlowDocument.PagePadding"/>
+    /// RichTextBox 的文档视图在排版阶段会把 <see cref="FlowDocument.PagePadding"/>
     /// 固定成这个值(左右各 5, 上下 0)。
     ///
-    /// ★★★ 2026-12-06 修"打开部分评论区闪退"(issue #155/#157/#158 的 WPF 文本引擎 FailFast):
-    ///   以前是在构造函数里把 PagePadding 设成 0, 再用 <c>DependencyPropertyDescriptor</c>
-    ///   **监听它的变化、一变回 5 就当场改回 0** —— 这正是崩溃根因:
-    ///   WPF 的 <c>FlowDocumentView</c> 在**一次排版过程中**把 PagePadding 设成 5,0,5,0,
-    ///   我们的 ValueChanged 监听在同一趟排版里又把它改成 0 —— **字宽因此变化、换行点跟着变**,
-    ///   而 PTS 已经按旧宽度格式化过每一行了。渲染时
-    ///   <c>TextParaClient.RenderSimpleLines</c> / <c>CreateLineVisual</c> 断言
-    ///   <c>line.SafeLength == dcpLim - dcpFirst</c> 失败("Line length is out of sync"),
-    ///   抛 <c>MS.Internal.Invariant.FailFast</c> —— FailFast 无法 catch, 进程直接消失,
-    ///   所以 errors.txt / 崩溃转储里都看不到托管栈。只有"换行点恰好落在 5px 边界附近"的
-    ///   评论才会崩, 所以表现为"**部分**评论区闪退"。
-    ///   ★ 与 dotnet/wpf + MaaAssistantArknights #18772 是同一类问题: **绝不能在 WPF 已经
-    ///     建立 PTS 排版状态之后再去改文档(文本树或影响换行的布局属性)**。
-    ///   现在改为**从一开始就写成文档视图要的值**, 排版阶段不再发生任何变更(探针实测
-    ///   PagePadding 变更次数 0)。代价是正文比控件左边多 5px 内边距 —— 与"进程直接消失"
-    ///   相比这是可接受的视觉取舍(旧版靠运行时改回 0 才对齐, 而正是那一改导致崩溃)。
+    /// 绝不能在 WPF 建立 PTS 排版状态之后改文档(文本树或影响换行的布局属性):
+    /// 排版中把 PagePadding 从 5,0,5,0 改成 0 会让字宽与换行点变化, 而 PTS 已按旧宽度
+    /// 格式化过每一行, 渲染时 <c>TextParaClient.RenderSimpleLines</c> 断言
+    /// <c>line.SafeLength == dcpLim - dcpFirst</c> 失败("Line length is out of sync"),
+    /// 抛 <c>MS.Internal.Invariant.FailFast</c> —— 无法 catch, 进程直接消失, 崩溃转储里
+    /// 也看不到托管栈(issue #155/#157/#158; 同类问题见 dotnet/wpf + MaaAssistantArknights #18772)。
+    /// 所以从一开始就写成文档视图要的值, 排版阶段零变更; 代价是正文左右各多 5px 内边距。
     /// </summary>
     internal static readonly Thickness DocumentPagePadding = new(5, 0, 5, 0);
 
     /// <summary>
     /// 正文内容是否已被"离屏释放"。
     ///
-    /// ★ 为什么需要: 评论区是无限加载的, 但没有虚拟化(容器不会销毁)。每条评论的
-    ///   RichTextBox + FlowDocument + 内联表情/图片一旦生成就常驻内存, 滚几十页后
-    ///   能涨到 100~200MB。这里只释放**文档内容**(视觉树和控件本身保留), 由播放器
-    ///   按滚动位置对离屏卡片调用 <see cref="ReleaseContent"/>, 回到视野附近再
-    ///   <see cref="RestoreContent"/> 重建。
+    /// 评论区是无限加载的, 但没有虚拟化(容器不会销毁)。每条评论的
+    /// RichTextBox + FlowDocument + 内联表情/图片一旦生成就常驻内存, 滚几十页后
+    /// 能涨到 100~200MB。这里只释放文档内容(视觉树和控件本身保留), 由播放器
+    /// 按滚动位置对离屏卡片调用 <see cref="ReleaseContent"/>, 回到视野附近再
+    /// <see cref="RestoreContent"/> 重建。
     /// </summary>
     private bool _contentReleased;
 
@@ -73,13 +60,11 @@ public class CommentText : RichTextBox
     private double _lineHeightBoundFor;
 
     /// <summary>
-    /// ★★★ 为什么行距要单独处理(2026-12-05 修"设置页切换行距没变化"):
-    ///   <see cref="RichTextBox"/> **没有** LineHeight 依赖属性 —— 它不在继承链上
-    ///   (真机反射核对: RichTextBox 没有, TextBlock / Paragraph / FlowDocument 有)。
-    ///   所以 XAML 里那批 <c>LineHeight="{DynamicResource LhN}"</c> 令牌**完全覆盖不到**
-    ///   评论区正文, 行距只能设在 Document 上(见 <see cref="UiTextScale.BindRichTextLineHeight"/>)。
-    /// ★ 而 Document 上的行距键由**设计字号**算出, 不能拿运行时的 FontSize(已乘倍率)去算 ——
-    ///   那样会算出没登记的键, 静默失效。反推逻辑见 <see cref="UiTextScale.DesignSizeOf"/>。
+    /// 为什么行距要单独处理: <see cref="RichTextBox"/> 没有 LineHeight 依赖属性(不在继承链上,
+    /// TextBlock / Paragraph / FlowDocument 才有), XAML 里的 <c>LineHeight="{DynamicResource LhN}"</c>
+    /// 令牌完全覆盖不到评论区正文, 行距只能设在 Document 上(见 <see cref="UiTextScale.BindRichTextLineHeight"/>)。
+    /// 而 Document 上的行距键由设计字号算出, 不能拿运行时的 FontSize(已乘倍率)去算 ——
+    /// 那样会算出没登记的键, 静默失效。反推逻辑见 <see cref="UiTextScale.DesignSizeOf"/>。
     /// </summary>
 
     public static readonly DependencyProperty CommentProperty = DependencyProperty.Register(
@@ -121,8 +106,8 @@ public class CommentText : RichTextBox
     }
 
     /// <summary>
-    /// @提及的高亮色(2026-10-30 新增)。XAML 里传 DynamicResource(强调色), 主题切换时跟着变。
-    /// ★ 传 null 就不做 @ 高亮(默认行为) —— 这样"用别处"不会突然多出一堆蓝色。
+    /// @提及的高亮色。XAML 里传 DynamicResource(强调色), 主题切换时跟着变。
+    /// 传 null 就不做 @ 高亮(默认行为) —— 这样"用别处"不会突然多出一堆蓝色。
     /// </summary>
     public static readonly DependencyProperty MentionForegroundProperty = DependencyProperty.Register(
         nameof(MentionForeground), typeof(Brush), typeof(CommentText),
@@ -135,15 +120,14 @@ public class CommentText : RichTextBox
     }
 
     /// <summary>
-    /// 正文里的「空降时间点」是否渲染成可点击的跳转文字(2026-12-12)。
+    /// 正文里的「空降时间点」是否渲染成可点击的跳转文字。
     ///
-    /// ★ 默认 true(播放器评论区开箱即用), 在**没有播放器上下文**的地方必须关掉:
-    ///   动态详情页的评论(<see cref="CommentSection"/>)与消息页的评论卡片 —— 那里的
-    ///   "03:45" 不属于任何正在播放的视频, 画成链接只会点了没反应。
-    /// ★ 做成**可继承的附加属性**: 这些正文控件大量出现在 DataTemplate 里, 逐个实例写属性
-    ///   既写不完也容易漏; 在页面根部写一次
-    ///   <c>controls:CommentText.ShowTimestamps="False"</c> 就能覆盖整棵子树
-    ///   (含模板生成的实例)。
+    /// 默认 true(播放器评论区开箱即用), 在没有播放器上下文的地方必须关掉:
+    /// 动态详情页的评论(<see cref="CommentSection"/>)与消息页的评论卡片 —— 那里的
+    /// "03:45" 不属于任何正在播放的视频, 画成链接只会点了没反应。
+    /// 做成可继承的附加属性: 这些正文控件大量出现在 DataTemplate 里, 逐个实例写属性
+    /// 既写不完也容易漏; 在页面根部写一次
+    /// <c>controls:CommentText.ShowTimestamps="False"</c> 就能覆盖整棵子树(含模板生成的实例)。
     /// </summary>
     public static readonly DependencyProperty ShowTimestampsProperty =
         DependencyProperty.RegisterAttached("ShowTimestamps", typeof(bool), typeof(CommentText),
@@ -199,26 +183,26 @@ public class CommentText : RichTextBox
         Cursor = Cursors.IBeam;
         IsTabStop = false;
         FocusVisualStyle = null;
-        // ★ 只读 RichTextBox 默认 IsDocumentEnabled=false, 里面的 Hyperlink **点不动**
-        //   (鼠标压上去连手型都不给)。正文里的链接要能点开, 必须显式打开。
+        // 只读 RichTextBox 默认 IsDocumentEnabled=false, 里面的 Hyperlink 点不动
+        // (鼠标压上去连手型都不给)。正文里的链接要能点开, 必须显式打开。
         IsDocumentEnabled = true;
-        // ★ 空降时间点(2026-12-12): 用**普通 Run** 渲染, 在控件自己身上判定点击 ——
-        //   不走 Hyperlink(它在只读文本框里会留下鼠标捕获, 导致"点一次之后点哪都跳")。
-        //   Preview 阶段先拿到按下位置, 松开时再判定是不是同一次点击。
+        // 空降时间点用普通 Run 渲染, 在控件自己身上判定点击 ——
+        // 不走 Hyperlink(它在只读文本框里会留下鼠标捕获, 导致"点一次之后点哪都跳")。
+        // Preview 阶段先拿到按下位置, 松开时再判定是不是同一次点击。
         PreviewMouseLeftButtonDown += OnTimestampMouseDown;
         PreviewMouseLeftButtonUp += OnTimestampMouseUp;
         Document = new FlowDocument
         {
-            // ★★ 从一开始就写成文档视图排版时用的值(见 DocumentPagePadding 的崩溃说明)。
-            //   写 0 会在第一次排版时被 FlowDocumentView 改成 5,0,5,0, 那一改就会让
-            //   PTS 的行长度与重新格式化的行不一致 → FailFast。
+            // 从一开始就写成文档视图排版时用的值(见 DocumentPagePadding 的崩溃说明)。
+            // 写 0 会在第一次排版时被 FlowDocumentView 改成 5,0,5,0, 那一改就会让
+            // PTS 的行长度与重新格式化的行不一致 → FailFast。
             PagePadding = DocumentPagePadding,
             // 别让 FlowDocument 自作主张加列宽(窄栏里的文字会提前换行)
             ColumnWidth = double.PositiveInfinity
         };
 
-        // ★ 只读富文本框不该自己滚(滚动条是 Disabled), 折叠被 MaxHeight 压住时
-        //   内部滚动区会抢走滚轮 —— 统一交给外层页面, 见 RichTextWheel。
+        // 只读富文本框不该自己滚(滚动条是 Disabled), 折叠被 MaxHeight 压住时
+        // 内部滚动区会抢走滚轮 —— 统一交给外层页面, 见 RichTextWheel。
         RichTextWheel.ForwardToParent(this);
 
         // 右键: 选了片段就复制片段, 没选就复制整条
@@ -233,26 +217,25 @@ public class CommentText : RichTextBox
         menu.Items.Add(copy);
         ContextMenu = menu;
 
-        // ★★ PagePadding 不再挂**任何**运行时监听(旧的 DependencyPropertyDescriptor
-        //   "变回 5 就拨回 0" 正是 #155/#157/#158 崩溃的根因 —— 见 DocumentPagePadding)。
-        //   排版阶段零变更; 代价是正文左/右各多 5px 内边距(可接受)。
+        // PagePadding 不挂任何运行时监听(#155/#157/#158 崩溃根因, 见 DocumentPagePadding),
+        // 排版阶段零变更。
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
-        // ★ 行距(2026-12-05): RichTextBox 没有 LineHeight, 必须设在 Document 上。
-        //   XAML 里的 FontSize 令牌变化后字号会变, 行高基准也要跟着换键 —— 见 OnPropertyChanged。
+        // 行距: RichTextBox 没有 LineHeight, 必须设在 Document 上。
+        // XAML 里的 FontSize 令牌变化后字号会变, 行高基准也要跟着换键 —— 见 OnPropertyChanged。
         SyncLineHeight();
     }
 
     /// <summary>
     /// 字号变化时重绑行距键。
     ///
-    /// ★ 为什么必须挂这个: 行高令牌按"基准像素"命名, 基准 = 设计字号 × 1.55。
-    ///   同一个控件在不同 XAML 里用不同字号(Fs125/Fs130/Fs140/Fs150 —— 评论正文、
-    ///   楼中楼、播放器评论区各不相同), 行距必须绑到**与自身字号对应**的那个键。
-    ///   只绑一次固定键的话, Fs150 的评论会用到 Fs140 的行高(略紧), 反之则略松。
-    /// ★ 用 OnPropertyChanged 而不是订阅 UiTextScale.Changed: FontSize 走 DynamicResource,
-    ///   字典一变 WPF 就改 FontSize 属性, 这里自然被调到(探针实测确实会触发);
-    ///   订阅全局事件则每个控件实例都要挂/摘, 还得管内存泄漏。
+    /// 为什么必须挂这个: 行高令牌按"基准像素"命名, 基准 = 设计字号 × 1.55。
+    /// 同一个控件在不同 XAML 里用不同字号(Fs125/Fs130/Fs140/Fs150 —— 评论正文、
+    /// 楼中楼、播放器评论区各不相同), 行距必须绑到与自身字号对应的那个键。
+    /// 只绑一次固定键的话, Fs150 的评论会用到 Fs140 的行高(略紧), 反之则略松。
+    /// 用 OnPropertyChanged 而不是订阅 UiTextScale.Changed: FontSize 走 DynamicResource,
+    /// 字典一变 WPF 就改 FontSize 属性, 这里自然被调到;
+    /// 订阅全局事件则每个控件实例都要挂/摘, 还得管内存泄漏。
     /// </summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
@@ -275,13 +258,11 @@ public class CommentText : RichTextBox
     /// <summary>
     /// 离树(评论卡片被换成空模板 / 列表清空)时放掉文档内容。
     ///
-    /// ★★★ 2026-12-06(同 #155 崩溃): **不能在 Unloaded 里同步 <c>Blocks.Clear()</c>** ——
-    ///   模板切换(PlayerWindow.ReleaseCommentCard 把 ContentTemplate 换成空模板)时,
-    ///   Unloaded 是在 WPF 的布局/视觉树重建过程中触发的, 这时清空文本树会让 PTS 已经
-    ///   量好的行与随后的渲染对不上, 触发 TextParaClient 的 "Line length is out of sync"
-    ///   FailFast(不可 catch, 进程直接消失)。改为排到渲染之后再清, 且若这棵树又被接回去
-    ///   (容器复用)就直接跳过 —— 内容还新鲜, 没必要清。
-    /// ★ 只清内容不销毁控件: 若这棵树随后又被接回去(容器复用), OnLoaded 会重建。
+    /// 不能在 Unloaded 里同步 <c>Blocks.Clear()</c>(同 #155 崩溃):
+    /// 模板切换(PlayerWindow.ReleaseCommentCard 把 ContentTemplate 换成空模板)时,
+    /// Unloaded 在 WPF 布局/视觉树重建过程中触发, 这时清空文本树会让 PTS 已量好的行与
+    /// 随后的渲染对不上, 触发 TextParaClient 的 "Line length is out of sync" FailFast。
+    /// 改为排到渲染之后再清, 且若这棵树又被接回去(容器复用)就跳过, OnLoaded 会重建。
     /// </summary>
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
@@ -307,9 +288,9 @@ public class CommentText : RichTextBox
     /// <summary>
     /// 把一次 <see cref="Rebuild"/> 排到 <see cref="System.Windows.Threading.DispatcherPriority.DataBind"/>。
     ///
-    /// ★ DataBind 优先级**高于 Render**: 会赶在下一帧渲染之前把文档改好, 因此既不会出现
-    ///   "内容晚一帧才出来", 又保证**绝不在 PTS 正在排版/渲染时改文本树**(#155 崩溃根因)。
-    /// ★ 只排一次: 连续绑定/表情表补全会触发多次, 合并成一趟重建。
+    /// DataBind 优先级高于 Render: 会赶在下一帧渲染之前把文档改好, 因此既不会出现
+    /// "内容晚一帧才出来", 又保证绝不在 PTS 正在排版/渲染时改文本树(#155 崩溃根因)。
+    /// 只排一次: 连续绑定/表情表补全会触发多次, 合并成一趟重建。
     /// </summary>
     private void ScheduleRebuild()
     {
@@ -325,10 +306,10 @@ public class CommentText : RichTextBox
     /// <summary>
     /// 释放正文的文档内容(离屏评论用)。
     ///
-    /// ★ 只清 <c>Document.Blocks</c>, **不销毁控件**: 清空后 RichTextBox 的高度会塌成 0,
-    ///   所以调用方必须先把外层卡片容器的高度冻结住, 否则下面的评论会整体上移、滚动位置会跳。
-    /// ★ 表情图片、内联图片都随 Blocks 一起被放掉; 文字与表情数据仍在 CommentItem 里,
-    ///   恢复时不需要重新请求评论区接口。
+    /// 只清 <c>Document.Blocks</c>, 不销毁控件: 清空后 RichTextBox 的高度会塌成 0,
+    /// 所以调用方必须先把外层卡片容器的高度冻结住, 否则下面的评论会整体上移、滚动位置会跳。
+    /// 表情图片、内联图片都随 Blocks 一起被放掉; 文字与表情数据仍在 CommentItem 里,
+    /// 恢复时不需要重新请求评论区接口。
     /// </summary>
     public void ReleaseContent()
     {
@@ -363,9 +344,9 @@ public class CommentText : RichTextBox
         // 这一份文档有没有时间点, 由下面的分段决定(见 _hasTimestamps 的说明)
         _hasTimestamps = false;
 
-        // ★ PagePadding 由文档视图固定为 5,0,5,0(见 DocumentPagePadding); 这里不再用
-        //   负边距之类的技巧去"抢"回那 5px —— Block.Margin 不接受负值, 而任何在排版中
-        //   改宽度的做法都会重新触发 #155 的 FailFast。
+        // PagePadding 由文档视图固定为 5,0,5,0(见 DocumentPagePadding); 不要用
+        // 负边距之类的技巧去"抢"回那 5px —— Block.Margin 不接受负值, 而任何在排版中
+        // 改宽度的做法都会重新触发 #155 的 FailFast。
         var p = new Paragraph { Margin = new Thickness(0) };
         Document.Blocks.Clear();
         Document.Blocks.Add(p);
@@ -374,11 +355,10 @@ public class CommentText : RichTextBox
         var text = item?.Content ?? "";
 
         // 前缀(用户名那一截)先入流: 它与正文同行混排、一起折行。
-        // ★ 2026-12-05 修"楼中楼区域 UP 主标识不显示": UP 主的 UP 标插在"昵称"与"尾部(：/空格)"
-        //   之间, 而不是把 "[UP]" 当普通文字混进前缀 —— 那样它和昵称同色同字号, 用户看到的
-        //   只是"昵称的一部分", 认不出是身份标(楼中楼方框/详情截图反馈)。
-        //   前缀由 CommentItem.ReplyPrefix 生成(= 昵称 + 尾部), 所以按昵称长度切一刀即可;
-        //   拿不到昵称 / 前缀不是以它开头时**整段原样输出**, 绝不吞字。
+        // UP 主的 UP 标插在"昵称"与"尾部(：/空格)"之间, 而不是把 "[UP]" 当普通文字混进前缀 ——
+        // 那样它和昵称同色同字号, 看起来只是"昵称的一部分", 认不出是身份标。
+        // 前缀由 CommentItem.ReplyPrefix 生成(= 昵称 + 尾部), 所以按昵称长度切一刀即可;
+        // 拿不到昵称 / 前缀不是以它开头时整段原样输出, 绝不吞字。
         var prefix = Prefix ?? "";
         if (prefix.Length > 0)
         {
@@ -403,13 +383,13 @@ public class CommentText : RichTextBox
         var emotes = item?.Emotes ?? (IReadOnlyDictionary<string, CommentEmote>)new Dictionary<string, CommentEmote>();
         var mentionBrush = MentionForeground;
         var hasEmotes = emotes.Count > 0;
-        // ★ @ 高亮只在"传了颜色"且"正文里确实有 @"时才做 —— 没传颜色就别扫,
-        //   扫了也白扫(而且 Split 会多跑一遍)。
+        // @ 高亮只在"传了颜色"且"正文里确实有 @"时才做 —— 没传颜色就别扫,
+        // 扫了也白扫(而且 Split 会多跑一遍)。
         var hasMentions = mentionBrush != null && text.Contains('@');
-        // ★ 链接同理: 绝大多数评论没有链接, 先做一次便宜的"可能含链接"判断,
-        //   免得每条评论都白跑一遍切分(评论区是无限加载的)。
+        // 链接同理: 绝大多数评论没有链接, 先做一次便宜的"可能含链接"判断,
+        // 免得每条评论都白跑一遍切分(评论区是无限加载的)。
         var hasLinks = LinkParser.MightContainLink(text);
-        // ★ 空降时间点(2026-12-12)同理: 先看有没有冒号, 没有就完全跳过。
+        // 空降时间点同理: 先看有没有冒号, 没有就完全跳过。
         var hasTimestamps = ShowTimestamps && TimestampParser.MightContainTimestamp(text);
 
         // 最常见的情况: 既没有表情、没有 @、也没有链接/时间点 ⇒ 整段一次加完
@@ -438,14 +418,14 @@ public class CommentText : RichTextBox
         {
             if (link.IsLink)
             {
-                // ★ 链接段不再扫表情: 地址里的 [xx] 是查询参数, 不是表情。
+                // 链接段不再扫表情: 地址里的 [xx] 是查询参数, 不是表情。
                 p.Inlines.Add(RichTextBuilder.CreateLink(link.Text, link.Url, this));
                 continue;
             }
 
             // 有结构化 @ 目标(content.members): 按准确昵称切分, Mid>0 的段做成可点链接。
-            // ★ 用 members 的 "@昵称" 精确匹配, 而不是通用扫描 —— 中文正文里昵称后常无分隔符,
-            //   通用规则会把后面的字一起吞进昵称(见 MentionParser.SplitByMembers)。
+            // 用 members 的 "@昵称" 精确匹配, 而不是通用扫描 —— 中文正文里昵称后常无分隔符,
+            // 通用规则会把后面的字一起吞进昵称(见 MentionParser.SplitByMembers)。
             if (hasMentionTargets)
             {
                 foreach (var (segText, mid) in MentionParser.SplitByMembers(link.Text, members))
@@ -473,8 +453,8 @@ public class CommentText : RichTextBox
             {
                 if (isMention)
                 {
-                    // 提及段: 整段(含 @)染成强调色。★ 里面**不再**处理表情 ——
-                    //   昵称里出现表情短代码的概率极低, 真出现了也只是显示成字面文本, 可接受。
+                    // 提及段: 整段(含 @)染成强调色。里面不处理表情 ——
+                    // 昵称里出现表情短代码的概率极低, 真出现了也只是显示成字面文本, 可接受。
                     RichTextBuilder.AppendText(p, segText, mentionBrush);
                     continue;
                 }
@@ -487,10 +467,10 @@ public class CommentText : RichTextBox
     /// <summary>
     /// 写入一段**普通正文**: 先把「空降时间点」切成可点击文字, 剩下的文字再走表情切分。
     ///
-    /// ★ 顺序必须是 时间点 → 表情: 表情短代码 <c>[xx]</c> 里不会出现合法时间点格式,
-    ///   反过来 "03:45" 里也不可能出现短代码, 两条互不干扰, 但时间点先切能省掉
-    ///   对时间点段的表情扫描。
-    /// ★ 关闭 <see cref="ShowTimestamps"/> 时完全走旧路径(不扫、不建链接)。
+    /// 顺序必须是 时间点 → 表情: 表情短代码 <c>[xx]</c> 里不会出现合法时间点格式,
+    /// 反过来 "03:45" 里也不可能出现短代码, 两条互不干扰, 但时间点先切能省掉
+    /// 对时间点段的表情扫描。
+    /// 关闭 <see cref="ShowTimestamps"/> 时不扫、不建链接。
     /// </summary>
     private void AppendPlainSegment(Paragraph p, string text,
         IReadOnlyDictionary<string, CommentEmote> emotes, bool hasEmotes, CommentItem? item)
@@ -517,14 +497,12 @@ public class CommentText : RichTextBox
     /// 把 "03:45" 做成**可点击的普通 Run**(不是 Hyperlink), 点击冒泡给宿主
     /// (播放器窗口 / 评论卡片窗)。
     ///
-    /// ★★★ 为什么不用 Hyperlink(2026-12-12 用户实测"点一次之后点哪都跳转"):
-    ///   只读 RichTextBox 里, Hyperlink 的按下会被文本框捕获, 而松开不一定送到链接;
-    ///   一旦捕获留在链接上, Win32 的进程级捕获会把**之后所有点击**都重定向回它
-    ///   ⇒ 表现为"点过一次时间点, 之后随便点哪都在跳"。项目里的网页链接同样踩过
-    ///   (见 RichTextBuilder.CreateLink 的长注释), 那边靠延时释放捕获兜住。
-    ///   时间点是我们自己的 UI 元素, 没必要跟这条链路缠斗: 改成普通 Run + 在
-    ///   **宿主 RichTextBox 自己身上**判定"按下的位置是不是时间点", 完全不依赖
-    ///   Hyperlink 的内建点击与捕获。
+    /// 为什么不用 Hyperlink: 只读 RichTextBox 里, Hyperlink 的按下会被文本框捕获,
+    /// 而松开不一定送到链接; 一旦捕获留在链接上, Win32 的进程级捕获会把之后所有点击
+    /// 都重定向回它 ⇒ 表现为"点过一次时间点, 之后随便点哪都在跳"。
+    /// 项目里的网页链接同样踩过(见 RichTextBuilder.CreateLink), 那边靠延时释放捕获兜住。
+    /// 时间点改成普通 Run + 在宿主 RichTextBox 自己身上判定"按下的位置是不是时间点",
+    /// 完全不依赖 Hyperlink 的内建点击与捕获。
     /// </summary>
     private Run BuildTimestampRun(string text, long milliseconds)
     {
@@ -543,8 +521,8 @@ public class CommentText : RichTextBox
 
     /// <summary>
     /// 时间点标记(毫秒, -1 = 不是时间点)。
-    /// ★ 挂在 Run 上而不是维护一份"Run → 毫秒"的字典: 文档每次重建都会换一批 Run,
-    ///   字典要跟着清、还容易漏; 挂在元素上生命周期天然一致。
+    /// 挂在 Run 上而不是维护一份"Run → 毫秒"的字典: 文档每次重建都会换一批 Run,
+    /// 字典要跟着清、还容易漏; 挂在元素上生命周期天然一致。
     /// </summary>
     public static readonly DependencyProperty TimestampMillisecondsProperty =
         DependencyProperty.RegisterAttached("TimestampMilliseconds", typeof(long), typeof(CommentText),
@@ -603,18 +581,17 @@ public class CommentText : RichTextBox
         if (!ReferenceEquals(TimestampRunAt(up), run)) return;
         if (!Selection.IsEmpty) return;
 
-        // ★ 不设 e.Handled: 让只读 RichTextBox 自己把这次 Up 走完(它要在 Up 里释放鼠标捕获),
-        //   吞掉反而可能把捕获留在文本框身上 —— 那正是"点一次之后点哪都跳"的根源之一。
+        // 不设 e.Handled: 让只读 RichTextBox 自己把这次 Up 走完(它要在 Up 里释放鼠标捕获),
+        // 吞掉反而可能把捕获留在文本框身上 —— 那正是"点一次之后点哪都跳"的根源之一。
         RaiseEvent(new TimestampJumpEventArgs(TimestampJumpEvent, this, _timestampPressMs, run.Text));
         ReleaseCaptureAfterClick();
     }
 
     /// <summary>
     /// 这一次点击已经判定完, 排到输入处理之后再兜一次鼠标捕获。
-    /// ★ 只读 RichTextBox 在按下时会 CaptureMouse, 正常由它自己在 Up 里释放;
-    ///   这里多一道"如果捕获还挂在正文/文本框上就收掉", 防的是历史坑:
-    ///   捕获留在文本框上会让**之后所有点击**都被重定向给它
-    ///   (网页链接那边表现为连环弹窗, 时间点这边就是"点哪都跳转")。
+    /// 只读 RichTextBox 在按下时会 CaptureMouse, 正常由它自己在 Up 里释放;
+    /// 这里多一道"如果捕获还挂在正文/文本框上就收掉": 捕获留在文本框上会让之后所有点击
+    /// 都被重定向给它(网页链接那边表现为连环弹窗, 时间点这边就是"点哪都跳转")。
     /// </summary>
     private void ReleaseCaptureAfterClick()
     {
@@ -646,8 +623,8 @@ public class CommentText : RichTextBox
 
     /// <summary>
     /// 点正文里的 @提及 → 打开对方 UP 主主页(与头像点击同一套导航)。
-    /// ★ mid 来自接口 content.members(见 CommentItem.MentionMids), 不是按昵称猜的。
-    /// ★ 宿主窗口拿不到(控件已离树/正在销毁)时静默返回, 不抛异常。
+    /// mid 来自接口 content.members(见 CommentItem.MentionMids), 不是按昵称猜的。
+    /// 宿主窗口拿不到(控件已离树/正在销毁)时静默返回, 不抛异常。
     /// </summary>
     private void OpenMention(long mid)
     {
@@ -706,14 +683,12 @@ public class CommentText : RichTextBox
     /// <summary>
     /// 楼中楼前缀里的 UP 标(内联小方块)。
     ///
-    /// ★ 2026-12-05 修"楼中楼区域 UP 主标识不显示": 前缀以前把 "[UP]" 当普通文字拼进正文流,
-    ///   方框/详情里它与昵称同色同字号 —— 看到的是"昵称的一部分", 而不是身份标。
-    ///   这里改成与评论列表页 UpBadgeStyle **同款**的实心粉色圆角块(#FB7299 + 白字),
-    ///   插在昵称与冒号/空格之间, 并把正文流里的 "[UP]" 去掉(见 CommentItem.ReplyPrefix)。
-    /// ★ 颜色写死、不跟主题强调色走: 身份标跟着主题变绿/变黄会认不出是"UP 主"
-    ///   (与 PlayerWindow.xaml 的 LevelBadgeStyle/UpBadgeStyle 同一理由)。
-    /// ★ 只能用 InlineUIContainer 承载(Border 进不了 FlowDocument 的纯文字流);
-    ///   表情也是这么内联的, 所以与既有排版路径一致, 不额外引入渲染分支。
+    /// 与评论列表页 UpBadgeStyle 同款的实心粉色圆角块(#FB7299 + 白字),
+    /// 插在昵称与冒号/空格之间, 正文流里的 "[UP]" 不再出现(见 CommentItem.ReplyPrefix)。
+    /// 颜色写死、不跟主题强调色走: 身份标跟着主题变绿/变黄会认不出是"UP 主"
+    /// (与 PlayerWindow.xaml 的 LevelBadgeStyle/UpBadgeStyle 同一理由)。
+    /// 只能用 InlineUIContainer 承载(Border 进不了 FlowDocument 的纯文字流),
+    /// 表情也是这么内联的, 与既有排版路径一致。
     /// </summary>
     private InlineUIContainer BuildUpBadge()
     {
@@ -765,7 +740,7 @@ public class CommentText : RichTextBox
     private InlineUIContainer BuildEmote(CommentEmote emote, CommentItem owner)
     {
         // 尺寸跟着字号走: 小表情比文字略高一点, 大表情(meta.size=2, 游戏联动那类)再大一档
-        // ★ 与私信气泡(MessageText)共用同一份计算, 别各写一遍 —— 见 MsgContentParser.EmoteSide
+        // 与私信气泡(MessageText)共用同一份计算, 别各写一遍 —— 见 MsgContentParser.EmoteSide
         var side = MsgContentParser.EmoteSide(FontSize, emote.Size);
 
         var image = new Image
@@ -795,8 +770,8 @@ public class CommentText : RichTextBox
 }
 
 /// <summary>
-/// 「点了评论正文里的空降时间点」(2026-12-12)。
-/// ★ 带毫秒与原始文字: 播放器只需要毫秒, 原始文字留给"跳转失败/超出时长"之类的提示文案。
+/// 「点了评论正文里的空降时间点」。
+/// 带毫秒与原始文字: 播放器只需要毫秒, 原始文字留给"跳转失败/超出时长"之类的提示文案。
 /// </summary>
 public sealed class TimestampJumpEventArgs : RoutedEventArgs
 {

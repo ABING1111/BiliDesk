@@ -10,14 +10,14 @@ namespace BiliDesk.Views.Controls;
 /// <summary>
 /// 把发布说明的 Markdown 子集(<see cref="MarkdownLite"/>)画成一块可读的正文。
 ///
-/// ★ 为什么是 StackPanel 而不是 RichTextBox: 这里只需要"读", 不需要光标/选区/滚动条。
-///   RichTextBox 塞进卡片里要处理自动高度、滚动条、内边距、焦点框一整套,
-///   而每个块自己做排版反而能精确对齐站点版式(圆点缩进、分组标题的间距)。
-/// ★ 为什么所有颜色都走 SetResourceReference: 深浅色与自定义主题色切换时,
-///   整块正文要跟着变 —— 局部值(直接赋 Brush)会在切换后停在旧颜色上,
-///   而重建整棵树只在 Markdown 变化时发生。
-/// ★ 正文里的链接复用 <see cref="RichTextBuilder.CreateLink"/>: 它已经解决了
-///   "只读正文里 Hyperlink 抢鼠标捕获 / 拖选误触发"这两个坑, 点击统一走 LinkLauncher。
+/// 为什么是 StackPanel 而不是 RichTextBox: 这里只需要"读", 不需要光标/选区/滚动条。
+/// RichTextBox 塞进卡片里要处理自动高度、滚动条、内边距、焦点框一整套,
+/// 而每个块自己做排版反而能精确对齐站点版式(圆点缩进、分组标题的间距)。
+/// 为什么所有颜色都走 SetResourceReference: 深浅色与自定义主题色切换时,
+/// 整块正文要跟着变 —— 局部值(直接赋 Brush)会在切换后停在旧颜色上,
+/// 而重建整棵树只在 Markdown 变化时发生。
+/// 正文里的链接复用 <see cref="RichTextBuilder.CreateLink"/>: 它已经解决了
+/// "只读正文里 Hyperlink 抢鼠标捕获 / 拖选误触发"这两个坑, 点击统一走 LinkLauncher。
 /// </summary>
 public sealed class MarkdownView : StackPanel
 {
@@ -90,8 +90,8 @@ public sealed class MarkdownView : StackPanel
             FontWeight = FontWeights.SemiBold,
             Margin = new Thickness(0, isFirst ? 0 : (block.Level <= 2 ? 20 : 16), 0, 6)
         };
-        // ★ 字号/行高走令牌(2026-12-05): 代码 new 出来的 TextBlock 写的是**局部值**,
-        //   优先级高于继承与 Style, 不显式绑令牌就永远停在设计字号上(用户改字号时不动)。
+        // 字号/行高走令牌: 代码 new 出来的 TextBlock 写的是局部值,
+        // 优先级高于继承与 Style, 不显式绑令牌就永远停在设计字号上(改字号时不动)。
         UiTextScale.BindFontSizeAndLineHeight(text, size);
         text.SetResourceReference(TextElement.ForegroundProperty, "TextPrimaryBrush");
         FillInlines(text.Inlines, block.Text, text);

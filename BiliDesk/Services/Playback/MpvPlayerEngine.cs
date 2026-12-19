@@ -7,17 +7,17 @@ using System.Threading;
 namespace BiliDesk.Services.Playback;
 
 /// <summary>
-/// libmpv 播放引擎（2026-12-19 起替代 LibVLC 的唯一内核实现）。
+/// libmpv 播放引擎。
 ///
 /// 职责边界：
 ///   · 只认 <see cref="MpvMediaSource"/>（媒体源形态）+ 传输控制（load/play/pause/seek/rate/volume/track/stop）；
-///   · 不认识 bvid、API、WPF —— 可脱离 UI 被探针直接驱动（见 mpvprobe 的 engine 模式）；
+///   · 不认识 bvid、API、WPF —— 可脱离 UI 直接驱动；
 ///   · 状态通过属性观察汇聚成 <see cref="Snapshot"/>，事件在内部事件线程上触发（订阅者负责切回 UI 线程）。
 ///
 /// 线程模型：libmpv 的句柄 API 本身线程安全；本类在 <see cref="_gate"/> 下维护快照字段，
 /// 事件回调在锁外触发，避免订阅者重入死锁。
 ///
-/// ★ 事件订阅者应尽快返回（尤其 SnapshotChanged 会随 time-pos 频繁触发），不要在里面做重活。
+/// 事件订阅者应尽快返回（尤其 SnapshotChanged 会随 time-pos 频繁触发），不要在里面做重活。
 /// </summary>
 public sealed class MpvPlayerEngine : IDisposable
 {
@@ -122,7 +122,7 @@ public sealed class MpvPlayerEngine : IDisposable
         {
             MpvPlaybackSnapshot snap;
             lock (_gate) snap = BuildSnapshotLocked();
-            // ★ estimated-frame-number 实测不触发属性变更通知（observe 了也收不到）⇒ 只在读取侧补一次直读。
+            // estimated-frame-number 实测不触发属性变更通知（observe 了也收不到）⇒ 只在读取侧补一次直读。
             //   事件线程推给 SnapshotChanged 的快照不含这次直读（保留观察值），需要精确帧号的调用方请自己读 Snapshot。
             var ctx = _ctx;
             if (!_disposed && ctx != IntPtr.Zero
@@ -143,7 +143,7 @@ public sealed class MpvPlayerEngine : IDisposable
     /// 直播需要 https://live.bilibili.com/{roomId}）。每次 Load 都显式写回，不依赖粘性值。
     ///
     /// <paramref name="extraOptions"/>：逐文件选项（键为 mpv 选项名，值按 mpv 语法）。
-    /// ★ 同样经 <c>options/&lt;name&gt;</c> 属性写入（与 audio-files/start 同一机制），调用方
+    /// 同样经 <c>options/&lt;name&gt;</c> 属性写入（与 audio-files/start 同一机制），调用方
     ///   需要每次给全该组键（如 hwdec / vd-lavc-threads），否则上一次的粘性值会继续生效。
     /// </summary>
     public int Load(MpvMediaSource source, double startSeconds = 0, string? referrer = null,
@@ -160,11 +160,11 @@ public sealed class MpvPlayerEngine : IDisposable
             _lastError = null;
         }
         var perFile = MpvOptionsBuilder.BuildPerFileOptions(source, startSeconds);
-        // ★ 逐文件选项在 mpv 0.42 的 libmpv 实测：
-        //   · loadfile 第 4 参（client API 的 NODE_MAP 形式）能返回成功但**不生效**（audio-files/start 都不起作用）；
+        // 逐文件选项在 mpv 0.42 的 libmpv 实测：
+        //   · loadfile 第 4 参（client API 的 NODE_MAP 形式）能返回成功但不生效（audio-files/start 都不起作用）；
         //   · 初始化之后走属性路径 options/<name> 才可靠：options/audio-files=<音轨 URL>、options/start=<秒> 均生效；
         //   · 它们是粘的 ⇒ 每次 Load 都显式写回（无音轨写 ""，不续播写 "none"），不能只写有值的那次。
-        //   错误只记进 OptionFailures 不抛：音轨挂了也应继续放视频（与旧行为一致，由上层诊断）。
+        //   错误只记进 OptionFailures 不抛：音轨挂了也应继续放视频（由上层诊断）。
         var audioFiles = perFile.TryGetValue("audio-files", out var af) ? af : "";
         var rcAudio = MpvNative.SetPropertyString(ctx, "options/audio-files", audioFiles);
         if (rcAudio < 0)

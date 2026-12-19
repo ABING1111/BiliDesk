@@ -14,7 +14,7 @@ namespace BiliDesk.Views;
 
 public partial class PlayerWindow
 {
-    // ------------------------------------------------------------ libmpv 播放引擎（2026-12-19 阶段 C）
+    // ------------------------------------------------------------ libmpv 播放引擎
 
     /// <summary>本窗口唯一的 libmpv 引擎（替代 LibVLCSharp 的 MediaPlayer）。宿主 HWND 建好后惰性创建。</summary>
     private MpvPlayerEngine? _mpv;
@@ -361,12 +361,10 @@ public partial class PlayerWindow
     /// <summary>
     /// 上一次快照里"真的在出帧/出声"的口径(<see cref="SnapshotIsPlaying"/>)。
     ///
-    /// ★★★ 2026-12-19 修"暂停后再点播放, 按钮仍显示播放三角": 解除暂停时 mpv 的
-    ///   PLAYBACK_RESTART 可能早于 pause / core-idle 属性在快照里翻转,
-    ///   <see cref="OnMpvPlaybackRestart"/> 当场读 EngineIsPlaying 会读到旧的 Paused=true
-    ///   ⇒ 仍画成播放图标; 而快照回调从前只认 paused=true 的上升沿,
-    ///   之后快照转成 playing 也不会再刷一次播放键, 图标就一直停在三角上。
-    ///   改成盯"快照口径的播放态"翻转: 不论事件与属性谁先到, 落定后都会再刷一次。
+    /// 盯"快照口径的播放态"翻转, 而不是只在 paused=true 的上升沿刷新。
+    /// 解除暂停时 mpv 的 PLAYBACK_RESTART 可能早于 pause / core-idle 属性在快照里翻转,
+    /// <see cref="OnMpvPlaybackRestart"/> 当场读 EngineIsPlaying 会读到旧的 Paused=true
+    /// ⇒ 按钮仍显示播放三角。不论事件与属性谁先到, 落定后都会再刷一次播放键。
     /// </summary>
     private bool _mpvPlayingObserved;
 

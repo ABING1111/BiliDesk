@@ -5,21 +5,20 @@
              PreviewKeyDown="OnPreviewKeyDown"
              LostKeyboardFocus="OnLostKeyboardFocus">
     <!--
-        ============ 搜索页左上角的可折叠排序(2026-12-04 用户要求) ============
+        ============ 搜索页左上角的可折叠排序 ============
 
         形态照着设置页那颗可折叠搜索(controls:TabSearchBox)做:
           · 未展开 = 一颗与类别胶囊等高的磨砂圆, 中间一枚排序图标;
           · 点击后宽度动画展开成胶囊, 露出「综合排序 / 最新发布」两枚胶囊 tab;
           · 点了一枚 / 点页面其它地方 / 失焦 / Esc 都收回成圆。
 
-        ★ 展开时**左缘不动、向右长**: 左边的类别胶囊不会被推歪(与设置页那颗搜索同一套约定)。
-          向右会临时盖住搜索框左端, 所以宿主页面给这一行的 Panel.ZIndex 要高于搜索卡。
-        ★ 背景 / 描边 / 投影与类别胶囊同一套(FrostedPanelBrush + TabCapsuleBorderBrush):
-          收起是圆、展开是胶囊, 一眼看过去"它就是那一行的一部分"。
-        ★ Effect 挂在空 Border(Shell)上, 不要挂到内容上 —— 否则文字会被整棵子树栅格化而发糊
-          (与 TabSearchBox / FloatingIconButtonStyle 同一个坑)。
-        ★ 两枚 tab 的左右内边距是 12(不是 SettingsTabStyle 的 20): 展开后要尽量窄,
-          少盖一点搜索框。
+        展开时左缘不动、向右长: 左边的类别胶囊不会被推歪(与设置页那颗搜索同一套约定)。
+        向右会临时盖住搜索框左端, 所以宿主页面给这一行的 Panel.ZIndex 要高于搜索卡。
+        背景 / 描边 / 投影与类别胶囊同一套(FrostedPanelBrush + TabCapsuleBorderBrush):
+        收起是圆、展开是胶囊, 一眼看过去"它就是那一行的一部分"。
+        Effect 挂在空 Border(Shell)上, 不要挂到内容上 —— 否则文字会被整棵子树栅格化而发糊
+        (与 TabSearchBox / FloatingIconButtonStyle 同一个坑)。
+        两枚 tab 的左右内边距是 12(不是 SettingsTabStyle 的 20): 展开后要尽量窄, 少盖一点搜索框。
     -->
     <Grid>
         <Border x:Name="Shell" CornerRadius="23"
@@ -49,8 +48,8 @@
         </StackPanel>
 
         <!-- 收起态的点击区: 透明按钮盖住整个圆, 展开后让位给两枚 tab。
-             ★ 悬停底是**圆形**(CornerRadius=23): 直接用 IconButtonStyle 会得到圆角 8 的小方块,
-               在圆里一眼能看出来。 -->
+             悬停底是圆形(CornerRadius=23): 直接用 IconButtonStyle 会得到圆角 8 的小方块,
+             在圆里一眼能看出来。 -->
         <Button x:Name="OpenButton" Padding="0"
                 HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                 Cursor="Hand" FocusVisualStyle="{x:Null}"

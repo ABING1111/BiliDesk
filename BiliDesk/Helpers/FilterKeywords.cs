@@ -5,25 +5,24 @@ using System.Linq;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// 「屏蔽标题含 / 屏蔽 UP 主含」关键词的**纯逻辑**(2026-11-20, issue #98)。
+/// 「屏蔽标题含 / 屏蔽 UP 主含」关键词的纯逻辑(issue #98)。
 ///
-/// ★ 为什么单独拆出来: 面板从"一整串放进一个文本框"改成"标签墙逐条增删"之后,
-///   分词/去重/截断/封顶这套规则被 FilterService(增删) 与 SettingsStore(读配置清洗) 两边共用。
-///   各写一份必然漂移 —— 表现是"界面加了 201 个词, 重启后变成 200 个"这种说不清的差异。
-/// ★ 存储格式**故意不变**: 仍然是一个空格分隔的字符串(见 <see cref="Join"/>),
-///   老版本读得懂, 用户降级回去不丢配置。
+/// 为什么单独拆出来: 面板是标签墙逐条增删, 分词/去重/截断/封顶这套规则被
+/// FilterService(增删) 与 SettingsStore(读配置清洗) 两边共用; 各写一份必然漂移 ——
+/// 表现为"界面加了 201 个词, 重启后变成 200 个"这种说不清的差异。
+/// 存储格式故意不变: 仍然是一个空格分隔的字符串(见 <see cref="Join"/>),
+/// 老版本读得懂, 降级回去不丢配置。
 /// </summary>
 public static class FilterKeywords
 {
-    /// <summary>标题/UP 关键词各最多多少个。旧版单个文本框限 80 字, 实际只能放十几个词。</summary>
+    /// <summary>标题/UP 关键词各最多多少个。</summary>
     public const int MaxTerms = 200;
 
     /// <summary>单个关键词的最大长度(超长直接截断, 面板里一条标签不该撑满整行)。</summary>
     public const int MaxLength = 40;
 
     /// <summary>
-    /// 分隔符: 与旧版单行文本框完全一致(空格 / 中英文逗号 / 顿号 / 中英文分号 / Tab)。
-    /// 保留这套规则是为了让"一次贴一串词"的老习惯继续可用。
+    /// 分隔符: 空格 / 中英文逗号 / 顿号 / 中英文分号 / Tab(让"一次贴一串词"继续可用)。
     /// </summary>
     private static readonly char[] Separators = { ' ', ',', '，', '、', ';', '；', '\t' };
 

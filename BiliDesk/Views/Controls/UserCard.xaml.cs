@@ -7,7 +7,7 @@ using BiliDesk.Services;
 namespace BiliDesk.Views.Controls;
 
 /// <summary>
-/// 搜索结果里的一个用户 / UP 主(2026-11-06 新增, issue #47)。
+/// 搜索结果里的一个用户 / UP 主(issue #47)。
 /// 左键单击 → 在主窗口内容区里打开 TA 的主页。
 /// </summary>
 public partial class UserCard : UserControl
@@ -15,9 +15,9 @@ public partial class UserCard : UserControl
     /// <summary>
     /// 本次左键手势是否从这一行上按下。
     ///
-    /// ★ 与 VideoCard._pressInside 同款(issue #50): 打开动作挂在 MouseLeftButtonUp 上,
-    ///   而 Up 是按抬起坐标重新命中测试的 —— 窗口最大化/列表重排后, 同一个屏幕坐标可能
-    ///   落到另一行上。没有配对 Down 的 Up 一律丢弃, 避免误打开别人的主页。
+    /// 与 VideoCard._pressInside 同款(issue #50): 打开动作挂在 MouseLeftButtonUp 上,
+    /// 而 Up 是按抬起坐标重新命中测试的 —— 窗口最大化/列表重排后, 同一个屏幕坐标可能
+    /// 落到另一行上。没有配对 Down 的 Up 一律丢弃, 避免误打开别人的主页。
     /// </summary>
     private bool _pressInside;
 

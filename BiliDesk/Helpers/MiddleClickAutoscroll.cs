@@ -9,25 +9,24 @@ using System.Windows.Threading;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// 全局「中键自动滚动」(浏览器同款手感): 在任何可滚动区域点按/按住鼠标中键, 出现方向锚点,
+/// 全局「中键自动滚动」(浏览器同款手感): 在任何可滚动区域点按/按住鼠标中键出现方向锚点,
 /// 鼠标偏离锚点越远滚得越快, 可同时管横向; 再点一次中键、按其他键、滚轮、失去捕获都退出。
 ///
-/// 挂载: App 启动时调一次 <see cref="Install"/>。注册的是 ScrollViewer 的**类处理器**,
-/// 对全应用所有 ScrollViewer 生效 —— 包括 ListBox/ItemsControl 模板里那些以及动态创建的,
-/// 不需要每个页面单独开开关。滚轮由 <see cref="WheelScroll"/> 全局接管, 两者互不影响。
+/// 挂载: App 启动时调一次 <see cref="Install"/>。注册的是 ScrollViewer 的类处理器,
+/// 对全应用所有 ScrollViewer 生效(包括 ListBox/ItemsControl 模板里以及动态创建的)。
+/// 滚轮由 <see cref="WheelScroll"/> 全局接管, 两者互不影响。
 ///
-/// 手感对齐 Chrome(踩过的坑):
-///   · 滚动必须挂在 CompositionTarget.Rendering 上按帧走、速度按真实 dt 计算 ——
-///     最早用 15ms 的 DispatcherTimer, 不与渲染同步, 而且每 tick 跳一段常数距离, 实测卡顿;
-///   · 速度 = 偏离死区的像素 × 系数, 帧间用小数偏移累计(ScrollViewer 偏移本身是 double,
-///     内容亚像素渲染), 不做取整 —— 取整就是"一格一格"的来源;
-///   · 光标保持可见、锚点圆标留在按下位置(不学浏览器把光标藏掉: 光标指哪儿一目了然,
-///     和圆标的距离好控速 —— 试过隐藏, 反馈"看不到光标在哪");
-///   · 箭头各画在各的方向位(上下左右) —— 初版把上下箭头画在了圆的左右两侧, 观感很怪。
+/// 手感对齐 Chrome 的要点:
+///   · 滚动必须挂在 CompositionTarget.Rendering 上按帧走、速度按真实 dt 计算;
+///     DispatcherTimer 不与渲染同步且每 tick 跳固定距离, 会卡顿;
+///   · 速度 = 偏离死区的像素 × 系数, 帧间用小数偏移累计(ScrollViewer 偏移是 double,
+///     内容亚像素渲染), 不能取整, 否则会"一格一格"地跳;
+///   · 光标保持可见、锚点圆标留在按下位置(藏掉光标就看不出与圆标的距离, 不好控速);
+///   · 箭头各画在对应方向位(上下左右)。
 ///
 /// 交互细节对齐 Chrome:
-///   · 按住拖动 → 松开即退出; 点一下(没怎么动)就松开 → 进入"锁定模式", 鼠标随便走, 再点一次中键退出;
-///   · 中键以外的键按下立即退出(不吞事件, 该给谁的给谁);
+///   · 按住拖动 → 松开即退出; 点一下(没怎么动)就松开 → 进入"锁定模式", 再点一次中键退出;
+///   · 中键以外的键按下立即退出(不吞事件);
 ///   · WebView2/播放器视频面是 HwndHost, 事件到不了 WPF, 天然不受影响。
 /// </summary>
 public static class MiddleClickAutoscroll
@@ -38,7 +37,7 @@ public static class MiddleClickAutoscroll
     private const double DeadZone = 10;
 
     /// <summary>速度系数: 偏离死区 1px = 每秒滚 8px。偏 100px → 800px/s, 偏 300px → 2400px/s。
-    /// ★ 这是全应用默认值, 嫌快嫌慢只动这里。</summary>
+    /// 这是全应用默认值, 调手感只动这里。</summary>
     private const double PixelsPerSecondPerPixel = 8;
 
     /// <summary>判定"按住拖动"vs"点一下"的位移阈值</summary>

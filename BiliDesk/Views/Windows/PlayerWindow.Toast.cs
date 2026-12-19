@@ -22,9 +22,8 @@ public partial class PlayerWindow : FluentWindow
         if (_closing) return;
         LocalToastText.Text = msg;
         LocalToastBorder.Visibility = Visibility.Visible;
-        // ★ 淡入前必须先摘掉上一次的动画 + 归位: 连发两条 Toast 时(投币成功又来一条提示),
-        //   上一次的淡出动画可能还挂着。不摘的话新淡入的起点读到的是"动画当前值"
-        //   (可能已经是 0), 于是这条 Toast 是从 0 淡到 0.95 —— **等于看不见**。
+        // 淡入前必须先摘掉上一次的动画并归位: 连发两条 Toast 时上一次的淡出动画可能还挂着,
+        // 不摘的话新淡入的起点会读到动画当前值(可能已是 0), 这条 Toast 便从 0 淡到 0.95, 等于看不见。
         LocalToastBorder.BeginAnimation(OpacityProperty, null);
         LocalToastBorder.Opacity = 0.95;
         LocalToastBorder.BeginAnimation(OpacityProperty,
@@ -39,8 +38,8 @@ public partial class PlayerWindow : FluentWindow
             { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop };
             a.Completed += (_, _) =>
             {
-                // ★ 淡出结束后把动画摘掉并归位: 不摘的话 Opacity 被动画钉在 0,
-                //   下一条 Toast 即使 Visible 也完全不显示(整块透明)。
+                // 淡出结束后摘掉动画并归位: 不摘的话 Opacity 被动画钉在 0,
+                // 下一条 Toast 即使 Visible 也完全透明。
                 LocalToastBorder.BeginAnimation(OpacityProperty, null);
                 LocalToastBorder.Opacity = 0.95;
                 LocalToastBorder.Visibility = Visibility.Collapsed;

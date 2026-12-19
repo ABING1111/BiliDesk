@@ -7,8 +7,7 @@ namespace BiliDesk.Tests;
 
 /// <summary>
 /// SponsorBlock 的纯函数部分(服务端数据的过滤规则)单测。
-/// 数据源在 2026-12-04 停服、2026-12-12 由社区接手后恢复, 这里把"哪些片段该跳"的规则钉死,
-/// 避免以后改类别表/过滤条件时把多 P 或负投票的脏数据放进来。
+/// 把"哪些片段该跳"的规则钉死, 避免以后改类别表/过滤条件时把多 P 或负投票的脏数据放进来。
 /// </summary>
 public class SponsorBlockServiceTests
 {

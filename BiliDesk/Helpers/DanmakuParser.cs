@@ -148,7 +148,7 @@ public readonly struct RawDanmaku
     public readonly uint Color;
 
     /// <summary>
-    /// 是不是**本机用户自己发的**弹幕(2026-12-12)。
+    /// 是否为本机用户自己发的弹幕。
     /// 只在上屏的瞬间用来决定"高亮描边 + 我 徽标", 不参与过滤与排序;
     /// 服务端返回的弹幕永远是 false。
     /// </summary>

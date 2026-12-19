@@ -3,16 +3,16 @@ using BiliDesk.Helpers;
 namespace BiliDesk.Models;
 
 /// <summary>
-/// 首次启动设置向导的**数据与语义**（14 页文案、选项、读写映射）。
+/// 首次启动设置向导的数据与语义（14 页文案、选项、读写映射）。
 ///
-/// ★ 这里刻意**不出现任何 UI 类型**：测试工程（net10.0-windows 但不 UseWPF）要能直接跑这些逻辑。
+/// 这里刻意不出现任何 UI 类型：测试工程（net10.0-windows 但不 UseWPF）要能直接跑这些逻辑。
 ///   预览图元（迷你窗口 / 色板 / 字号样本…）只用一个字符串 Id 指代，真正的可视化在
 ///   Views/Controls/OnboardingIllustrations 里按 Id 生成。
 ///
-/// ★ 选中态**不缓存**：每个选项的 IsSelected() 现读设置值。这样"从设置页重新打开向导"
-///   看到的就是用户当前的配置，而不是上次向导里点过什么。
+/// 选中态不缓存：每个选项的 IsSelected() 现读设置值。这样"从设置页重新打开向导"
+///   看到的就是当前配置，而不是上次向导里点过什么。
 ///
-/// ★ 写操作全部经过 <see cref="IOnboardingTarget"/>，而不是直接调 Svc.* —— 好处有两条：
+/// 写操作全部经过 <see cref="IOnboardingTarget"/>，而不是直接调 Svc.* —— 好处有两条：
 ///   ① 单测能传一个纯内存假实现，跑测试不会改真实配置、也不会落盘；
 ///   ② 真实实现集中在 Services/OnboardingTarget，与设置页共用同一批 Set* 方法。
 /// </summary>
@@ -25,12 +25,10 @@ public static class OnboardingCatalog
     public const string SeenMarker = "1";
 
     /// <summary>
-    /// 是否需要弹向导：**没看过就弹，看过就不再弹** —— 与版本号无关（2026-12-13 用户要求）。
+    /// 是否需要弹向导：没看过就弹，看过就不再弹 —— 与版本号无关。
     ///
-    /// ★ 早先比的是"看过的版本号 ≠ 当前版本"，于是同一份向导在不同版本上表现不一样
-    ///   （升一次弹一次），还逼得首屏文案分成"首次 / 焕新"两套。现在只记"看过没有"：
-    ///   向导对任何版本都是同一份，随时可以从 设置 → 关于 → 软件 → 设置向导 重新打开。
-    /// ★ 纯函数（不碰文件、不碰设置实例），单测直接钉住。
+    /// 只记"看过没有"：向导对任何版本都是同一份，随时可以从 设置 → 关于 → 软件 → 设置向导 重新打开。
+    /// 纯函数（不碰文件、不碰设置实例），单测直接钉住。
     /// </summary>
     public static bool IsDue(string? seen) => string.IsNullOrEmpty(seen);
 
@@ -70,10 +68,8 @@ public static class OnboardingCatalog
     // ------------------------------------------------------------ 1 欢迎
 
     /// <summary>
-    /// 第 1 页。★ **只有一套文案**（2026-12-13 用户要求）：新装与老用户看到完全一样的向导。
-    ///   早先按「首次 / 焕新」分两套，实际用起来两页观感太接近、反而像是文案没生效，
-    ///   索性统一 —— "欢迎使用"对谁都成立，还省掉一处要长期维护的岔路。
-    ///   是否**弹**向导仍由版本号决定（见 <see cref="IsDue"/>），与这一页的文案无关。
+    /// 第 1 页。只有一套文案：新装与老用户看到完全一样的向导。
+    ///   是否弹向导由 <see cref="IsDue"/> 决定，与这一页的文案无关。
     /// </summary>
     private static OnboardingPage Welcome() => new()
     {
@@ -120,9 +116,9 @@ public static class OnboardingCatalog
 
     /// <summary>
     /// 六个预设色 + 跟随系统。
-    /// ★ 默认色（B 站粉）落盘存**空串**而不是 "#FB7299"（仓库既定约定，见 SettingsViewModel.IsAccentDefault）——
+    /// 默认色（B 站粉）落盘存空串而不是 "#FB7299"（仓库既定约定，见 SettingsViewModel.IsAccentDefault）——
     ///   以后默认色调整时，从没主动选过的用户会跟着变。
-    /// ★ 这 6 个预设色**只存在于向导里**；设置页仍然只有"B 站粉 / 跟随系统 / 自定义调色盘"。
+    /// 这 6 个预设色只存在于向导里；设置页仍然只有"B 站粉 / 跟随系统 / 自定义调色盘"。
     ///   在向导里选了天蓝之后，设置页会显示成"自定义 + #00AEEC"，这是预期行为。
     /// </summary>
     private static OnboardingPage Accent(IOnboardingTarget t)
@@ -357,8 +353,8 @@ public static class OnboardingCatalog
 
     /// <summary>
     /// 弹幕页五组：显示 / 胶囊底衬 / 不透明度 / 字号 / 弹幕描边(重墨 · 描边 · 45°投影 · 关)。
-    /// ★ 每次 Apply 只改自己那一项，另外几项从目标现读 —— 否则"调字号"会顺手把底衬关掉。
-    /// ★ 真实实现里 UpdateDanmakuSettings 的必填位置参数（区域比例、智能屏蔽）也取当前值，
+    /// 每次 Apply 只改自己那一项，另外几项从目标现读 —— 否则"调字号"会顺手把底衬关掉。
+    /// 真实实现里 UpdateDanmakuSettings 的必填位置参数（区域比例、智能屏蔽）也取当前值，
     ///   不能传常量把用户在设置页调好的值覆盖掉。
     /// </summary>
     private static OnboardingPage Danmaku(IOnboardingTarget t) => new()
@@ -369,8 +365,7 @@ public static class OnboardingCatalog
         Body = "这一页的五项都会立刻生效，播放中的弹幕也跟着变。更多外观细调在设置里。",
         // 内容最多的一页（活预览 + 五组选项），用紧凑排版才塞得进 960×640（见 OnboardingPageRenderer）
         Compact = true,
-        // ★ 预览图元要**跟着这几项实时变**（用户 2026-12-13 报"点按钮上面的框一点反应都没有"）:
-        //   2026-12-14 新增第 5 段「文字效果」: 重墨/描边/45°投影/关 四档同样实时反映在预览里。
+        // 预览图元要跟着这几项实时变（含第 5 段「文字效果」: 重墨/描边/45°投影/关 四档）:
         //   把当前五个值编进 Id，渲染器按值画。选中态本来就是现读设置，点完会重建当前页，
         //   所以这里取到的就是刚点下去的最新值。
         PreviewId = "danmaku:" + (t.DanmakuEnabled ? "1" : "0")
@@ -483,9 +478,9 @@ public static class OnboardingCatalog
     // ------------------------------------------------------------ 12 相关视频
 
     /// <summary>
-    /// 打开视频时右侧是否列出相关推荐（2026-12-13 用户要求补的一页）。
-    /// ★ 真实默认是**开**（<c>ShowRelatedVideos = true</c>），与设计里的默认选中一致。
-    /// ★ 这个开关在设置页「播放」里有同一项，改完对**已经打开的播放器**立刻生效
+    /// 打开视频时右侧是否列出相关推荐。
+    /// 真实默认是开（<c>ShowRelatedVideos = true</c>）。
+    /// 这个开关在设置页「播放」里有同一项，改完对已经打开的播放器立刻生效
     ///   （SettingsStore.SetShowRelatedVideos 会广播 RelatedVideosChanged）。
     /// </summary>
     private static OnboardingPage Related(IOnboardingTarget t) => new()
@@ -538,7 +533,7 @@ public static class OnboardingCatalog
 
     /// <summary>
     /// 末页：单列居中，只有一个对勾 + 一句总结。
-    /// ★ 「完成」= 关闭窗口 = 完成（写"已看过当前版本"），**不跳转设置页** —— 需求里定死的一条。
+    /// 「完成」= 关闭窗口 = 完成（写"已看过当前版本"），不跳转设置页。
     /// </summary>
     private static OnboardingPage Done() => new()
     {
@@ -625,7 +620,7 @@ public enum OnboardingLayout
 
 /// <summary>
 /// 一个可选项。
-/// ★ Apply / IsSelected 都是委托：选中态现读真实设置（不缓存），写操作绑定到目标实现。
+/// Apply / IsSelected 都是委托：选中态现读真实设置（不缓存），写操作绑定到目标实现。
 /// </summary>
 public sealed class OnboardingOption
 {
@@ -653,7 +648,7 @@ public sealed class OnboardingOption
 /// <summary>
 /// 向导读写设置的抽象。
 ///
-/// ★ 为什么不让 OnboardingCatalog 直接调 Svc.Settings / Svc.Theme：
+/// 为什么不让 OnboardingCatalog 直接调 Svc.Settings / Svc.Theme：
 ///   ① 单测（BiliDesk.Tests）不引用 WPF，也不该落盘、不该改用户真实配置；
 ///   ② 17 个选项各自要读一个值写一个值，集中在这里比散落在 Build 里更好核对。
 ///   真实实现见 Services/OnboardingTarget.cs。

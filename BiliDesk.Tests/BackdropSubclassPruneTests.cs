@@ -6,15 +6,15 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 窗口子类化记录表**自愈清理**的契约(2026-12-05 新增)。
+/// 窗口子类化记录表自愈清理的契约。
 ///
-/// ★ 要钉住的问题: <c>VideoBackdropInterop.OriginalProcs</c> 的 key 是 libvlc 每次重建 vout
-///   时新建的 Static 窗口句柄, 而它原来**只写不删** —— 每开/关一次播放器、每次切清晰度/
-///   最大化/全屏重建 vout 就多一条永久记录。用户"连看几小时"时只增不减。
+/// 要钉住的问题: <c>VideoBackdropInterop.OriginalProcs</c> 的 key 是 libvlc 每次重建 vout
+/// 时新建的 Static 窗口句柄, 如果只写不删, 每开/关一次播放器、每次切清晰度/
+/// 最大化/全屏重建 vout 就多一条永久记录, 长时间播放只增不减。
 ///
-/// ★ 为什么测的是 <see cref="HwndPrune"/> 而不是真窗口: 单测宿主里造不出"已销毁的 HWND"
-///   (那要真的建/毁窗口), 而"该删哪些"这条规则才是会写错的地方 ——
-///   判活谓词在测试里换成可控的假实现即可。
+/// 为什么测的是 <see cref="HwndPrune"/> 而不是真窗口: 单测宿主里造不出"已销毁的 HWND"
+/// (那要真的建/毁窗口), 而"该删哪些"这条规则才是会写错的地方 ——
+/// 判活谓词在测试里换成可控的假实现即可。
 /// </summary>
 public class BackdropSubclassPruneTests
 {

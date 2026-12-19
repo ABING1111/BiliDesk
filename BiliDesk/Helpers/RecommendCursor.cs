@@ -5,23 +5,20 @@ using System.Linq;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// 首页推荐流(`wbi/index/top/feed/rcmd`)的**翻页游标**。
+/// 首页推荐流(`wbi/index/top/feed/rcmd`)的翻页游标。
 ///
-/// ★★ 为什么要有它(2026-11-08): 旧实现把 `fresh_idx / fresh_idx_1h / brush` 全写死成 1,
-///   等于每次请求都在说"我第一次打开首页"。官方网页端是靠这几个参数接力翻页的:
-///     · fresh_idx / fresh_idx_1h —— 当前翻页号, 从 1 开始, 每次成功请求后 +1;
-///     · brush —— "刷子", 刷新时 +1(翻页不动它), 用来区分"同一轮浏览"与"换了一批";
-///     · fetch_row —— 已经抓取到第几行(1 + 累计行数), 配合 y_num 让服务端知道读到哪了;
-///     · last_showlist —— 上一屏已经展示过的 `av_{aid}`, 服务端据此避开重复。
+/// 官方网页端靠这几个参数接力翻页:
+///   · fresh_idx / fresh_idx_1h —— 当前翻页号, 从 1 开始, 每次成功请求后 +1;
+///   · brush —— "刷子", 刷新时 +1(翻页不动它), 用来区分"同一轮浏览"与"换了一批";
+///   · fetch_row —— 已经抓取到第几行(1 + 累计行数), 配合 y_num 让服务端知道读到哪了;
+///   · last_showlist —— 上一屏已经展示过的 `av_{aid}`, 服务端据此避开重复。
 ///
-/// ★★★ 但**不要**把"内容重复"当成加游标的理由 —— 实测(探针 bd-probe-rcmd)服务端本身
-///   就在轮换推荐池: 用写死第 1 页的旧参数连打 20 次(560 条), 结果全部唯一、相邻页零重复。
-///   游标的真正价值是"让服务端知道读到哪了"(往深处推)与 last_showlist(主动避重),
-///   而不是"修一个重复 bug"—— 那个 bug 并不存在。
+/// 游标的价值是让服务端知道读到哪了(往深处推)与 last_showlist(主动避重),
+/// 而不是修"内容重复": 服务端本身在轮换推荐池, 写死第 1 页的参数也返回全部唯一的内容。
 ///
-/// ★ 本类是**纯逻辑**(不碰网络、不碰 UI), 翻页状态机全部可以单测:
-///   失败时**不要**调用 <see cref="OnLoaded"/>, 游标原地不动, 重试复用同一组参数 ——
-///   这是"失败一次就跳页, 跳过的内容永远补不回来"的防线。
+/// 本类是纯逻辑(不碰网络、不碰 UI), 翻页状态机全部可以单测:
+/// 失败时不要调用 <see cref="OnLoaded"/>, 游标原地不动, 重试复用同一组参数 ——
+/// 这是"失败一次就跳页, 跳过的内容永远补不回来"的防线。
 /// </summary>
 public sealed class RecommendCursor
 {
@@ -81,9 +78,9 @@ public sealed class RecommendCursor
     /// <summary>
     /// 只把翻页位置归 1, **不动刷子**。
     ///
-    /// ★ 用于"换了账号"这类场景(见 ApiClient.ResetRecommendCursor): 新账号要从第 1 页读起,
-    ///   但"换一批"这个动作由紧随其后的那次请求(reset: true)自己完成 ——
-    ///   两处都推进刷子的话, 一次登录切换会让刷子跳 2, 与服务端"刷新一次 +1"的语义对不上。
+    /// 用于"换了账号"这类场景(见 ApiClient.ResetRecommendCursor): 新账号要从第 1 页读起,
+    /// 但"换一批"这个动作由紧随其后的那次请求(reset: true)自己完成 ——
+    /// 两处都推进刷子的话, 一次登录切换会让刷子跳 2, 与服务端"刷新一次 +1"的语义对不上。
     /// </summary>
     public void Rewind()
     {
@@ -99,7 +96,7 @@ public sealed class RecommendCursor
     /// <param name="shownAids">本次真正拿到的视频 aid(用于 last_showlist 与行数累计)。</param>
     /// <param name="serverFreshIdx">
     /// 响应 `data.userfeature` 里回显的 fresh_idx(0 = 没给)。
-    /// ★ 以服务端回显为准: 它才是"服务端认为你读到第几页", 本地自增只是兜底。
+    /// 以服务端回显为准: 它才是"服务端认为你读到第几页", 本地自增只是兜底。
     /// </param>
     /// <param name="serverFreshIdx1h">同上, fresh_idx_1h。</param>
     public void OnLoaded(IReadOnlyList<long> shownAids, int serverFreshIdx = 0, int serverFreshIdx1h = 0)

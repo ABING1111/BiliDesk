@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace BiliDesk.Services;
 
 /// <summary>
-/// 频繁跳转的"重建止血"策略(2026-12-15, issue #171 第 3 条)。
+/// 频繁跳转的"重建止血"策略(issue #171 第 3 条)。
 ///
 /// 现象: 连续快进/快退 5 次以上后, 画面开始跳帧、声音像抽筋一样一顿一顿。
 /// B 站 1080P 是 DASH 双流(视频流 + input-slave 音轨)。libvlc 对这类 fMP4 的**原地**
@@ -17,9 +17,9 @@ namespace BiliDesk.Services;
 /// 只对 `_isReliableSeekSource == false`(挂了 input-slave 的 DASH / 听视频单流)启用:
 /// 单文件合流源原地 seek 实测稳定, 不必付重建的代价。
 ///
-/// ★ 与"合并连发 seek"的分工: PlayerWindow 在 pending 期间把新的目标压到 200ms 静默
-///   后再发一次, 挡的是"键盘连按 5 下"这种同一串输入的抖动; 本策略挡的是"隔几百毫秒
-///   点一下进度条, 五次都各自落地"的情形。两者都做才不会漏。
+/// 与"合并连发 seek"的分工: PlayerWindow 在 pending 期间把新的目标压到 200ms 静默
+/// 后再发一次, 挡的是"键盘连按 5 下"这种同一串输入的抖动; 本策略挡的是"隔几百毫秒
+/// 点一下进度条, 五次都各自落地"的情形。两者都做才不会漏。
 /// </summary>
 public sealed class SeekStabilityPolicy
 {

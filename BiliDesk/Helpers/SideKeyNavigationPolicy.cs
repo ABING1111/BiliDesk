@@ -5,12 +5,12 @@ using System.Linq;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// 「鼠标侧键翻页」用到的鼠标按键(2026-12-15 用户要求:
-/// 侧键返回上一页 / 前进下一页要能在设置里关闭或换成别的按键)。
+/// 「鼠标侧键翻页」用到的鼠标按键
+/// (侧键返回上一页 / 前进下一页要能在设置里关闭或换成别的按键)。
 ///
-/// ★ 为什么不用 WPF 的 <see cref="System.Windows.Input.MouseButton"/>:
-///   与 <see cref="ShortcutGesture"/> 同一个理由 —— 本策略要能在 BiliDesk.Tests 里脱离 WPF
-///   直接穷举边界。MouseButton → 本枚举的换算只发生在 MainWindow(UI 边界)一处。
+/// 为什么不用 WPF 的 <see cref="System.Windows.Input.MouseButton"/>:
+/// 与 <see cref="ShortcutGesture"/> 同一个理由 —— 本策略要能在 BiliDesk.Tests 里脱离 WPF
+/// 直接穷举边界。MouseButton → 本枚举的换算只发生在 MainWindow(UI 边界)一处。
 /// </summary>
 public enum SideKeyButton
 {

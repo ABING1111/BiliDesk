@@ -6,8 +6,8 @@
         调色盘(设置页「外观 → 主题色」)。
 
         结构 = 左边一块「饱和度 × 明度」方块 + 右边一条色相竖条, 也就是 PhotoShop / 画图 那套
-        标准 HSV 取色器的样子。选这种而不是色轮 / 一排预设色, 是因为它能在**同一块区域**里
-        覆盖全部 1600 万色: 预设只能给几种, 用户想要个自己的颜色就没辙了。
+        标准 HSV 取色器的样子。选这种而不是色轮 / 一排预设色, 是因为它能在同一块区域里
+        覆盖全部 1600 万色: 预设只能给几种, 无法自选任意颜色。
 
         为什么不用 WriteableBitmap 画渐变:
           左边那块其实只要三层叠出来 —— 纯色相底 + 横向白→透明(饱和度) + 纵向透明→黑(明度),
@@ -16,7 +16,7 @@
     -->
     <Grid x:Name="Root" Background="Transparent">
         <!--
-            置灰。★ 必须自己画: WPF 的 IsEnabled=False 只是**挡掉输入**, 不会让自绘内容变灰 ——
+            置灰。必须自己画: WPF 的 IsEnabled=False 只是挡掉输入, 不会让自绘内容变灰 ——
             这个控件里全是 Rectangle/Border, 不处理的话"跟随系统"时调色盘看着完全正常、
             点上去却毫无反应, 比直接变灰更让人困惑。
             用 DataTrigger 而不是 Trigger: UserControl 的 IsEnabled 不在这层 Grid 上,
@@ -43,13 +43,13 @@
         <!-- ============ 饱和度 × 明度 方块 ============ -->
         <Border Grid.Column="0" CornerRadius="8" BorderThickness="1"
                 BorderBrush="{DynamicResource InputBorderBrush}">
-            <!-- Background=Transparent 是**必须**的: Grid 默认没有背景画刷, 那样整块区域
+            <!-- Background=Transparent 是必须的: Grid 默认没有背景画刷, 那样整块区域
                  不参与命中测试, 点在色块上不会有反应(只有叠在上面的 Rectangle 算数,
                  边缘和圆角处就会漏)。 -->
             <Grid x:Name="SvHost" Background="Transparent" Cursor="Cross"
                   MouseLeftButtonDown="OnSvDown" MouseMove="OnSvMove" MouseLeftButtonUp="OnSvUp"
                   LostMouseCapture="OnHostLostCapture">
-                <!-- 三层渐变叠出 HSV 色板。★ 只有这一层裁剪(ClipToBounds + 圆角),
+                <!-- 三层渐变叠出 HSV 色板。只有这一层裁剪(ClipToBounds + 圆角),
                      取色点在外面那层 —— 点拖到边缘最多只能到边界上, 夹在裁剪层里会被切掉一半,
                      而"纯白 / 纯黑"这两个角恰恰是最常用的位置(见下面 marker 的说明)。 -->
                 <Border CornerRadius="7" ClipToBounds="True">

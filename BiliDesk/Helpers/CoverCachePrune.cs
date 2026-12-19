@@ -5,26 +5,25 @@ using System.IO;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// 封面图磁盘缓存(imgcache)的**自动清理策略** —— 纯逻辑、不依赖 WPF, 单测直接调。
+/// 封面图磁盘缓存(imgcache)的自动清理策略 —— 纯逻辑、不依赖 WPF, 单测直接调。
 ///
-/// ★ 为什么单独拆一个类, 而不是写进 <see cref="CoverLoader"/>:
-///   ① <see cref="CoverLoader"/> 里全是 BitmapImage / UI 类型, 测试工程约定"只测纯逻辑类";
-///   ② 清理规则(天数/个数/体积)要和设置页的说明文字**共用同一份常量**,
-///      散在两个文件里迟早会出现"界面写 30 天、代码删 14 天"。
+/// 为什么单独拆一个类, 而不是写进 <see cref="CoverLoader"/>:
+/// ① <see cref="CoverLoader"/> 里全是 BitmapImage / UI 类型, 测试工程约定"只测纯逻辑类";
+/// ② 清理规则(天数/个数/体积)要和设置页的说明文字共用同一份常量,
+/// 散在两个文件里迟早会出现"界面写 30 天、代码删 14 天"。
 ///
-/// 规则(用户 2026-11-14 选定):
+/// 规则:
 ///   · 超过 <see cref="MaxAge"/> 没写入过的 → 删;
-///   · 再按**最久没写入**优先删, 直到 ≤ <see cref="MaxFiles"/> 个 且 ≤ <see cref="MaxTotalBytes"/>;
+///   · 再按最久没写入优先删, 直到 ≤ <see cref="MaxFiles"/> 个 且 ≤ <see cref="MaxTotalBytes"/>;
 ///   · 一次清理删到 80% 水位, 避免"每下载一张就触发一次清理"的抖动;
 ///   · <see cref="FreshGuard"/> 内刚写入的文件一律不删 —— 它们可能正在被解码。
 ///
-/// ★ 为什么用 LastWriteTimeUtc 而不是 LastAccessTimeUtc:
-///   Windows 默认关闭 NTFS 的"最后访问时间"更新, 读一次文件根本不会刷新访问时间,
-///   拿它当 LRU 等于永远按"下载时间"排序。既然如此就明确用写入时间, 行为可预期。
-///   代价是"很久以前缓存、最近又常看"的图可能被重下一遍 —— 一张 284KB, 可以接受。
+/// 为什么用 LastWriteTimeUtc 而不是 LastAccessTimeUtc:
+/// Windows 默认关闭 NTFS 的"最后访问时间"更新, 拿它当 LRU 等于永远按下载时间排序。
+/// 代价是"很久以前缓存、最近又常看"的图可能被重下一遍(一张约 284KB, 可接受)。
 ///
-/// ★ 并发安全性: 删除失败(文件正被解码占用, Windows 不允许删)一律跳过,
-///   返回的"释放字节数"只统计**真的删掉了**的部分。调用方不需要加锁。
+/// 并发安全性: 删除失败(文件正被解码占用, Windows 不允许删)一律跳过,
+/// 返回的"释放字节数"只统计真的删掉了的部分。调用方不需要加锁。
 /// </summary>
 public static class CoverCachePrune
 {
@@ -55,7 +54,7 @@ public static class CoverCachePrune
     private const int TargetPercent = 80;
 
     /// <summary>
-    /// 清一个目录。返回**实际释放**的字节数; 目录不存在/无权限时返回 0, 不抛异常。
+    /// 清一个目录。返回实际释放的字节数; 目录不存在/无权限时返回 0, 不抛异常。
     /// </summary>
     /// <param name="dir">缓存目录(通常是 <c>AppPaths.CacheDir</c>)</param>
     /// <param name="nowUtc">当前 UTC 时间(传入而不是内部取, 单测才能构造"60 天前")</param>
@@ -106,8 +105,8 @@ public static class CoverCachePrune
                 totalBytes += len;
 
                 var age = nowUtc - writeUtc;
-                // ★ 新文件一律留下: 哪怕总量已经超了, 也不能删"可能正在解码"的那张。
-                //   刚写入的文件最多只占一小时内的下载量, 不会把缓存永久顶在上限之上。
+                // 新文件一律留下: 哪怕总量已经超了, 也不能删"可能正在解码"的那张。
+                // 刚写入的文件最多只占一小时内的下载量, 不会把缓存永久顶在上限之上。
                 if (age < freshGuard)
                 {
                     freshCount++;
@@ -116,7 +115,7 @@ public static class CoverCachePrune
 
                 // 0 字节 = 上次写盘被中断留下的残渣; 过期文件同样直接删。
                 // 这两种都不进候选, 所以不受 80% 水位影响 —— 该删就删。
-                // ★ 只有**真的删掉**才从总量里扣: 被占用的文件还在目录里, 不能当它不存在。
+                // 只有真的删掉才从总量里扣: 被占用的文件还在目录里, 不能当它不存在。
                 if (len <= 0 || age > maxAge)
                 {
                     if (TryDelete(f.FullName))
@@ -139,8 +138,8 @@ public static class CoverCachePrune
 
         if (totalCount <= maxFiles && totalBytes <= maxBytes) return freed;
 
-        // ★ 目标水位按"上限的 80%"算, 但不低于 freshCount:
-        //   新文件不能删, 若目标比它们还少, 循环会白跑一遍(最终也删不到目标)。
+        // 目标水位按"上限的 80%"算, 但不低于 freshCount:
+        // 新文件不能删, 若目标比它们还少, 循环会白跑一遍(最终也删不到目标)。
         var targetCount = Math.Max(maxFiles * TargetPercent / 100, freshCount);
         var targetBytes = maxBytes * TargetPercent / 100;
 

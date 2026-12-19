@@ -5,7 +5,7 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 屏蔽关键词的纯逻辑(2026-11-20, issue #98)。
+/// 屏蔽关键词的纯逻辑(issue #98)。
 /// 覆盖: 分隔符拆分、忽略大小写去重、超长截断、总数封顶、单条删除与持久化拼接。
 /// </summary>
 public class FilterKeywordsTests

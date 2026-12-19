@@ -11,14 +11,14 @@ namespace BiliDesk.Views.Controls;
 /// <summary>
 /// 把 <see cref="OnboardingPage"/> 渲染成一棵可视树。
 ///
-/// ★ 为什么这里用代码搭而不是 XAML：四种选项形态（卡片 / 色板 / 竖排行 / 胶囊）× 13 页是
-///   数据驱动的组合，写成 XAML 要靠一堆 DataTemplate + 模板选择器才能表达同一件事；
-///   而这些图元的尺寸、间距在这套设计里是**固定值**（960×640 的画布），代码里一屏能看完。
-///   窗口骨架（进度条 / 主体 / 底部按钮）仍然是 XAML，见 Views/Windows/OnboardingWindow.xaml。
+/// 为什么这里用代码搭而不是 XAML：四种选项形态（卡片 / 色板 / 竖排行 / 胶囊）× 13 页是
+/// 数据驱动的组合，写成 XAML 要靠一堆 DataTemplate + 模板选择器才能表达同一件事；
+/// 而这些图元的尺寸、间距在这套设计里是固定值（960×640 的画布），代码里一屏能看完。
+/// 窗口骨架（进度条 / 主体 / 底部按钮）仍然是 XAML，见 Views/Windows/OnboardingWindow.xaml。
 ///
-/// ★ 字号在这里是**固定值**、不走 UiTextScale 令牌：向导的版式按 960×640 设计，
-///   左边文案栏固定 340px；跟着用户的 130% 字号一起放大会让标题折成两行、把预览图挤出可视区。
-///   预览图元本身（字号/缩放/列数三页）更是"设计死的尺寸"，所以整个窗口统一用固定字号。
+/// 字号在这里是固定值、不走 UiTextScale 令牌：向导的版式按 960×640 设计，
+/// 左边文案栏固定 340px；跟着 130% 字号一起放大会让标题折成两行、把预览图挤出可视区。
+/// 预览图元本身（字号/缩放/列数三页）更是设计死的尺寸，所以整个窗口统一用固定字号。
 /// </summary>
 internal static class OnboardingPageRenderer
 {
@@ -63,7 +63,7 @@ internal static class OnboardingPageRenderer
 
     /// <summary>
     /// 欢迎页：左文案 / 右示意图。
-    /// ★ 不做成单列：640 高的窗口里放不下"品牌行 + 大标题 + 三行要点 + 一张 270 高的示意图"。
+    /// 不做成单列：640 高的窗口里放不下"品牌行 + 大标题 + 三行要点 + 一张 270 高的示意图"。
     /// </summary>
     private static FrameworkElement BuildWelcome(OnboardingPage page)
     {
@@ -129,7 +129,7 @@ internal static class OnboardingPageRenderer
             Height = 44,
             CornerRadius = new CornerRadius(12),
             VerticalAlignment = VerticalAlignment.Center,
-            // ★ 资源 URI 必须带程序集名，否则探针/宿主会按入口程序集解析（与设置页关于卡一致）
+            // 资源 URI 必须带程序集名，否则宿主会按入口程序集解析（与设置页关于卡一致）
             Background = new ImageBrush(new System.Windows.Media.Imaging.BitmapImage(
                 new Uri("pack://application:,,,/BiliDesk;component/Assets/app.png")))
             {
@@ -314,9 +314,9 @@ internal static class OnboardingPageRenderer
 
     /// <summary>
     /// 多选项页的竖排行：每行 [预览] [标签] [选中圈]。
-    /// ★ 为什么不用卡片网格：5 列时每张只有 ~90 宽，预览图元被挤成一条，
-    ///   用户看不出"80 和 150 差在哪"。行式布局把宽度留给预览，差异才看得见。
-    /// ★ 预览容器固定 120×62、**不能包 Viewbox**：Viewbox 会把每一档等比缩回同一尺寸。
+    /// 为什么不用卡片网格：5 列时每张只有 ~90 宽，预览图元被挤成一条，
+    /// 看不出"80 和 150 差在哪"。行式布局把宽度留给预览，差异才看得见。
+    /// 预览容器固定 120×62、不能包 Viewbox：Viewbox 会把每一档等比缩回同一尺寸。
     /// </summary>
     private static FrameworkElement BuildRows(OnboardingGroup group, Action<OnboardingOption> onSelect)
     {

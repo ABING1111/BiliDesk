@@ -29,30 +29,28 @@ public class WebView2Service
         await EnsureVideoCleanerInjectedAsync(webView);
     }
 
-    // ------------------------------------------------------------ 临时隐藏 WebView2(2026-11-07 P4)
+    // ------------------------------------------------------------ 临时隐藏 WebView2
 
     /// <summary>
     /// 建/用临时隐藏 WebView2 的串行闸门。
     ///
-    /// ★ 为什么必须串行: 这些用途(补齐风控 Cookie / 清 Cookie / 同步登录 Cookie)都可能
-    ///   在启动、退出登录、扫码登录三条路上**几乎同时**触发, 而每建一个控件就是一个
-    ///   Chromium 进程组(几十 MB)。并发进来不但白占内存, 还容易出现
-    ///   "刚建好就被另一条路 Dispose 掉"的竞态。
+    /// 为什么必须串行: 这些用途(补齐风控 Cookie / 清 Cookie / 同步登录 Cookie)都可能
+    /// 在启动、退出登录、扫码登录三条路上几乎同时触发, 而每建一个控件就是一个
+    /// Chromium 进程组(几十 MB)。并发进来不但白占内存, 还容易出现
+    /// "刚建好就被另一条路 Dispose 掉"的竞态。
     /// </summary>
     private readonly System.Threading.SemaphoreSlim _hiddenGate = new(1, 1);
 
     /// <summary>
-    /// 建一个**离屏**的 WebView2, 用完由调用方 <see cref="ReleaseHidden"/> 释放。
+    /// 建一个离屏的 WebView2, 用完由调用方 <see cref="ReleaseHidden"/> 释放。
     ///
-    /// ★★ 为什么不再像以前那样在主窗口里常驻一个 1×1 的 WebView2(2026-11-07 P4):
-    ///   它只在三个低频时刻被用到(启动补风控 Cookie、退出登录清 Cookie、扫码登录同步 Cookie),
-    ///   但一旦初始化过, 背后那组 Chromium 进程就会**整个进程生命周期**挂在那里 ——
-    ///   登录用户即便一次都不打开内嵌网页, 也要常年付这 80~150MB。
-    ///   改成"按需建、用完 Dispose", 只在真正需要的那几秒里付出这个代价。
+    /// 为什么按需建、用完 Dispose, 而不是常驻一个 1×1 的 WebView2:
+    /// 它只在三个低频时刻被用到(启动补风控 Cookie、退出登录清 Cookie、扫码登录同步 Cookie),
+    /// 但一旦初始化过, 背后那组 Chromium 进程会整个进程生命周期挂在那里(80~150MB)。
     ///
-    /// ★ 为什么要一个离屏宿主窗口, 而不是直接 new 一个控件: WebView2 的控制器初始化要求
-    ///   控件已挂进一棵**已显示的**可视树(否则 EnsureCoreWebView2Async 会一直不返回)。
-    ///   宿主窗口挪到屏幕外(-32000)、不进任务栏、不抢焦点, 用户完全看不到。
+    /// 为什么要一个离屏宿主窗口, 而不是直接 new 一个控件: WebView2 的控制器初始化要求
+    /// 控件已挂进一棵已显示的可视树(否则 EnsureCoreWebView2Async 会一直不返回)。
+    /// 宿主窗口挪到屏幕外(-32000)、不进任务栏、不抢焦点, 用户完全看不到。
     /// </summary>
     public async Task<WebView2> CreateHiddenAsync()
     {
@@ -92,17 +90,17 @@ public class WebView2Service
     /// <summary>
     /// 释放 <see cref="CreateHiddenAsync"/> 建出来的控件: 卸掉宿主窗口 + Dispose 控件。
     ///
-    /// ★ 顺序: 先摘 Content 再关窗 —— 直接 Close 一个还装着 WebView2 的窗口,
-    ///   控件会在窗口销毁过程中被 WPF 反向拆解, 偶发 `InvalidOperationException`
-    ///   ("元素已是另一个父级的子级")。显式摘掉最稳。
-    /// ★ Dispose 之后 Chromium 进程组要一两秒才真正退出, 这是运行时自己的回收节奏,
-    ///   不需要(也不能)在这里等。
+    /// 顺序: 先摘 Content 再关窗 —— 直接 Close 一个还装着 WebView2 的窗口,
+    /// 控件会在窗口销毁过程中被 WPF 反向拆解, 偶发 `InvalidOperationException`
+    /// ("元素已是另一个父级的子级")。显式摘掉最稳。
+    /// Dispose 之后 Chromium 进程组要一两秒才真正退出, 这是运行时自己的回收节奏,
+    /// 不需要(也不能)在这里等。
     /// </summary>
     public void ReleaseHidden(WebView2? wv)
     {
         if (wv == null) return;
-        // ★ 幂等: 同一控件被释放两次的话, 信号量会被多释放一次, 闸门就形同虚设了。
-        //   用 Tag 打标记最轻(不需要额外的表)。
+        // 幂等: 同一控件被释放两次的话, 信号量会被多释放一次, 闸门就形同虚设了。
+        // 用 Tag 打标记最轻(不需要额外的表)。
         if (wv.Tag is string s && s == "bd-hidden-released") return;
         try { wv.Tag = "bd-hidden-released"; } catch { /* 忽略 */ }
 
@@ -145,11 +143,10 @@ public class WebView2Service
     /// 每次新文档创建时执行, 并通过 MutationObserver 持续清理动态加载内容</summary>
     private async Task EnsureVideoCleanerInjectedAsync(WebView2 webView)
     {
-        // ★ 2026-11-07: 原来的 HashSet<int>(按 GetHashCode 记"这个控件注入过了")已删除 ——
-        //   临时控件会反复创建/销毁, 而 GetHashCode 会被复用 ⇒ 新控件可能被判成"已注入",
-        //   于是视频页的清理脚本一次都不执行。现在每次 InitAsync 都注入一次:
-        //   AddScriptToExecuteOnDocumentCreatedAsync 本身幂等(重复注册只是多跑一遍),
-        //   而 InitAsync 只在控件初始化时调一次, 开销可以忽略。
+        // 不能用 HashSet<int>(按 GetHashCode 记"这个控件注入过了"): 临时控件会反复创建/销毁,
+        // 而 GetHashCode 会被复用 ⇒ 新控件可能被判成"已注入", 视频页的清理脚本一次都不执行。
+        // 每次 InitAsync 都注入一次: AddScriptToExecuteOnDocumentCreatedAsync 本身幂等
+        // (重复注册只是多跑一遍), 而 InitAsync 只在控件初始化时调一次, 开销可以忽略。
         try
         {
             await webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(VideoPageCleanerScript);
@@ -443,19 +440,15 @@ public class WebView2Service
     /// <summary>
     /// 把扫码登录拿到的凭据写进浏览器 Profile(隐藏控件需先显示再初始化)。
     ///
-    /// ★ 为什么必须补这一步: 扫码走的是 passport 接口, Cookie 只落在 session.json 里,
-    ///   **不经过浏览器** —— 而内嵌网页(BrowserWindow 打开的视频页/活动页)读的是 Profile 里的 Cookie。
-    ///   不写这一份, 就会出现"接口已登录、内嵌网页还是未登录"的割裂;
-    ///   退出登录那边的 ClearProfileCookiesAsync 也说明这份 Profile 本来就是登录态的一部分。
+    /// 为什么必须补这一步: 扫码走的是 passport 接口, Cookie 只落在 session.json 里,
+    /// 不经过浏览器 —— 而内嵌网页(BrowserWindow 打开的视频页/活动页)读的是 Profile 里的 Cookie。
+    /// 不写这一份, 就会出现"接口已登录、内嵌网页还是未登录"的割裂;
+    /// 退出登录那边的 ClearProfileCookiesAsync 也说明这份 Profile 本来就是登录态的一部分。
     ///
-    /// ★★ 2026-10-12 补: 除登录凭据外, **设备指纹(buvid3/buvid4)也必须一起写进 Profile**。
-    ///   用户对照实验(旧版 WebView2 登录无风控 / 新版扫码登录有风控)定位到根因就在这:
-    ///      · 旧版走官方登录页, 浏览器**自己**访问 bilibili.com 时生成了 buvid3/buvid4
-    ///        并写进 Profile ⇒ 浏览器与接口用的是**同一台设备**;
-    ///      · 新版扫码走 passport 接口, 我们只在 session.json 里存了指纹, Profile 里没有
-    ///        ⇒ 浏览器侧是"另一台设备"。
-    ///   实测(探针 bd-probe-cookieschema 只读 Cookie 库): 扫码登录后 Profile 里只有 8 个
-    ///   bilibili Cookie(SESSDATA/bili_jct/DedeUserID/…), **buvid3/buvid4/b_nut/buvid_fp 一个都没有**。
+    /// 除登录凭据外, 设备指纹(buvid3/buvid4)也必须一起写进 Profile:
+    /// 扫码登录后 Profile 里只有 SESSDATA/bili_jct/DedeUserID 等登录 Cookie,
+    /// buvid3/buvid4/b_nut/buvid_fp 一个都没有 —— 浏览器侧会被当成"另一台设备"而触发风控。
+    /// 走官方登录页时浏览器自己访问 bilibili.com 会生成这些指纹, 与接口是同一台设备。
     /// </summary>
     public async Task SyncSessionCookiesAsync(WebView2 webView, IReadOnlyDictionary<string, string> cookies)
     {
@@ -475,7 +468,7 @@ public class WebView2Service
                 manager.AddOrUpdateCookie(cookie);
             }
 
-            // 设备指纹: 与登录凭据同源写入(见方法注释里那段根因说明)。
+            // 设备指纹: 与登录凭据同源写入(见方法注释里的说明)。
             // 不覆盖 Profile 里已有的 —— 浏览器自己生成的那份比 SPI 领的更"被服务端认过"。
             var sess = SessionManager.Instance.Current;
             foreach (var (name, value) in new (string, string?)[]

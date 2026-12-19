@@ -11,20 +11,17 @@ namespace BiliDesk.Views;
 /// 通用 WebView2 浏览窗口: 用户主动触发的回退入口(网页搜索、正文里的链接等)。
 /// 内部跳转不再自动拦截, 由用户主动关闭此窗口回主界面。
 ///
-/// ★ 2026-11-16 按用户要求改了两处(截图: 内置浏览器里上下两条一模一样的网址):
-///   ① **删掉自绘的 44px 网址栏**, 地址只留给系统标题栏显示 —— 标题跟当前页面实时更新
-///      (见 <see cref="OnSourceChanged"/>), 网页区也多出 44px。别再把它加回来。
-///   ② 新增"跳转本地(系统默认)浏览器": WebView2 是 HwndHost, WPF 元素叠在网页上会被空域压掉,
-///      所以按钮**注入在网页 DOM 里**(右下角悬浮胶囊, 见 <see cref="OpenExternalScript"/>),
-///      点击经 WebMessageReceived 回到 <see cref="OnWebMessage"/> 再交给系统浏览器。
+/// 没有自绘网址栏: 地址只留给系统标题栏显示, 标题跟当前页面实时更新
+/// (见 <see cref="OnSourceChanged"/>), 网页区也多出 44px。
+/// "在系统默认浏览器中打开": WebView2 是 HwndHost, WPF 元素叠在网页上会被空域压掉,
+/// 所以按钮注入在网页 DOM 里(右下角悬浮胶囊, 见 <see cref="OpenExternalScript"/>),
+/// 点击经 WebMessageReceived 回到 <see cref="OnWebMessage"/> 再交给系统浏览器。
 ///
-/// ★★ 2026-11-14 修"网页没加载出来时, 点窗口任意位置或关闭窗口会不断开新内置浏览器窗口":
-///   根因不在本窗口, 而在**来源控件留下了全局鼠标捕获**(Hyperlink 在只读 RichTextBox 里
-///   捕获鼠标后 Up 被文本框截走, 捕获永不释放) —— 那种情况下 Win32 会把之后**所有**点击
-///   重定向回那个链接, 于是点哪儿都再开一个窗口。主修复见 RichTextBuilder.CreateLink /
-///   ReleaseCaptureLater, LinkLauncher 里另有一道同地址去重。
-///   本窗口这侧再加一道防线: 打开/关闭时清掉**残留的全局鼠标捕获**,
-///   保证"即使别处又漏了捕获"也不会表现成连环弹窗。
+/// 网页没加载出来时点窗口任意位置或关闭窗口会不断开新内置浏览器窗口:
+/// 根因是来源控件留下了全局鼠标捕获(Hyperlink 在只读 RichTextBox 里捕获鼠标后 Up 被文本框截走,
+/// 捕获永不释放), Win32 会把之后所有点击重定向回那个链接。主修复见 RichTextBuilder.CreateLink /
+/// ReleaseCaptureLater, LinkLauncher 里另有同地址去重。本窗口这侧再加一道防线:
+/// 打开/关闭时清掉残留的全局鼠标捕获, 即使别处又漏了捕获也不会表现成连环弹窗。
 /// </summary>
 public partial class BrowserWindow : FluentWindow
 {
@@ -56,8 +53,8 @@ public partial class BrowserWindow : FluentWindow
         Title = title;
         Loaded += OnLoaded;
         Closed += OnClosed;
-        // ★ 新窗口一出现就把残留捕获收掉: 此刻还持有捕获的控件一定来自"打开这个窗口的那次点击",
-        //   它不该继续把后续点击往自己身上吸(见类注释)。
+        // 新窗口一出现就把残留捕获收掉: 此刻还持有捕获的控件一定来自"打开这个窗口的那次点击",
+        // 它不该继续把后续点击往自己身上吸(见类注释)。
         ReleaseStrayCapture();
     }
 
@@ -69,7 +66,7 @@ public partial class BrowserWindow : FluentWindow
             var core = Wv.CoreWebView2;
             core.SourceChanged += OnSourceChanged;
             core.WebMessageReceived += OnWebMessage;
-            // ★ 只在本窗口注入悬浮胶囊(不放 WebView2Service.InitAsync): 登录窗/离屏控件不该出现这个按钮。
+            // 只在本窗口注入悬浮胶囊(不放 WebView2Service.InitAsync): 登录窗/离屏控件不该出现这个按钮。
             await core.AddScriptToExecuteOnDocumentCreatedAsync(BuildOpenExternalScript());
             core.Navigate(_initialUrl);
         }
@@ -85,9 +82,8 @@ public partial class BrowserWindow : FluentWindow
     /// <summary>
     /// 标题跟当前页面地址走。
     ///
-    /// ★ 为什么需要它: 自绘网址栏已经删掉, 系统标题栏成了**唯一**显示地址的地方 ——
-    ///   若仍沿用构造时那个初始地址, 用户点进第二层页面后标题就一直停在旧地址上。
-    /// ★ 不用 e.IsNewDocument 过滤: 单页应用(hash 路由)的地址变化也要反映出来。
+    /// 系统标题栏是唯一显示地址的地方, 若沿用构造时的初始地址, 点进第二层页面后标题就一直停在旧地址上。
+    /// 不用 e.IsNewDocument 过滤: 单页应用(hash 路由)的地址变化也要反映出来。
     /// </summary>
     private void OnSourceChanged(object? sender, CoreWebView2SourceChangedEventArgs e)
     {
@@ -109,9 +105,8 @@ public partial class BrowserWindow : FluentWindow
     /// <summary>
     /// 网页内胶囊按钮被点击(脚本里 window.chrome.webview.postMessage)。
     ///
-    /// ★★ 安全: **不信任消息里的地址** —— 页面自己也 postMessage, 伪造一个地址就能让
-    ///   系统浏览器打开任意站点。这里只用 WebView2 的**顶层文档地址**, 且再过一遍
-    ///   <see cref="LinkLauncher.IsWebUrl"/>(只放行 http/https)。
+    /// 安全: 不信任消息里的地址 —— 页面自己也 postMessage, 伪造一个地址就能让系统浏览器打开任意站点。
+    /// 这里只用 WebView2 的顶层文档地址, 且再过一遍 <see cref="LinkLauncher.IsWebUrl"/>(只放行 http/https)。
     /// </summary>
     private void OnWebMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
@@ -140,15 +135,14 @@ public partial class BrowserWindow : FluentWindow
     /// <summary>
     /// 注入到每个新文档的悬浮胶囊: 右下角小按钮「在浏览器中打开」。
     ///
-    /// ★ 为什么放在网页里而不是 XAML: WebView2 是 HwndHost, WPF 元素叠在它上面会被空域压掉
-    ///   (与播放器的 LibVLC 同一类问题)。注入 DOM 是唯一"不占布局且任何页面都可见"的做法。
-    /// ★ 兼容页面自己的样式: 全部走行内样式 + 超高 z-index, 不依赖页面 CSS;
-    ///   插在 body 的直接子节点上, 页面整块重绘把它摘掉后由 2s 轮询补回来(开销可忽略)。
-    /// ★ 只在 http/https 页面出现(不会在 about:blank / 错误页上挂一个点不动的按钮)。
-    /// ★★ 2026-11-16 用户反馈"暗色背景下这个提示不够明显": 原来是半透明深灰底(在深色网页上就是
-    ///   一块更黑的黑), 现在改成**跟随主题强调色的实底 + 自动对比的文字色 + 一圈浅色描边**。
-    ///   值不写死 —— 由 <see cref="BuildOpenExternalScript"/> 从 AccentBrush / TextOnAccentBrush 注入,
-    ///   用户自定义主题色时按钮也跟着变。默认不透明度提到 .92(悬停 1), 不再"隐形"。
+    /// 放在网页里而不是 XAML: WebView2 是 HwndHost, WPF 元素叠在它上面会被空域压掉
+    /// (与播放器的 LibVLC 同一类问题)。注入 DOM 是唯一"不占布局且任何页面都可见"的做法。
+    /// 兼容页面自己的样式: 全部走行内样式 + 超高 z-index, 不依赖页面 CSS;
+    /// 插在 body 的直接子节点上, 页面整块重绘把它摘掉后由 2s 轮询补回来(开销可忽略)。
+    /// 只在 http/https 页面出现(不会在 about:blank / 错误页上挂一个点不动的按钮)。
+    /// 暗色背景下也要醒目: 跟随主题强调色的实底 + 自动对比的文字色 + 一圈浅色描边,
+    /// 值由 <see cref="BuildOpenExternalScript"/> 从 AccentBrush / TextOnAccentBrush 注入,
+    /// 用户自定义主题色时按钮也跟着变。默认不透明度 .92(悬停 1)。
     /// </summary>
     private const string OpenExternalScriptTemplate = """
 (function () {
@@ -199,9 +193,9 @@ public partial class BrowserWindow : FluentWindow
 """;
 
     /// <summary>
-    /// 把模板里的两个占位符换成**当前主题**的强调色 / 强调色上的文字色。
-    /// ★ 取不到资源时回落到 B 站粉 + 白字(与 Themes/Accent.xaml 的兜底一致),
-    ///   绝不能让"资源还没加载"变成按钮没颜色。
+    /// 把模板里的两个占位符换成当前主题的强调色 / 强调色上的文字色。
+    /// 取不到资源时回落到 B 站粉 + 白字(与 Themes/Accent.xaml 的兜底一致),
+    /// 不能让"资源还没加载"变成按钮没颜色。
     /// </summary>
     private string BuildOpenExternalScript()
     {
@@ -222,9 +216,9 @@ public partial class BrowserWindow : FluentWindow
     /// <summary>
     /// 清掉全局鼠标捕获(只清"不是本窗口控件"的那种)。
     ///
-    /// ★ 为什么放在这里: 捕获是**进程级**的, 一个控件抓走之后所有点击都会被重定向给它。
-    ///   用户报的连环弹窗就是它造成的; 打开新窗口时顺手收掉, 让交互立刻恢复正常。
-    /// ★ 不无条件清: 若捕获者确实是本窗口里的控件(用户正按着滚动条拖), 清掉会打断操作。
+    /// 为什么放在这里: 捕获是进程级的, 一个控件抓走之后所有点击都会被重定向给它(连环弹窗的根因);
+    /// 打开新窗口时顺手收掉, 让交互立刻恢复正常。
+    /// 不无条件清: 若捕获者确实是本窗口里的控件(用户正按着滚动条拖), 清掉会打断操作。
     /// </summary>
     private void ReleaseStrayCapture()
     {
@@ -257,10 +251,10 @@ public partial class BrowserWindow : FluentWindow
 
     private void OnClosed(object? sender, EventArgs e)
     {
-        // ★ 先置标记再收捕获: 关窗途中 LinkLauncher 可能还在遍历窗口列表,
-        //   不置的话它会把这个"已经关掉的窗口"当成"这个地址还开着"。
+        // 先置标记再收捕获: 关窗途中 LinkLauncher 可能还在遍历窗口列表,
+        // 不置的话它会把这个"已经关掉的窗口"当成"这个地址还开着"。
         IsClosedForReuse = true;
-        // ★ 关窗时也收一次: 网页没加载出来时用户点关闭, 那一下同样可能是被重定向过来的。
+        // 关窗时也收一次: 网页没加载出来时点关闭, 那一下同样可能是被重定向过来的。
         ReleaseStrayCapture();
         try
         {

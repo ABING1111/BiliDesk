@@ -4,9 +4,9 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 评论区内容窗口的区间计算(2026-11-09)。
+/// 评论区内容窗口的区间计算。
 ///
-/// ★ 这里测三件事:
+/// 这里测三件事:
 ///   ① 同步恢复带必须覆盖视口(否则滚动时可见卡片会是空模板);
 ///   ② 预取带要略大于视口, 但明显小于释放带(否则"刚补上又被放掉");
 ///   ③ 释放带之外才允许释放, 且视口内永远不能判成可释放。
@@ -39,13 +39,13 @@ public class CommentWindowTests
     public void 释放带必须明显大于预取带()
     {
         Assert.True(CommentWindow.ReleaseScreens > CommentWindow.PrefetchScreens);
-        // ★ 方向偏置后, 前进方向的预取带也必须仍在释放带内(否则"刚补上又被放掉")
+        // 方向偏置后, 前进方向的预取带也必须仍在释放带内(否则"刚补上又被放掉")
         Assert.True(CommentWindow.ReleaseScreens > CommentWindow.PrefetchAheadScreens);
         Assert.Equal(-2000, CommentWindow.ReleaseTop(Viewport), 3);
         Assert.Equal(3000, CommentWindow.ReleaseBottom(Viewport), 3);
     }
 
-    // ------------------------------------------------------------ 方向偏置预取带(2026-11-17)
+    // ------------------------------------------------------------ 方向偏置预取带
 
     [Fact]
     public void 方向未知时预取带保持对称()

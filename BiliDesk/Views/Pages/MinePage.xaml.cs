@@ -12,7 +12,7 @@ namespace BiliDesk.Views.Pages;
 /// 「我的」页: 资料 + 统计 + 快捷入口 + 收藏夹卡片。
 /// 页面实例被 MainWindow 缓存, 每次切进来 Loaded 都会重拉一次数据 ——
 /// 硬币/经验/粉丝这类数字过期了看着难受, 而且本页请求量小, 重拉没有成本压力。
-/// ★ 2026-11-27: 快捷入口第三枚改成「我的订阅」(进订阅页); 下方收藏夹区块保持原样。
+/// 快捷入口第三枚是「我的订阅」(进订阅页); 下方收藏夹区块保持原样。
 /// </summary>
 public partial class MinePage : UserControl, IRefreshable
 {
@@ -41,17 +41,17 @@ public partial class MinePage : UserControl, IRefreshable
     private void OnQuickGridSizeChanged(object sender, SizeChangedEventArgs e) => UpdateQuickEntryPlacement();
 
     /// <summary>
-    /// 决定四枚快捷入口放哪儿(2026-11-27, 用户要求"变窄时先折成两行, 实在没位置再放底下"):
+    /// 决定四枚快捷入口放哪儿(变窄时先折成两行, 实在没位置再放底下):
     ///   ① 右侧放得下一行            → 同一行, 贴最右;
     ///   ② 放不下一行、放得下两行    → 折成两行, 仍在右侧(两行都靠右, 见 RightWrapPanel);
     ///   ③ 连两行都放不下            → 落到资料头下方, 从头像的起始线向右排。
     ///
-    /// ★ 按**实际剩余宽度**算, 不按窗口档位: 档位只有三档、还是按窗口宽度算的 ——
-    ///   125% 缩放下一台 1565px 的窗口只有 1252 DIP, 右侧明明放得下, 按档位却判成"窄"。
-    /// ★ 只在结果变了的时候写属性: 本方法由 SizeChanged 触发, 而它改的属性(行/列/高度)
-    ///   又会让 HeaderGrid 改尺寸。结果不变时什么都不写, 回路自然停下。
-    /// ★ 子元素的 DesiredSize 要第一次布局之后才有值; 那之前直接返回,
-    ///   等随后必然到来的那一次 SizeChanged 再算。
+    /// 按实际剩余宽度算, 不按窗口档位: 档位只有三档、还是按窗口宽度算的 ——
+    /// 125% 缩放下一台 1565px 的窗口只有 1252 DIP, 右侧明明放得下, 按档位却判成"窄"。
+    /// 只在结果变了的时候写属性: 本方法由 SizeChanged 触发, 而它改的属性(行/列/高度)
+    /// 又会让 HeaderGrid 改尺寸。结果不变时什么都不写, 回路自然停下。
+    /// 子元素的 DesiredSize 要第一次布局之后才有值; 那之前直接返回,
+    /// 等随后必然到来的那一次 SizeChanged 再算。
     /// </summary>
     private void UpdateQuickEntryPlacement()
     {
@@ -68,8 +68,8 @@ public partial class MinePage : UserControl, IRefreshable
         }
 
         // "均分成两行"所需的宽度: 前一半一行、后一半一行(四枚即 2 + 2), 取较宽的那一行。
-        // ★ 必须和面板真实的折法一致 —— 面板是均分(BalanceLines), 这里就不能按"任意切分点里最省的"
-        //   来算: 那样判得偏松, 会出现"判定说放得下、面板却因某一行超宽退回贪心"的 3+1。
+        // 必须和面板真实的折法一致 —— 面板是均分(BalanceLines), 这里就不能按"任意切分点里最省的"
+        // 来算: 那样判得偏松, 会出现"判定说放得下、面板却因某一行超宽退回贪心"的 3+1。
         var half = (count + 1) / 2;
         double first = 0, second = 0;
         for (var i = 0; i < half; i++) first += widths[i];
@@ -121,7 +121,7 @@ public partial class MinePage : UserControl, IRefreshable
     private void OnSwitchAccountClick(object sender, RoutedEventArgs e)
         => App.MainVm.OpenAccountSwitcher();
 
-    /// <summary>刷新收藏夹。★ 必须 force —— 收藏夹默认只在第一次进本页时拉一次
+    /// <summary>刷新收藏夹。必须 force —— 收藏夹默认只在第一次进本页时拉一次
     /// (见 MineViewModel._foldersLoaded 的说明), 不强制刷新的话这个按钮会"点了没反应"。</summary>
     private void OnRefreshFoldersClick(object sender, RoutedEventArgs e)
     {
@@ -143,7 +143,7 @@ public partial class MinePage : UserControl, IRefreshable
     }
 
     /// <summary>
-    /// 卡片右上角的「删除收藏夹」(2026-11-19): 交给 VM 命令(确认 → 接口 → 重拉卡片)。
+    /// 卡片右上角的「删除收藏夹」: 交给 VM 命令(确认 → 接口 → 重拉卡片)。
     /// </summary>
     private void OnDeleteFolderClick(object sender, RoutedEventArgs e)
     {

@@ -4,14 +4,14 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 诊断报告里"哪些事件日志算本程序的崩溃"的判定(2026-11-28 新增)。
+/// 诊断报告里"哪些事件日志算本程序的崩溃"的判定。
 ///
-/// ★ 为什么要单测这么小的一件事:
-///   这条判定错了会**静默**地毁掉整份报告的价值 —— 用户发来的是别的程序的一堆
+/// 为什么要单测这么小的一件事:
+///   这条判定错了会静默地毁掉整份报告的价值 —— 报告里是别的程序的一堆
 ///   崩溃记录, 而真正的 BiliDesk 崩溃淹没在噪音里。而且它错得很隐蔽(报告看着"有内容")。
 ///
-/// ★ 实测踩过的坑: 只判 "消息里含 BiliDesk" 会把**从 BiliDesk 目录启动的 dotnet.exe**
-///   (探针就是那样跑的)也认成 BiliDesk 崩溃 —— 因为崩溃消息里带着源码路径
+/// 踩过的坑: 只判 "消息里含 BiliDesk" 会把从 BiliDesk 目录启动的 dotnet.exe
+///   也认成 BiliDesk 崩溃 —— 因为崩溃消息里带着源码路径
 ///   <c>C:\...\BiliDesk-main\...</c>。必须按 Windows 自己写的那一段匹配。
 /// </summary>
 public class DiagnosticReportTests
@@ -27,7 +27,7 @@ public class DiagnosticReportTests
         => Assert.Equal(expected, DiagnosticReportService.IsCrashOfThisApp(message, "BiliDesk.exe"));
 
     [Theory]
-    // ★ 关键回归: 路径里含 BiliDesk, 但崩溃的是 dotnet.exe
+    // 关键回归: 路径里含 BiliDesk, 但崩溃的是 dotnet.exe
     [InlineData("Application: dotnet.exe\nStack:\n  at Program.Main() in C:\\Agent\\Bilidesk\\BiliDesk-main\\.probes\\x\\Program.cs:line 1")]
     // 别的程序
     [InlineData("Application: msedgewebview2.exe\nDescription: crash")]

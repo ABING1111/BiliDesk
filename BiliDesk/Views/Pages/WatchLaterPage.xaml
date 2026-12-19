@@ -5,17 +5,15 @@
              xmlns:controls="clr-namespace:BiliDesk.Views.Controls"
              Background="{DynamicResource AppBackgroundBrush}">
     <!--
-        「稍后再看」页(2026-09-28 新增, 版式对齐收藏页):
+        「稍后再看」页(版式对齐收藏页):
         标题/编辑操作条 + 卡片墙。入口在「我的」页的快捷入口(第四个按钮), 不在左侧导航栏上。
         与收藏页的差别: 没有收藏夹 chips, 也没有分页 —— 服务端一次给全(上限 100 条)。
 
-        ★ 2026-11-14 改版(用户要求"右上角的工具列全部改为右下角竖列显示"):
-          普通态(刷新 / 编辑 / 返回)与编辑态(全选 / 移出所选 / 清空列表 / 退出)全部搬到
-          右下角浮动竖列, 图标 + ToolTip, 与首页/分区页同一套 FloatingIconButtonStyle 观感。
-          本页没有类别胶囊, 所以标题仍然固定在顶部(不做吸顶)。
-          已选计数与批量进度做成工具列上方的小胶囊, 操作时不用回头看标题。
-        ★ 滚动条随之移到窗口最右缘(ScrollViewer 不再留 36 横向边距, 边距改挂在内容上),
-          与收藏/历史/首页一致; 卡片可用宽度不变。
+        工具列全部在右下角浮动竖列: 普通态(刷新 / 编辑 / 返回)与编辑态(全选 / 移出所选 / 清空列表 / 退出),
+        图标 + ToolTip, 与首页/分区页同一套 FloatingIconButtonStyle 观感。
+        本页没有类别胶囊, 所以标题仍然固定在顶部(不做吸顶)。
+        已选计数与批量进度做成工具列上方的小胶囊, 操作时不用回头看标题。
+        滚动条在窗口最右缘(ScrollViewer 不留 36 横向边距, 边距挂在内容上), 与收藏/历史/首页一致; 卡片可用宽度不变。
     -->
     <Grid>
         <Grid.RowDefinitions>
@@ -50,8 +48,8 @@
 
         <!-- 内容 -->
         <Grid Grid.Row="1">
-            <!-- ===== 首屏骨架(2026-12-13) =====
-                 取代原来的居中大转圈。本页是本地分页(见 ShowNextPage), 翻页不置 Loading,
+            <!-- ===== 首屏骨架 =====
+                 本页是本地分页(见 ShowNextPage), 翻页不置 Loading,
                  所以骨架只会在"首次/手动刷新且清单为空"时出现。 -->
             <controls:SkeletonHost Kind="Video" IsActive="{Binding ShowSkeleton}" />
 
@@ -111,15 +109,15 @@
         <controls:BottomLoadingCard Grid.Row="1"
                                     IsActive="{Binding IsLocalPageBusy, RelativeSource={RelativeSource AncestorType=UserControl}}" />
 
-        <!-- ============ 右下角浮动工具列(2026-11-14) ============
-             ★ 按钮用 FloatingIconButtonStyle: 三种状态的底色都**不透明** —— 默认的
-               IconButtonStyle 是 4% 黑, 浮在卡片封面上等于没有底, 图标会糊进图片里。
-             ★ 外面不加任何底板/边框, 就是最朴素的"一列按钮"(投影在样式模板的 ShadowBd 层)。
-             ★ Panel.ZIndex 浮在内容之上、不占独立列: 占列的话滚动条会被挤到按钮左边。
-               右边留 16 正好避让开滚动条(8px 宽 + 6px 缩放带)。
-             ★ 「移出所选 / 清空列表」用 DangerTextBrush; 图标 Path 绑定按钮的 Foreground,
-               所以把 Foreground 写在**按钮**上, 不要写到 Path 里(全局隐式样式会吃掉 TextBlock 的继承色)。
-             ★ ToolTipService.ShowOnDisabled: 批量操作进行中按钮是灰的, 但 ToolTip 仍要能读。 -->
+        <!-- ============ 右下角浮动工具列 ============
+             按钮用 FloatingIconButtonStyle: 三种状态的底色都不透明 —— 默认的 IconButtonStyle 是 4% 黑,
+             浮在卡片封面上等于没有底, 图标会糊进图片里。
+             外面不加任何底板/边框, 就是最朴素的一列按钮(投影在样式模板的 ShadowBd 层)。
+             Panel.ZIndex 浮在内容之上、不占独立列: 占列的话滚动条会被挤到按钮左边。
+             右边留 16 正好避让开滚动条(8px 宽 + 6px 缩放带)。
+             「移出所选 / 清空列表」用 DangerTextBrush; 图标 Path 绑定按钮的 Foreground,
+             所以把 Foreground 写在按钮上, 不要写到 Path 里(全局隐式样式会吃掉 TextBlock 的继承色)。
+             ToolTipService.ShowOnDisabled: 批量操作进行中按钮是灰的, 但 ToolTip 仍要能读。 -->
         <StackPanel x:Name="ToolBar" Grid.Row="1" Panel.ZIndex="20"
                     HorizontalAlignment="Right" VerticalAlignment="Bottom"
                     Margin="0,0,16,20">
@@ -145,7 +143,7 @@
 
             <!-- [ 普通模式 ] 播放全部 / 回到顶部刷新 / 编辑 / 返回「我的」 -->
             <StackPanel Visibility="{Binding IsEditMode, Converter={StaticResource InvBoolToVis}}">
-                <!-- 播放全部(2026-12-06): 按服务端顺序连播整份稍后再看 -->
+                <!-- 播放全部: 按服务端顺序连播整份稍后再看 -->
                 <Button Style="{StaticResource FloatingIconButtonStyle}" Margin="0,0,0,6"
                         Command="{Binding PlayAllCommand}" ToolTip="播放全部"
                         AutomationProperties.Name="播放全部">

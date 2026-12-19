@@ -3,21 +3,20 @@ using BiliDesk.Models;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// 视频搜索结果页的排序方式(2026-11-29, issue #74)。
+/// 视频搜索结果页的排序方式(issue #74)。
 ///
-/// 用户要求"搜索的视频能按最新发布看"。B 站搜索接口
-/// (<c>/x/web-interface/wbi/search/type</c>, <c>search_type=video</c>) 原生支持
-/// <c>order</c> 参数, 而且**必须走服务端**:
+/// B 站搜索接口(<c>/x/web-interface/wbi/search/type</c>, <c>search_type=video</c>) 原生支持
+/// <c>order</c> 参数, 而且必须走服务端:
 ///   · 不传              = 综合排序(接口默认 totalrank)
 ///   · <c>pubdate</c>    = 最新发布
-/// 只对当前这一页本地重排是不行的 —— 翻到第 2 页顺序就崩了(卡片墙零虚拟化,
-/// 也没法"全量拉下来再排")。所以"最新发布"在发起搜索和后续每一页分页时都要带上 order。
+/// 只对当前这一页本地重排不行 —— 翻到第 2 页顺序就崩了(卡片墙零虚拟化,
+/// 也没法全量拉下来再排)。所以"最新发布"在发起搜索和后续每一页分页时都要带上 order。
 ///
-/// ★ 为什么抽成纯函数: 与 <see cref="SpaceVideoSort"/> 同一个理由 —— order 字符串
-///   写错一个字母时 B 站**不报错**, 而是静默忽略、按默认顺序返回, 表现成
-///   "点了最新发布但顺序没变", 光看界面根本查不出来。映射与显隐规则都用单测钉死。
-/// ★ 排序入口只给**视频**类别(<see cref="ContentKind.Video"/>): 直播间虽然也复用视频卡,
-///   但走的是 live_room 接口, 没有这个 order 语义; 番剧/UP 主同理。
+/// 为什么抽成纯函数: 与 <see cref="SpaceVideoSort"/> 同一个理由 —— order 字符串
+/// 写错一个字母时 B 站不报错, 而是静默忽略、按默认顺序返回, 表现成
+/// "点了最新发布但顺序没变", 光看界面根本查不出来。映射与显隐规则都用单测钉死。
+/// 排序入口只给视频类别(<see cref="ContentKind.Video"/>): 直播间虽然也复用视频卡,
+/// 但走的是 live_room 接口, 没有这个 order 语义; 番剧/UP 主同理。
 /// </summary>
 public enum SearchVideoOrder
 {
@@ -42,14 +41,14 @@ public static class SearchVideoSort
     /// 发给 B 站接口的 <c>order</c> 字符串; <c>null</c> 表示不带该参数(综合排序走接口默认)。
     /// </summary>
     /// <remarks>
-    /// ★ 只有 <see cref="SearchVideoOrder.Latest"/> 需要显式传 <c>pubdate</c>。综合排序**不要**
-    ///   传 <c>totalrank</c>: 不传时接口用的就是默认综合序, 多传一个值反而可能被风控策略区别对待。
+    /// 只有 <see cref="SearchVideoOrder.Latest"/> 需要显式传 <c>pubdate</c>。综合排序不要
+    /// 传 <c>totalrank</c>: 不传时接口用的就是默认综合序, 多传一个值反而可能被风控策略区别对待。
     /// </remarks>
     public static string? ToApiOrder(SearchVideoOrder order)
         => order == SearchVideoOrder.Latest ? "pubdate" : null;
 
     /// <summary>
-    /// 按**搜索类别**决定要不要带 order: 只有视频类别有这个语义, 其余类别一律不带
+    /// 按搜索类别决定要不要带 order: 只有视频类别有这个语义, 其余类别一律不带
     /// (直播间走 live_room 接口, 番剧/UP 主各有自己的接口, 乱传 order 可能被忽略或触发风控)。
     /// </summary>
     public static string? ToApiOrder(ContentKind kind, SearchVideoOrder order)

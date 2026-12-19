@@ -21,9 +21,9 @@ public enum MpvMediaKind
 /// <summary>
 /// 交给 <see cref="MpvPlayerEngine.Load(MpvMediaSource, double)"/> 的媒体源描述。
 ///
-/// ★ DASH 双流必须用 <see cref="VodDash"/>：引擎会把它翻译成 mpv 的 per-file 选项
-///   <c>audio-files</c>（独立音轨文件）；裸给一个视频 URL 不带音轨是静音的。
-/// ★ 直播单独一类（<see cref="Live"/>），上层据此决定 EOF 时走重连而不是"播完"。
+/// DASH 双流必须用 <see cref="VodDash"/>：引擎会把它翻译成 mpv 的 per-file 选项
+/// <c>audio-files</c>（独立音轨文件）；裸给一个视频 URL 不带音轨是静音的。
+/// 直播单独一类（<see cref="Live"/>），上层据此决定 EOF 时走重连而不是"播完"。
 /// </summary>
 public sealed class MpvMediaSource
 {
@@ -116,7 +116,7 @@ public sealed record MpvEndFileInfo(int Reason, int Error, string ReasonText, st
     public bool IsStop => Reason == MpvEndReason.Stop;
 }
 
-/// <summary>mpv 播放状态的只读快照（由观察到的属性拼出，供 UI/探针读取）。</summary>
+/// <summary>mpv 播放状态的只读快照（由观察到的属性拼出，供 UI 与诊断读取）。</summary>
 public sealed record MpvPlaybackSnapshot
 {
     public double TimePos { get; init; } = double.NaN;

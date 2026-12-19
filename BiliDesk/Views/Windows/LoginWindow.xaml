@@ -89,7 +89,7 @@
             <!--
                 登录方式切换: RadioButton + SettingsTabStyle —— 就是设置页顶部那套分段控件
                 (与登录入口所在的页面视觉一致; 而且它自带"选中后文字色跟着变"的补丁, 见 Styles.xaml)。
-                ★ 只挂 Checked(选中), 不处理 Unchecked —— 换选会把旧项回写 false,
+                只挂 Checked(选中), 不处理 Unchecked —— 换选会把旧项回写 false,
                 处理 false 就会在切换时被"取消事件"再跑一遍(设置页 Tab 踩过这个坑)。
             -->
             <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
@@ -119,7 +119,7 @@
                 </Border>
 
                 <!-- 遮罩: 生成中 / 已过期 / 出错。
-                     ★ 底色写死半透明白、不走主题色板: 二维码卡片本身就是白的(二维码必须深色画在浅色上,
+                     底色写死半透明白、不走主题色板: 二维码卡片本身就是白的(二维码必须深色画在浅色上,
                      深色主题也不反色), 所以这层"蒙白"在两个主题下都得是白的。 -->
                 <Border x:Name="QrOverlay" Grid.Row="0" CornerRadius="14"
                         Background="#F0FFFFFF" Visibility="Collapsed">

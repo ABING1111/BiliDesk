@@ -12,10 +12,9 @@ namespace BiliDesk.Services;
 /// <summary>
 /// 动态 JSON → <see cref="DynamicItem"/> 的纯解析器。
 ///
-/// ★ 为什么单独抽成 public static 类:
+/// 为什么单独抽成 public static 类:
 ///   · 动态页列表(feed/all)、详情(detail)、转发列表(detail/forward)三处共用同一套字段理解;
-///   · 解析逻辑不依赖 HttpClient / 登录态, 可以直接用 JSON 样本做单元测试;
-///   · 旧 ApiClient.Playurl.cs 里那套"只认视频"的 ParseDynamicVideo 已被它取代。
+///   · 解析逻辑不依赖 HttpClient / 登录态, 可以直接用 JSON 样本做单元测试。
 ///
 /// 兼容两种返回形态:
 ///   ① modules 嵌套结构(feed/all / detail 的主路径) —— 有正文/图片/统计;
@@ -61,10 +60,10 @@ public static class DynamicParser
 
     /// <summary>
     /// 这条动态能否进「关注时间线」。
-    /// ★ feed/all 会在关注动态之间插播"你可能感兴趣"的推荐条目, 它们的
+    /// feed/all 会在关注动态之间插播"你可能感兴趣"的推荐条目, 它们的
     ///   module_author.following 明确是 false —— 那正是 issue #99 里"动态页出现
     ///   未关注者的视频"的来源, 必须滤掉。
-    /// ★ 只认接口明确给出的 false: 字段缺失(旧形态/空间动态)或为 null(自己的动态)
+    /// 只认接口明确给出的 false: 字段缺失(旧形态/空间动态)或为 null(自己的动态)
     ///   一律放行, 否则一种返回形态变化就可能把整条时间线滤成空。
     /// </summary>
     public static bool IsFromFollowedAuthor(DynamicItem item) => item.AuthorFollowing != false;
@@ -146,10 +145,9 @@ public static class DynamicParser
             }
         }
 
-        // ★★★ 2026-11-28 修"图文动态图片显示不全":
-        //   专栏动态在详情接口里 major 会变成 MAJOR_TYPE_OPUS(只剩封面), 但 type 仍是
+        // 专栏动态在详情接口里 major 会变成 MAJOR_TYPE_OPUS(只剩封面), 但 type 仍是
         //   DYNAMIC_TYPE_ARTICLE。KindFromType 优先认 major, 于是详情窗把专栏当成普通图文,
-        //   既不显示专栏标题、也不会去补正文图。这里按 type 掰回 Article。
+        //   既不显示专栏标题、也不会去补正文图(图文动态图片显示不全)。这里按 type 掰回 Article。
         if (typeText.Equals("DYNAMIC_TYPE_ARTICLE", StringComparison.Ordinal))
         {
             item.Kind = DynamicKind.Article;
@@ -192,7 +190,7 @@ public static class DynamicParser
         var ct = GetIntSafe(basic, "comment_type");
         if (ct > 0) item.CommentType = ct;
 
-        // ★ 专栏动态的评论挂在专栏 id 上(comment_type=12), 这个 rid 也正是
+        // 专栏动态的评论挂在专栏 id 上(comment_type=12), 这个 rid 也正是
         //   x/article/view 需要的 article id。详情接口会把 major 变成 OPUS,
         //   只有这里还能稳定拿到专栏 id(见 DynamicItem.ArticleId)。
         if (ct == 12)
@@ -422,7 +420,7 @@ public static class DynamicParser
     /// <summary>
     /// 解析 `x/article/view` 的 `data`: 专栏正文文字 + 正文里的全部图片。
     ///
-    /// ★ 为什么需要: 动态接口对专栏只给 `major.article.covers[0]`(1 张封面),
+    /// 为什么需要: 动态接口对专栏只给 `major.article.covers[0]`(1 张封面),
     ///   正文里的几十张图全在文章的 opus content 里。详情窗必须再请求一次
     ///   `x/article/view` 才能把"只显示 1 张"补成完整图集。
     ///
@@ -431,7 +429,7 @@ public static class DynamicParser
     ///   ② 旧版专栏 —— `data.content` 是 HTML;
     ///   ③ 兜底 —— `data.image_urls`(通常只有封面)。
     ///
-    /// ★ 图片按出现顺序收集, 文字按段落换行拼接; 详情窗是"正文在前、图集在后",
+    /// 图片按出现顺序收集, 文字按段落换行拼接; 详情窗是"正文在前、图集在后",
     ///   不做严格的段落图文交错(这个帖子是壁纸合集, 视觉上没有区别)。
     /// </summary>
     public static DynamicArticle? ParseArticleContent(JsonElement data)
@@ -443,9 +441,9 @@ public static class DynamicParser
     /// <summary>
     /// 去掉正文里的 `[图片]` 占位符。
     ///
-    /// ★ B 站把内嵌图片在纯文本里表示成 `[图片]`, 图片本身在另一组字段里。
+    /// B 站把内嵌图片在纯文本里表示成 `[图片]`, 图片本身在另一组字段里。
     ///   图片已经单独展示时, 再把这些占位符当普通文字画出来就是满屏 `[图片]`。
-    /// ★ 只在动态确实有图时调用(见 ParseModulesItem), 纯文字动态里作者真写了
+    /// 只在动态确实有图时调用(见 ParseModulesItem), 纯文字动态里作者真写了
     ///   `[图片]` 三个字的情况不会被误删。
     /// </summary>
     public static string StripImagePlaceholders(string text)
@@ -497,7 +495,7 @@ public static class DynamicParser
     /// <summary>
     /// 读一段富文本的正文。
     ///
-    /// ★ 正常情况 `text` 就是排好的纯文本(表情短代码原样留在里面);
+    /// 正常情况 `text` 就是排好的纯文本(表情短代码原样留在里面);
     ///   极少数形态只给 `rich_text_nodes`, 这时按节点顺序拼回来,
     ///   否则整条动态会因为"没有正文"变成空卡。
     /// </summary>
@@ -524,11 +522,10 @@ public static class DynamicParser
     /// <summary>
     /// 从 `rich_text_nodes` 里收集表情: 短代码 → 图片地址。
     ///
-    /// ★ 2026-11-28 修"图文动态正文不显示表情": 正文是纯文本, 表情只在节点里带
-    ///   `emoji.icon_url`(形如 `{"type":"RICH_TEXT_NODE_TYPE_EMOJI",
-    ///   "text":"[脱单doge]","emoji":{"icon_url":"//i0.hdslb.com/..."}}`)。
-    ///   之前只取 text, 界面就把 `[脱单doge]` 当普通文字画出来了。
-    /// ★ 短代码优先取节点 text(与正文里出现的字符完全一致), 其次 emoji.text。
+    /// 正文是纯文本, 表情只在节点里带 `emoji.icon_url`(形如
+    ///   `{"type":"RICH_TEXT_NODE_TYPE_EMOJI","text":"[脱单doge]","emoji":{"icon_url":"//i0.hdslb.com/..."}}`)。
+    ///   只取 text 的话, 界面会把 `[脱单doge]` 当普通文字画出来。
+    /// 短代码优先取节点 text(与正文里出现的字符完全一致), 其次 emoji.text。
     ///   个别节点 text 是表情名而不是短代码, 这时用 emoji.text 才能对上正文。
     /// </summary>
     private static void ReadEmotes(JsonElement container, DynamicItem item)
@@ -689,7 +686,7 @@ public static class DynamicParser
     /// <summary>
     /// 给 B 站 BFS 图片加宽度缩略后缀。只限宽、不裁切, 保留原始宽高比;
     /// 卡片网格里的方形观感由 UI 的 UniformToFill 负责。
-    /// ★ 用 .jpg 而不是 .webp: WPF 的 WIC 不一定装 WebP 解码器, jpg 全平台可解。
+    /// 用 .jpg 而不是 .webp: WPF 的 WIC 不一定装 WebP 解码器, jpg 全平台可解。
     /// </summary>
     public static string MakeThumb(string url, int width)
     {

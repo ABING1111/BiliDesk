@@ -7,11 +7,11 @@ namespace BiliDesk.Helpers;
 /// <summary>
 /// "当前生效的快捷键表": 默认值 + 用户覆盖项合并后的结果。
 ///
-/// ★ 纯逻辑(不摸 WPF / 不读文件), 这样 BiliDesk.Tests 能直接穷举:
-///   · 改绑 / 清空 / 恢复默认后的最终绑定
-///   · 两条自定义互相冲突时谁生效
-///   · 手改 settings.json 塞进非法键 / 保留组合时怎么回落
-///   · Shift 兼容(Shift+↑ 仍算音量+)与 Alt+→ 的精确匹配
+/// 纯逻辑(不摸 WPF / 不读文件), 这样 BiliDesk.Tests 能直接穷举:
+/// · 改绑 / 清空 / 恢复默认后的最终绑定
+/// · 两条自定义互相冲突时谁生效
+/// · 手改 settings.json 塞进非法键 / 保留组合时怎么回落
+/// · Shift 兼容(Shift+↑ 仍算音量+)与 Alt+→ 的精确匹配
 /// 运行时只有 ShortcutService 持有它的一份实例。
 /// </summary>
 public sealed class ShortcutMap
@@ -116,11 +116,11 @@ public sealed class ShortcutMap
     /// <summary>
     /// 这次按键命中了哪个操作。
     ///
-    /// ★ 精确匹配优先: Alt+→ 是"下一个视频", 不会被"快进"抢走; Ctrl+C 没有任何默认绑定,
-    ///   因此继续放行给文本复制(播放器里只读文本能正常复制)。
-    /// ★ Shift 兼容回退: 只有当"多按了 Shift"且精确组合不存在时才回退 ——
-    ///   Shift+↑ / Shift+↓ 仍是音量, Shift+← / Shift+→ 仍走"快退/快进"分支
-    ///   (由播放器再按 Shift 把步长换成 30 秒)。Ctrl / Alt 不做回退, 避免误吞系统组合。
+    /// 精确匹配优先: Alt+→ 是"下一个视频", 不会被"快进"抢走; Ctrl+C 没有任何默认绑定,
+    /// 因此继续放行给文本复制(播放器里只读文本能正常复制)。
+    /// Shift 兼容回退: 只有当"多按了 Shift"且精确组合不存在时才回退 ——
+    /// Shift+↑ / Shift+↓ 仍是音量, Shift+← / Shift+→ 仍走"快退/快进"分支
+    /// (由播放器再按 Shift 把步长换成 30 秒)。Ctrl / Alt 不做回退, 避免误吞系统组合。
     /// </summary>
     public ShortcutAction? Match(ShortcutGesture pressed)
     {

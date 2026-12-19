@@ -6,8 +6,8 @@ namespace BiliDesk.Tests;
 
 /// <summary>
 /// 多账号补昵称/头像用的 <see cref="SessionManager.BuildCookieHeaderFor"/>。
-/// ★ 它必须与当前会话的 Cookie 头同源(字段顺序/过滤规则一致), 否则"用指定账号查 nav"
-///   会带错/漏字段, 结果就是那个账号的昵称头像补不上, 或混进别人的设备指纹。
+/// 它必须与当前会话的 Cookie 头同源(字段顺序/过滤规则一致), 否则"用指定账号查 nav"
+/// 会带错/漏字段, 结果就是那个账号的昵称头像补不上, 或混进别人的设备指纹。
 /// </summary>
 public sealed class SessionManagerCookieTests
 {

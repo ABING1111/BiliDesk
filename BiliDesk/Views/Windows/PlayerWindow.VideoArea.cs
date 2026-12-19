@@ -77,15 +77,15 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 把 LibVLCSharp 的 ForegroundWindow 从独立顶层窗口改造成 PlayerWindow 的子 HWND。
     ///
-    /// ★ 为什么必须改 HWND 层级, 而不是只在拖动时同步或隐藏:
+    /// 为什么必须改 HWND 层级, 而不是只在拖动时同步或隐藏:
     ///   控制栏/弹幕在一个 AllowsTransparency 的 WPF Window 里。只要它还是顶层窗口,
     ///   Windows 的贴靠布局预览就只合成主窗口, 浮层会以清晰的原始像素留在预览外面。
     ///   改成子 HWND 后, 它会和视频 HWND 一起成为主窗口的一部分, 拖动、贴靠、任务栏
     ///   缩略图都按同一个窗口矩形合成。
     ///
-    /// ★ 实现: 保留库的 WPF 可视树与输入处理, 只把原生 HWND 的样式改为 WS_CHILD 并
+    /// 实现: 保留库的 WPF 可视树与输入处理, 只把原生 HWND 的样式改为 WS_CHILD 并
     ///   SetParent 到 PlayerWindow。Windows 8+ 支持 layered child window, 因此 WPF 的
-    ///   逐像素透明仍然有效(探针已验证透明区能透出下面的视频 HWND)。
+    ///   逐像素透明仍然有效(透明区能透出下面的视频 HWND)。
     /// </summary>
     private void IntegrateVideoOverlayIntoWindow(Window fw)
     {
@@ -125,7 +125,7 @@ public partial class PlayerWindow : FluentWindow
             _videoOverlayIntegrated = true;
             // 库仍按"顶层窗口"订阅 LocationChanged/LayoutUpdated, 会用它自己的屏幕坐标
             // 覆盖子窗口位置。改成子窗口后必须摘掉这三条对齐路径, 由下面按客户区坐标同步。
-            // ★ 摘不干净(库每次 Show/模板重建都会重挂), 所以再挂一层原生兜底:
+            // 摘不干净(库每次 Show/模板重建都会重挂), 所以再挂一层原生兜底:
             //   模态拖动期间由 WM_WINDOWPOSCHANGING 把落点钉回布局算出来的矩形。
             DetachLibVlcOverlayAlignment(fw);
             HookOverlayWindowPosPin(fw);
@@ -201,10 +201,10 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 拖动/缩放期间保护覆盖层。
     ///
-    /// 视频态沿用隐藏覆盖层的策略(它是**顶层窗口时代**留下的做法: 那时 WPF 与原生窗口
-    /// 会互相覆盖位置)。聆听态保留覆盖层: 面板本身是不透明底色, 隐藏后会露出无画面的视频 HWND。
-    /// ★ 两种模式在模态期间都用**布局坐标**同步(见 <see cref="SyncVideoOverlayWithVideoView"/>),
-    ///   并且在原生层钉住落点(见 <see cref="OnOverlayWindowPosChanging"/>)。
+    /// 视频态沿用隐藏覆盖层的策略(顶层窗口时代 WPF 与原生窗口会互相覆盖位置)。
+    /// 聆听态保留覆盖层: 面板本身是不透明底色, 隐藏后会露出无画面的视频 HWND。
+    /// 两种模式在模态期间都用布局坐标同步(见 <see cref="SyncVideoOverlayWithVideoView"/>),
+    /// 并且在原生层钉住落点(见 <see cref="OnOverlayWindowPosChanging"/>)。
     /// </summary>
     private void HookVideoOverlayModalGuard()
     {
@@ -232,19 +232,15 @@ public partial class PlayerWindow : FluentWindow
         if (msg == WM_ENTERSIZEMOVE)
         {
             _overlayModalMoving = true;
-            // ★★★ 聆听态: 面板就是不透明底色本身, 藏了会露出白底视频 HWND, 所以**保留**它。
+            // 聆听态: 面板就是不透明底色本身, 藏了会露出白底视频 HWND, 所以保留它。
             //
-            // ★★★ 为什么以前会"越拖越偏"(2026-12-12 用户实测, 2026-12-13 定位):
-            //   子 HWND 的 SetWindowPos 坐标是**相对父客户区**的, 而旧代码拿
-            //   `VideoView.PointToScreen - Window.PointToScreen(0,0)` 当客户区坐标用 ——
-            //   模态循环里窗口的屏幕位置由 Windows 直接改, WPF 的 Left/Top 还没跟上,
-            //   两个读数一个旧一个新, 相减就把这段位移混了进去, 再写回子窗口等于
-            //   **又加了一次**(探针实测 x 正好是窗口左边界的 2 倍)。
-            //   现在同步一律用布局坐标(见 SyncVideoOverlayWithVideoView), 与屏幕位置无关。
-            // ★ 但还有**第二个**来源: LibVLCSharp 的 ForegroundWindow 自己仍订阅着
-            //   LocationChanged/LayoutUpdated, 它按顶层窗口语义写 Left/Top; reparent 成
-            //   WS_CHILD 之后那两个属性就是客户区坐标, 于是它每帧再把位移叠一次
-            //   (探针抓到 80 次 FOREIGN 的 WM_WINDOWPOSCHANGED)。见 OnOverlayWindowPosChanging。
+            // 拖动漂移的两个来源:
+            //   1) 子 HWND 的 SetWindowPos 坐标相对父客户区, 而模态循环里 Windows 直接改窗口屏幕位置,
+            //      WPF 的 Left/Top 尚未跟上; 拿 PointToScreen 相减会把这段位移混进去再加一次。
+            //      同步一律用布局坐标(见 SyncVideoOverlayWithVideoView), 与屏幕位置无关。
+            //   2) LibVLCSharp 的 ForegroundWindow 仍订阅 LocationChanged/LayoutUpdated 并写 Left/Top;
+            //      reparent 成 WS_CHILD 后那是客户区坐标, 于是每帧把位移再叠一次。
+            //      见 OnOverlayWindowPosChanging。
             if (_isListenMode)
             {
                 _restoreOverlayAfterModal = false;
@@ -272,23 +268,19 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 拖动/缩放期间**钉住**子浮层的落点。
     ///
-    /// ★★★ 为什么需要它(2026-12-13 探针实测): 把 ForegroundWindow reparent 成 WS_CHILD 之后,
+    /// 为什么需要它: 把 ForegroundWindow reparent 成 WS_CHILD 之后,
     ///   LibVLCSharp 自己那三条对齐路径(<c>Wndhost_LocationChanged</c> / <c>Bckgnd_LayoutUpdated</c>
     ///   / <c>Bckgnd_SizeChanged</c>)并没有全摘掉 —— 它们写的是 <c>Left/Top</c>, 对顶层窗口是
-    ///   **屏幕坐标**, 对 WS_CHILD 子窗口却是**父客户区坐标**。于是库每帧把"窗口在屏幕上的位置"
-    ///   当成"相对父窗口的位置"写下去, 位移被反复叠加:
-    ///   <code>
-    ///     窗口左移 100 ⇒ 库写 Left=100(当成客户区) ⇒ 子窗口相对父窗口再偏 100 ⇒ 屏幕上偏 200
-    ///   </code>
-    ///   表现就是用户报的"按住窗口拖动时听视频画布会漂移"。
+    ///   屏幕坐标, 对 WS_CHILD 子窗口却是父客户区坐标。于是库每帧把"窗口在屏幕上的位置"
+    ///   当成"相对父窗口的位置"写下去, 位移被反复叠加(窗口左移 100 ⇒ 库写 Left=100 ⇒
+    ///   子窗口相对父窗口再偏 100 ⇒ 屏幕上偏 200), 按住窗口拖动时聆听画布会漂移。
     ///
-    /// ★ 修法选择: 不去和库抢着"摘干净所有订阅"(它每次 Show/模板重建都会重挂, 摘不彻底),
-    ///   而是在**原生层**兜底 —— 模态循环期间的 <c>WM_WINDOWPOSCHANGING</c> 里, 把位置/尺寸
-    ///   改回我们按布局算出来的值。理由:
-    ///     · 它拦的是**所有**来源(库的 WPF 写入、Windows 自己的 Z 序调整), 不依赖反射细节;
-    ///     · 改的是 `WINDOWPOS` 结构体本身, 不额外发一次 SetWindowPos, 不会和拖动循环打架;
-    ///     · 库将来升级改了字段名也不会静默失效。
-    /// ★ 只钉位置/尺寸, 不动 Z 序与 SWP_* 标志位 —— 那些还要照常生效。
+    /// 修法选择: 不去和库抢着"摘干净所有订阅"(它每次 Show/模板重建都会重挂, 摘不彻底),
+    ///   而是在原生层兜底 —— 模态循环期间的 <c>WM_WINDOWPOSCHANGING</c> 里, 把位置/尺寸
+    ///   改回我们按布局算出来的值。它拦的是所有来源(库的 WPF 写入、Windows 自己的 Z 序调整),
+    ///   不依赖反射细节; 改的是 `WINDOWPOS` 结构体本身, 不额外发 SetWindowPos, 不会和拖动循环打架;
+    ///   库将来升级改了字段名也不会静默失效。
+    /// 只钉位置/尺寸, 不动 Z 序与 SWP_* 标志位 —— 那些还要照常生效。
     /// </summary>
     private void HookOverlayWindowPosPin(Window fw)
     {
@@ -318,10 +310,10 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 模态拖动/缩放期间把子浮层的目标矩形改回布局算出来的值(见 <see cref="HookOverlayWindowPosPin"/>)。
     ///
-    /// ★ 视频态也钉(2026-12-13): 那时浮层被 Hide 掉, 用户看不见, 但它的 HWND 照样会被库
-    ///   按屏幕坐标推到"窗口左边界 × 2"的位置 —— 松手后 Show + 对齐虽然能拉回来,
-    ///   中间那一帧仍会露一下(全屏/最大化时尤其明显)。钉住之后这条路径也干净了。
-    /// ★ 只在**模态循环**里动手: 平时窗口没在动, 库与我们的算法结果一致, 不需要抢。
+    /// 视频态也钉: 那时浮层被 Hide 掉, 用户看不见, 但它的 HWND 照样会被库按屏幕坐标推到
+    ///   "窗口左边界 × 2"的位置 —— 松手后 Show + 对齐虽然能拉回来, 中间那一帧仍会露一下
+    ///   (全屏/最大化时尤其明显)。
+    /// 只在模态循环里动手: 平时窗口没在动, 库与我们的算法结果一致, 不需要抢。
     /// </summary>
     private IntPtr OnOverlayWindowPosChanging(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam,
         ref bool handled)
@@ -330,9 +322,8 @@ public partial class PlayerWindow : FluentWindow
         if (_closing || !_videoOverlayIntegrated || !_overlayModalMoving) return IntPtr.Zero;
         if (!TryComputeOverlayClientRect(out var x, out var y, out var w, out var h)) return IntPtr.Zero;
 
-        // ★★ 必须用结构体读写, 不能手算字节偏移: WINDOWPOS 前两个成员是 HWND,
-        //   在 x64 上各占 8 字节, 按 4 字节硬算会把 x/y 写进 hwndInsertAfter 里
-        //   (第一次实现就踩了这个, 面板直接被钉到 (55,1100) 这种离谱位置)。
+        // 必须用结构体读写, 不能手算字节偏移: WINDOWPOS 前两个成员是 HWND,
+        //   在 x64 上各占 8 字节, 按 4 字节硬算会把 x/y 写进 hwndInsertAfter 里。
         var pos = Marshal.PtrToStructure<NativeWindowPos>(lParam);
         pos.X = x;
         pos.Y = y;
@@ -364,12 +355,11 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 用**布局坐标**算出子浮层应当占的客户区矩形(物理像素)。
     ///
-    /// ★ 为什么不用 PointToScreen(2026-12-13 定位): 子 HWND 的 SetWindowPos 坐标是
-    ///   **相对父客户区**的, 而 PointToScreen 给的是**屏幕**坐标 —— 两者相差父窗口自己的
-    ///   位置。模态拖动时 Windows 直接改窗口位置, WPF 的 Left/Top 还没跟上, 相减就混进
-    ///   这段位移量, 写回子窗口等于又加一次(探针实测 x = 窗口左边界 × 2)。
+    /// 为什么不用 PointToScreen: 子 HWND 的 SetWindowPos 坐标相对父客户区,
+    ///   而 PointToScreen 给的是屏幕坐标 —— 两者相差父窗口自己的位置。模态拖动时 Windows
+    ///   直接改窗口位置, WPF 的 Left/Top 还没跟上, 相减就混进这段位移量, 写回子窗口等于又加一次。
     ///   TransformToAncestor 只读排版结果, 与窗口在屏幕上的位置无关。
-    /// ★ 换算本体在 <see cref="VideoOverlayGeometry.TryClientRect"/>(纯函数, 有单测)。
+    /// 换算本体在 <see cref="VideoOverlayGeometry.TryClientRect"/>(纯函数, 有单测)。
     /// </summary>
     private bool TryComputeOverlayClientRect(out int x, out int y, out int width, out int height)
     {
@@ -405,9 +395,9 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 按**布局坐标**把子浮层铺到 VideoView 上(唯一改子浮层几何的地方)。
     ///
-    /// ★ 为什么全部走布局坐标而不是屏幕坐标: 见 <see cref="TryComputeOverlayClientRect"/>。
+    /// 为什么全部走布局坐标而不是屏幕坐标: 见 <see cref="TryComputeOverlayClientRect"/>。
     ///   拖动、缩放、DPI 变化、多屏负坐标都由 TransformToAncestor + DPI 处理, 不需要
-    ///   "模态期间换一套算法" —— 那正是以前出现接缝的地方(松手那一下会跳一格)。
+    ///   "模态期间换一套算法" —— 否则松手那一下会跳一格。
     /// </summary>
     private void SyncVideoOverlayWithVideoView(bool bringToTop = false)
     {
@@ -429,13 +419,13 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 聆听态下把主窗口的视频区底色压成**不透明的「听视频」画布色**。
     ///
-    /// ★ 为什么需要: 面板是子 HWND, 主窗口重绘/子窗口重摆位之间总有几十毫秒的空档,
+    /// 为什么需要: 面板是子 HWND, 主窗口重绘/子窗口重摆位之间总有几十毫秒的空档,
     ///   那段时间露出来的是 <c>VideoAreaRoot</c> 的 #01000000(近透明) —— 再往下就是
     ///   没有内容的 LibVLC 视频 HWND(白底)。聆听态本来就不显示画面, 所以这里可以
     ///   放心把它压成实色; 退出聆听时由 <see cref="RestoreListenOverlayBackdrop"/> 还原。
-    /// ★ 2026-12-19 起聆听画布固定深色(#141418, 与 Colors.Dark 同值；浅色播放器主题也不再变白),
+    /// 聆听画布固定深色(#141418, 与 Colors.Dark 同值, 浅色播放器主题也不再变白),
     ///   同一档笔刷也用于 ListenOverlay 的背景, 所以两层永远同色, 重摆位期间不会闪出另一种颜色的边。
-    /// ★ 用近黑而不是纯黑: 云母/亚克力下 DWM 把 GDI 纯黑当透明(见 VideoBackdropInterop 的说明),
+    /// 用近黑而不是纯黑: 云母/亚克力下 DWM 把 GDI 纯黑当透明(见 VideoBackdropInterop 的说明),
     ///   深色档取的 #141418 也不是纯黑, 与本仓库一贯的做法一致。
     /// </summary>
     private void EnsureListenOverlayBackdropOpaque()
@@ -443,7 +433,7 @@ public partial class PlayerWindow : FluentWindow
         if (VideoAreaRoot == null) return;
         VideoAreaRoot.Background = PlayerChromeBrush("PlayerChromeListenSurfaceBrush",
             PlayerChromeBrush("PlayerChromeVideoBackdropBrush", VideoAreaBackBrush));
-        // ★ 只压 WPF 那一层还不够(2026-12-12): 聆听态播的是**纯音轨**, libvlc 没有 vout,
+        // 只压 WPF 那一层还不够: 聆听态播的是纯音轨, libvlc 没有 vout,
         //   视频区底下那个原生宿主窗口(Static)就空着, 露出它自己的类默认背景(白)。
         //   WPF 层与原生层之间的重绘空档里就会闪白, 尺寸一变更明显。
         //   所以顺手把原生宿主也治成近黑 —— 与视频态用的是同一套 interop, 只是这里
@@ -472,12 +462,10 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 把键盘与鼠标侧键处理也挂到 VideoView 的那个浮动覆盖层窗口上。
     ///
-    /// 为什么必须这么做(用户报的"点一下视频后键盘就失灵"):
-    /// 弹幕层 + 播放控制栏是渲染在 **ForegroundWindow** 里的(见上面 airspace 的说明)。
+    /// 为什么必须这么做: 弹幕层 + 播放控制栏渲染在 ForegroundWindow 里(见上面 airspace 的说明)。
     /// 它现在是主窗口的子 HWND, 但仍是独立的 HwndSource; 鼠标点视频区/控制栏会把焦点
     /// 交给它, 于是按键全部由它接收, PlayerWindow 的 PreviewKeyDown 一次都不会触发 ——
-    /// 快捷键(空格/方向键/F/D)全哑。
-    /// 点一下右侧信息栏焦点才回到 PlayerWindow, 键盘"就恢复正常了", 正是这个原因。
+    /// 快捷键(空格/方向键/F/D)全哑。点一下右侧信息栏焦点回到 PlayerWindow 才恢复正常。
     ///
     /// 鼠标侧键是同一个道理: 指针在视频区上时, 事件属于那个浮动窗口, 根本不会路由到
     /// PlayerWindow —— 所以两个事件都要在这儿补一份。
@@ -494,30 +482,27 @@ public partial class PlayerWindow : FluentWindow
             if (ReferenceEquals(fw, _overlayKeyboardWindow)) return;
             _overlayKeyboardWindow = fw;
             IntegrateVideoOverlayIntoWindow(fw);
-            // ★★★ 覆盖层窗口不是 FluentWindow, 不会自动跟随 UiFont(2026-11-28 修
-            //   "部分视频字幕弹层仍有空白选项"):
+            // 覆盖层窗口不是 FluentWindow, 不会自动跟随 UiFont:
             //   控制栏与它里面的弹层(Popup)都被搬进这层覆盖窗口, 字体继承也跟着改到它身上 ——
             //   它的 FontFamily 是系统默认的 "Segoe UI" 栈, 既没有用户选的字体, 也没有
-            //   UiFont.ScriptFallback(Tahoma)。阿拉伯/希伯来等脚本在 WPF 里**不会**自动回退,
+            //   UiFont.ScriptFallback(Tahoma)。阿拉伯/希伯来等脚本在 WPF 里不会自动回退,
             //   于是 lan_doc 为「العربية」的轨道只剩拼在后面的「 · AI」, 看着就是一个空白项。
-            //   (同一视频其它语言正常, 所以表现成"部分视频"才复现。)
             fw.FontFamily = UiFont.Current;
             fw.PreviewKeyDown += OnPreviewKeyDown;
-            // ★ 长按 → 的"松开"也挂上来: 键盘焦点压在视频区时, KeyDown/KeyUp 都属于这层
+            // 长按 → 的"松开"也挂上来: 键盘焦点压在视频区时, KeyDown/KeyUp 都属于这层
             //   浮动窗口(WPF 跨 HWND 不会把 KeyUp 送到播放器主窗口)。漏了这条, 长按会一直
-            //   停在 3 倍速上(用户实测"3.0x 快进中"不消失)。
+            //   停在 3 倍速上。
             fw.PreviewKeyUp += OnPreviewKeyUp;
             fw.PreviewMouseDown += OnPreviewMouseDown;
             // 滚轮也要挂上来: 鼠标压在视频画面上时事件属于这层浮动窗口(见 OnVideoAreaMouseWheel)
             fw.PreviewMouseWheel += OnVideoAreaMouseWheel;
-            // ★ 激活点击补偿(2026-11-12): 这层窗口不是激活窗口时, 用户点视频区的
-            //   **第一次点击只会把它激活**, WPF 不会把这次点击报成鼠标事件 ——
-            //   表现就是"点一下只是把播放器叫到前面, 再点一下才暂停"。见 OnOverlayActivated。
+            // 激活点击补偿: 这层窗口不是激活窗口时, 点视频区的第一次点击只会把它激活,
+            //   WPF 不会把这次点击报成鼠标事件 —— 表现就是"点一下只是把播放器叫到前面,
+            //   再点一下才暂停"。见 OnOverlayActivated。
             fw.Activated += OnOverlayActivated;
-            // ★ 失焦兜底也必须挂上来(2026-11-21): 点过视频区之后焦点就归这层覆盖窗口,
-            //   这时切走整个程序, **主窗口早已是失活状态**, 不会再收到 Deactivated ——
-            //   只挂主窗口的话, 长按倍速的临时速率与浮层都不会被收掉
-            //   (用户报的"失焦切回来倍速框不消失"就是从这条缺口进来的)。
+            // 失焦兜底也必须挂上来: 点过视频区之后焦点就归这层覆盖窗口,
+            //   这时切走整个程序, 主窗口早已是失活状态, 不会再收到 Deactivated ——
+            //   只挂主窗口的话, 长按倍速的临时速率与浮层都不会被收掉。
             //   处理函数里有"是否还在播放器体系内"的延迟判定, 焦点在两层之间来回切不会误收。
             fw.Deactivated += OnPlayerDeactivated;
             // 这个窗口不该出现在任务栏里(它是跟随主窗口的装饰层)
@@ -529,29 +514,27 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 把视频区原生宿主窗口处理成"近黑底 + 不覆盖子窗口"。
     ///
-    /// ★ 根因(2026-10-17 探针 bd-probe-letterbox 钉死; 2026-11-03 去掉黑布后复核):
-    ///   `VideoView` 是 <c>HwndHost</c>, 它下面由 LibVLCSharp/libvlc 建了一串**同进程**子窗口:
+    /// 根因: `VideoView` 是 <c>HwndHost</c>, 它下面由 LibVLCSharp/libvlc 建了一串同进程子窗口:
     ///   <code>
     ///     HwndWrapper[...]   ← HwndHost 宿主窗口
-    ///       Static           ← LibVLCSharp 建的 VideoHwndHost 窗口   ★白边/白闪的作者
+    ///       Static           ← LibVLCSharp 建的 VideoHwndHost 窗口   (白边/白闪的来源)
     ///       VLC video main   ← 铺满整个视频区
     ///       VLC video output ← 只盖住画面那一块
     ///   </code>
     ///   视频宽高比与视频区不一致时, `video output` 只占中间一条, 上下(或左右)剩下的区域
-    ///   没有任何窗口画东西 ⇒ 露出 `Static` 的**窗口类默认背景(白色)**。
+    ///   没有任何窗口画东西 ⇒ 露出 `Static` 的窗口类默认背景(白色)。
     ///   尺寸剧变(vout 重协商)时, `Static` 重绘还会把白底刷到视频子窗口上 ⇒ 整块白闪。
     ///
-    /// ★ 处理(见 <see cref="VideoBackdropInterop.EnsureLetterboxVideoHost"/>):
+    /// 处理(见 <see cref="VideoBackdropInterop.EnsureLetterboxVideoHost"/>):
     ///   · `WS_CLIPCHILDREN`: 父窗口/Static 重绘时排除子窗口区域, 不把白底刷到画面上;
     ///   · 子类化 Static 的 `WM_ERASEBKGND` / `WM_PAINT`: 客户区被擦/重绘时直接填近黑;
     ///   · 父窗口 + Static 的类背景刷也设近黑: 兜住 libvlc 重新显示 Static 的瞬间。
     ///
-    /// ★★★ 2026-11-16: 近黑(#010101)不是纯黑 —— 云母/亚克力下整个客户区是 DWM 玻璃区,
-    ///   GDI 纯黑会被当透明, 黑边就会露出材质并在 resize 时闪(详见 VideoBackdropInterop 的类注释)。
+    /// 近黑(#010101)不是纯黑: 云母/亚克力下整个客户区是 DWM 玻璃区, GDI 纯黑会被当透明,
+    ///   黑边就会露出材质并在 resize 时闪(详见 VideoBackdropInterop 的类注释)。
     ///
-    /// ★ 不隐藏 Static: 真机上 `ShowWindow(SW_HIDE)` 会把**整个画面**一起藏掉
-    ///   (不同 vout/显卡组合拓扑不一样, 不能赌)。
-    /// ★ 起播 / vout 重建 / 换清晰度 / 进出全屏后都要再调一次 —— 见 `Vout`、`Playing`
+    /// 不隐藏 Static: `ShowWindow(SW_HIDE)` 会把整个画面一起藏掉(不同 vout/显卡组合拓扑不一样)。
+    /// 起播 / vout 重建 / 换清晰度 / 进出全屏后都要再调一次 —— 见 `Vout`、`Playing`
     ///   与 <see cref="StartVideoBackdropFix"/> 的调用点。
     /// </summary>
     private void ApplyHwndHostLetterboxBackground()
@@ -559,8 +542,7 @@ public partial class PlayerWindow : FluentWindow
         var hwnd = FindVideoStaticWindow();
         if (hwnd == IntPtr.Zero) return;
 
-        // ★★ 2026-11-03(去掉 resize/最大化/全屏黑布后的根修):
-        //   不再只刷父窗口类背景刷, 而是把 `Static` 自己治成"近黑底 + 不覆盖子窗口":
+        // 不只刷父窗口类背景刷, 而是把 `Static` 自己治成"近黑底 + 不覆盖子窗口":
         //     · WS_CLIPCHILDREN: 父窗口/Static 重绘时不把白底刷到 `VLC video output` 上;
         //     · 子类化 WM_ERASEBKGND / WM_PAINT: 客户区被擦/重绘时直接填近黑。
         //   这样尺寸剧变时新暴露的区域是近黑的, 而不是 Static 的默认白底。
@@ -573,15 +555,13 @@ public partial class PlayerWindow : FluentWindow
     /// **短时守护**: 每 <see cref="VideoBackdropGuardIntervalMs"/> 检查一次 `Static` 有没有
     /// 又被 libvlc 显示出来, 是就立刻再藏一次。
     ///
-    /// ★★★ 为什么必须有它(2026-10-17 实测, 2026-11-03 去掉黑布后保留):
-    ///   libvlc 在 **vout 建立 / 重建 / 首帧到达** 时会重新显示/重绘 `Static`,
+    /// 为什么必须有它: libvlc 在 vout 建立 / 重建 / 首帧到达时会重新显示/重绘 `Static`,
     ///   白色也可能跟着回来。我们的 `EnsureLetterboxVideoHost` 在那一刻可能还没拿到句柄
     ///   (`Playing` 触发时 Static 往往还没建出来), 所以需要短时间反复套用。
-    ///   ⇒ 靠"事件触发时刷一次"必然有竞态; 只有**短时间反复确认**才能把这段时间盖死。
+    ///   靠"事件触发时刷一次"必然有竞态; 只有短时间反复确认才能把这段时间盖死。
     ///
-    /// ★ 为什么是"短时"而不是常驻: 起播/vout 重建之后约 2 秒内它才会折腾,
-    ///   之后再频繁去摸原生窗口纯属浪费(而且 `CompositionTarget` 那条零原生调用的规矩
-    ///   虽然只约束逐帧路径, 但也没必要给 DispatcherTimer 长期加活)。
+    /// 为什么是"短时"而不是常驻: 起播/vout 重建之后约 2 秒内它才会折腾,
+    ///   之后再频繁去摸原生窗口纯属浪费(也没必要给 DispatcherTimer 长期加活)。
     /// </summary>
     private DispatcherTimer? _videoBackdropGuard;
     private int _videoBackdropGuardTicks;
@@ -625,17 +605,17 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 起播 / vout 重建 / 尺寸剧变后, 把视频区原生窗口底色处理干净并启动短时守护。
     ///
-    /// ★ 为什么是"守护一段时间"而不是"刷几次就停"(2026-10-17 实测):
+    /// 为什么是"守护一段时间"而不是"刷几次就停":
     ///   `Playing` 触发时 `Static` 往往还没建出来(句柄 0); 建好之后 libvlc 还会在
-    ///   首帧/重建时重新显示/重绘它。固定几拍的预算在这两种情况下都不够用 ——
-    ///   ⇒ 改成 3 秒内每 120ms 套用一次(见 <see cref="RunVideoBackdropGuard"/>)。
+    ///   首帧/重建时重新显示/重绘它。固定几拍的预算不够用, 所以是 3 秒内每 120ms
+    ///   套用一次(见 <see cref="RunVideoBackdropGuard"/>)。
     /// </summary>
     private void StartVideoBackdropFix() => RunVideoBackdropGuard();
 
     /// <summary>
-    /// 视频区边带(letterbox)与聆听态画布的底色修复入口（2026-12-19 起固定深色）。
+    /// 视频区边带(letterbox)与聆听态画布的底色修复入口（固定深色）。
     ///
-    /// ★ 播放器不再有"浅色背景模式"：浅色播放器主题只改组件配色，边带/聆听画布/全屏底
+    /// 播放器不再有"浅色背景模式"：浅色播放器主题只改组件配色，边带/聆听画布/全屏底
     ///   一律深色（见 Themes/Colors.*.xaml 同名键与 Helpers/VideoBackdropInterop 固定 #010101）。
     ///   本方法仍会在配色变化/起播/尺寸变化时调用，用来把原生 Static 宿主窗口刷成固定近黑。
     /// </summary>
@@ -652,7 +632,7 @@ public partial class PlayerWindow : FluentWindow
 
     // ------------------------------------------------------------ resize 期间临时停用材质
     //
-    // ★★★ 2026-11-16(用户第二次报"云母/亚克力下改窗口大小画面依然会闪"):
+    // 云母/亚克力下改窗口大小画面会闪:
     //   近黑笔刷只解决了"黑边被 DWM 当透明"那一层; 画面本身仍会闪, 因为材质开启时
     //   整个客户区是 DWM 玻璃区(GlassFrameThickness = -1), 而播放器里有一个 HwndHost
     //   (LibVLC 的 video output)。WindowChrome + 玻璃区 + HwndHost 在连续 resize 时
@@ -671,7 +651,7 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 启动/首次定位期间**不**因 SizeChanged 停材质。
-    /// ★ 打开播放器时窗口会按记忆尺寸做一次二次定位并触发 SizeChanged; 若当成用户 resize,
+    /// 打开播放器时窗口会按记忆尺寸做一次二次定位并触发 SizeChanged; 若当成用户 resize,
     ///   材质会先消失 180ms 再回来 —— 观感就是"打开播放器时材质闪一下"。
     ///   这个闸门在 OnLoaded 的首次布局跑完后才放开。
     /// </summary>
@@ -679,14 +659,14 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 是否正处于"拖边缘缩放"的模态循环(WM_ENTERSIZEMOVE → WM_EXITSIZEMOVE)。
-    /// ★ 这个期间停掉的材质**只在 EXITSIZEMOVE 后恢复**: 用户可能拖一下停一下,
+    /// 这个期间停掉的材质只在 EXITSIZEMOVE 后恢复: 用户可能拖一下停一下,
     ///   若按"尺寸静止 180ms"恢复, 下一次继续拖时又会先闪一帧。
     /// </summary>
     private bool _modalResizeInProgress;
 
     /// <summary>
     /// 尺寸变化开始: 临时停用背景材质(只停材质, 不盖黑布)。
-    /// ★ 材质本来就没开 / 已经停了 → 什么都不做。
+    /// 材质本来就没开 / 已经停了 → 什么都不做。
     /// </summary>
     private void SuspendBackdropForResize()
     {
@@ -739,7 +719,7 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 播放器窗口尺寸变化: 续期恢复定时器; 若还没停材质(非模态 resize),
-    /// 补一次延迟停用。★ 这里**不能**直接调 ApplyChrome —— SizeChanged 还在 WPF 布局里,
+    /// 补一次延迟停用。这里不能直接调 ApplyChrome —— SizeChanged 还在 WPF 布局里,
     /// 改 WindowChrome 会重入; 所以只排队(见 <see cref="QueueBackdropSuspendForResize"/>)。
     /// </summary>
     private void OnPlayerResizedForBackdrop()
@@ -762,7 +742,7 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 用户开始拖动/缩放(WM_ENTERSIZEMOVE)。
-    /// ★ 只有拖在**窗口缩放带**上才停材质: 拖标题栏只是移动窗口, 不该让材质闪一下消失。
+    /// 只有拖在窗口缩放带上才停材质: 拖标题栏只是移动窗口, 不该让材质闪一下消失。
     ///   判据用 <see cref="HitTestResizeEdge"/> —— 与视频区边缘缩放共用同一套边缘检测。
     /// </summary>
     protected override void OnModalResizeStarted()
@@ -780,15 +760,15 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 找 libvlc 那个铺满视频区的 `Static` 窗口(白边的作者)。
     ///
-    /// ★ 反射路径有两处必须踩准(2026-10-17 探针实测, 两处都错过一次, 错一处修复就**静默失效**):
-    ///   ① `VideoView` 自己**不是** HwndHost —— 真正的宿主在私有字段 `_videoHwndHost`
+    /// 反射路径有两处必须踩准(错一处修复就静默失效):
+    ///   ① `VideoView` 自己不是 HwndHost —— 真正的宿主在私有字段 `_videoHwndHost`
     ///      (类型 `VideoHwndHost`)。
-    ///   ② 该对象的句柄存在基类 `HwndHost._hwnd`, 类型是 **`HandleRef`**(不是 `IntPtr`),
-    ///      必须读 `.Handle`。第一版只认 `IntPtr` ⇒ 永远拿到 0 ⇒ 边带一直白着。
-    ///   ③ ★ 那个句柄拿到的**正是 `Static` 子窗口本身**(实测类名 `Static`, 父级才是
+    ///   ② 该对象的句柄存在基类 `HwndHost._hwnd`, 类型是 `HandleRef`(不是 `IntPtr`),
+    ///      必须读 `.Handle`, 只认 `IntPtr` 会永远拿到 0。
+    ///   ③ 那个句柄拿到的正是 `Static` 子窗口本身(类名 `Static`, 父级才是
     ///      `HwndWrapper`) —— 它由 LibVLCSharp 的 VideoHwndHost 创建, 我们这侧可以安全地
     ///      改样式/子类化。处理入口见 <see cref="ApplyHwndHostLetterboxBackground"/>。
-    ///   ★ 别用 `PresentationSource.FromVisual(VideoView)`: 那返回的是**外层播放器窗口**
+    ///   别用 `PresentationSource.FromVisual(VideoView)`: 那返回的是外层播放器窗口
     ///     的 HwndSource, 拿它改类背景刷会把主题底色一起改坏。
     /// </summary>
     private IntPtr FindVideoStaticWindow()
@@ -820,12 +800,12 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 覆盖层窗口被"点击"激活时, 补一次被它吞掉的视频区手势。
     ///
-    /// ★★★ 历史根因(2026-11-12 实测, 用户报"第一次点击只是把窗口叫到前面, 第二次才暂停"):
-    ///   集成前 ForegroundWindow 是独立顶层窗口, 它不是激活窗口时, 用户点视频区的第一次点击
-    ///   只用于把它激活, WPF 不会把这次点击报成 MouseDown/MouseUp。现在它已集成为子 HWND,
-    ///   通常不会再独立激活; 保留这条补偿作为库/模板重建时的兼容兜底。
+    /// 根因: 集成前 ForegroundWindow 是独立顶层窗口, 它不是激活窗口时, 点视频区的第一次点击
+    ///   只用于把它激活, WPF 不会把这次点击报成 MouseDown/MouseUp(第一次只是把窗口叫到前面,
+    ///   第二次才暂停)。现在它已集成为子 HWND, 通常不会再独立激活; 保留这条补偿作为
+    ///   库/模板重建时的兼容兜底。
     ///
-    /// ★ 修法: 激活事件里若左键正按着、指针在视频区(且不在控制栏/跳过条/弹层上), 就起一个
+    /// 修法: 激活事件里若左键正按着、指针在视频区(且不在控制栏/跳过条/弹层上), 就起一个
     ///   40ms 的轮询:
     ///     · 正常手势一旦起步(第二下点击/双击) ⇒ 立即让位(_videoGestureActive/_suppressSingleClick);
     ///     · 按住不到 500ms 就松手 ⇒ 按单击处理, 播放/暂停;
@@ -835,17 +815,17 @@ public partial class PlayerWindow : FluentWindow
     private void OnOverlayActivated(object? sender, EventArgs e)
     {
         if (_closing || _mpv == null) return;
-        // ★★ 刚点过弹幕里的空降时间点(2026-12-12): 这一下点击已经被"跳转"消费掉了,
-        //   绝不能再补一次播放/暂停(探针实测: 不挡的话视频跳过去又立刻暂停)。
+        // 刚点过弹幕里的空降时间点: 这一下点击已经被"跳转"消费掉了,
+        //   绝不能再补一次播放/暂停(否则视频跳过去又立刻暂停)。
         if (JustHandledDanmakuSeek()) return;
-        // ★ 小窗的窗口控件(2026-11-25, issue #127; 2026-11-28 拖动入口改成上边缘):
-        //   它们的点击不走下面"补一次暂停"那套, 各有各的处理; 而且**必须排在 Mouse.LeftButton
-        //   判定之前** —— 激活那一下 WPF 不派发鼠标消息, 它记录的按键状态可能还停在"松开"
-        //   (实测: 排在后面时这个分支永远进不来)。
+        // 小窗的窗口控件(issue #127; 拖动入口在上边缘):
+        //   它们的点击不走下面"补一次暂停"那套, 各有各的处理; 而且必须排在 Mouse.LeftButton
+        //   判定之前 —— 激活那一下 WPF 不派发鼠标消息, 它记录的按键状态可能还停在"松开"
+        //   (排在后面时这个分支永远进不来)。
         if (IsPointerOnMiniDragEdge)
         {
             // 按在上边缘拖动带上: 当场起拖(这次点击已被激活吃掉, 不会派发 MouseDown)
-            // ★ 左右边缘/左右上角仍交给缩放: 与 OnVideoAreaMouseLeftDown 同一套排除规则,
+            // 左右边缘/左右上角仍交给缩放: 与 OnVideoAreaMouseLeftDown 同一套排除规则,
             //   否则别的窗口在前台时按角上会变成移动窗口。
             var ht = HitTestResizeEdge();
             if ((ht is HtLeft or HtRight or HtTopLeft or HtTopRight) && TryBeginEdgeResize())
@@ -860,9 +840,9 @@ public partial class PlayerWindow : FluentWindow
             return;
         }
         // 直播: 点画面本来就不该切播放/暂停, 这套"补一次被吞掉的单击"对直播没有意义
-        // (2026-11-20, issue #98 —— 只认控制栏按钮)。
+        // (issue #98 —— 只认控制栏按钮)。
         if (_isLive) return;
-        // ★★ 播完页可见时同样不补: 那一下点击属于页面内容(推荐卡/动作按钮),
+        // 播完页可见时同样不补: 那一下点击属于页面内容(推荐卡/动作按钮),
         //   补成"播放/暂停"就等于"点一下卡片先原地重播一次"(与 OnVideoAreaMouseLeftDown 同一个坑)。
         if (_endPageVisible) return;
         // 只认"鼠标按着把窗口激活": Alt+Tab / 程序自己激活时左键是松开的
@@ -885,7 +865,7 @@ public partial class PlayerWindow : FluentWindow
     private void OnActivationClickTick(object? sender, EventArgs e)
     {
         if (!_activationClickPending) { StopActivationClickCompensation(); return; }
-        // ★★ 这一下按下其实已经变成了"跳到弹幕时间点"(2026-12-12): 撤掉补偿, 别补暂停。
+        // 这一下按下其实已经变成了"跳到弹幕时间点": 撤掉补偿, 别补暂停。
         if (JustHandledDanmakuSeek()) { StopActivationClickCompensation(); return; }
         // 正常手势已经起步(第二下点击会置 _videoGestureActive / _suppressSingleClick) ⇒ 让位
         if (_videoGestureActive || _suppressSingleClick) { StopActivationClickCompensation(); return; }
@@ -905,7 +885,7 @@ public partial class PlayerWindow : FluentWindow
         // 已经松手: 短按补一次播放/暂停, 长按补一次"结束快进"
         if (_activationLongPress)
         {
-            // ★ 先清标记再收尾: 否则下面的 StopActivationClickCompensation 会认为
+            // 先清标记再收尾: 否则下面的 StopActivationClickCompensation 会认为
             //   "长按还活着", 再走一次 CancelFastForward 把刚亮的「已恢复」浮层掐掉。
             _activationLongPress = false;
             StopFastForward();
@@ -920,7 +900,7 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 结束激活点击补偿(正常手势接管 / 鼠标离开 / 关窗)。长按态要先恢复速率。
-    /// ★ 2026-11-21: 长按态用 <see cref="CancelFastForward"/> 收尾, 把浮层一起收掉 ——
+    /// 长按态用 <see cref="CancelFastForward"/> 收尾, 把浮层一起收掉 ——
     ///   这条补偿路径的松手可能永远不来(指针已离开/窗口已切走), 只恢复速率会留下
     ///   一个「倍速播放中」的浮层挂在屏幕上。
     /// </summary>

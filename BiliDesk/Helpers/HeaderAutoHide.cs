@@ -7,23 +7,22 @@ namespace BiliDesk.Helpers;
 /// <summary>
 /// 顶部信息区「滚过就收起、回顶再展开」的判定(纯函数, 便于单测)。
 ///
-/// 这套阈值原本写在 UP 主主页里(2026-11-19 修"往下滑卡片上下跳")。合集详情页
-/// 也要同一种行为, 于是抽到这里 —— 两处各抄一份迟早会走歪。
+/// UP 主主页与合集详情页共用(两处各抄一份迟早会走歪)。
 ///
-/// ★★★ 两条判据必须在**偏移轴**上隔开:
+/// 两条判据必须在偏移轴上隔开:
 ///   触发收起要滚过"头部高度 + <see cref="HeaderCollapseSlack"/>",
 ///   触发展开只要回到 <see cref="ExpandAtTop"/> 以内。
 ///   如果允许"滚 9px 就收起", 收起会把视口撑大、把偏移夹回顶部附近,
 ///   立刻满足"回到顶部 ⇒ 展开", 而展开又把可滚高度长回去 —— 卡片跟着一帧一帧
-///   上下弹, 这就是用户看到的抽搐。
+///   上下弹。
 /// </summary>
 public static class HeaderAutoHidePolicy
 {
-    /// <summary>收起头部**至少要先滚过**"头部高度 + 这么多"。</summary>
+    /// <summary>收起头部至少要先滚过"头部高度 + 这么多"。</summary>
     public const double HeaderCollapseSlack = 40;
 
     /// <summary>
-    /// 收起之后**至少还要能滚出这么多**才允许收起。
+    /// 收起之后至少还要能滚出这么多才允许收起。
     /// 收起会让 ScrollViewer 的视口变大、可滚高度随之变小, 用户还会被夹回
     /// offset ≈ (可滚 − 头部高度)。余量一旦落进 <see cref="ExpandAtTop"/> 里,
     /// 收起立刻又满足"回到顶部 ⇒ 展开"。所以余量必须明显大于 ExpandAtTop。
@@ -69,9 +68,9 @@ public static class HeaderAutoHidePolicy
 /// 用法: 页面构造时 new 一个(传入头部元素), ScrollChanged 里调 <see cref="HandleScroll"/>,
 /// 切 Tab / 重新进场时调 <see cref="Reset"/>(恢复展开并重新量高度)。
 ///
-/// ★ 展开高度**不是量一次就定终身**: 头部的实际高度会随内容变(简介接口回来后折行、
-///   点「详情」展开简介、窗口变窄多折一行), 所以缓存在展开态跟着 SizeChanged 走,
-///   展开动画结束也把 Height 放回 Auto —— 详见 OnHostSizeChanged 与 SetCollapsed。
+/// 展开高度不是量一次就定终身: 头部的实际高度会随内容变(简介接口回来后折行、
+/// 点「详情」展开简介、窗口变窄多折一行), 所以缓存在展开态跟着 SizeChanged 走,
+/// 展开动画结束也把 Height 放回 Auto —— 详见 OnHostSizeChanged 与 SetCollapsed。
 /// </summary>
 public sealed class HeaderAutoHideController
 {
@@ -98,14 +97,10 @@ public sealed class HeaderAutoHideController
     /// <summary>
     /// 展开态下高度变了就刷新缓存。
     ///
-    /// ★★★ 这一条是"简介两行以上时, 收起再展开后投稿那一栏显示不全"的根因修复。
-    ///   原来只在第一次滚动时量一次高度并永久缓存, 而 UP 主信息(昵称/简介)是
-    ///   **接口回来之后**才填进去的 —— 首帧量到的是"空简介"的高度, 简介折成两行后
-    ///   头部实际更高, 缓存却还是旧值。收起再展开时按旧高度把 Height 钉死,
-    ///   ClipToBounds 就把底部的 Tab 行(投稿/图文/合集和系列)裁掉一截。
-    ///   简介行数越多差得越多, 所以只有两行以上才看得出来。
-    ///
-    /// ★ 点「详情」把简介展开、窗口变窄让简介多折一行, 也走这条路 —— 高度都得跟着改。
+    /// UP 主信息(昵称/简介)是接口回来之后才填进去的, 简介折行后头部实际更高;
+    /// 若只量一次并永久缓存, 收起再展开时按旧高度把 Height 钉死,
+    /// ClipToBounds 会把底部的 Tab 行(投稿/图文/合集和系列)裁掉一截。
+    /// 点「详情」展开简介、窗口变窄多折一行时高度同样要跟着改。
     /// </summary>
     private void OnHostSizeChanged(object sender, SizeChangedEventArgs e)
     {
@@ -154,12 +149,12 @@ public sealed class HeaderAutoHideController
     private bool _measuring;
 
     /// <summary>
-    /// 收起态下把 Height 临时放回 Auto, 量出**当前内容**的真实高度。
+    /// 收起态下把 Height 临时放回 Auto, 量出当前内容的真实高度。
     ///
-    /// ★ 收起时 Height 被钉成 0, 直接读 ActualHeight 只会得到 0 —— 缓存若在收起期间
-    ///   过期(简介是收起之后才折行到位、或窗口变窄多折了一行), 按旧值展开就会
-    ///   把底部的 Tab 行裁掉。这里量一次再把 0 写回去, 全程在同一个调度操作里完成,
-    ///   渲染在之后, 所以不会闪出整块头部。
+    /// 收起时 Height 被钉成 0, 直接读 ActualHeight 只会得到 0 —— 缓存若在收起期间
+    /// 过期(简介是收起之后才折行到位、或窗口变窄多折了一行), 按旧值展开就会
+    /// 把底部的 Tab 行裁掉。这里量一次再把 0 写回去, 全程在同一个调度操作里完成,
+    /// 渲染在之后, 所以不会闪出整块头部。
     /// </summary>
     private void MeasureExpandedHeight()
     {
@@ -211,10 +206,10 @@ public sealed class HeaderAutoHideController
             if (gen != _animGen) return;
             _animating = false;
             _host.BeginAnimation(FrameworkElement.HeightProperty, null);
-            // ★ 收起钉 0(ClipToBounds 才能真的让出空间); **展开回 Auto** ——
-            //   这是"投稿那一栏显示不全"的另一半修复。原来展开后把 Height 钉成动画目标
-            //   (一个数值), 之后内容只要高一点(简介多折一行 / 点「详情」/ 窗口变窄),
-            //   固定高度就再也跟不上, ClipToBounds 又把 Tab 行裁掉。回 Auto 永远贴合内容。
+            // 收起钉 0(ClipToBounds 才能真的让出空间); 展开回 Auto ——
+            // 若展开后把 Height 钉成动画目标数值, 之后内容只要高一点(简介多折一行 /
+            // 点「详情」/ 窗口变窄), 固定高度就再也跟不上, ClipToBounds 又把 Tab 行裁掉。
+            // 回 Auto 永远贴合内容。
             _host.Height = collapse ? 0 : double.NaN;
         };
         _host.BeginAnimation(FrameworkElement.HeightProperty, anim);

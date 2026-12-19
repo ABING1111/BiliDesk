@@ -33,9 +33,9 @@ public class FileNameUtilTests
     [InlineData("|/\\")]
     public void Sanitize_全非法字符换为下划线不触发兜底(string name)
     {
-        // ★ 现行为: 非法字符是"替换"而不是"删除", 清完是 "___" 这样的下划线串 —— 不是空串,
-        //   所以 fallback 不会出现。把这条契约钉死, 防止以后有人把替换改成删除
-        //   却没意识到 fallback 语义跟着变了。
+        // 现行为: 非法字符是"替换"而不是"删除", 清完是 "___" 这样的下划线串 —— 不是空串,
+        // 所以 fallback 不会出现。把这条契约钉死, 防止以后有人把替换改成删除
+        // 却没意识到 fallback 语义跟着变了。
         Assert.Equal("___", FileNameUtil.Sanitize(name, "兜底"));
     }
 

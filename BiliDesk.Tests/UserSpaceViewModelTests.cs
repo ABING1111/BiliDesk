@@ -6,12 +6,11 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// UP 主主页等级徽章的刷新链路(2026-11-13)。
+/// UP 主主页等级徽章的刷新链路。
 ///
-/// ★ 这是一个**只靠接口探针发现不了**的 bug: GetSpaceInfoAsync 明明返回 level=6,
-///   页面上却一直显示 LV0。原因是 ViewModel 只通知了 HasLevel(控制徽章显隐),
-///   没有通知 LevelText(徽章文字), WPF 就一直用初始化时的 "LV0"。
-///   本测试把"值变化后三个属性都要通知"钉死。
+/// ViewModel 若只通知 HasLevel(控制徽章显隐)而不通知 LevelText(徽章文字),
+/// 即使 GetSpaceInfoAsync 返回 level=6, WPF 也会一直显示初始化时的 "LV0"。
+/// 本测试钉住"值变化后三个属性都要通知"。
 /// </summary>
 public class UserSpaceViewModelTests
 {

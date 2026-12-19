@@ -3,24 +3,24 @@
                     xmlns:PresentationOptions="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options">
 
     <!--
-        ============ 右下角浮动工具列的线性图标(2026-11-17) ============
+        ============ 右下角浮动工具列的线性图标 ============
 
         全部按 20×20 画布、1.6px 描边设计; 使用时统一 Width/Height=18 + Stretch=Uniform。
-        ★ 用矢量而不是 Segoe 字形: 不同 Windows 版本的字形粗细/位置有差异,
-          而且 44px 圆角按钮里 18px 的线性图标比原 15px 字形更耐看。
-        ★ Freeze: 这些几何体被多处共享且只读, 冻结后不参与动态资源失效传播。
-        ★ 单独成一本字典(由 Styles.xaml 合并进来): 便于维护, 也让"只加载 Styles"的离线探针
-          照常解析这些 StaticResource, 不必把整个 App.xaml 当资源字典加载。
+        用矢量而不是 Segoe 字形: 不同 Windows 版本的字形粗细/位置有差异,
+        而且 44px 圆角按钮里 18px 的线性图标比原 15px 字形更耐看。
+        Freeze: 这些几何体被多处共享且只读, 冻结后不参与动态资源失效传播。
+        单独成一本字典(由 Styles.xaml 合并进来): 便于维护, 也让"只加载 Styles"的离线检查
+        照常解析这些 StaticResource, 不必把整个 App.xaml 当资源字典加载。
     -->
     <PathGeometry x:Key="RefreshIconGeometry" PresentationOptions:Freeze="True"
         Figures="M 16.4,8.2 A 6.6,6.6 0 1 0 16.9,11.8 M 16.4,8.2 L 16.4,3.8 M 16.4,8.2 L 12,8.2" />
     <PathGeometry x:Key="ChevronUpIconGeometry" PresentationOptions:Freeze="True"
         Figures="M 4.8,12.4 L 10,7.2 L 15.2,12.4" />
-    <!-- 向下的 chevron(2026-11-28, 简介/签名折叠用): 与 ChevronUp 严格互为上下镜像
+    <!-- 向下的 chevron(简介/签名折叠用): 与 ChevronUp 严格互为上下镜像
          —— 顶点 x 都是 10、两翼端点 y 关于 10 对称(7.2/12.8 ⇄ 7.6/12.4 的两组同一中心)。
-         ★ 折叠按钮**只翻转**这个几何(0°/180°), 不换字形也不换另一条路径:
-           两个状态共用同一份墨迹, 尺寸与基线绝对一致, 展开/收起时文字不会上下跳。
-           之前播放器用 ⌄/⌃ 两个不同字符, 行框高度不同, 切换时那一行会轻微抖动。 -->
+         折叠按钮只翻转这个几何(0°/180°), 不换字形也不换另一条路径:
+         两个状态共用同一份墨迹, 尺寸与基线绝对一致, 展开/收起时文字不会上下跳。
+         不用 ⌄/⌃ 两个不同字符: 行框高度不同, 切换时那一行会轻微抖动。 -->
     <PathGeometry x:Key="ChevronDownIconGeometry" PresentationOptions:Freeze="True"
         Figures="M 4.8,7.6 L 10,12.8 L 15.2,7.6" />
     <PathGeometry x:Key="SunIconGeometry" PresentationOptions:Freeze="True"
@@ -41,35 +41,32 @@
         Figures="M 3.8,13.5 L 9.8,7.5 A 1.1,1.1 0 0 1 11.4,7.5 L 13.5,9.6 A 1.1,1.1 0 0 1 13.5,11.2 L 8.2,16.5 H 4.8 L 3.8,15.5 Z M 3.8,16.5 H 16.2" />
     <PathGeometry x:Key="CloseIconGeometry" PresentationOptions:Freeze="True"
         Figures="M 5.5,5.5 L 14.5,14.5 M 14.5,5.5 L 5.5,14.5" />
-    <!-- 小窗播放(2026-11-25, issue #127): 画中画 —— 外层窗口的右下角留空, 里嵌一颗小窗口。
-         ★ 不用 Segoe 字形: 形状最贴切的 EA60 只存在于 Segoe Fluent Icons,
-           只带 Segoe MDL2 Assets 的系统上会显示成方框。
-         ★★★ 2026-12-05 修"左下角缺了个口子": 左边线的起点原来是 y=12.5, 而左下角
-           圆弧的终点是 y=14.4 —— 中间 1.9px 没有任何笔画, 18px 下就是一道缺口。
-           现在起点直接取圆弧终点 14.4(两段首尾重合), 左侧边框连续。
-           探针截图对比见 .tmp-test/iconprev/mini-gap.png。 -->
+    <!-- 小窗播放(issue #127): 画中画 —— 外层窗口的右下角留空, 里嵌一颗小窗口。
+         不用 Segoe 字形: 形状最贴切的 EA60 只存在于 Segoe Fluent Icons,
+         只带 Segoe MDL2 Assets 的系统上会显示成方框。
+         左边线的起点必须取圆弧终点 y=14.4(两段首尾重合): 否则 12.5→14.4 之间
+         1.9px 没有任何笔画, 18px 下左下角就是一道缺口。 -->
     <PathGeometry x:Key="MiniWindowIconGeometry" PresentationOptions:Freeze="True"
         Figures="M 3,14.4 V 5.6 A 1.6,1.6 0 0 1 4.6,4 H 15.4 A 1.6,1.6 0 0 1 17,5.6 V 8 M 8,16 H 4.6 A 1.6,1.6 0 0 1 3,14.4 M 11.5,10.5 H 16 A 1,1 0 0 1 17,11.5 V 15 A 1,1 0 0 1 16,16 H 11.5 A 1,1 0 0 1 10.5,15 V 11.5 A 1,1 0 0 1 11.5,10.5 Z" />
 
-    <!-- 打开文件夹(2026-11-27, 离线缓存页右下角工具列): 与其它线性图标同一画布/描边 -->
+    <!-- 打开文件夹(离线缓存页右下角工具列): 与其它线性图标同一画布/描边 -->
     <PathGeometry x:Key="FolderIconGeometry" PresentationOptions:Freeze="True"
         Figures="M 3.2,15.4 V 5.4 A 1.2,1.2 0 0 1 4.4,4.2 H 7.6 L 9.4,6.2 H 15.6 A 1.2,1.2 0 0 1 16.8,7.4 V 15.4 A 1.2,1.2 0 0 1 15.6,16.6 H 4.4 A 1.2,1.2 0 0 1 3.2,15.4 Z" />
 
-    <!-- 「播放全部」(2026-12-06, 稍后再看 / 收藏页右下角工具列): 两个右向三角表示"序列播放"。
+    <!-- 「播放全部」(稍后再看 / 收藏页右下角工具列): 两个右向三角表示"序列播放"。
          与其它浮动图标同一 20×20 画布、1.6px 描边、圆头线帽; 墨迹左右对称于画布中心。 -->
     <PathGeometry x:Key="PlayAllIconGeometry" PresentationOptions:Freeze="True"
         Figures="M 4,5 L 9.6,10 L 4,15 Z M 10.4,5 L 16,10 L 10.4,15 Z" />
-    <!-- ============ 视频封面角标图标(2026-11-28, 对标 B 站卡片) ============
+    <!-- ============ 视频封面角标图标(对标 B 站卡片) ============
          按最终尺寸绘制(16×14 画布, 框线 1.2): 角标只有十几像素, 再靠 Stretch 缩放会把
          1.2 的框线拉成半像素, 一模糊就失去"外框 + 实心图形"的辨识度。
-         ★ 一枚图标是「圆角屏幕外框 + 内部实心图形」两层。用**同一条 FillRule=EvenOdd 的
-           几何**表达, 而不是"外框一条 Path + 三角一条 Path": 两个 Path 会各自按自己的
-           bounds 对齐, 三角就会被挪到框外(或歪到一边)。EvenOdd 的落点判定正好画出这种图形 ——
-             框内空白: 穿 外框 + 内框 = 2 层 → 镂空;
-             框线本身: 只穿外框 = 1 层 → 实心;
-             三角/横线里: 外框 + 内框 + 图形 = 3 层 → 实心。
-         ★ 框内留白必须够大: 第一版按 14×10 画, 框内只剩 9.5×7.5, 三角与三条横线
-           在 96dpi 下糊成一团(探针截图实锤) —— 字号 11 的文字旁边, 图标要 16 宽才放得下。
+         一枚图标是「圆角屏幕外框 + 内部实心图形」两层, 用同一条 FillRule=EvenOdd 的
+         几何表达, 而不是"外框一条 Path + 三角一条 Path": 两个 Path 会各自按自己的
+         bounds 对齐, 三角就会被挪到框外(或歪到一边)。EvenOdd 的落点判定正好画出这种图形 ——
+           框内空白: 穿 外框 + 内框 = 2 层 → 镂空;
+           框线本身: 只穿外框 = 1 层 → 实心;
+           三角/横线里: 外框 + 内框 + 图形 = 3 层 → 实心。
+         框内留白必须够大: 字号 11 的文字旁边, 图标要 16 宽才放得下, 框内太小在 96dpi 下会糊成一团。
          用法: `<Path Data="{StaticResource VideoPlayStatIconGeometry}" Fill="White" />`。 -->
     <PathGeometry x:Key="VideoPlayStatIconGeometry" FillRule="EvenOdd"
                   PresentationOptions:Freeze="True"
@@ -79,11 +76,11 @@
                   PresentationOptions:Freeze="True"
                   Figures="M 2.9,1.5 H 13.1 A 2.2,2.2 0 0 1 15.3,3.7 V 10.3 A 2.2,2.2 0 0 1 13.1,12.5 H 2.9 A 2.2,2.2 0 0 1 0.7,10.3 V 3.7 A 2.2,2.2 0 0 1 2.9,1.5 Z M 3.1,2.7 H 12.9 A 1.2,1.2 0 0 1 14.1,3.9 V 10.1 A 1.2,1.2 0 0 1 12.9,11.3 H 3.1 A 1.2,1.2 0 0 1 1.9,10.1 V 3.9 A 1.2,1.2 0 0 1 3.1,2.7 Z M 4.3,4.05 H 11.7 V 5.35 H 4.3 Z M 4.3,6.35 H 9.7 V 7.65 H 4.3 Z M 4.3,8.65 H 7.7 V 9.95 H 4.3 Z" />
 
-    <!-- 图片预览窗的左右切换箭头(2026-11-28 用户要求"调大箭头"): 与其它线性图标同一 20×20 画布。
-         ★ 顶点/两端点**严格对称于画布中心 (10,10)**, 墨迹中心 = 画布中心 —— 之前用 Segoe 字形
-           E76B/E76C 时, ContentPresenter 居中的是 TextBlock 行框、墨迹在 em 框里天然偏左上
-           (见 MEMORY「图标按钮里「字形不居中」是 em 框的锅」), 小按钮上一眼就能看出歪。
-         ★ 描边由使用方给(1.6, 与其它图标一致), 几何体本身只描述中心线。 -->
+    <!-- 图片预览窗的左右切换箭头: 与其它线性图标同一 20×20 画布。
+         顶点/两端点严格对称于画布中心 (10,10), 墨迹中心 = 画布中心 —— 用 Segoe 字形
+         E76B/E76C 时, ContentPresenter 居中的是 TextBlock 行框、墨迹在 em 框里天然偏左上
+         (见 MEMORY「图标按钮里「字形不居中」是 em 框的锅」), 小按钮上一眼就能看出歪。
+         描边由使用方给(1.6, 与其它图标一致), 几何体本身只描述中心线。 -->
     <PathGeometry x:Key="ChevronLeftIconGeometry" PresentationOptions:Freeze="True"
         Figures="M 12.6,4.6 L 7.4,10 L 12.6,15.4" />
     <PathGeometry x:Key="ChevronRightIconGeometry" PresentationOptions:Freeze="True"

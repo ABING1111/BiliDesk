@@ -8,7 +8,7 @@ using System.Windows.Controls.Primitives;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// 固定滚动条滑块长度(2026-11-20, 用户要求"不要随内容多少变长变短, 统一长度")。
+/// 固定滚动条滑块长度: 不随内容多少变长变短, 统一长度。
 /// 由 Themes/Styles.xaml 的全局隐式 ScrollBar 样式统一打开, 页面不用写。
 ///
 /// ## 默认行为为什么是"比例长度"

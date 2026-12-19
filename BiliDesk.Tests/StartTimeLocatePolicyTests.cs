@@ -4,10 +4,10 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// "重建后 :start-time 到底有没有定位成功、该不该换方式重试"的判据(2026-11-20)。
+/// "重建后 :start-time 到底有没有定位成功、该不该换方式重试"的判据。
 ///
-/// 背景: 用户报「长视频拖进度条回到开头, 时好时坏」。真机上"这一次灵、下一次不灵"
-/// 取决于当次选到的 CDN 线路(实测 mirroraliov / estgoss 的 :start-time 成功率是 0/5),
+/// 背景: 长视频拖进度条回到开头时好时坏, 取决于当次选到的 CDN 线路
+/// (实测 mirroraliov / estgoss 的 :start-time 成功率是 0/5),
 /// 很难在测试里复现, 所以把判据抽成纯函数在这里穷举边界。
 /// </summary>
 public class StartTimeLocatePolicyTests
@@ -63,8 +63,8 @@ public class StartTimeLocatePolicyTests
             hasSource: true));
 
     /// <summary>
-    /// ★ 目标本身就在片头附近时, "停在 0"是**正确结果** —— 不能误判成定位失败。
-    /// 否则"拖到第 3 秒"会白白重建一次, 用户看到的是多余的缓冲。
+    /// 目标本身就在片头附近时, "停在 0"是正确结果 —— 不能误判成定位失败。
+    /// 否则"拖到第 3 秒"会白白重建一次, 看到的是多余的缓冲。
     /// </summary>
     [Theory]
     [InlineData(0L)]
@@ -120,7 +120,7 @@ public class StartTimeLocatePolicyTests
 
     /// <summary>
     /// 阈值边界: 位置刚好落在容差内算"没定位", 刚好超出算"已经定位"。
-    /// ★ 钉住这两个值, 以后改容差时会立刻发现行为变了。
+    /// 钉住这两个值, 以后改容差时会立刻发现行为变了。
     /// </summary>
     [Fact]
     public void 容差边界()
@@ -131,7 +131,7 @@ public class StartTimeLocatePolicyTests
             true, false, 4_129_817, StartTimeLocatePolicy.MissToleranceMs, false, false, true));
     }
 
-    // ---------------------------------------------------------------- 播放中途就地纠正(2026-11-29)
+    // ---------------------------------------------------------------- 播放中途就地纠正
 
     /// <summary>
     /// 旧逻辑只在 EOF 才发现"重建后停在片头"; 现在要在播放中途就发现并补一次 Time=目标。
@@ -149,7 +149,7 @@ public class StartTimeLocatePolicyTests
             isLocal: false,
             hasSource: true));
 
-    /// <summary>刚起播的头 2.5 秒位置本来就在 0 —— 必须等过探针延迟, 不能立刻补跳。</summary>
+    /// <summary>刚起播的头 2.5 秒位置本来就在 0 —— 必须等过定位探测延迟, 不能立刻补跳。</summary>
     [Fact]
     public void 探针延迟之前不补跳()
         => Assert.False(StartTimeLocatePolicy.ShouldApplyFallbackWhileSeeking(

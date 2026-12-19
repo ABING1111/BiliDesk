@@ -4,9 +4,9 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 私信页离屏降级窗口的纯逻辑断言(2026-12-12 渲染压力优化)。
-/// ★ 被测对象是不依赖 WPF 的纯函数(Helpers/MessageWindow), 与评论区的
-///   CommentWindow 同一套写法 —— 界面层只负责调用。
+/// 私信页离屏降级窗口的纯逻辑断言。
+/// 被测对象是不依赖 WPF 的纯函数(Helpers/MessageWindow), 与评论区的
+/// CommentWindow 同一套写法 —— 界面层只负责调用。
 /// </summary>
 public class MessageVisibilityPolicyTests
 {

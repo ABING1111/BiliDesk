@@ -5,13 +5,13 @@ using BiliDesk.Services;
 namespace BiliDesk.ViewModels;
 
 /// <summary>
-/// 离线缓存页「正在下载」区的一行(2026-12-04)。
+/// 离线缓存页「正在下载」区的一行。
 ///
-/// 它是 <see cref="DownloadProgressService.Job"/> 的**只读投影**:
+/// 它是 <see cref="DownloadProgressService.Job"/> 的只读投影:
 ///   · Job 只在服务里存数据, 不认识 UI;
 ///   · 这一层把字节数折算成百分比/文案, 并实现 INotifyPropertyChanged, 供绑定刷新。
 ///
-/// ★ 为什么不直接把 Job 绑到界面: Job 的 Done/Total 是内部字段(后台线程在写),
+/// 为什么不直接把 Job 绑到界面: Job 的 Done/Total 是内部字段(后台线程在写),
 ///   绑定读不到变更通知, 百分比会停在第一次绑定时的值。这里由 VM 在
 ///   DownloadProgressService.Changed 里统一调 <see cref="Refresh"/>, 时机与节流都由服务控制。
 /// </summary>

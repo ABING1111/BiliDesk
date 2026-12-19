@@ -25,9 +25,8 @@ public enum SpaceTab
 /// UP 主空间 ViewModel。
 /// 接口链路有降级策略(acc/info → card → 旧接口), 即使单个接口被风控也能展示。
 ///
-/// ★ 2026-11-08 投稿改为**页码分页**(用户要求, 参考 B 站投稿页):
-///   原来靠滚到底自动追加, 用户永远不知道一共有多少页、也没法直接跳到某一页;
-///   现在一次只保留当前页, 底部页码栏负责翻页, 翻页后回到顶部。
+/// 投稿采用页码分页(参考 B 站投稿页):
+/// 一次只保留当前页, 底部页码栏负责翻页, 翻页后回到顶部。
 /// </summary>
 public class UserSpaceViewModel : ObservableObject, IPagedViewModel
 {
@@ -63,9 +62,9 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
 
     /// <summary>
     /// UP 主页「专栏」Tab: 该 UP 发布的专栏文章。
-    /// ★ 2026-12-12 从「图文」Tab 里独立出来: 图文是动态流(混着视频/纯文字/专栏),
-    ///   专栏是**独立内容形态**(有正文排版、有文集), 单独一页才能给页码、排序与总数。
-    ///   每条复用 <see cref="VideoItem"/>(ArticleId 非空), 卡片点击由 VideoCard 分流到阅读页。
+    /// 专栏从「图文」Tab 里独立出来: 图文是动态流(混着视频/纯文字/专栏),
+    /// 专栏是独立内容形态(有正文排版、有文集), 单独一页才能给页码、排序与总数。
+    /// 每条复用 <see cref="VideoItem"/>(ArticleId 非空), 卡片点击由 VideoCard 分流到阅读页。
     /// </summary>
     public ObservableCollection<VideoItem> Articles { get; } = new();
 
@@ -97,7 +96,7 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     private int _collectionsTotal;
     private int _collectionsGen;
 
-    // ---------------- 页内搜索(2026-11-28) ----------------
+    // ---------------- 页内搜索 ----------------
     // 一个搜索框管当前 Tab:
     //   · 投稿 → 服务端 arc/search 的 keyword(支持翻页, page.count 是命中数);
     //   · 图文 → 动态接口没有 keyword, 只能对**已加载**的图文做本地筛选,
@@ -139,8 +138,8 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
         private set
         {
             if (!SetProperty(ref _level, value)) return;
-            // ★ 只通知 HasLevel 是不够的: 徽章的 Text 绑的是 LevelText, 它不会跟着刷新,
-            //   于是出现"徽章从 LV0 变可见, 但文字永远停在 LV0"(2026-11-13 用户截图实证)。
+            // 只通知 HasLevel 是不够的: 徽章的 Text 绑的是 LevelText, 它不会跟着刷新,
+            // 于是出现"徽章从 LV0 变可见, 但文字永远停在 LV0"。
             OnPropertyChanged(nameof(HasLevel));
             OnPropertyChanged(nameof(LevelText));
         }
@@ -162,11 +161,11 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
         }
     }
 
-    // ----------------- 骨架屏(2026-12-13) -----------------
+    // ----------------- 骨架屏 -----------------
     //
     // 四个 tab 各一套(视频 / 图文 / 专栏 / 合集和系列)。判据统一是"正在加载 × 该列表为空"
     // (见 SkeletonPolicy.ShouldShow 的说明): 追加下一页时列表非空, 那时该看的是旧内容。
-    // ★ 本页四个 tab 的列表都是常驻的(切 tab 只改 Visibility), 所以按 tab 分开通知。
+    // 本页四个 tab 的列表都是常驻的(切 tab 只改 Visibility), 所以按 tab 分开通知。
 
     public bool ShowVideoSkeleton => SkeletonPolicy.ShouldShow(Loading, Videos.Count);
     public bool ShowImagesSkeleton => SkeletonPolicy.ShouldShow(ImagesLoading, ImageDynamics.Count);
@@ -205,15 +204,15 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
         }
     }
 
-    // ---------------- 排序(2026-11-28, issue #131) ----------------
-    // 用户要求「UP 主主页能按播放量排序」。实现在于把 order 参数透传给
-    // /x/space/wbi/arc/search(实测 click/stow 都有效), 见 ApiClient.Space.cs 的说明。
+    // ---------------- 排序(issue #131) ----------------
+    // UP 主主页可按播放量排序: 把 order 参数透传给 /x/space/wbi/arc/search
+    // (click/stow 都有效), 见 ApiClient.Space.cs 的说明。
     //
-    // ★ 为什么必须走服务端而不是本地排: 投稿是**分页**的(一次 30 条), 本地排序只能排到
-    //   当前页, 翻到第 2 页顺序就崩了 —— 卡片墙也是零虚拟化的, 没法"全量拉下来再排"。
-    // ★ ★ 降级路径是个例外: /x/series/recArchivesByKeywords 没有 order 参数, 只能对
-    //   当前页做本地兜底排序(见 Helpers/SpaceVideoSort.LocalSort), 并在界面上说明
-    //   "仅当前页"。降级时"最多收藏"会退化成按播放量排 —— 那个接口不下发收藏数。
+    // 为什么必须走服务端而不是本地排: 投稿是分页的(一次 30 条), 本地排序只能排到
+    // 当前页, 翻到第 2 页顺序就崩了 —— 卡片墙也是零虚拟化的, 没法"全量拉下来再排"。
+    // 降级路径是个例外: /x/series/recArchivesByKeywords 没有 order 参数, 只能对
+    // 当前页做本地兜底排序(见 Helpers/SpaceVideoSort.LocalSort), 并在界面上说明
+    // "仅当前页"。降级时"最多收藏"会退化成按播放量排 —— 那个接口不下发收藏数。
 
     private Helpers.SpaceVideoOrder _sortOrder = Helpers.SpaceVideoOrder.Latest;
 
@@ -248,11 +247,11 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     public bool ShowSortFallbackNotice => _sortFallbackNotice.Length > 0;
 
     /// <summary>
-    /// 切换投稿排序(2026-11-28, issue #131)。
-    /// ★ 必须回第 1 页重查: 服务端排序是"整库"语义, 停在第 3 页只换 order 拿到的
-    ///   是"新顺序的第 3 页", 用户会觉得"点了没反应"(眼前还是同一批)。
-    /// ★ 排序值本身**不持久化**: 它是"这次看这个 UP 时想怎么看"的临时选择,
-    ///   不像倍速档位那样是跨视频的长期偏好; 重新进页面回到默认的「最新发布」。
+    /// 切换投稿排序(issue #131)。
+    /// 必须回第 1 页重查: 服务端排序是"整库"语义, 停在第 3 页只换 order 拿到的
+    /// 是"新顺序的第 3 页", 看起来像"点了没反应"(眼前还是同一批)。
+    /// 排序值本身不持久化: 它是"这次看这个 UP 时想怎么看"的临时选择,
+    /// 不像倍速档位那样是跨视频的长期偏好; 重新进页面回到默认的「最新发布」。
     /// </summary>
     public async Task SetSortAsync(Helpers.SpaceVideoOrder order)
     {
@@ -273,8 +272,8 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
 
     /// <summary>
     /// 搜索框占位文案(跟着当前 Tab 走)。
-    /// ★ 2026-11-28: 搜索框从 Tab 行移到各 Tab 的内容标题旁, 投稿与图文各有一个实例,
-    ///   但**共用同一个 SearchText**, 所以文案仍按当前 Tab 切换。
+    /// 搜索框位于各 Tab 的内容标题旁, 投稿与图文各有一个实例,
+    /// 但共用同一个 SearchText, 所以文案仍按当前 Tab 切换。
     /// </summary>
     public string SearchPlaceholder => _tab switch
     {
@@ -286,12 +285,11 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     /// <summary>
     /// 这一组「搜索 + 排序」入口是否显示。
     ///
-    /// ★ 2026-11-28(用户要求"四个功能按钮与投稿/图文 Tab 齐平"): 这组从内容区
-    ///   搬回 Tab 行右侧, 于是又需要按 Tab 决定显隐 —— 合集和系列不支持搜索也不支持排序,
-    ///   留在那儿会是一排点了没反应的按钮。
+    /// 这组「搜索 + 排序」入口位于 Tab 行右侧, 按 Tab 决定显隐 ——
+    /// 合集和系列不支持搜索也不支持排序, 留在那儿会是一排点了没反应的按钮。
+    /// 专栏 Tab 也不给 —— <c>/x/space/article</c> 没有 keyword 参数,
+    /// 而专栏是按页拉取的, 本地筛选只能筛到当前这一页, 给出的结果会骗人。
     /// </summary>
-    /// ★ 2026-12-12: 专栏 Tab 也不给 —— <c>/x/space/article</c> 没有 keyword 参数,
-    ///   而专栏是**按页**拉取的, 本地筛选只能筛到当前这一页, 给出的结果会骗人。
     public bool ShowTabTools => IsVideosTab || IsImagesTab;
 
     /// <summary>排序 chip 只对投稿有意义(图文 Tab 没有服务端排序), 单独给个开关。</summary>
@@ -363,8 +361,8 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
 
     /// <summary>
     /// 图文搜索一条都没命中(且没在加载、也没被错误浮层盖住)。
-    /// ★ 文案与页面里的「继续查找」按钮配套: 动态接口不支持关键词, 只能顺着游标
-    ///   继续往后翻, 翻完了就真的没有了 —— 这一点必须让用户看得见。
+    /// 文案与页面里的「继续查找」按钮配套: 动态接口不支持关键词, 只能顺着游标
+    /// 继续往后翻, 翻完了就真的没有了 —— 这一点必须让用户看得见。
     /// </summary>
     public bool ShowImageSearchEmpty =>
         HasSearch && !ImagesLoading && MatchedImageCount() == 0 && !ShowImagesErrorOverlay;
@@ -438,7 +436,7 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     /// <summary>简介是否长到需要「展开简介」(短签名不显示这个入口)</summary>
     public bool CanExpandSign => Sign.Length > 40;
 
-    /// <summary>折叠入口的文案(2026-11-28 与播放器简介统一为同一套说法)</summary>
+    /// <summary>折叠入口的文案(与播放器简介统一为同一套说法)</summary>
     public string SignDetailText => IsSignExpanded ? "收起简介" : "展开简介";
 
     /// <summary>折叠入口的悬停提示(与播放器 ApplyDescFoldText 保持一致)</summary>
@@ -448,7 +446,7 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
 
     /// <summary>
     /// 搜索框文本(双向)。输入后 260ms 防抖再真正查/筛, 避免每敲一个字打一次接口。
-    /// ★ 词条在 setter 里立刻拆好: 图文筛选谓词读的就是它; 视图刷新放在防抖之后。
+    /// 词条在 setter 里立刻拆好: 图文筛选谓词读的就是它; 视图刷新放在防抖之后。
     /// </summary>
     public string SearchText
     {
@@ -484,9 +482,9 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
 
     /// <summary>
     /// 把搜索框里的词应用到当前 Tab。
-    /// ★ 投稿走服务端: 关键词变了就回第 1 页重查(直接调 LoadPageAsync ——
-    ///   GoToPageAsync 在"目标页 == 当前页"时会提前返回, 同一个词改一个字就查不动)。
-    /// ★ 图文只能本地筛: 刷新默认视图让 FilterService 的谓词重新跑一遍, 再通知页面补页。
+    /// 投稿走服务端: 关键词变了就回第 1 页重查(直接调 LoadPageAsync ——
+    /// GoToPageAsync 在"目标页 == 当前页"时会提前返回, 同一个词改一个字就查不动)。
+    /// 图文只能本地筛: 刷新默认视图让 FilterService 的谓词重新跑一遍, 再通知页面补页。
     /// </summary>
     private async Task ApplySearchAsync()
     {
@@ -514,10 +512,10 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     {
         var view = CollectionViewSource.GetDefaultView(ImageDynamics);
 
-        // ★ 2026-12-05: Dispatcher.Invoke → UiThread.Run(不阻塞调用方线程)。
-        //   ★ 后续那几条通知**必须留在同一个动作里**: 顺序是"先刷视图、再通知属性/空态",
-        //     拆到两个派发里会让"视图已刷新、界面还没通知"的状态被渲染出一帧。
-        //   ★ 在 UI 线程调用时 UiThread.Run 是直调, 顺序与原来完全一致。
+        // 用 UiThread.Run 而不是 Dispatcher.Invoke(不阻塞调用方线程)。
+        // 后续那几条通知必须留在同一个动作里: 顺序是"先刷视图、再通知属性/空态",
+        // 拆到两个派发里会让"视图已刷新、界面还没通知"的状态被渲染出一帧。
+        // 在 UI 线程调用时 UiThread.Run 是直调。
         UiThread.Run(() =>
         {
             view?.Refresh();
@@ -579,8 +577,8 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     // ----------------- 关注状态 -----------------
     // 与播放器里同一套逻辑(PlayerWindow.RefreshFollowStateAsync):
     // 先查与该 UP 的关系, 已关注则按钮显示「已关注」、点击发送取消关注。
-    // 之前这里恒发 follow=true, 已关注的用户点按钮只会得到
-    // "已经关注用户, 无法重复关注"(用户 2026-10-03 报的"无法取消关注")。
+    // 不能恒发 follow=true: 已关注的用户点按钮只会得到
+    // "已经关注用户, 无法重复关注", 无法取消关注。
 
     private bool _isFollowed;
     /// <summary>是否已关注该 UP 主(进入页面时查询一次, 成功操作后本地翻转)</summary>
@@ -605,9 +603,9 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     /// <summary>
     /// 这个空间是不是**我自己**。
     ///
-    /// ★ 2026-11-18 新增(issue #90): 自己的主页不该显示「关注」按钮 ——
-    ///   显示了就会渲染出「+ 关注」, 点了 B 站直接报"不能关注自己"。
-    ///   所以这一页自己看自己时, 那个按钮整块隐藏。
+    /// 自己的主页不该显示「关注」按钮(issue #90) ——
+    /// 显示了就会渲染出「+ 关注」, 点了 B 站直接报"不能关注自己"。
+    /// 所以这一页自己看自己时, 那个按钮整块隐藏。
     /// </summary>
     private bool _isSelf;
 
@@ -634,8 +632,8 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     /// <summary>
     /// 取当前登录用户的 mid。
     ///
-    /// ★ 优先读 Cookie 里的 DedeUserID —— 那是**本地**字段, 不需要网络往返。
-    ///   拿不到(极少数会话没带这个 Cookie)才去问一次 nav。
+    /// 优先读 Cookie 里的 DedeUserID —— 那是本地字段, 不需要网络往返。
+    /// 拿不到(极少数会话没带这个 Cookie)才去问一次 nav。
     /// </summary>
     private static async Task<long> GetSelfMidAsync()
     {
@@ -662,7 +660,7 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
 
     public UserSpaceViewModel()
     {
-        // 骨架屏(2026-12-13): 四个列表的增删都要重算各自的 ShowXxxSkeleton
+        // 骨架屏: 四个列表的增删都要重算各自的 ShowXxxSkeleton
         Videos.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowVideoSkeleton));
         ImageDynamics.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowImagesSkeleton));
         Articles.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowArticlesSkeleton));
@@ -706,8 +704,8 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     public void ShowVideosTab()
     {
         SetTab(SpaceTab.Videos);
-        // ★ 在图文 Tab 上输入的关键词只做了本地筛选, 不会更新 _appliedKeyword;
-        //   切回投稿时需要补一次服务端查询, 否则标题/列表还是切换前的样子。
+        // 在图文 Tab 上输入的关键词只做了本地筛选, 不会更新 _appliedKeyword;
+        // 切回投稿时需要补一次服务端查询, 否则标题/列表还是切换前的样子。
         if (_searchText.Trim() != _appliedKeyword) _ = ApplySearchAsync();
     }
 
@@ -727,7 +725,7 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
 
     /// <summary>
     /// 切到「专栏」Tab: 首次进入才拉第 1 页。
-    /// ★ 与投稿/图文一样是"懒加载": 绝大多数用户只看投稿, 不该为此多打一次接口。
+    /// 与投稿/图文一样是懒加载: 绝大多数用户只看投稿, 不该为此多打一次接口。
     /// </summary>
     public async Task ShowArticlesTabAsync()
     {
@@ -765,7 +763,7 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
             foreach (var it in items) Articles.Add(it);
             _articlesPage = page;
             _articlesTotal = total;
-            // ★ total 是权威总数; 拿不到时按"本页是否满页"推断, 不显示假的末页号
+            // total 是权威总数; 拿不到时按"本页是否满页"推断, 不显示假的末页号
             _articlesTotalPages = total > 0
                 ? (int)Math.Ceiling(total / (double)ArticlePageSize)
                 : (items.Count >= ArticlePageSize ? page + 1 : page);
@@ -859,18 +857,18 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
 
     /// <summary>
     /// 一次「加载更多」最多翻几页、目标补多少条图文。
-    /// ★ 2026-11-14 用户报"每次只加载几条, 要一直点加载更多":
-    ///   服务端一页 20 条里往往只有 1~3 条图文(其余是视频投稿), 只翻 3 页就停 ⇒ 一次只进几条。
-    ///   现在按"目标条数"扫: 一直往后翻, 直到凑够 <see cref="TargetImagesPerLoad"/> 条
-    ///   或翻满 <see cref="MaxScanPagesPerLoad"/> 页或没有更多为止。
+    /// 一次「加载更多」最多翻几页、目标补多少条图文。
+    /// 服务端一页 20 条里往往只有 1~3 条图文(其余是视频投稿), 按页数停会一次只进几条。
+    /// 按"目标条数"扫: 一直往后翻, 直到凑够 <see cref="TargetImagesPerLoad"/> 条
+    /// 或翻满 <see cref="MaxScanPagesPerLoad"/> 页或没有更多为止。
     /// </summary>
     private const int TargetImagesPerLoad = 12;
     private const int MaxScanPagesPerLoad = 8;
 
     /// <summary>
     /// 拉一页 UP 主动态, 只挑图文/专栏进 ImageDynamics。
-    /// ★ 服务端一页可能全是视频动态(投稿), 所以这里按"凑够目标条数"连续翻页。
-    /// ★ 2026-11-28: 专栏也归到「图文」Tab —— 判据收敛在 <see cref="SpaceImagesPolicy.Accepts"/>。
+    /// 服务端一页可能全是视频动态(投稿), 所以这里按"凑够目标条数"连续翻页。
+    /// 专栏也归到「图文」Tab —— 判据收敛在 <see cref="SpaceImagesPolicy.Accepts"/>。
     /// </summary>
     private async Task LoadImagesPageAsync(bool reset)
     {
@@ -950,10 +948,10 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     /// <summary>
     /// 拉取「合集和系列」列表。
     ///
-    /// ★ 接口把合集与系列**分成两个数组**, 但 page.total 是两类合并后的总数,
-    ///   所以这里按"已取条数 &lt; total"连续翻页, 直到取满或某页没有新增。
-    ///   上限 10 页 / 约 400 条: 合集通常远小于这个量级, 不值得再给这个 Tab 做一套页码栏。
-    /// ★ 合并后按更新时间倒序 —— 接口自己分两个数组下发, 不保证合并顺序。
+    /// 接口把合集与系列分成两个数组, 但 page.total 是两类合并后的总数,
+    /// 所以这里按"已取条数 &lt; total"连续翻页, 直到取满或某页没有新增。
+    /// 上限 10 页 / 约 400 条: 合集通常远小于这个量级, 不值得再给这个 Tab 做一套页码栏。
+    /// 合并后按更新时间倒序 —— 接口自己分两个数组下发, 不保证合并顺序。
     /// </summary>
     private const int CollectionsPageSize = 20;
     private const int CollectionsMaxPages = 10;
@@ -1054,9 +1052,9 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
             var infoTask = Svc.Api.GetSpaceInfoAsync(_mid);
             var videosTask = LoadPageAsync(1);
             _ = RefreshFollowStateAsync();
-            // ★ 2026-11-18: 判定"这是不是我自己的空间" —— 是自己的话隐藏「关注」按钮
-            //   (显示了就会渲染出「+ 关注」, 点了 B 站报"不能关注自己")。
-            //   与其它请求并行, 不占关键路径。
+            // 判定"这是不是我自己的空间" —— 是自己的话隐藏「关注」按钮
+            // (显示了就会渲染出「+ 关注」, 点了 B 站报"不能关注自己")。
+            // 与其它请求并行, 不占关键路径。
             _ = RefreshIsSelfAsync();
             var (infoOk, _, info) = await infoTask;
             await videosTask;
@@ -1076,13 +1074,13 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
                     VipLabel = info.VipLabel;
                     VipColor = info.VipColor;
                     OnPropertyChanged(nameof(Face));
-                    // ★ 降级路径(arc/search 被风控)拿不到 page.count, 用名片里的投稿数补总页数;
-                    //   不补的话页码栏要么不出现, 要么只能显示"下一页"却不知道共几页。
-                    //   ★★ 只补 TotalVideos 是不够的: TotalPages 是在 LoadPageAsync 里按
-                    //     "本页是否满 30 条"猜的(降级接口会按 17/22 这种零头分页), 不重算
-                    //     会一直停在 1~2 页 —— 页数够多的 UP 就永远看不到页码栏。
-                    // ★ 搜索时不能补: page.count 是命中数, VideoCount 是全部投稿数,
-                    //   补进去会让页码栏凭空多出几十页。
+                    // 降级路径(arc/search 被风控)拿不到 page.count, 用名片里的投稿数补总页数;
+                    // 不补的话页码栏要么不出现, 要么只能显示"下一页"却不知道共几页。
+                    // 只补 TotalVideos 是不够的: TotalPages 是在 LoadPageAsync 里按
+                    // "本页是否满 30 条"猜的(降级接口会按 17/22 这种零头分页), 不重算
+                    // 会一直停在 1~2 页 —— 页数够多的 UP 就永远看不到页码栏。
+                    // 搜索时不能补: page.count 是命中数, VideoCount 是全部投稿数,
+                    // 补进去会让页码栏凭空多出几十页。
                     if (TotalVideos <= 0 && VideoCount > 0 && _appliedKeyword.Length == 0)
                     {
                         TotalVideos = VideoCount;
@@ -1140,8 +1138,8 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
 
     /// <summary>
     /// 加载指定页并替换当前列表。
-    /// ★ 用代次(_loadGen)丢弃过期响应: 用户快速点 1→2→3 时, 如果 1 的响应最后才回来,
-    ///   列表会被错误地盖回第 1 页的内容, 而页码栏显示的却是 3。
+    /// 用代次(_loadGen)丢弃过期响应: 快速点 1→2→3 时, 如果 1 的响应最后才回来,
+    /// 列表会被错误地盖回第 1 页的内容, 而页码栏显示的却是 3。
     /// </summary>
     private async Task LoadPageAsync(int page)
     {
@@ -1170,11 +1168,11 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
                     return;
                 }
 
-                // ★ 2026-11-28(issue #131): 降级接口没有 order 参数, 服务端顺序不可信 ——
-                //   对**当前页**本地兜底排序, 并如实告诉用户"只排了这一页"。
-                //   主路径(usedFallback=false)绝不本地排: 那会把服务端的整库顺序打乱成页内顺序。
-                // ★ 默认的「最新发布」不弹提示: 用户没主动选排序, 却冒出一句"接口受限"
-                //   只会让人以为哪里坏了。降级接口自己的顺序本来也接近发布时间。
+                // 降级接口没有 order 参数, 服务端顺序不可信(issue #131) ——
+                // 对当前页本地兜底排序, 并如实告诉用户"只排了这一页"。
+                // 主路径(usedFallback=false)绝不本地排: 那会把服务端的整库顺序打乱成页内顺序。
+                // 默认的「最新发布」不弹提示: 用户没主动选排序, 却冒出一句"接口受限"
+                // 只会让人以为哪里坏了。降级接口自己的顺序本来也接近发布时间。
                 if (usedFallback)
                 {
                     Helpers.SpaceVideoSort.LocalSort(items, order);
@@ -1191,7 +1189,7 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
                 CurrentPage = page;
 
                 // 总条数: 优先接口 page.count(搜索时是命中数); 降级路径(0)才用名片里的投稿数。
-                // ★ 搜索态绝不能拿 VideoCount 兜底 —— 那是全部投稿数, 页码会凭空多出几十页。
+                // 搜索态绝不能拿 VideoCount 兜底 —— 那是全部投稿数, 页码会凭空多出几十页。
                 var known = total > 0 ? total : (keyword.Length > 0 ? 0 : VideoCount);
                 TotalVideos = known;
                 if (known > 0)
@@ -1237,8 +1235,8 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
         if (page < 1 || (TotalPages > 0 && page > TotalPages)) return;
         if (page == CurrentPage && !_initializing) return;
 
-        // ★ 先把高亮移到目标页, 让用户**立刻**看到"点到了"(2026-11-08 用户反馈
-        //   "不知道点了有没有")。请求失败时再回滚到原页, 不会停在错误的高亮上。
+        // 先把高亮移到目标页, 让用户立刻看到"点到了"。
+        // 请求失败时再回滚到原页, 不会停在错误的高亮上。
         var previous = CurrentPage;
         CurrentPage = page;
         RecalcPages(page);
@@ -1278,7 +1276,7 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     public async Task RefreshFollowStateAsync()
     {
         if (_mid <= 0 || !Svc.Session.HasLogin) return;
-        // ★ 看自己的主页时不必查关注关系(关注按钮本来就隐藏), 省一次请求。
+        // 看自己的主页时不必查关注关系(关注按钮本来就隐藏), 省一次请求。
         if (IsSelf) return;
         var (ok, _, followed) = await Svc.Api.GetRelationAsync(_mid);
         if (ok) IsFollowed = followed;
@@ -1308,7 +1306,7 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     {
         if (!Svc.Session.HasLogin) { Svc.Toast.Show("关注需要先登录"); return; }
         if (_mid <= 0) return;
-        // ★ 双保险: 万一按钮因布局问题还露着(理论上已被 IsSelf 藏掉), 也不能真去关注自己。
+        // 双保险: 万一按钮因布局问题还露着(理论上已被 IsSelf 藏掉), 也不能真去关注自己。
         if (IsSelf) { Svc.Toast.Show("不能关注自己"); return; }
         var (ok, err) = await Svc.Api.FollowUpAsync(_mid, !IsFollowed);
         if (ok)

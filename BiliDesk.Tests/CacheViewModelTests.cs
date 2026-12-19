@@ -7,7 +7,7 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 离线缓存页顶部的"缓存位置: …"(2026-11-21)。
+/// 离线缓存页顶部的"缓存位置: …"。
 ///
 /// 这一行绑的是 <see cref="CacheViewModel.CacheDirectory"/> —— 只读计算属性,
 /// 只在被通知时才会重新求值。页面实例被主窗口长期缓存, 设置里改完下载位置后

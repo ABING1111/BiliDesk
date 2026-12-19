@@ -2,31 +2,17 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:controls="clr-namespace:BiliDesk.Views.Controls">
     <!--
-        设置页五个 Tab 的内容模板(2026-10-03 重做; 2026-11-28 新增「快捷键」)。
+        设置页五个 Tab 的内容模板。
         由 SettingsPage.xaml 的 ContentControl 按 TabIndex 切换。
 
         行的写法约定(全部页面保持一致):
           · 每行 = Grid(SettingsRowStyle), 列 0 = 标题+描述, 列 1 = 控件(Auto, 右对齐);
           · 行间用 SettingsRowDivider(比页面通用分隔线更淡);
           · 布尔项 = SettingsToggleStyle 开关; 枚举项 = SettingsComboStyle 下拉;
-          · 有副标题/hint 的行, 描述文字直接绑 VM 现有属性, 文案零改动。
+          · 有副标题/hint 的行, 描述文字直接绑 VM 现有属性。
 
-        与旧版(单页长列表)的对应关系:
-          通用:   推荐来源 / 应用主题 / 播放器主题 / 主题色 / 界面字体 / 材质 / 骨架屏 /
-                  滚轮速度 / 卡片列数 / 软件缩放 / 托盘
-          播放:   画质 / 缓冲 / 网络线路 / 弹幕(显示与过滤 / 外观)
-          数据管理: 账户 / 封面图片缓存 / 短视频下载缓存
-          关于:   软件信息 / 自动检查更新 / 检查更新 / 版本号 / 开源与反馈
-
-        ★ 2026-11-05 排版重整(播放页):
-          · 卡片内按"组"分组, 组间用 SettingsGroupHeaderStyle 的分组标题隔开
-            (播放页: 画质 / 音质 / 播放进度 / 播放页 / 缓冲 / 网络线路;
-             弹幕页: 显示与过滤 / 外观)。
-            原来十几行同权重地堆在一张卡里, 用户分不清哪几行是一回事。
-          · 2026-11-14: 分组标题从"12.5px 次级灰字"改成"淡强调色胶囊标签",
-            并在非首组前加 SettingsGroupDivider 全宽细线 —— 旧的小标题比行标题
-            更小更淡, 用户反馈"容易和功能看混"。详见 Themes/Styles.xaml 的注释。
-          · 删掉了「按类型过滤」后面那条**重复的分隔线**(原来连着两条)。
+        卡片内按组划分: 组标题用 SettingsGroupHeaderStyle(淡强调色胶囊标签),
+        非首组前加 SettingsGroupDivider 全宽细线(见 Themes/Styles.xaml 的注释)。
     -->
 
     <!-- 区块标题: 竖条 + 加粗文字。五个模板都用 -->
@@ -41,9 +27,9 @@
         </StackPanel>
     </DataTemplate>
 
-    <!-- 快捷键录制框(2026-11-28): 常态是带边框的按键键帽, 录制中变成强调色边框 + 提示文字。
-         ★ 为什么模板写成本地资源而不是进 Themes/Styles.xaml: 只有设置页用得到;
-           控件本身在 Views/Controls/ShortcutBox.cs, 录制逻辑与样式各自独立维护。 -->
+    <!-- 快捷键录制框: 常态是带边框的按键键帽, 录制中变成强调色边框 + 提示文字。
+         模板写成本地资源而不是进 Themes/Styles.xaml: 只有设置页用得到;
+         控件本身在 Views/Controls/ShortcutBox.cs, 录制逻辑与样式各自独立维护。 -->
     <Style x:Key="ShortcutBoxStyle" TargetType="{x:Type controls:ShortcutBox}">
         <Setter Property="MinWidth" Value="118" />
         <Setter Property="Padding" Value="12,6" />
@@ -101,9 +87,9 @@
         <StackPanel>
 
             <!-- ============ 首页推荐 ============
-                 2026-11 恢复「网页版 / App 端」二选一(2026-10-03 曾因 App 端接口
-                 对第三方客户端可能返回通用池而删除)。默认网页版; 切换后首页会
-                 立即清空并按新来源重新加载(见 SettingsStore.SetRecommendSource)。 -->
+                 「网页版 / App 端」二选一, 默认网页版(App 端接口对第三方客户端
+                 可能返回通用池); 切换后首页立即清空并按新来源重新加载
+                 (见 SettingsStore.SetRecommendSource)。 -->
             <ContentControl ContentTemplate="{StaticResource SectionHeaderTemplate}"
                             Content="首页推荐" />
 
@@ -133,7 +119,7 @@
 
             <Border Style="{StaticResource SettingsCardStyle}">
                 <StackPanel>
-                    <!-- 颜色模式: 参考图是下拉。旧版为三段单选(跟随系统/浅色/深色) -->
+                    <!-- 颜色模式: 下拉选择(跟随系统/浅色/深色) -->
                     <Grid Style="{StaticResource SettingsRowStyle}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -151,16 +137,10 @@
                     </Grid>
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
-                    <!-- 播放器主题(2026-12-16; 原「控制栏配色」, 在「播放」Tab 的「播放页」组里)。
-                         ★ 为什么改名: 它管的**不止控制栏** —— 控制栏/弹层/提示气泡/视频上下边带/
-                           聆听态画布是同一套配色整体切换, 叫「控制栏配色」会让人以为只影响那一条。
-                         ★ 为什么搬到「通用 → 外观」: 这是**配色/外观**选择, 与它上面的「应用主题」
-                           是一对(一个管界面、一个管播放器); 留在「播放」页的播放行为里反而难找。
-                         ★ 与应用主题**互相独立**是有意的: 有人要"深色界面 + 深色播放器"(看片不抢眼),
-                           也有人要"亮色界面 + 浅色播放器"(与界面统一), 绑死就总有一方拿不到。
-                         ★ 默认「跟随应用主题」, 老配置缺字段时就是这个值, 观感与新增本设置项之前一致。
-                         ★ 已打开的播放器立即生效(ThemeService.PlayerChromeChanged); 反过来在播放器
-                           右上角的太阳/月亮按钮上切换, 也会写回这个配置(下次打开设置页就是新值)。 -->
+                    <!-- 播放器主题: 控制栏/弹层/提示气泡/视频上下边带/聆听态画布是同一套配色整体切换。
+                         与应用主题互相独立(可深色界面 + 深色播放器); 默认「跟随应用主题」,
+                         老配置缺字段时也是该值。已打开的播放器立即生效(ThemeService.PlayerChromeChanged);
+                         播放器右上角的太阳/月亮按钮读写同一份配置。 -->
                     <Grid Style="{StaticResource SettingsRowStyle}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -180,7 +160,7 @@
                     </Grid>
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
-                    <!-- 图片查看器主题(2026-12-19): 与「播放器主题」独立的一套配置。
+                    <!-- 图片查看器主题: 与「播放器主题」独立的一套配置。
                          查看器是整窗整体浅色/深色(画布、顶栏、底部工具条胶囊、文字图标一起变),
                          默认跟随应用主题; 查看器底部工具条里的太阳/月亮按钮读写同一个配置。 -->
                     <Grid Style="{StaticResource SettingsRowStyle}">
@@ -254,12 +234,11 @@
                     </StackPanel>
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
-                    <!-- 界面字体(2026-11-14 新增): 全局文字字体, 弹幕跟随同一字体, 图标不受影响。
-                         ★ 下拉每一项用该项自己的字体渲染(所见即所得); 系统字体列表懒加载
-                           (展开这个下拉才枚举, 见 SettingsViewModel.EnsureAllFontOptions), 不拖启动。
-                         ★ 导入的字体文件复制到数据目录(fonts), 不依赖原文件位置、无需安装到系统;
-                           存储语义/生命周期见 Helpers.UiFont 类注释。
-                         ★ 排版与「主题色」同款竖排: 标题 + 说明 + 一排控件(下拉/导入/恢复默认)。 -->
+                    <!-- 界面字体: 全局文字字体, 弹幕跟随同一字体, 图标不受影响。
+                         下拉每一项用该项自己的字体渲染(所见即所得); 系统字体列表懒加载
+                         (展开下拉才枚举, 见 SettingsViewModel.EnsureAllFontOptions), 不拖启动。
+                         导入的字体文件复制到数据目录(fonts), 不依赖原文件位置、无需安装到系统;
+                         存储语义/生命周期见 Helpers.UiFont 类注释。 -->
                     <StackPanel Style="{StaticResource SettingsRowStyle}">
                         <TextBlock Text="界面字体" Style="{StaticResource SettingsRowTitleStyle}" />
                         <TextBlock Text="{Binding FontHint}"
@@ -289,15 +268,11 @@
                     </StackPanel>
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
-                    <!-- 字号(2026-12-05 新增): 只放大文字, 控件/间距/图片不动。
-                         ★ 与下面「交互」里的「软件缩放」是**两件事**, 说明文案必须写清区别
-                           (软件缩放 = 整窗按比例放大, 一屏条目数会变少; 这个只动字)。
-                         ★ 为什么用分段按钮而不是滑杆: 五档够用, 且"大 / 更大 / 超大"比
-                           "112%" 好理解得多; 点一下立刻生效(改字典里的几个 Double, 不重排整棵树),
-                           所以**不需要**软件缩放那套"拖动只预览、松手才提交"。
-                         ★ 档位与倍率的对应只在 Helpers.UiTextScale.Presets 定义一次,
-                           这里每个 RadioButton 的 IsChecked 绑一个 bool 属性(见 VM)。
-                         ★ 图标字体不参与缩放 —— 那批字形按方块尺寸设计, 放大会顶出容器。 -->
+                    <!-- 字号: 只放大文字, 控件/间距/图片不动; 与下面「交互」里的「软件缩放」是两件事
+                         (软件缩放 = 整窗按比例放大, 一屏条目数会变少)。五档用分段按钮, 点一下立刻生效
+                         (改字典里的几个 Double, 不重排整棵树), 不需要软件缩放那套"拖动只预览、松手才提交"。
+                         档位与倍率的对应只在 Helpers.UiTextScale.Presets 定义一次。
+                         图标字体不参与缩放 —— 那批字形按方块尺寸设计, 放大会顶出容器。 -->
                     <StackPanel Style="{StaticResource SettingsRowStyle}">
                         <TextBlock Text="字体大小" Style="{StaticResource SettingsRowTitleStyle}" />
                         <TextBlock Text="{Binding TextScaleText}"
@@ -325,16 +300,11 @@
                     </StackPanel>
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
-                    <!-- 行距(2026-12-05 新增): 只影响**多行**文本(简介/评论/动态正文/消息正文),
-                         单行标签不变 —— 给单行文字加行距只会把容器撑高, 没有收益。
-                         ★ 与字号分开两个设置: 有人只想让字大、不想更松, 反之亦然。
-                         ★★★ 2026-12-05 加实时预览: 用户反馈"切换行距以后没什么变化"。
-                           原因不是设置没生效, 而是**设置页自己没有一段多行正文** —— 那一屏
-                           全是单行标题/按钮, 行距对单行文字本来就没有视觉影响。
-                           现在下面放一段多行示例(行高绑 Lh220 令牌), 切换档位时它立刻变松/变紧,
-                           用户当场就能确认"确实有变化", 不用去评论区翻一条长评论。
-                         ★ 预览用的行高键必须是**已登记**的基准(22 → Lh220), 否则静默失效;
-                           单测 <c>XAML里的行高键都已登记</c> 会核对这一点。 -->
+                    <!-- 行距: 只影响多行文本(简介/评论/动态正文/消息正文), 单行标签不变。
+                         与字号分开两个设置。设置页本身全是单行标题/按钮, 看不出行距变化,
+                         所以下面放一段多行示例(行高绑 Lh220 令牌)实时预览。
+                         预览用的行高键必须是已登记的基准(22 → Lh220), 否则静默失效;
+                         单测 <c>XAML里的行高键都已登记</c> 会核对这一点。 -->
                     <StackPanel Style="{StaticResource SettingsRowStyle}">
                         <TextBlock Text="行距" Style="{StaticResource SettingsRowTitleStyle}" />
                         <TextBlock Text="{Binding LineSpacingText}"
@@ -377,14 +347,10 @@
                     </StackPanel>
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
-                    <!-- 窗口背景材质(2026-10-06 合并为四选一):
-                         原来"亚克力背景"是个开关、云母/云母Alt 是它下面的子选项 —— 语义是错的
-                         (云母根本不是亚克力), 而且"关掉开关就选不了云母"很别扭。
-                         现在四种材质**平级**: 无 / 亚克力 / 云母 / 云母Alt, 选"无"就是关闭。
-                         ★ 为什么给的是"材质选择"而不是"模糊度"滑杆: 系统没有任何 API 能改模糊半径
-                           (模糊是 DWM 写死的常量), 官方开放的只有"用哪种材质"。详见 BackdropMaterial。
-                         ★ 用与"主题色来源"同款的 SegmentRadioStyle 胶囊组(并列单选),
-                           不另造一套控件语言。 -->
+                    <!-- 窗口背景材质: 四种材质平级(无 / 亚克力 / 云母 / 云母Alt), 选"无"就是关闭
+                         (云母不是亚克力, 不该做成开关的子选项)。系统没有任何 API 能改模糊半径
+                         (DWM 写死的常量), 只开放"用哪种材质", 所以给的是材质选择而不是模糊度滑杆。
+                         详见 BackdropMaterial。 -->
                     <StackPanel Style="{StaticResource SettingsRowStyle}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="窗口背景材质" Style="{StaticResource SettingsRowTitleStyle}" />
@@ -417,15 +383,14 @@
                         </Border>
                     </StackPanel>
 
-                    <!-- 亚克力透明度: 只在选中**亚克力**时显示。
-                         ★ 云母是不透明的(只采样壁纸), 对它调"页面底不透明度"没有实际效果 ——
-                           折起来免得用户调半天发现没反应。 -->
+                    <!-- 亚克力透明度: 只在选中亚克力时显示 —— 云母不透明(只采样壁纸),
+                         调"页面底不透明度"没有实际效果。 -->
                     <Border Style="{StaticResource SettingsRowDivider}"
                             Visibility="{Binding IsTransparentMaterial, Converter={StaticResource BoolToVis}}" />
 
                     <!-- 亚克力透明度调节(浅色主题): 只在亚克力开启时显示。
-                         ★ 排版与"弹幕显示区域"那行**保持同款**(用户要求): 说明行里带数值,
-                           右侧是固定 240 宽的 SettingsSliderStyle 滑杆 —— 而不是小号默认滑杆 + 右侧百分比。 -->
+                         排版与"弹幕显示区域"那行一致: 说明行里带数值, 右侧是固定 240 宽的
+                         SettingsSliderStyle 滑杆。 -->
                     <Grid Style="{StaticResource SettingsRowStyle}"
                           Visibility="{Binding IsTransparentMaterial, Converter={StaticResource BoolToVis}}">
                         <Grid.ColumnDefinitions>
@@ -467,14 +432,10 @@
 
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
-                    <!-- 骨架屏动效(2026-12-13 新增; 原误放在「播放」→「播放页」, 现归「外观」):
-                         骨架屏在全站卡片/列表页 + 播放器面板都会出现, 它是**全站观感偏好**,
-                         与配色、材质、字体同属一类, 而不是"播放页里显示什么"那种播放器专属项。
-                         ★ 三档而不是一个开关: 默认「跟随系统」是最重要的语义 —— 用户在 Windows
-                           里关掉了「动画效果」, 程序再强制播就是逆行。用与「窗口背景材质」
-                           「主题色来源」同款的 SegmentRadioStyle 胶囊组, 不另造控件语言。
-                         ★ 立即生效: SkeletonHost 每次显形/重启呼吸时现读这个档位
-                           (见 SettingsStore.SetSkeletonMotionMode 的说明)。 -->
+                    <!-- 骨架屏动效: 骨架屏在全站卡片/列表页与播放器面板都会出现, 属全站观感偏好。
+                         三档: 默认「跟随系统」(Windows 关掉了「动画效果」就不播) / 总是播放 / 不播放。
+                         立即生效: SkeletonHost 每次显形/重启呼吸时现读这个档位
+                         (见 SettingsStore.SetSkeletonMotionMode 的说明)。 -->
                     <StackPanel Style="{StaticResource SettingsRowStyle}">
                         <TextBlock Text="骨架屏动效" Style="{StaticResource SettingsRowTitleStyle}" />
                         <TextBlock Text="{Binding SkeletonMotionHint}"
@@ -499,18 +460,17 @@
             </Border>
 
             <!-- ============ 交互 ============
-                 ★ 2026-11-07 用户要求: 把「软件缩放」「卡片列数」从「外观」挪出来,
-                   和新增的「滚轮速度」一起单独成板块 —— 这三项都是"怎么滚 / 怎么排 / 多大"
-                   的操作类偏好, 与配色、材质那些纯观感项分开。 -->
+                 「滚轮速度」「卡片列数」「软件缩放」都是"怎么滚 / 怎么排 / 多大"的
+                 操作类偏好, 与配色、材质那些纯观感项分开。 -->
             <ContentControl ContentTemplate="{StaticResource SectionHeaderTemplate}"
                             Content="交互" />
 
             <Border Style="{StaticResource SettingsCardStyle}">
                 <StackPanel>
-                    <!-- 滚轮速度(2026-11-07 新增): 一格滚轮滑多远。
-                         ★ 滚动是"按这个距离 + 弹簧物理滑过去"(见 Helpers/WheelScroll), 不是瞬移。
-                         ★ 条目滚动的虚拟化列表(动态页动态流、会话列表等)保持引擎原生的"一格 3 条",
-                           不跟着加速 —— 再乘倍数会一笔跳过好几张整卡。 -->
+                    <!-- 滚轮速度: 一格滚轮滑多远。滚动是"按这个距离 + 弹簧物理滑过去"
+                         (见 Helpers/WheelScroll), 不是瞬移。
+                         条目滚动的虚拟化列表(动态页动态流、会话列表等)保持引擎原生的"一格 3 条",
+                         不跟着加速 —— 再乘倍数会一笔跳过好几张整卡。 -->
                     <Grid Style="{StaticResource SettingsRowStyle}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -532,10 +492,9 @@
 
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
-                    <!-- 卡片列数(2026-10-06 新增; 2026-11-07 从「外观」移入「交互」):
-                         0 = 自动(按窗口宽度), 2~8 = 固定列数。
-                         ★ 作用于所有卡片页(首页/历史/收藏/搜索/分区/稍后再看/关注/个人空间) ——
-                           它们共用同一套卡片墙, 且用户选定"所有卡片页统一"。 -->
+                    <!-- 卡片列数: 0 = 自动(按窗口宽度), 2~8 = 固定列数。
+                         作用于所有卡片页(首页/历史/收藏/搜索/分区/稍后再看/关注/个人空间) ——
+                         它们共用同一套卡片墙, 所有卡片页统一生效。 -->
                     <Grid Style="{StaticResource SettingsRowStyle}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -557,17 +516,14 @@
 
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
-                    <!-- 软件缩放(2026-10-06 新增; 2026-11-07 从「外观」移入「交互」):
-                         把整个界面按百分比放大/缩小, 与系统 DPI 无关。
-                         ★ 用 LayoutTransform(见 Helpers/UiScale): 字与控件一起缩, 布局会重新排版。
-                         ★★ 说明文案必须点明播放器的缩放范围 —— 只有右侧信息栏(含评论区)跟着缩,
-                            视频画面与顶栏保持原尺寸。不能连视频区一起缩: LibVLCSharp.WPF 3.8.0 把
-                            控制栏/弹幕层放在独立浮层窗口里, 那层不认祖先缩放, 会与视频区错开
-                            195×186px(实测见 .probes/bd-probe-uiscale-player)。不讲清楚用户会当 bug。
-                         ★★★ 2026-11-29: 滑杆绑的是**草稿值 UiScaleDraft**, 拖动只改文字不重排,
-                            松手(DragCompleted)/点轨道/键盘才真正应用 —— 否则整页随缩放重排,
-                            滑块被一路推着跑, 没法微调(事件接线见 SettingsPage.HookUiScaleSlider)。
-                            步进 1% 以便精确定位。 -->
+                    <!-- 软件缩放: 把整个界面按百分比放大/缩小, 与系统 DPI 无关。
+                         用 LayoutTransform(见 Helpers/UiScale): 字与控件一起缩, 布局会重新排版。
+                         播放器只缩右侧信息栏(含评论区), 视频画面与顶栏保持原尺寸: LibVLCSharp.WPF 3.8.0 把
+                         控制栏/弹幕层放在独立浮层窗口里, 那层不认祖先缩放, 连视频区一起缩会与视频区错开
+                         约 195×186px。
+                         滑杆绑的是草稿值 UiScaleDraft, 拖动只改文字不重排, 松手(DragCompleted)/点轨道/
+                         键盘才真正应用 —— 否则整页随缩放重排, 滑块被一路推着跑, 没法微调
+                         (事件接线见 SettingsPage.HookUiScaleSlider)。步进 1% 以便精确定位。 -->
                     <Grid Style="{StaticResource SettingsRowStyle}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -575,7 +531,7 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                             <TextBlock Text="软件缩放" Style="{StaticResource SettingsRowTitleStyle}" />
-                            <!-- ★ 这行文字在拖动中会临时加上「（松开鼠标生效）」后缀。为保证拖动时
+                            <!-- 这行文字在拖动中会临时加上「（松开鼠标生效）」后缀。为保证拖动时
                                  行高不因多几个字换行而变(那会把右侧滑杆上下推、又破坏精度), 这里
                                  局部固定 NoWrap 并省略号收尾 —— 值在前半段, 不影响阅读。 -->
                             <TextBlock Text="{Binding UiScaleText}"
@@ -657,11 +613,9 @@
     <DataTemplate x:Key="PlaybackTabTemplate">
         <StackPanel>
 
-            <!-- ★ 2026-11-05 排版重整: 「跳过赞助片段」提到**最上面**。
-                 理由: 它是整个播放页里唯一一个**用户会主动去开的功能**(其余都是"调参数"),
-                 而且默认关 —— 放在最下面意味着用户要一路滚到底才看得见它, 常常就此错过。
-                 区块顺序: 跳过赞助片段 → 播放 → 弹幕。
-                 (2026-12-05 曾因上游停服移除本卡片; 2026-12-12 上游被社区接手后恢复。) -->
+            <!-- 「跳过赞助片段」放在最上面: 它是播放页里唯一一个用户会主动去开的功能
+                 (其余都是"调参数"), 且默认关, 放在最下面容易被错过。
+                 区块顺序: 跳过赞助片段 → 播放 → 弹幕。 -->
 
             <!-- ============ 跳过赞助片段(置顶) ============ -->
             <ContentControl ContentTemplate="{StaticResource SectionHeaderTemplate}"
@@ -728,21 +682,18 @@
             <ContentControl ContentTemplate="{StaticResource SectionHeaderTemplate}"
                             Content="播放" />
 
-            <!-- 默认画质(2026-10-04 新增): 开始播放**之前**先选定本次要用的清晰度,
-                 之后每条视频都用它起播; 该档不存在/没有权限时自动降到可用的下一档
-                 (降级规则见 ApiClient.GetPlayUrlAsync 的选流分支)。
-                 默认档是 1080P —— 与播放器改动前写死的 qn=80 一致, 老用户升级后画质不变。
-
-                 ★ 2026-11-05 排版重整: 原来这十几行同权重地堆在一张卡里, 用户分不清
-                   哪几行是一回事。现在按"画质 / 音质 / 播放进度 / 播放页 / 缓冲 / 网络线路"
-                   分六组, 组间用胶囊标题 + 分隔线隔开(2026-11-14 由灰色小字改为胶囊)。 -->
+            <!-- 默认画质: 开始播放之前先选定本次要用的清晰度, 之后每条视频都用它起播;
+                 该档不存在/没有权限时自动降到可用的下一档(降级规则见 ApiClient.GetPlayUrlAsync 的选流分支)。
+                 默认档是 1080P(qn=80), 与播放器此前写死的档位一致。
+                 卡片内按"画质 / 音质 / 播放进度 / 播放页 / 字幕 / 缓冲 / 网络线路 / 兼容性"分组,
+                 组间用胶囊标题 + 分隔线隔开。 -->
             <Border Style="{StaticResource SettingsCardStyle}">
                 <StackPanel>
-                    <!-- ★ 组一: 画质(卡片首组, 顶部只留一点内边距; 胶囊样式见 Styles.xaml) -->
+                    <!-- 组一: 画质(卡片首组, 顶部只留一点内边距; 胶囊样式见 Styles.xaml) -->
                     <ContentControl Content="画质" Style="{StaticResource SettingsGroupHeaderStyle}"
                                     Margin="0,10,0,2" />
 
-                    <!-- 播放器窗口大小/位置记忆(2026-11-03 新增大小, 2026-11-07 增加位置)。
+                    <!-- 播放器窗口大小/位置记忆。
                          关闭后播放器每次都回到 XAML 的默认 1280×760 并居中, 也不再写盘。 -->
                     <Grid Style="{StaticResource SettingsRowStyle}">
                         <Grid.ColumnDefinitions>
@@ -760,7 +711,7 @@
                     </Grid>
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
-                    <!-- 主界面窗口记忆(2026-11-20, issue #98): 与播放器分开一个开关 ——
+                    <!-- 主界面窗口记忆(issue #98): 与播放器分开一个开关 ——
                          两者是不同窗口, 用户可能只想让播放器沿用上次位置。 -->
                     <Grid Style="{StaticResource SettingsRowStyle}">
                         <Grid.ColumnDefinitions>
@@ -813,12 +764,12 @@
                                   IsChecked="{Binding NoLogin1080P, Mode=TwoWay}" />
                     </Grid>
 
-                    <!-- ★ 组二: 音质(2026-11-06) -->
+                    <!-- 组二: 音质 -->
                     <Border Style="{StaticResource SettingsGroupDivider}" />
                     <ContentControl Content="音质" Style="{StaticResource SettingsGroupHeaderStyle}" />
 
                     <!-- 音质档位: 与播放器控制栏那枚音质按钮读写同一个配置。
-                         ★ 只影响音轨, 不改画面清晰度。 -->
+                         只影响音轨, 不改画面清晰度。 -->
                     <Grid Style="{StaticResource SettingsRowStyle}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -837,7 +788,7 @@
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
                     <!-- 高音质音轨优先: 有 Hi-Res 无损 / 杜比音轨时优先使用。
-                         ★ 只影响音频选轨, 不改画面清晰度; 普通视频仍回落到 192K AAC。 -->
+                         只影响音频选轨, 不改画面清晰度; 普通视频仍回落到 192K AAC。 -->
                     <Grid Style="{StaticResource SettingsRowStyle}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -853,14 +804,14 @@
                                   IsChecked="{Binding PreferHighQualityAudio, Mode=TwoWay}" />
                     </Grid>
 
-                    <!-- ★ 组三: 播放进度(2026-11-06)
-                         上一组末尾不再放行分隔线: 组间由 SettingsGroupDivider 统一一条,
+                    <!-- 组三: 播放进度
+                         上一组末尾不放行分隔线: 组间由 SettingsGroupDivider 统一一条,
                          两条线相距十几像素会看成"排版出错了"。 -->
                     <Border Style="{StaticResource SettingsGroupDivider}" />
                     <ContentControl Content="播放进度" Style="{StaticResource SettingsGroupHeaderStyle}" />
 
                     <!-- 自动续播: 打开视频时跳到此前的本机 / B 站云端进度。
-                         ★ 关闭后仍然记录, 只是不自动跳转。 -->
+                         关闭后仍然记录, 只是不自动跳转。 -->
                     <Grid Style="{StaticResource SettingsRowStyle}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -876,9 +827,8 @@
                                   IsChecked="{Binding AutoResume, Mode=TwoWay}" />
                     </Grid>
 
-                    <!-- ★ 组四: 播放页(2026-11-14)
-                         相关视频是信息栏里的补充内容, 不属于画质/缓冲/网络任何一组;
-                         单独成组, 用户找"播放器里显示什么"时不用在播放进度里翻。 -->
+                    <!-- 组四: 播放页
+                         相关视频/自动连播等是信息栏里的内容开关, 不属于画质/缓冲/网络任何一组, 单独成组。 -->
                     <Border Style="{StaticResource SettingsGroupDivider}" />
                     <ContentControl Content="播放页" Style="{StaticResource SettingsGroupHeaderStyle}" />
 
@@ -899,7 +849,7 @@
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
                     <!-- 显示相关视频: 关闭后播放器不再请求相关视频接口, 信息栏也不显示该区块。
-                         ★ 已打开的播放器会立即生效(见 SettingsStore.RelatedVideosChanged)。 -->
+                         已打开的播放器会立即生效(见 SettingsStore.RelatedVideosChanged)。 -->
                     <Grid Style="{StaticResource SettingsRowStyle}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -916,11 +866,10 @@
                     </Grid>
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
-                    <!-- 自动连播(2026-11-19): 播完自动播下一条。
-                         ★ 与上面那条是**两件事**: 「显示相关视频」管看不看得到推荐,
-                           「自动连播」管播不播下一条 —— 关掉显示时连播照样用那份推荐当队列。
-                         ★ 默认开(用户 2026-11-19 拍板): 不想要的人在里关掉即可。
-                         ★ 已打开的播放器会立即生效(见 SettingsStore.AutoPlayNextChanged)。 -->
+                    <!-- 自动连播: 播完自动播下一条, 默认开。
+                         与「显示相关视频」是两件事: 前者管看不看得到推荐, 这里管播不播下一条 ——
+                         关掉显示时连播照样用那份推荐当队列。
+                         已打开的播放器会立即生效(见 SettingsStore.AutoPlayNextChanged)。 -->
                     <Grid Style="{StaticResource SettingsRowStyle}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -938,12 +887,10 @@
 
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
-                    <!-- 详情栏展开把手(2026-11-28): 控制播放器右栏左缘那条窄把手的显隐。
-                         ★ 默认开(用户要求): 这是"把详情栏铺满整窗看评论/简介"的入口,
-                           不需要的人可以在里关掉, 右栏就只剩常规的 400 宽。
-                         ★ 关闭只影响**入口**: 已经展开的窗口保持原状, 仍可按 Esc 收回 ——
-                           不这样的话用户会在"展开态 + 把手消失"时找不到出口。
-                         ★ 已打开的播放器会立即生效(见 SettingsStore.InfoExpandGripChanged)。 -->
+                    <!-- 详情栏展开把手: 控制播放器右栏左缘那条窄把手的显隐, 默认开。
+                         这是"把详情栏铺满整窗看评论/简介"的入口; 关闭只影响入口:
+                         已经展开的窗口保持原状, 仍可按 Esc 收回, 不会困在展开态。
+                         已打开的播放器会立即生效(见 SettingsStore.InfoExpandGripChanged)。 -->
                     <Grid Style="{StaticResource SettingsRowStyle}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -961,8 +908,8 @@
 
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
-                    <!-- 点楼中楼直接开卡片(2026-12-04): 默认关, 保持"点楼中楼在右栏展开详情"。
-                         ★ 开启后点预览框直接弹出覆盖播放器的图文卡片(整层楼自动展开)。 -->
+                    <!-- 点楼中楼直接开卡片: 默认关, 保持"点楼中楼在右栏展开详情"。
+                         开启后点预览框直接弹出覆盖播放器的图文卡片(整层楼自动展开)。 -->
                     <Grid Style="{StaticResource SettingsRowStyle}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -978,9 +925,9 @@
                                   IsChecked="{Binding ThreadClickOpensCard, Mode=TwoWay}" />
                     </Grid>
 
-                    <!-- ★ 组五: 字幕(2026-11-15)
-                         B 站的 CC/AI 字幕是"有人要"的增强功能, 默认关 —— 想要的用户
-                         在播放器点一次 CC 就会记住语言, 这里给"找回入口"一个总开关。 -->
+                    <!-- 组五: 字幕
+                         B 站的 CC/AI 字幕是增强功能, 默认关 —— 在播放器点一次 CC 就会记住语言,
+                         这里给"找回入口"一个总开关。 -->
                     <Border Style="{StaticResource SettingsGroupDivider}" />
                     <ContentControl Content="字幕" Style="{StaticResource SettingsGroupHeaderStyle}" />
 
@@ -1020,14 +967,14 @@
                                 Value="{Binding SubtitleFontPercent, Mode=TwoWay}" />
                     </Grid>
 
-                    <!-- ★ 组六: 缓冲(上一组末尾的行分隔线同样去掉, 理由见「播放进度」) -->
+                    <!-- 组六: 缓冲(上一组末尾的行分隔线同样去掉, 理由见「播放进度」) -->
                     <Border Style="{StaticResource SettingsGroupDivider}" />
                     <ContentControl Content="缓冲" Style="{StaticResource SettingsGroupHeaderStyle}" />
 
-                    <!-- 缓冲策略(2026-11-01 新增): 自动按带宽/码率挑预读深度, 还是手动固定值。
-                         ★ 默认自动: 依据见 Services/BufferPolicy.cs —— 缓冲值对起播几乎无影响,
-                           真正影响的是播放中的抗抖动余量, 而"该留多少"取决于网络状况。
-                         ★ 手动档恒用下面的「网络缓冲」固定值(与 2026-10-30 之前的旧行为一致)。 -->
+                    <!-- 缓冲策略: 自动按带宽/码率挑预读深度, 还是手动固定值。
+                         默认自动: 依据见 Services/BufferPolicy.cs —— 缓冲值对起播几乎无影响,
+                         真正影响的是播放中的抗抖动余量, 而"该留多少"取决于网络状况。
+                         手动档恒用下面的「网络缓冲」固定值。 -->
                     <Grid Style="{StaticResource SettingsRowStyle}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -1045,12 +992,11 @@
                     </Grid>
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
-                    <!-- 网络缓冲(2026-10-30 新增): LibVLC 流式播放的预读深度。
+                    <!-- 网络缓冲: LibVLC 流式播放的预读深度。
                          越小越省内存, 越大越抗网络抖动; 只对网络流生效(本地文件/合流缓存不受影响)。
-                         ★ 实测(探针 bd-probe-startcfix)起播阶段 300/3000ms 几乎无差别 ——
-                           所以文案只说"抗抖动", 不宣传"调小就秒开"。
-                         ★ 走**媒体级**选项(:network-caching=), 改完下一条视频生效, 不需要重建播放器内核。
-                         ★ 2026-11-01: 只在"手动"缓冲策略下生效(自动档由 BufferPolicy 挑值), 自动档置灰。 -->
+                         起播阶段 300/3000ms 几乎无差别, 所以文案只说"抗抖动", 不宣传"调小就秒开"。
+                         走媒体级选项(:network-caching=), 改完下一条视频生效, 不需要重建播放器内核。
+                         只在"手动"缓冲策略下生效(自动档由 BufferPolicy 挑值), 自动档置灰。 -->
                     <Grid Style="{StaticResource SettingsRowStyle}" IsEnabled="{Binding CanPickNetworkCaching}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -1067,13 +1013,12 @@
                                   SelectedItem="{Binding NetworkCachingSelected, Mode=TwoWay}" />
                     </Grid>
 
-                    <!-- ★ 组六: 网络线路 -->
+                    <!-- 组七: 网络线路 -->
                     <Border Style="{StaticResource SettingsGroupDivider}" />
                     <ContentControl Content="网络线路" Style="{StaticResource SettingsGroupHeaderStyle}" />
 
-                    <!-- CDN 线路: 跟随服务端(默认) / 手动指定一家。
-                         2026-11-21 起"自动测速"已删除: 换 host 后部分线路持续吞吐/抖动更差,
-                         用户反馈卡顿反而更多, 收益不抵风险。
+                    <!-- CDN 线路: 跟随服务端(默认) / 手动指定一家。不做自动测速: 换 host 后
+                         部分线路持续吞吐/抖动更差, 反而更容易卡顿。
                          逻辑与实测依据见 Services/CdnService.cs。 -->
                     <Grid Style="{StaticResource SettingsRowStyle}">
                         <Grid.ColumnDefinitions>
@@ -1127,11 +1072,11 @@
                                   IsChecked="{Binding BlockPcdn, Mode=TwoWay}" />
                     </Grid>
 
-                    <!-- ★ 组七: 兼容性(2026-11-20, issue #98；libmpv 起仅保留硬件解码开关) -->
+                    <!-- 组八: 兼容性(issue #98; libmpv 起仅保留硬件解码开关) -->
                     <Border Style="{StaticResource SettingsGroupDivider}" />
                     <ContentControl Content="兼容性" Style="{StaticResource SettingsGroupHeaderStyle}" />
 
-                    <!-- 硬件解码(2026-11-22, issue #119；libmpv 起映射为逐文件 hwdec=auto-safe/no):
+                    <!-- 硬件解码(issue #119; libmpv 起映射为逐文件 hwdec=auto-safe/no):
                          关掉后新起播的文件改走 CPU 软解, 代价是高分辨率更吃性能。 -->
                     <Grid Style="{StaticResource SettingsRowStyle}">
                         <Grid.ColumnDefinitions>
@@ -1153,12 +1098,11 @@
             <ContentControl ContentTemplate="{StaticResource SectionHeaderTemplate}"
                             Content="弹幕" />
 
-            <!-- ★ 2026-11-05 排版重整: 原来「显示弹幕」「智能屏蔽」两个开关被隔在
-                 卡片两端(中间夹着滑杆与芯片), 用户找不到。改成两个小分组:
-                 "显示与过滤"(开关 + 滑杆 + 类型胶囊)与"外观"(不透明度/字号/速度)。 -->
+            <!-- 弹幕卡片分两组: "显示与过滤"(开关 + 滑杆 + 类型胶囊)与
+                 "外观"(底衬/描边/不透明度/字号/速度), 相关的项放在一起便于查找。 -->
             <Border Style="{StaticResource SettingsCardStyle}">
                 <StackPanel>
-                    <!-- ★ 组一: 显示与过滤(弹幕卡片首组) -->
+                    <!-- 组一: 显示与过滤(弹幕卡片首组) -->
                     <ContentControl Content="显示与过滤" Style="{StaticResource SettingsGroupHeaderStyle}"
                                     Margin="0,10,0,2" />
 
@@ -1178,8 +1122,7 @@
                     </Grid>
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
-                    <!-- 智能屏蔽: 与「显示弹幕」同为开关, 紧挨着放(原来隔了好几行,
-                         几乎没人发现它)。 -->
+                    <!-- 智能屏蔽: 与「显示弹幕」同为开关, 紧挨着放便于发现。 -->
                     <Grid Style="{StaticResource SettingsRowStyle}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -1213,10 +1156,10 @@
                     </Grid>
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
-                    <!-- 按类型过滤(2026-10-05 新增): 四个并列可叠加的胶囊, 关掉哪一类就把它从画面去掉。
-                         ★ 为什么不做成"每组单选": 这四个是**并列的过滤维度**而不是互斥的类别 ——
-                           一条弹幕可能同时是"滚动 + 彩色", 用户要能同时关掉/保留任意组合。
-                         ★ 四个开关全开 = 不过滤(默认), 播放器那边有对应的短路, 不白跑一遍过滤。 -->
+                    <!-- 按类型过滤: 四个并列可叠加的胶囊, 关掉哪一类就把它从画面去掉。
+                         不做成"每组单选": 四个是并列的过滤维度而不是互斥类别 ——
+                         一条弹幕可能同时是"滚动 + 彩色", 需要能任意组合。
+                         四个开关全开 = 不过滤(默认), 播放器那边有对应的短路, 不白跑一遍过滤。 -->
                     <StackPanel Style="{StaticResource SettingsRowStyle}">
                         <TextBlock Text="按类型过滤" Style="{StaticResource SettingsRowTitleStyle}" />
                         <TextBlock Text="{Binding DanmakuTypeFilterHint}"
@@ -1237,31 +1180,20 @@
                         </WrapPanel>
                     </StackPanel>
 
-                    <!-- ★ 组二: 外观 -->
+                    <!-- 组二: 外观 -->
                     <Border Style="{StaticResource SettingsGroupDivider}" />
                     <ContentControl Content="外观" Style="{StaticResource SettingsGroupHeaderStyle}" />
 
-                    <!-- ===== 外观三项(2026-10-12 新增): 不透明度 / 字号 / 速度 =====
-                         ★ 为什么单独一块而不是塞进「显示弹幕」那一行:
-                           三项都是**滑杆+数值**, 与上面那行"标题+开关"的形状不同,
-                           挤在一起会让开关那一行被拉得很高。
-                         ★ 每一项的滑杆都绑定到**同一个** SettingsViewModel 属性,
-                           播放器与设置页因此始终是同一份数据(不存在两边各存一份)。 -->
+                    <!-- 弹幕外观: 底衬 / 描边 / 不透明度 / 字号 / 速度。
+                         每一项都绑定到同一个 SettingsViewModel 属性, 播放器与设置页始终是同一份数据。 -->
                     <StackPanel Style="{StaticResource SettingsRowStyle}">
                         <TextBlock Text="弹幕外观" Style="{StaticResource SettingsRowTitleStyle}" />
                         <TextBlock Text="即时生效, 播放中的弹幕会立刻跟着变"
                                    Style="{StaticResource SettingsRowDescStyle}" />
 
-                        <!-- ===== 胶囊底衬(2026-11-05 新增) =====
-                             ★ 为什么放在「外观」组的最上面: 它是**呈现方式**的总开关
-                               (有底衬 / 纯文字), 而下面三条是这个呈现方式下的细调
-                               (不透明度/字号/速度) —— 顺序上"先选样式再调细节"更顺。
-                             ★ 为什么是开关而不是滑杆: 只有开/关两态, 滑杆停在哪都说不清;
-                               而且"要不要底衬"是二元的, 用开关一眼能看出当前状态。
-                             ★ 历史: 2026-10-07 用户要求去掉弹幕的长方形底衬, 那时是**直接删掉**;
-                               现在改成可选项 —— 纯白字压在明亮画面上会看不清, 底衬正是为了
-                               解决这个, 但清爽也要留着, 所以让用户自己选。
-                               ★ 2026-12-14 用户定稿默认配置后改为默认**关**(默认走「重墨」描边)。 -->
+                        <!-- 胶囊底衬: 半透明圆角底衬, 让纯白字压在明亮画面上也能看清; 默认关
+                             (默认走「重墨」描边)。放在「外观」组最上面: 它是呈现方式的总开关,
+                             下面几项是细调(先选样式再调细节)。 -->
                         <Grid Margin="0,14,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -1277,13 +1209,10 @@
                                       IsChecked="{Binding DanmakuPillBackground, Mode=TwoWay}" />
                         </Grid>
 
-                        <!-- ===== 弹幕描边(2026-12-14 新增) =====
-                             ★ 为什么放在「胶囊底衬」下面: 两者都是**文字怎么呈现**的样式选择,
-                               底衬管背景, 这一行管字本身的墨色效果; 下面的滑杆才是细调。
-                             ★ 四档语义: 重墨(默认, 明显加粗的深色外圈) / 描边(细外圈) /
-                               45°投影(右下硬阴影, 不加圈) / 关(纯文字)。
-                               重墨与描边必须是两档, 不是"描边开关" —— 用户要的就是粗细可选。
-                             ★ 用与「弹幕速度」同款的胶囊单选组: 四档互斥, 看得到当前选中项。 -->
+                        <!-- 弹幕描边: 放在「胶囊底衬」下面(底衬管背景, 这里管字本身的墨色效果)。
+                             四档互斥: 重墨(默认, 明显加粗的深色外圈) / 描边(细外圈) /
+                             45°投影(右下硬阴影, 不加圈) / 关(纯文字)。
+                             用与「弹幕速度」同款的胶囊单选组, 看得到当前选中项。 -->
                         <StackPanel Margin="0,14,0,0">
                             <TextBlock Text="弹幕描边" Style="{StaticResource SettingsRowTitleStyle}" />
                             <TextBlock Text="重墨为默认, 更醒目; 描边细一档; 45°投影只压一道右下阴影, 选「关」恢复纯文字"
@@ -1355,12 +1284,9 @@
                                            Foreground="{DynamicResource AccentTextBrush}" />
                             </StackPanel>
                             <WrapPanel Margin="0,8,0,0">
-                                <!-- ★ 五个档位手写成 5 个 RadioButton, 不走 ItemsControl:
-                                       档位是**固定的五档**, 不是运行时数据 —— 套 ItemsControl
-                                       反而要额外写一个"文案→档位"的转换器(而 WPF 里
-                                       RadioButtonGroup 的选中项与 int 之间并没有现成转换,
-                                       那种写法看起来省事, 实际是最容易静默失灵的一种。
-                                       5 个按钮写死在这里, 选中逻辑一眼可读。 -->
+                                <!-- 五个档位手写成 5 个 RadioButton, 不走 ItemsControl:
+                                       档位是固定的五档, 套 ItemsControl 反而要额外写"文案→档位"的转换器
+                                       (WPF 里 RadioButtonGroup 的选中项与 int 之间没有现成转换)。 -->
                                 <RadioButton Style="{StaticResource SettingsSpeedChipStyle}" GroupName="DanmakuSpeed"
                                              Content="慢" Cursor="Hand"
                                              IsChecked="{Binding DanmakuSpeedIs0, Mode=TwoWay}" />
@@ -1416,9 +1342,8 @@
                             </TextBlock>
                         </StackPanel>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                            <!-- 添加账号(2026-12-13 多账号): 与「我的」页昵称旁那颗入口同一套命令。
-                                 ★ 设置页只给"加一个"的入口 —— 完整的切换列表在「我的」页,
-                                   那里有头像与昵称, 这里塞一整个列表会把卡片撑爆。 -->
+                            <!-- 添加账号: 与「我的」页昵称旁那颗入口同一套命令。
+                                 设置页只给"加一个"的入口 —— 完整的切换列表在「我的」页。 -->
                             <Button Content="添加账号" Style="{StaticResource SubtleButtonStyle}"
                                     Margin="0,0,8,0" Command="{Binding SwitchAccountCommand}" />
                             <Button Content="退出登录" Style="{StaticResource SubtleButtonStyle}"
@@ -1445,13 +1370,11 @@
             <Border Style="{StaticResource SettingsCardStyle}">
                 <StackPanel>
                     <!--
-                        下载/缓存位置(2026-10-11 语义调整)。
-                        位置放在这组卡片的**最上面**。
-                        ★ 管的是**下载的视频**(以及"图片另存为")—— 用户理解的"缓存"就是
-                          "下载下来的视频存在哪", 离线缓存页那行"缓存位置"也是同一个目录。
-                        ★ 内部缓存(封面 imgcache / 短视频 vcache)不再暴露, 固定在 %LocalAppData%,
-                          用户看不见也无需管理; 下面两行"清理缓存"清的就是那部分。
-                        ★ 改位置**只影响以后下载**的视频, 不搬走已下载的成品文件。
+                        下载/缓存位置: 放在这组卡片的最上面。管的是下载的视频(以及"图片另存为"),
+                        离线缓存页那行"缓存位置"也是同一个目录。
+                        内部缓存(封面 imgcache / 短视频 vcache)固定放在 %LocalAppData%, 不暴露给设置;
+                        下面两行"清理缓存"清的就是那部分。
+                        改位置只影响以后下载的视频, 不搬走已下载的成品文件。
                     -->
                     <Grid Style="{StaticResource SettingsRowStyle}">
                         <Grid.ColumnDefinitions>
@@ -1461,7 +1384,7 @@
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                             <TextBlock Text="缓存位置" Style="{StaticResource SettingsRowTitleStyle}" />
                             <!-- 实际生效的路径(可能很长, 允许换行显示, 不省略成 "..." —— 
-                                 用户要的就是"到底存在哪"这一个信息) -->
+                                 这里就是要告诉用户"到底存在哪") -->
                             <TextBlock Text="{Binding CacheLocation}"
                                        Style="{StaticResource SettingsRowDescStyle}"
                                        TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" />
@@ -1487,7 +1410,7 @@
 
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
-                    <!-- 下载附属文件与格式(2026-12-13) -->
+                    <!-- 下载附属文件与格式 -->
                     <Grid Style="{StaticResource SettingsRowStyle}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -1597,8 +1520,8 @@
                     <StackPanel Orientation="Horizontal" Margin="0,14">
                         <Border Width="34" Height="34" CornerRadius="9">
                             <Border.Background>
-                                <!-- ★ 2026-11-17: 资源 URI 必须带程序集名, 否则探针宿主会按
-                                     入口程序集解析, 报找不到 app.png 并弹全局错误框。 -->
+                                <!-- 资源 URI 必须带程序集名, 否则会按入口程序集解析,
+                                     报找不到 app.png 并弹全局错误框。 -->
                                 <ImageBrush ImageSource="pack://application:,,,/BiliDesk;component/Assets/app.png"
                                            Stretch="UniformToFill" />
                             </Border.Background>
@@ -1614,9 +1537,9 @@
                         <TextBlock Text="本应用为非官方软件, 视频内容与版权归哔哩哔哩所有。"
                                    Style="{StaticResource SettingsRowDescStyle}" Margin="0,4,0,0" />
                     </StackPanel>
-                    <!-- 设置向导入口(2026-12-13): 重新走一遍首启动引导。
-                         ★ 加这一行必须同时加 SettingsSearchCatalog 的索引条目,
-                           否则 SettingsSearchTests.静态索引与SettingsTabs的行标题一致 会直接红。 -->
+                    <!-- 设置向导入口: 重新走一遍首启动引导。
+                         加这一行必须同时加 SettingsSearchCatalog 的索引条目,
+                         否则 SettingsSearchTests.静态索引与SettingsTabs的行标题一致 会直接红。 -->
                     <Border Style="{StaticResource SettingsRowDivider}" />
                     <Grid Style="{StaticResource SettingsRowStyle}" Margin="0,0,0,14">
                         <Grid.ColumnDefinitions>
@@ -1739,7 +1662,7 @@
 
             <Border Style="{StaticResource SettingsCardStyle}">
                 <StackPanel>
-                    <!-- GitHub 仓库(2026-11-17 取代原来的「作者 B 站主页」卡片):
+                    <!-- GitHub 仓库:
                          整块可点, 落点走内置浏览器(与正文链接同一入口)。 -->
                     <Button Style="{StaticResource AboutLinkButtonStyle}"
                             HorizontalContentAlignment="Stretch" Cursor="Hand"
@@ -1812,9 +1735,8 @@
                 </StackPanel>
             </Border>
 
-            <!-- ============ 问题诊断(2026-11-28 新增) ============
-                 放在「开源与反馈」之后: 这一段是"给开发者取材"的入口,
-                 与它上面的"问题反馈"入口是连着的(反馈时把导出的报告一起发上来)。 -->
+            <!-- ============ 问题诊断 ============
+                 放在「开源与反馈」之后: 反馈时把导出的报告一起发上来。 -->
             <ContentControl ContentTemplate="{StaticResource SectionHeaderTemplate}"
                             Content="问题诊断" />
 
@@ -1878,10 +1800,10 @@
             </Border>
         </StackPanel>
     </DataTemplate>
-    <!-- ==================== 快捷键(2026-11-28) ==================== -->
+    <!-- ==================== 快捷键 ==================== -->
     <!-- 数据来自 Models/ShortcutCatalog + ViewModels/SettingsViewModel.ShortcutGroups。
-         ★ 本模板只负责"怎么显示": 改绑逻辑在 Services/ShortcutService,
-           录制交互在 Views/Controls/ShortcutBox。 -->
+         本模板只负责"怎么显示": 改绑逻辑在 Services/ShortcutService,
+         录制交互在 Views/Controls/ShortcutBox。 -->
     <DataTemplate x:Key="ShortcutTabTemplate">
         <StackPanel>
 
@@ -1909,7 +1831,7 @@
                 </Grid>
             </Border>
 
-            <!-- ============ 鼠标侧键翻页(2026-12-15) ============
+            <!-- ============ 鼠标侧键翻页 ============
                  侧键不是键盘键, 进不了上面的快捷键目录; 这里单独一组:
                  一个总开关 + 两个方向各自选鼠标键(可关闭 / 改成别的鼠标键)。
                  关闭开关后侧键不再翻页, 但两个下拉框的选择会保留(下次打开恢复)。

@@ -48,9 +48,9 @@ public partial class PlayerFab : UserControl
             SyncWave();
         };
 
-        // ★ 构造时就订阅: 本控件初始是 Collapsed, 而 Collapsed 元素不保证走到 Loaded;
-        //   若等 Loaded 才订阅, "页面先建好、播放器后打开"没问题, 但"播放器已开着再建页面"
-        //   会错过打开事件。构造时先接上, Loaded/Unloaded 只负责切页时的重挂。
+        // 构造时就订阅: 本控件初始是 Collapsed, 而 Collapsed 元素不保证走到 Loaded;
+        // 若等 Loaded 才订阅, "页面先建好、播放器后打开"没问题, 但"播放器已开着再建页面"
+        // 会错过打开事件。构造时先接上, Loaded/Unloaded 只负责切页时的重挂。
         _hooked = true;
         BiliDesk.Svc.Player.StateChanged += OnPlayerStateChanged;
         ApplyState(animate: false);

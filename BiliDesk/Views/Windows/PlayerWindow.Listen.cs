@@ -38,18 +38,18 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 是否正在切换聆听态(异步停流期间)。
     ///
-    /// ★ 切换现在是 async: 后台 `Stop()` 要等约 1 秒, 这段时间按钮仍然可点。
-    ///   没有这道闸门的话, 第二次点击会另起一条"停流 + 起播"链, 两条链谁后起播不确定,
-    ///   最后可能停在"按钮说听视频、实际播的是视频"的半状态。
+    /// 切换是 async: 后台 `Stop()` 要等约 1 秒, 这段时间按钮仍然可点。
+    /// 没有这道闸门的话, 第二次点击会另起一条"停流 + 起播"链, 两条链谁后起播不确定,
+    /// 最后可能停在"按钮说听视频、实际播的是视频"的半状态。
     /// </summary>
     private bool _listenSwitching;
 
     /// <summary>
     /// 「听视频」用的 DASH 音轨地址(与 _lastAudioUrl 分开存)。
     ///
-    /// ★ 为什么不能复用 _lastAudioUrl: 那个字段的语义是"当前 Media 的 input-slave",
-    ///   退出聆听态要用它重建**原视频组合**。聆听态期间它会被改成音轨单流,
-    ///   退出时就再也拼不回视频了。
+    /// 为什么不能复用 _lastAudioUrl: 那个字段的语义是"当前 Media 的 input-slave",
+    /// 退出聆听态要用它重建原视频组合。聆听态期间它会被改成音轨单流,
+    /// 退出时就再也拼不回视频了。
     /// </summary>
     private string? _listenAudioUrl;
 
@@ -84,10 +84,10 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 「听视频」在这条片源上是否可用(直播是连续流、本地文件没有独立音轨)。
-    /// ★ 显隐**不再**直接写在这里: 窄窗里顶栏还要把它收掉(见 PlayerWindow.Responsive.cs 的
-    ///   ApplyTopBarCompaction), 两处都往 BtnListen.Visibility 上写就会出现"谁后调用谁说了算"。
-    ///   现在这里只维护"片源层面可不可用", 由 ApplyTopBarCompaction 把两个条件合起来落一次。
-    /// ★ 登记在 PerMediaStateFields: 它描述的是"这一片", 换片后必须重算。
+    /// 显隐不直接写在这里: 窄窗里顶栏还要把它收掉(见 PlayerWindow.Responsive.cs 的
+    /// ApplyTopBarCompaction), 两处都往 BtnListen.Visibility 上写就会出现"谁后调用谁说了算"。
+    /// 这里只维护"片源层面可不可用", 由 ApplyTopBarCompaction 把两个条件合起来落一次。
+    /// 登记在 PerMediaStateFields: 它描述的是"这一片", 换片后必须重算。
     /// </summary>
     private bool _listenUsable = true;
 
@@ -104,10 +104,10 @@ public partial class PlayerWindow : FluentWindow
         // 显隐交给顶栏那一处统一落(窄窗收起 + 无音轨收起 是两个独立条件)。
         ApplyTopBarCompaction(ActualWidth);
         // 切到不支持的模式(换成直播/本地文件)时必须把聆听态收掉 —— 否则聆听遮罩会盖在
-        // 一个根本没有独立音轨的片源上(用户看到"正在聆听", 实际播的是视频)。
-        // ★ 这里只做**状态与视觉**的收尾, 绝不去重建 Media: 本方法是在 ResetForNewMedia
-        //   里被调的, 那时 _lastPlayUrl 还是**上一条视频**的地址 —— 让 ExitListenModeAsync 跑
-        //   完整流程会用旧地址重新起播一次, 而调用方紧接着就要播新片源了。
+        // 一个根本没有独立音轨的片源上(界面显示"正在聆听", 实际播的是视频)。
+        // 这里只做状态与视觉的收尾, 绝不去重建 Media: 本方法是在 ResetForNewMedia
+        // 里被调的, 那时 _lastPlayUrl 还是上一条视频的地址 —— 让 ExitListenModeAsync 跑
+        // 完整流程会用旧地址重新起播一次, 而调用方紧接着就要播新片源了。
         if (!usable && _isListenMode)
         {
             _isListenMode = false;
@@ -118,8 +118,8 @@ public partial class PlayerWindow : FluentWindow
     private void OnListenToggleClick(object sender, RoutedEventArgs e)
     {
         if (_closing) return;
-        // ★ fire-and-forget: 两个方法内部都自己 try/catch(_closing 之后尤其不能把异常
-        //   抛进 async void, 那会直接崩掉进程)。用 _ = 丢弃 Task 是安全的。
+        // fire-and-forget: 两个方法内部都自己 try/catch(_closing 之后尤其不能把异常
+        // 抛进 async void, 那会直接崩掉进程)。用 _ = 丢弃 Task 是安全的。
         if (_isListenMode) _ = ExitListenModeAsync();
         else _ = EnterListenModeAsync();
     }
@@ -127,11 +127,11 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 后台停流。
     ///
-    /// ★★★ `EngineStop()` 会阻塞等待解码/vout 线程退出(实测约 1 秒, 见 TeardownAndCloseAsync),
-    ///   绝不能放在 UI 线程上: 一旦它和"刚设好的遮罩/聆听画面"挤在同一个消息里,
-    ///   WPF 一帧都画不出来 —— 用户看到的就是"点听视频先卡一下(窗口定格),
-    ///   等 Stop 返回后界面才突然变成听视频"。
-    ///   停流本身省不掉(LibVLC 3 里已有 input 时 play() 会被忽略), 但可以丢到后台等。
+    /// `EngineStop()` 会阻塞等待解码/vout 线程退出(实测约 1 秒, 见 TeardownAndCloseAsync),
+    /// 绝不能放在 UI 线程上: 一旦它和"刚设好的遮罩/聆听画面"挤在同一个消息里,
+    /// WPF 一帧都画不出来 —— 表现就是"点听视频先卡一下(窗口定格),
+    /// 等 Stop 返回后界面才突然变成听视频"。
+    /// 停流本身省不掉(LibVLC 3 里已有 input 时 play() 会被忽略), 但可以丢到后台等。
     /// </summary>
     private Task StopPlayerAsync() => Task.Run(() =>
     {
@@ -141,24 +141,24 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 进入「听视频」: 切到 DASH 音轨单流播放, 画面区盖上聆听视觉。
     ///
-    /// ★ 为什么真的换流(而不是只给 Media 加 :no-video):
-    ///   加 :no-video 只是让 LibVLC 不解码画面, **视频流照样在下载** —— 该省的流量一点没省,
-    ///   而"听视频"这个功能的全部价值恰恰是省流量(以及省电/让笔记本安静)。
-    ///   所以我们改播 playurl 里那条音频地址(input-slave 用的同一条), 视频流一个字节都不拉。
+    /// 为什么真的换流(而不是只给 Media 加 :no-video):
+    /// 加 :no-video 只是让 LibVLC 不解码画面, 视频流照样在下载 —— 该省的流量一点没省,
+    /// 而"听视频"这个功能的全部价值恰恰是省流量(以及省电/让笔记本安静)。
+    /// 所以我们改播 playurl 里那条音频地址(input-slave 用的同一条), 视频流一个字节都不拉。
     ///
-    /// ★ 起播必然要重建 Media, 所以进度必须自己接上: 走 _resumeAfterSwitchMs 那套
-    ///   (Playing 事件里恢复), 与切清晰度完全同一条路 —— 别在这里再写一份恢复逻辑。
+    /// 起播必然要重建 Media, 所以进度必须自己接上: 走 _resumeAfterSwitchMs 那套
+    /// (Playing 事件里恢复), 与切清晰度完全同一条路 —— 别在这里再写一份恢复逻辑。
     ///
-    /// ★★★ 为什么是 async: 先把状态与聆听视觉切好(让遮罩/声波这一帧就画出来),
-    ///   再把阻塞的 Stop 丢到后台 await, 最后回来起播。这样那 1 秒是"加载转圈中",
-    ///   而不是"窗口冻住"。
+    /// 为什么是 async: 先把状态与聆听视觉切好(让遮罩/声波这一帧就画出来),
+    /// 再把阻塞的 Stop 丢到后台 await, 最后回来起播。这样那 1 秒是"加载转圈中",
+    /// 而不是"窗口冻住"。
     /// </summary>
     private async Task EnterListenModeAsync()
     {
         if (_closing || _isListenMode || _listenSwitching) return;
         if (_isLive || _isLocalPlayback) return;
-        // ★ 地址与代次在动手前抓成本地量: await 期间换片/切清晰度会改掉字段,
-        //   回来再读字段就等于把旧片的音轨塞进新片。
+        // 地址与代次在动手前抓成本地量: await 期间换片/切清晰度会改掉字段,
+        // 回来再读字段就等于把旧片的音轨塞进新片。
         var audioUrl = _listenAudioUrl;
         if (string.IsNullOrEmpty(audioUrl))
         {
@@ -211,11 +211,11 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 退出「听视频」: 用原来的视频 + 音轨组合重建 Media(进度同样接回来), 收掉聆听视觉。
     ///
-    /// ★ 退出时**不能**直接 EngineStop() 就完事: 那样视频就再也不播了。
-    ///   必须用 _lastPlayUrl/_lastAudioUrl 把"进入之前那条组合"原样拼回去 ——
-    ///   这正是这两个字段必须原封不动保留的原因(见 _listenAudioUrl 的说明)。
+    /// 退出时不能直接 EngineStop() 就完事: 那样视频就再也不播了。
+    /// 必须用 _lastPlayUrl/_lastAudioUrl 把"进入之前那条组合"原样拼回去 ——
+    /// 这正是这两个字段必须原封不动保留的原因(见 _listenAudioUrl 的说明)。
     ///
-    /// ★ 与 <see cref="EnterListenModeAsync"/> 同为两阶段: 先收聆听视觉, 后台 Stop, 回来再起播。
+    /// 与 <see cref="EnterListenModeAsync"/> 同为两阶段: 先收聆听视觉, 后台 Stop, 回来再起播。
     /// </summary>
     private async Task ExitListenModeAsync()
     {
@@ -272,11 +272,11 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
-    /// 聆听态的视觉开关(**唯一改 ListenOverlay / 顶栏按钮 ToolTip 的地方**)。
+    /// 聆听态的视觉开关(唯一改 ListenOverlay / 顶栏按钮 ToolTip 的地方)。
     /// 收在一个方法里: 按钮提示、遮罩的显隐要跟着状态换, 散着写必然出现
     /// "按钮说听视频、实际播的是音轨"这种半状态。
-    /// ★ 2026-12-13 用户要求把「听视频」从胶囊改成图标按钮(与旁边三颗窗口按钮一致),
-    ///   顶栏不再有「正在聆听 m:ss」文字, 状态由整块 ListenOverlay 表达; 秒数只写进 ToolTip。
+    /// 「听视频」是图标按钮(与旁边三颗窗口按钮一致), 顶栏没有「正在聆听 m:ss」文字,
+    /// 状态由整块 ListenOverlay 表达; 秒数只写进 ToolTip。
     /// </summary>
     private void ApplyListenMode(bool on)
     {
@@ -302,8 +302,8 @@ public partial class PlayerWindow : FluentWindow
         if (on)
         {
             VideoAreaRoot.Cursor = System.Windows.Input.Cursors.Arrow;
-            // ★ 聆听态没有画面: 把视频区底色压成不透明近黑, 免得浮层窗口重摆位的那几十毫秒
-            //   露出底下白底的视频 HWND(用户报的"拖窗口/改大小变白、不停闪")。
+            // 聆听态没有画面: 把视频区底色压成不透明近黑, 免得浮层窗口重摆位的那几十毫秒
+            // 露出底下白底的视频 HWND(拖窗口/改大小时变白、不停闪)。
             EnsureListenOverlayBackdropOpaque();
             UpdateListenPlayerInfo();
             StartListenWave();
@@ -317,7 +317,7 @@ public partial class PlayerWindow : FluentWindow
             if (_subtitleOn) RefreshSubtitleNow();
         }
 
-        // 聆听态不显示"控制栏收起时的底部进度"(2026-12-19): 它有自己的 ListenProgressSlider,
+        // 聆听态不显示"控制栏收起时的底部进度": 它有自己的 ListenProgressSlider,
         // 而且聆听遮罩盖满整个视频区, 再挂一条视频进度只会重复。立即切换, 不等淡出。
         RefreshMiniProgressVisibility(animate: false);
     }
@@ -325,7 +325,7 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 聆听中的完整文案: 「正在聆听 m:ss」。秒数取自播放位置, 每秒由 UpdateListenLabel 刷进 ToolTip。
     ///
-    /// ★ 抽成 FormatListenLabel(): 进入聆听态与每秒刷新必须调同一个函数, 否则两处格式会走偏。
+    /// 抽成 FormatListenLabel(): 进入聆听态与每秒刷新必须调同一个函数, 否则两处格式会走偏。
     /// </summary>
     private string FormatListenLabel()
     {
@@ -333,9 +333,9 @@ public partial class PlayerWindow : FluentWindow
         try { ms = EngineTimeMs; } catch { /* 播放器未就绪 */ }
         if (ms < 0) ms = 0;
         var t = TimeSpan.FromMilliseconds(ms);
-        // ★ 分钟**补两位**(设计稿写的是 "0:14", 但那样字串长度会在 10 分钟那一刻从 4 位变 5 位,
-        //   而按钮在顶栏右对齐的 StackPanel 里 —— 宽度一变右侧那排窗口按钮就整体挪一下,
-        //   与「稍后再看」那条"整排被推走"是同一类问题。补零后小时以内长度恒定。
+        // 分钟补两位(设计稿写的是 "0:14", 但那样字串长度会在 10 分钟那一刻从 4 位变 5 位,
+        // 而按钮在顶栏右对齐的 StackPanel 里 —— 宽度一变右侧那排窗口按钮就整体挪一下,
+        // 与「稍后再看」那条"整排被推走"是同一类问题。补零后小时以内长度恒定。
         //跨过 1 小时仍会多一段(视频普遍不止一小时, 不再为它牺牲可读性)。
         return t.TotalHours >= 1
             ? $"正在聆听 {(int)t.TotalHours}:{t.Minutes:D2}:{t.Seconds:D2}"
@@ -410,9 +410,9 @@ public partial class PlayerWindow : FluentWindow
                 ListenCoverBackdrop.Background = fill;
             }
 
-            // ★ 封面框按**真实宽高比**调整(2026-12-12 用户要求"封面展示完全, 不要只展示正方形"):
-            //   16:9 用横框、竖图/方图用对应的框 —— 只把最大边限制住, 另一边按比例算。
-            //   图片本身 Stretch=Uniform, 所以永远不会被裁; 框跟着图变形是为了不留下大片空档。
+            // 封面框按真实宽高比调整, 完整展示封面而不是只展示正方形:
+            // 16:9 用横框、竖图/方图用对应的框 —— 只把最大边限制住, 另一边按比例算。
+            // 图片本身 Stretch=Uniform, 所以永远不会被裁; 框跟着图变形是为了不留下大片空档。
             if (ListenCoverHost != null && img.PixelWidth > 0 && img.PixelHeight > 0)
             {
                 const double maxW = 360;
@@ -435,12 +435,12 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
-    /// 启动声波律动。★ 用 DispatcherTimer 而不是 XAML Storyboard:
-    ///   ① 七根条各有各的相位与高度, Storyboard 要写十几组 BeginStoryboard;
-    ///   ② 更重要的是**退出聆听必须能一处停掉** —— Storyboard 挂在模板上时,
-    ///      遮罩收起了动画还在跑, 白烧 CPU(项目里"关掉还在跑"的坑不止一个)。
+    /// 启动声波律动。用 DispatcherTimer 而不是 XAML Storyboard:
+    /// ① 七根条各有各的相位与高度, Storyboard 要写十几组 BeginStoryboard;
+    /// ② 更重要的是退出聆听必须能一处停掉 —— Storyboard 挂在模板上时,
+    /// 遮罩收起了动画还在跑, 白烧 CPU。
     /// 33ms ≈ 30fps: 声波是随机的律动, 不需要 60fps, 省一半 CPU。
-    /// ★ 现在只驱动聆听态画面里的 7 根大波纹(胶囊里那 5 根小波条已删除)。
+    /// 只驱动聆听态画面里的 7 根大波纹。
     /// </summary>
     private void StartListenWave()
     {
@@ -467,8 +467,7 @@ public partial class PlayerWindow : FluentWindow
     /// 逐帧算声波高度。每根条 = 相位偏移的正弦 + 一点点随机抖动,
     /// 比纯随机更像"随声音起伏"(纯随机会跳得没有节奏感)。
     ///
-    /// ★ 2026-10-06: 胶囊里那 5 根小波条已按用户要求删除, 现在只驱动**聆听态画面**里的
-    ///   大波纹(BigWave1~7)。胶囊待命/聆听外观一致, 状态只靠文案区分(2026-11-22)。
+    /// 只驱动聆听态画面里的大波纹(BigWave1~7)。胶囊待命/聆听外观一致, 状态只靠文案区分。
     /// </summary>
     private void UpdateListenWave()
     {
@@ -524,9 +523,9 @@ public partial class PlayerWindow : FluentWindow
     {
         if (ListenPlayButton == null) return;
         var playing = EngineIsPlaying;
-        // ★ 2026-12-13: 聆听态现在也支持浅色底(见 PlayerChromeListenSurfaceBrush), 播放键那颗
-        //   实心圆用的是 AccentBrush —— 图标必须取 TextOnAccentBrush(由 ThemeService 按强调色亮度
-        //   算出来), 不能写死白色; 浅色底/浅强调色下白图标会糊掉。
+        // 聆听态支持浅色底(见 PlayerChromeListenSurfaceBrush), 播放键那颗
+        // 实心圆用的是 AccentBrush —— 图标必须取 TextOnAccentBrush(由 ThemeService 按强调色亮度
+        // 算出来), 不能写死白色; 浅色底/浅强调色下白图标会糊掉。
         var iconBrush = PlayerChromeBrush("TextOnAccentBrush", Brushes.White);
         ListenPlayButton.Content = playing ? CreatePauseIcon(iconBrush) : CreatePlayIcon(iconBrush);
         ListenPlayButton.ToolTip = playing ? "暂停" : "播放";
@@ -545,11 +544,11 @@ public partial class PlayerWindow : FluentWindow
             return;
         }
 
-        // ★ 跳转在途: 显示目标而不是真实位置。聆听态播的是音轨单流, seek 受理后
-        //   `EngineTimeMs` 会先回旧值几十毫秒再跳过去 —— 不钉住的话滑杆会"弹回原位再跳过来"。
-        // ★★ 但必须**限时**: 音轨单流的 `EngineLengthMs` 有时读回 0, 那时 UpdateProgressUi 的
-        //   看门狗整段被跳过(它要求 Length > 0), `_pendingSeekMs` 就永远不会被清 ——
-        //   不设上限的话滑杆会永久冻在目标位置。8 秒足够任何一次 seek 落地。
+        // 跳转在途: 显示目标而不是真实位置。聆听态播的是音轨单流, seek 受理后
+        // `EngineTimeMs` 会先回旧值几十毫秒再跳过去 —— 不钉住的话滑杆会"弹回原位再跳过来"。
+        // 但必须限时: 音轨单流的 `EngineLengthMs` 有时读回 0, 那时 UpdateProgressUi 的
+        // 看门狗整段被跳过(它要求 Length > 0), `_pendingSeekMs` 就永远不会被清 ——
+        // 不设上限的话滑杆会永久冻在目标位置。8 秒足够任何一次 seek 落地。
         var pinning = _pendingSeekMs >= 0 && !_ended &&
                       Environment.TickCount64 - _seekIssuedAt < 8000;
         if (pinning)
@@ -655,15 +654,15 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 聆听态面板的鼠标按下。
     ///
-    /// ★★★ 2026-12-12 用户要求「听视频页取消点击暂停, 保留双击全屏」:
-    ///   单击不再当成播放/暂停 —— 面板空白处单击什么也不做(按钮/滑杆各有各的 Click),
-    ///   只有双击才切全屏。播放/暂停只认面板中间那颗大圆按钮与空格键。
-    /// ★★ 必须挂 **PreviewMouseLeftButtonDown** 而不是 Up:
-    ///   WPF 只在 MouseDown 时可靠地填 `ClickCount`, 到 Up 时它常常已经回到 1 ——
-    ///   挂在 Up 上的双击判断会时灵时不灵。
-    /// ★ 只认**面板空白处**: 落在按钮/滑杆上的双击属于控件自己(见 IsInsideInteractive)。
-    /// ★ 为什么挂在面板上而不是视频区: 聆听态下 VideoAreaRoot 的 Down/Up 都让路了
-    ///   (见 PlayerWindow.Danmaku.cs 里那段说明), 手势必须由面板自己接。
+    /// 听视频页取消点击暂停, 只保留双击全屏:
+    /// 单击不再当成播放/暂停 —— 面板空白处单击什么也不做(按钮/滑杆各有各的 Click),
+    /// 只有双击才切全屏。播放/暂停只认面板中间那颗大圆按钮与空格键。
+    /// 必须挂 PreviewMouseLeftButtonDown 而不是 Up:
+    /// WPF 只在 MouseDown 时可靠地填 `ClickCount`, 到 Up 时它常常已经回到 1 ——
+    /// 挂在 Up 上的双击判断会时灵时不灵。
+    /// 只认面板空白处: 落在按钮/滑杆上的双击属于控件自己(见 IsInsideInteractive)。
+    /// 为什么挂在面板上而不是视频区: 聆听态下 VideoAreaRoot 的 Down/Up 都让路了
+    /// (见 PlayerWindow.Danmaku.cs 里那段说明), 手势必须由面板自己接。
     /// </summary>
     private void OnListenOverlayMouseDown(object sender, MouseButtonEventArgs e)
     {
@@ -716,8 +715,8 @@ public partial class PlayerWindow : FluentWindow
     private void OnListenVolumeChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_listenVolumeUpdating || !_isListenMode) return;
-        // ★ 两条滑杆的同步统一由 SetVolume → SyncVolumeSliders 负责(2026-12-12):
-        //   这里再写一遍会变成两处各管一半, 滚轮那条路就漏了(用户报"滚轮调音量滑条不动")。
+        // 两条滑杆的同步统一由 SetVolume → SyncVolumeSliders 负责:
+        // 这里再写一遍会变成两处各管一半, 滚轮那条路就漏了(滚轮调音量时滑条不动)。
         SetVolume((int)Math.Round(e.NewValue), showHint: false);
     }
 
@@ -741,8 +740,8 @@ public partial class PlayerWindow : FluentWindow
         _listenProgressStartValue = ListenProgressSlider.Value;
         TrackListenProgressFromPointer(e.GetPosition(ListenProgressSlider));
         ListenProgressSlider.CaptureMouse();
-        // ★ 必须吃掉这一次按下: 否则 Slider 自己的 Track/RepeatButton 会再处理一遍,
-        //   把刚算好的目标值覆盖掉(这正是"单击不跳、长按才跳"的根因)。
+        // 必须吃掉这一次按下: 否则 Slider 自己的 Track/RepeatButton 会再处理一遍,
+        // 把刚算好的目标值覆盖掉(这正是"单击不跳、长按才跳"的根因)。
         e.Handled = true;
     }
 
@@ -814,14 +813,14 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 聆听态的跳转入口(与 <see cref="SeekTo"/> 分开一层的原因)。
     ///
-    /// ★★★ 2026-12-12 修"听视频拖进度条会被强制拉回原位":
-    ///   <see cref="SeekTo"/> 的第一道闸是 `EngineLengthMs <= 0` 就**直接返回**。聆听态播的是
-    ///   纯音轨单流, LibVLC 对它的 Length 在某些线路上会长期返回 0(要等整个容器解析完),
-    ///   于是拖完松手什么也没发生, 下一拍心跳又把滑杆写回真实位置 —— 用户看到的就是"拉回去"。
-    ///   这里改用 <see cref="TryReadPlayerLength"/> 的兜底值(详情接口给的 _totalMs)做夹取。
+    /// 为什么与 <see cref="SeekTo"/> 分开: 听视频拖进度条时不能被强制拉回原位。
+    /// <see cref="SeekTo"/> 的第一道闸是 `EngineLengthMs <= 0` 就直接返回。聆听态播的是
+    /// 纯音轨单流, LibVLC 对它的 Length 在某些线路上会长期返回 0(要等整个容器解析完),
+    /// 于是拖完松手什么也没发生, 下一拍心跳又把滑杆写回真实位置 —— 表现就是"拉回去"。
+    /// 这里改用 <see cref="TryReadPlayerLength"/> 的兜底值(详情接口给的 _totalMs)做夹取。
     ///
-    /// ★ 另外把目标**钉住**: 起播后到落地前 `EngineTimeMs` 会先回旧值几十毫秒,
-    ///   不钉的话滑杆会先弹回去再跳过来(闪一下)。见 UpdateListenProgressUi 的 _pendingSeekMs 分支。
+    /// 另外把目标钉住: 起播后到落地前 `EngineTimeMs` 会先回旧值几十毫秒,
+    /// 不钉的话滑杆会先弹回去再跳过来(闪一下)。见 UpdateListenProgressUi 的 _pendingSeekMs 分支。
     /// </summary>
     private void SeekListenTo(long targetMs)
     {
@@ -868,12 +867,11 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 「上一个 / 下一个」按钮是否可用。
     ///
-    /// ★★★ 2026-12-12 修"没有合集时下一集按钮一直是灰的":
-    ///   原来最后一个兜底分支只认 <see cref="PlayerHistoryStack"/> 的前进/后退。
-    ///   但历史栈的 **Next** 只在"用户先退回去过"之后才有内容 —— 正常从头看到尾时它永远是空的,
-    ///   于是每一集都显示成灰色, 而实际上播放器**明明有下一条可播**(自动连播队列里的相关视频)。
-    ///   现在按"真正会播什么"来判: 先看分P / 合集 / 播放全部, 再看连播队列
-    ///   (<see cref="PeekNextAutoPlay"/>, 与播完后自动连播同一套优先级), 最后才轮到历史。
+    /// 按"真正会播什么"来判可用性: 先看分P / 合集 / 播放全部, 再看连播队列
+    /// (<see cref="PeekNextAutoPlay"/>, 与播完后自动连播同一套优先级), 最后才轮到历史。
+    /// 不能只看 <see cref="PlayerHistoryStack"/> 的前进/后退: 历史栈的 Next
+    /// 只在"用户先退回去过"之后才有内容 —— 正常从头看到尾时它永远是空的,
+    /// 于是没有合集时每一集都显示成灰色, 而实际上播放器明明有下一条可播(连播队列里的相关视频)。
     /// </summary>
     private bool CanPlayAdjacent(int direction)
     {

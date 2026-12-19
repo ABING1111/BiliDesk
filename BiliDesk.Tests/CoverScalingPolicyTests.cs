@@ -5,10 +5,9 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 封面缩放采样档位的纯逻辑断言(2026-12-12 渲染压力优化)。
-/// ★ 这一组测试的作用是**钉住"不改"的结论**: 调查发现封面用 Fant 是
-///   2026-10-01 用户反馈"封面有些模糊"后经 A/B 探针裁决的刻意选择,
-///   不是疏漏 —— 降档等于把用户修好的清晰度问题改回去。
+/// 封面缩放采样档位的纯逻辑断言。
+/// 这一组测试的作用是钉住"不改"的结论: 封面用 Fant 是"封面有些模糊"问题
+///   经 A/B 对比裁决的刻意选择, 不是疏漏 —— 降档等于把清晰度问题改回去。
 /// </summary>
 public class CoverScalingPolicyTests
 {
@@ -51,7 +50,7 @@ public class CoverScalingPolicyTests
     [Fact]
     public void 封面档位不能被降成Linear或更低()
     {
-        // Linear 缩小会偏软并出摩尔纹(2026-10-01 A/B 结论)。
+        // Linear 缩小会偏软并出摩尔纹(A/B 对比结论)。
         Assert.NotEqual(BitmapScalingMode.Linear, CoverScalingPolicy.CoverImageMode);
         Assert.NotEqual(BitmapScalingMode.LowQuality, CoverScalingPolicy.CoverImageMode);
     }

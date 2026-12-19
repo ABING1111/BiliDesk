@@ -11,12 +11,11 @@ namespace BiliDesk.Services;
 
 /// <summary>
 /// 哔哩哔哩 API 客户端: 带浏览器 UA、Cookie、WBI 签名与风控降级逻辑。
-/// ★ 2026-11-07 由单文件拆成 17 个 partial 分片(纯移动、零逻辑改动),
-///   分片清单与动机见 ApiClient.Core.cs 头部说明。
+/// 分片清单与拆成多个 partial 的动机见 ApiClient.Core.cs 头部说明。
 /// </summary>
 public partial class ApiClient
 {
-    // ------------------------------------- 播放器信息: 字幕 + 章节(2026-11-15 / 2026-11-21)
+    // ------------------------------------- 播放器信息: 字幕 + 章节
 
     /// <summary>字幕本体的两个已知 host: subtitle.bilibili.com(部分视频下发, DNS 常解析不到)
     /// 与 aisubtitle.hdslb.com(常规 AI 字幕 CDN, 实测可解析)。下载失败时在这两个域间兜底。</summary>
@@ -27,15 +26,15 @@ public partial class ApiClient
     /// 取一次播放器信息: **字幕轨列表 + 视频章节**(两者在同一个响应里, 一次请求两份数据)。
     ///
     /// 接口: <c>GET /x/player/wbi/v2?bvid=&amp;cid=</c>(WBI 签名; 字幕要登录态, 章节不需要)。
-    /// ★ 实测(2026-11, 多来源交叉印证):
-    ///   · 未登录时 **subtitles 是空数组**, 而 need_login_subtitle=true 表示"有字幕但看不到"
+    /// 实测(多来源交叉印证):
+    ///   · 未登录时 subtitles 是空数组, 而 need_login_subtitle=true 表示"有字幕但看不到"
     ///     —— 调用方用这个字段区分"真没有"与"要登录", 提示语才说得准;
     ///   · 章节在 <c>data.view_points[]</c>, 与登录态无关; 没有章节的视频给空数组。
-    ///     它同样**只认这个响应** —— 理由见下面那条;
-    ///   · **绝不能**对"code=0 但字幕为空"降级到旧接口 /x/player/v2: 旧接口有 CDN 缓存串扰,
-    ///     实测会返回**别的视频**的字幕(yt-dlp PR#11708 已确认)。只在 WBI 明确失败(-403/-400)时
+    ///     它同样只认这个响应 —— 理由见下面那条;
+    ///   · 绝不能对"code=0 但字幕为空"降级到旧接口 /x/player/v2: 旧接口有 CDN 缓存串扰,
+    ///     实测会返回别的视频的字幕(yt-dlp PR#11708 已确认)。只在 WBI 明确失败(-403/-400)时
     ///     才降级一次 —— 那种失败是"签名坏了", 不是"没有字幕"。
-    ///     ★ 降级那一路**不给章节**(空列表): 既然响应可能是别的视频的, 章节同样不可信。
+    ///     降级那一路不给章节(空列表): 既然响应可能是别的视频的, 章节同样不可信。
     /// </summary>
     public async Task<(bool ok, string? err, List<SubtitleTrack> tracks, bool needLogin,
         List<VideoChapter> chapters)>
@@ -76,7 +75,7 @@ public partial class ApiClient
     }
 
     /// <summary>旧接口兜底(仅在 WBI 明确失败时调用, 见 GetPlayerInfoAsync 的说明)。
-    /// ★ 只返回字幕轨, **章节一律不从这里取**(串扰数据的章节同样不可信)。</summary>
+    /// 只返回字幕轨, 章节一律不从这里取(串扰数据的章节同样不可信)。</summary>
     private async Task<List<SubtitleTrack>?> GetLegacySubtitleTracksAsync(string bvid, long cid)
     {
         try
@@ -98,15 +97,14 @@ public partial class ApiClient
     /// <summary>
     /// 下载字幕本体 JSON 并解析成时间轴。
     ///
-    /// ★ 请求**故意不带 Cookie**: subtitle_url 指向 aisubtitle.hdslb.com(CDN),
-    ///   把登录态发给第三方域没有任何收益, 只平添泄露面。UA + Referer 足够(实测必带 Referer)。
-    /// ★ 不走 GetJsonAsync: 那个会带 Cookie + 设备指纹, 且响应包在 {code, data} 信封里 ——
+    /// 请求故意不带 Cookie: subtitle_url 指向 aisubtitle.hdslb.com(CDN),
+    ///   把登录态发给第三方域没有任何收益, 只平添泄露面。UA + Referer 足够(必带 Referer)。
+    /// 不走 GetJsonAsync: 那个会带 Cookie + 设备指纹, 且响应包在 {code, data} 信封里 ——
     ///   字幕本体是裸 JSON, 结构完全不同。
     ///
-    /// ★ 域名兜底(2026-11-15): B 站给部分视频下发的地址挂在 **subtitle.bilibili.com** 上
-    ///   (web 端播放器也从这拉), 但该域在本机/公共 DNS 下**解析不到**(NXDOMAIN, 实测
-    ///   8.8.8.8 与 ISP 都查不到; 分域 CDN 只对特定区域下发解析)。hdslb 域(bfs 目录结构
-    ///   与它一致)实测可解析 —— DNS 失败时换 host 重试一次, 两种 host 下文件路径相同。
+    /// 域名兜底: B 站给部分视频下发的地址挂在 subtitle.bilibili.com 上
+    ///   (web 端播放器也从这拉), 但该域在公共 DNS 下解析不到(NXDOMAIN)。
+    ///   hdslb 域(bfs 目录结构与它一致)可解析 —— DNS 失败时换 host 重试一次, 两种 host 下文件路径相同。
     /// </summary>
     public async Task<(bool ok, string? err, List<SubtitleCue> cues)>
         GetSubtitleCuesAsync(string url, CancellationToken ct = default)
@@ -115,7 +113,7 @@ public partial class ApiClient
         if (ok) return (ok, err, cues);
 
         // DNS/连接类失败 + host 是 subtitle.bilibili.com → 换 hdslb 域重试一次。
-        // ★ 只对"找不到主机"这类失败换: HTTP 403/404 说明域名通了, 换域没有意义。
+        // 只对"找不到主机"这类失败换: HTTP 403/404 说明域名通了, 换域没有意义。
         if (!IsDnsFailure(err)) return (ok, err, cues);
         var alt = ReplaceSubtitleHost(url);
         if (alt == url) return (ok, err, cues);

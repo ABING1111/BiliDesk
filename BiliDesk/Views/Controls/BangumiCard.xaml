@@ -76,8 +76,6 @@
                                FontSize="13" VerticalAlignment="Center" />
                 </MenuItem.Icon>
             </MenuItem>
-            <!-- ★ 原先这里有「在浏览器中打开番剧主页」(走内置 WebView2), 已按用户要求删除:
-                 跳出去看网页版会把用户从原生体验里拽出来, 与"首页那三个查看全部"同一条去路。 -->
         </ContextMenu>
     </UserControl.ContextMenu>
 
@@ -132,9 +130,9 @@
                        Style="{StaticResource PosterTitleStyle}"
                        Cursor="Hand" MouseLeftButtonUp="OnClick"
                        ToolTip="{Binding Title, Mode=OneWay}" />
-            <!-- 副标题优先显示"看到第 N 话"(用户最关心自己看到哪了), 空时退回"全 N 话"。
-                 ★ 上面右下角角标已经带了进度, 这里重复一次是刻意的: 参考图就是
-                   标题下面再写一行("看到第 12 话"), 角标那行是给扫视时用的。 -->
+            <!-- 副标题优先显示"看到第 N 话", 空时退回"全 N 话"。
+                 上面右下角角标已经带了进度, 这里重复一次是刻意的: 标题下面再写一行
+                 ("看到第 12 话"), 角标那行是给扫视时用的。 -->
             <TextBlock Text="{Binding Subtitle}" Style="{StaticResource PosterSubStyle}"
                        Margin="0,6,0,0"
                        Visibility="{Binding Subtitle, Converter={StaticResource StrToVis}}" />

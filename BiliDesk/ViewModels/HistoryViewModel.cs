@@ -41,7 +41,7 @@ public class HistoryViewModel : VideoListSelectionViewModel
     private bool _busy;
     private string _busyText = "";
 
-    // ------------------------------------------------------------ 搜索(2026-11-20)
+    // ------------------------------------------------------------ 搜索
 
     /// <summary>搜索框里的原始文本(绑定用, 输入即触发 250ms 防抖)。</summary>
     private string _searchText = "";
@@ -66,10 +66,9 @@ public class HistoryViewModel : VideoListSelectionViewModel
         set
         {
             if (!SetProperty(ref _searchText, value)) return;
-            // ★ 不再在每个按键上 RaiseSearchState(2026-11-28): 那会为**每一次按键**
-            //   全表扫一遍命中数(深翻后动辄上千条), 而关键词此刻还没生效(要等防抖),
-            //   算出来的只是上一次的结果 —— 既费 CPU 又会把计数刷成跳动的中间值。
-            //   计数 / 空态 / 到底提示统一由防抖到点后的 ApplySearch 刷新。
+            // 不在每个按键上 RaiseSearchState: 那会为每一次按键全表扫一遍命中数(深翻后动辄上千条),
+            // 而关键词此刻还没生效(要等防抖), 算出来的只是上一次的结果 —— 既费 CPU 又会把计数刷成跳动的中间值。
+            // 计数 / 空态 / 到底提示统一由防抖到点后的 ApplySearch 刷新。
             _searchDebounce.Stop();
             // 清空关键词立刻恢复整墙(不等防抖) —— 否则会看到"搜索框已经空了, 卡片还少着"
             if (value.Trim().Length == 0) ApplySearch();
@@ -81,7 +80,7 @@ public class HistoryViewModel : VideoListSelectionViewModel
 
     /// <summary>
     /// 当前命中的条数(未搜索时就是已加载条数)。
-    /// ★ 搜索时叠上全局屏蔽: 被屏蔽的记录用户看不见, 不该算进"找到 N 条"。
+    /// 搜索时叠上全局屏蔽: 被屏蔽的记录用户看不见, 不该算进"找到 N 条"。
     /// </summary>
     public int SearchMatchCount => _searchTerms.Length == 0
         ? Entries.Count
@@ -105,22 +104,22 @@ public class HistoryViewModel : VideoListSelectionViewModel
     /// <summary>
     /// 底部「加载中…」那一行要不要显示。
     ///
-    /// ★ 2026-11-28: 深翻搜索时每个分页都会把 <see cref="LoadingMore"/> 点亮一次,
-    ///   而 <see cref="SearchingDeeper"/> 同时立着 —— 于是两行"加载中 / 正在更早的记录中查找"
-    ///   会一上一下轮流闪(用户截图里看到的就是两个圆环)。深翻期间只留后一行。
+    /// 深翻搜索时每个分页都会把 <see cref="LoadingMore"/> 点亮一次,
+    /// 而 <see cref="SearchingDeeper"/> 同时立着 —— 两行"加载中 / 正在更早的记录中查找"
+    /// 会一上一下轮流闪。深翻期间只留后一行。
     /// </summary>
     public bool ShowLoadingMoreRow => LoadingMore && !SearchingDeeper;
 
     /// <summary>
-    /// 首屏骨架(2026-12-13): 正在同步、而且一条历史都没有。
-    /// ★ 搜索深翻(SearchingDeeper)不显示骨架: 那时列表里是"筛过但零命中"的结果,
-    ///   该看到的是底部那行「正在更早的记录中查找…」(见 ShowLoadingMoreRow 的注释),
-    ///   把整页换成灰块会让用户以为搜索被取消了。
+    /// 首屏骨架: 正在同步、而且一条历史都没有。
+    /// 搜索深翻(SearchingDeeper)不显示骨架: 那时列表里是"筛过但零命中"的结果,
+    /// 该看到的是底部那行「正在更早的记录中查找…」(见 ShowLoadingMoreRow 的注释),
+    /// 把整页换成灰块会让人以为搜索被取消了。
     /// </summary>
     public bool ShowSkeleton => SkeletonPolicy.ShouldShow(Loading, Entries.Count);
 
     /// <summary>
-    /// 搜索零命中时的空态。★ 必须等"继续翻页找"结束再显示: 关键词可能在很靠后的记录里,
+    /// 搜索零命中时的空态。必须等"继续翻页找"结束再显示: 关键词可能在很靠后的记录里,
     /// 一搜不到就弹"没有匹配"会让人以为历史里真的没有。
     /// </summary>
     public bool ShowNoMatch => HasSearch && !SearchingDeeper && !Loading
@@ -138,13 +137,12 @@ public class HistoryViewModel : VideoListSelectionViewModel
     private ContentKind _kind = ContentKind.Video;
 
     /// <summary>
-    /// 当前看的是视频历史还是**直播**历史(2026-10-03 用户要求"直播间浏览历史合并进观看记录,
-    /// 同时也在顶部添加一个 tag, 可选择直播间和视频历史观看记录")。
+    /// 当前看的是视频历史还是直播/专栏历史。
     ///
-    /// ★ "合并进观看记录"的落地方式: 两者是**同一页面的两个类别**(顶部 tag 切换), 而不是两个页面。
-    ///   数据来自两个不同接口(视频走 /x/v2/history, 直播走 /x/web-interface/history/cursor?type=live,
-    ///   见 ApiClient.GetLiveHistoryAsync 的说明), 所以切换时必须重新拉 —— 不能像普通过滤那样
-    ///   只在已有数据里筛。
+    /// 直播历史与视频历史是同一页面的不同类别(顶部 tag 切换), 而不是两个页面。
+    /// 数据来自两个不同接口(视频走 /x/v2/history, 直播走 /x/web-interface/history/cursor?type=live,
+    /// 见 ApiClient.GetLiveHistoryAsync 的说明), 所以切换时必须重新拉 —— 不能像普通过滤那样
+    /// 只在已有数据里筛。
     /// </summary>
     public ContentKind Kind
     {
@@ -159,8 +157,8 @@ public class HistoryViewModel : VideoListSelectionViewModel
             // 换类别 = 换一整套数据: 清掉旧类别的内容重新加载。
             // 编辑模式一并退出 —— 勾选状态属于"上一批记录", 留着会让"删除所选"删错东西。
             IsEditMode = false;
-            // ★ 先让在途的那次加载作废(否则它回来会把旧类别的数据填进新类别的列表),
-            //   再清一次 Loading/LoadingMore —— 防重入那道闸看到它们还立着就会直接返回。
+            // 先让在途的那次加载作废(否则它回来会把旧类别的数据填进新类别的列表),
+            // 再清一次 Loading/LoadingMore —— 防重入那道闸看到它们还立着就会直接返回。
             BumpGeneration();
             // 换类别 = 换一整套数据: 在途的"继续翻页找命中"同样作废(关键词保留, 新数据照样过滤)
             _searchGen++;
@@ -184,7 +182,7 @@ public class HistoryViewModel : VideoListSelectionViewModel
         set { if (value) Kind = ContentKind.Live; }
     }
 
-    /// <summary>专栏历史(2026-12-12)。与视频/直播同一个 cursor 接口的第三个 type。</summary>
+    /// <summary>专栏历史。与视频/直播同一个 cursor 接口的第三个 type。</summary>
     public bool IsArticleKind
     {
         get => _kind == ContentKind.Article;
@@ -200,13 +198,12 @@ public class HistoryViewModel : VideoListSelectionViewModel
     };
 
     /// <summary>
-    /// 加载代次。**每次"从头加载"(切类别 / 点刷新) +1**, 请求回来时代次对不上就整包丢弃。
+    /// 加载代次。每次"从头加载"(切类别 / 点刷新) +1, 请求回来时代次对不上就整包丢弃。
     ///
-    /// ★ 为什么必须有(2026-10-03 加类别切换时暴露出来的):
+    /// 为什么必须有:
     ///   ① `LoadAsync` 开头有防重入(`if (Loading || LoadingMore) return;`)。切换类别时若上一类
-    ///      还在飞, 新的那次会**直接返回** —— 列表里于是留着上一类的内容, 而顶部的 tag 已经
-    ///      切过去了(用户看到"选了直播间, 列出来的却是视频");
-    ///   ② 就算不返回, `await` 之后那段过滤/分页用的是 `_kind` 的**当前值**。类别在请求途中被改掉时,
+    ///      还在飞, 新的那次会直接返回 —— 列表里留着上一类的内容, 而顶部的 tag 已经切过去了;
+    ///   ② 就算不返回, `await` 之后那段过滤/分页用的是 `_kind` 的当前值。类别在请求途中被改掉时,
     ///      就会拿新类别去过滤旧类别的响应。
     ///   用代次把"这一次加载属于哪一代"钉住, 上面两种错配都消失。
     /// </summary>
@@ -291,9 +288,6 @@ public class HistoryViewModel : VideoListSelectionViewModel
     // 选中态派生属性(SelectedCount / TotalCount / HasSelection / AllSelected /
     // SelectedText / SelectAllText)与批量改选、集合增删时挂退 PropertyChanged 的逻辑
     // 全部来自基类 VideoListSelectionViewModel, 这里只留历史页自己特有的部分。
-    //
-    // 注: 原来这里还有一个 VisibleCount, 与 TotalCount 是**同一个表达式**的重复定义
-    // (都等于 VisibleItems().Count()), 而 XAML 只绑 TotalCount —— 已合并掉。
 
     protected override ObservableCollection<VideoItem> SelectionSource => Entries;
 
@@ -312,7 +306,7 @@ public class HistoryViewModel : VideoListSelectionViewModel
     {
         ReloadCommand = new RelayCommand(() => _ = LoadAsync(reset: true));
 
-        // 骨架屏(2026-12-13): 条目增删都要重算 ShowSkeleton(加载/清空/追加都走集合)
+        // 骨架屏: 条目增删都要重算 ShowSkeleton(加载/清空/追加都走集合)
         Entries.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowSkeleton));
 
         _searchDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
@@ -380,8 +374,8 @@ public class HistoryViewModel : VideoListSelectionViewModel
             LoadingMore = true;
         }
 
-        // ★ 把这一代用到的类别**钉在局部变量**里: await 之后不能再看 _kind ——
-        //   请求在途时用户可能已经切到另一类了, 那样就会拿新类别去过滤旧响应(见 _generation)。
+        // 把这一代用到的类别钉在局部变量里: await 之后不能再看 _kind ——
+        // 请求在途时可能已经切到另一类了, 那样就会拿新类别去过滤旧响应(见 _generation)。
         var gen = _generation;
         var kind = _kind;
         var page = _pn;
@@ -402,8 +396,8 @@ public class HistoryViewModel : VideoListSelectionViewModel
         if (ok && items != null)
         {
             // 视频按 bvid 过滤(没有 bvid 的条目播不了); 直播没有 bvid, 按房间号过滤。
-            // ★ 整页一次性灌入(RunBulkSourceEdit): 逐条 Add 会每条都重算一遍可见项与
-            //   搜索计数, 一页 30 条 = 30 遍全表扫描; 深翻 10 页叠加就是卡顿的主要来源。
+            // 整页一次性灌入(RunBulkSourceEdit): 逐条 Add 会每条都重算一遍可见项与
+            // 搜索计数, 一页 30 条 = 30 遍全表扫描; 深翻 10 页叠加就是卡顿的主要来源。
             RunBulkSourceEdit(() =>
             {
                 foreach (var it in items.Where(x => kind switch
@@ -420,7 +414,7 @@ public class HistoryViewModel : VideoListSelectionViewModel
                 }
             });
             // 视频一页 30 条、直播一页 20 条(见各自接口的 ps); 不满一页说明到底了。
-            // ★ 直播还有个额外信号: 游标归零时接口会返回空列表, 上面的 items.Count==0 就涵盖了。
+            // 直播还有个额外信号: 游标归零时接口会返回空列表, 上面的 items.Count==0 就涵盖了。
             var pageSize = kind == ContentKind.Video ? 30 : 20;
             HasMore = items.Count >= pageSize;
             if (Entries.Count == 0) Error = EmptyText;
@@ -444,11 +438,10 @@ public class HistoryViewModel : VideoListSelectionViewModel
     /// <summary>
     /// 防抖时间到: 把关键词应用到**已有条目**上(不重建任何卡片, 见 VideoItem.IsSearchMatch)。
     ///
-    /// ★★ 2026-11-20(用户报"清除搜索后画面卡住再恢复"): 清空关键词等于一次性把几百张
-    ///   卡片重新参与排版, 单独一帧付清就是肉眼可见的冻结。现在拆成两步:
-    ///     · 不命中的卡片**立刻**收起(收起很便宜: 0 尺寸, 不参与折行);
-    ///     · 要恢复可见的按每帧 <see cref="RevealChunk"/> 张慢慢放出来(见 RevealMatchesAsync)。
-    ///   用户的观感是"卡片一批批回来", 输入与滚动全程不卡。
+    /// 清空关键词等于一次性把几百张卡片重新参与排版, 单独一帧付清就是肉眼可见的冻结。所以拆成两步:
+    ///   · 不命中的卡片立刻收起(收起很便宜: 0 尺寸, 不参与折行);
+    ///   · 要恢复可见的按每帧 <see cref="RevealChunk"/> 张慢慢放出来(见 RevealMatchesAsync)。
+    /// 观感是"卡片一批批回来", 输入与滚动全程不卡。
     /// </summary>
     private void ApplySearch()
     {
@@ -481,8 +474,8 @@ public class HistoryViewModel : VideoListSelectionViewModel
         // 深翻的调度:
         //  · 有关键词、零命中、还有下一页 → 交给 RequestDeepenSearch(关键词落定后才真翻);
         //  · 其余情况(清空 / 有命中 / 到底了 / 正在整页加载)立刻收掉指示器。
-        // ★ 这里不再无条件 `SearchingDeeper = false`(2026-11-28): 连续输入时那会让
-        //   "正在更早的记录中查找…"每一代都熄灭再点亮一次 —— 就是用户看到的闪烁。
+        // 这里不能无条件 `SearchingDeeper = false`: 连续输入时那会让
+        // "正在更早的记录中查找…"每一代都熄灭再点亮一次, 造成闪烁。
         if (_searchTerms.Length > 0 && matches == 0 && HasMore && !Loading)
             RequestDeepenSearch();
         else
@@ -491,7 +484,7 @@ public class HistoryViewModel : VideoListSelectionViewModel
         if (needReveal) _ = RevealMatchesAsync(gen);
     }
 
-    /// <summary>分帧恢复时每帧放出多少张。★ 按单帧预算取: 一张卡重测约 0.8ms, 12 张 ≈ 10ms。</summary>
+    /// <summary>分帧恢复时每帧放出多少张。按单帧预算取: 一张卡重测约 0.8ms, 12 张 ≈ 10ms。</summary>
     private const int RevealChunk = 12;
 
     /// <summary>
@@ -513,9 +506,9 @@ public class HistoryViewModel : VideoListSelectionViewModel
             shown = 0;
             RaiseSearchState();
             RaiseSelection();
-            // ★ 用 Task.Delay 而不是 Dispatcher.Yield: Yield 的续体还排在 dispatcher 队列里,
-            //   队列一空就立刻接着跑, 一帧之内仍可能把几百张全部放出来(等于没拆分)。
-            //   走一次计时器消息, 中间必然能过渲染/输入。
+            // 用 Task.Delay 而不是 Dispatcher.Yield: Yield 的续体还排在 dispatcher 队列里,
+            // 队列一空就立刻接着跑, 一帧之内仍可能把几百张全部放出来(等于没拆分)。
+            // 走一次计时器消息, 中间必然能过渲染/输入。
             await Task.Delay(1);
         }
 
@@ -539,17 +532,17 @@ public class HistoryViewModel : VideoListSelectionViewModel
 
     /// <summary>
     /// 搜索零命中时继续翻页找的最大页数。
-    /// ★ 不能无限翻: 卡片墙是零虚拟化的, 每翻一页都会为隐藏条目生成一份卡片容器。
-    ///   10 页(视频 300 条 / 直播 200 条)足以覆盖"最近在看"的范围, 再往前的交给
-    ///   "关闭搜索 → 下滑加载更多 → 再搜"(空态提示里写明了这条路)。
+    /// 不能无限翻: 卡片墙是零虚拟化的, 每翻一页都会为隐藏条目生成一份卡片容器。
+    /// 10 页(视频 300 条 / 直播 200 条)足以覆盖"最近在看"的范围, 再往前的交给
+    /// "关闭搜索 → 下滑加载更多 → 再搜"(空态提示里写明了这条路)。
     /// </summary>
     private const int MaxSearchDeepenPages = 10;
 
     /// <summary>
     /// 深翻前等关键词"落定"的时间(防抖到点之后再等这一段)。
-    /// ★ 2026-11-28: 快速随意输入时, 每个 >250ms 的停顿都会触发一次防抖 ⇒ 一次深翻。
-    ///   期间每代都在翻页、追加卡片、点亮/熄灭指示器 —— 既闪又卡。等一小段再翻,
-    ///   连续输入时一页都不会翻, 只有真正停下来的那个关键词才去搜更早的记录。
+    /// 快速随意输入时, 每个 >250ms 的停顿都会触发一次防抖 ⇒ 一次深翻,
+    /// 期间每代都在翻页、追加卡片、点亮/熄灭指示器 —— 既闪又卡。等一小段再翻,
+    /// 连续输入时一页都不会翻, 只有真正停下来的那个关键词才去搜更早的记录。
     /// </summary>
     private const int SearchSettleMs = 220;
 
@@ -576,9 +569,9 @@ public class HistoryViewModel : VideoListSelectionViewModel
             return;
         }
 
-        // ★ 同一代关键词的重复请求(每翻完一页 LoadAsync 尾部都会来一次)必须忽略,
-        //   否则一轮翻满 10 页后又从头再来, 卡片墙会无限增长。
-        //   只有"关键词换了一代"才登记接力, 交给当前这轮退出时处理。
+        // 同一代关键词的重复请求(每翻完一页 LoadAsync 尾部都会来一次)必须忽略,
+        // 否则一轮翻满 10 页后又从头再来, 卡片墙会无限增长。
+        // 只有"关键词换了一代"才登记接力, 交给当前这轮退出时处理。
         if (_deepenServingGen != _searchGen) _deepenPending = true;
     }
 
@@ -620,8 +613,8 @@ public class HistoryViewModel : VideoListSelectionViewModel
             _deepenRunning = false;
             _deepenServingGen = -1;
 
-            // ★ 只有这一轮仍属于当前关键词才收指示器。关键词已经换了的话,
-            //   接力那轮马上会重新点亮它 —— 先灭再亮就是肉眼看到的闪烁。
+            // 只有这一轮仍属于当前关键词才收指示器。关键词已经换了的话,
+            // 接力那轮马上会重新点亮它 —— 先灭再亮就是肉眼看到的闪烁。
             if (gen == _searchGen)
             {
                 SearchingDeeper = false;
@@ -694,8 +687,8 @@ public class HistoryViewModel : VideoListSelectionViewModel
             {
                 // 三类内容的目标 id 不同: 视频用 avid, 直播用房间号, 专栏用 ArticleId。
                 // kid 前缀也跟着变(archive_/live_/article_), 见 ApiClient.DeleteHistoryAsync。
-                // ★ 用**条目自己**的类型而不是当前 _kind: targets 是进循环前就抓下来的快照,
-                //   删除途中用户切了类别也不会删错类型(切类别时列表已清空, 这里是纯防御)。
+                // 用条目自己的类型而不是当前 _kind: targets 是进循环前就抓下来的快照,
+                // 删除途中切了类别也不会删错类型(切类别时列表已清空, 这里是纯防御)。
                 var itemKind = it.IsLive ? ContentKind.Live
                     : it.IsArticle ? ContentKind.Article
                     : ContentKind.Video;
@@ -742,9 +735,9 @@ public class HistoryViewModel : VideoListSelectionViewModel
         }
 
         // 双重确认: 这个动作在服务端不可撤销。
-        // ★ 说明必须写"全部"而不是"当前这一类": /x/v2/history/clear 是**账号级**的清空接口,
-        //   没有按类型分的参数, 所以它会连视频带直播一起清掉。含糊其辞会让用户在直播类别下
-        //   以为只清直播记录 —— 那是数据损失。
+        // 说明必须写"全部"而不是"当前这一类": /x/v2/history/clear 是账号级的清空接口,
+        // 没有按类型分的参数, 所以它会连视频带直播一起清掉。含糊其辞会让用户在直播类别下
+        // 以为只清直播记录 —— 那是数据损失。
         if (!ConfirmDialog.Show(
                 "确定要清空全部云端观看历史吗?\n\n这会删除账号下所有观看记录(视频、直播与专栏都包含, 不只是当前已加载的), 且无法撤销。",
                 "清空观看历史", "清空"))

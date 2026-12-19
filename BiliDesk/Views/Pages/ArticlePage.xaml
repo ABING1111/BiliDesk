@@ -7,7 +7,7 @@
     <UserControl.Resources>
         <!-- 操作按钮: 与播放器 PlayerActionBtn 同一套语义 —— 透明底、hover 浅染、
              点亮后图标与数字一起变成该动作的固定色相(红=赞 / 蓝=藏)。
-             ★ 底色用 Foreground 低透明度推导, 与播放器同款: 不为每个按钮配一支浅色笔刷。 -->
+             底色用 Foreground 低透明度推导, 与播放器同款: 不为每个按钮配一支浅色笔刷。 -->
         <Style x:Key="ArticleActionButton" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
@@ -82,7 +82,7 @@
         </Style>
 
         <!-- 写评论 FAB: 与 DynamicDetailView 的 DetailCommentFabStyle 同款(强调色圆角方块 + 投影)。
-             ★ 复制一份而不是提到应用级: 那份只在动态详情里用, 两处各自独立更不容易被误改。 -->
+             复制一份而不是提到应用级: 那份只在动态详情里用, 两处各自独立更不容易被误改。 -->
         <Style x:Key="ArticleCommentFabStyle" TargetType="Button">
             <Setter Property="Width" Value="46" />
             <Setter Property="Height" Value="46" />
@@ -121,16 +121,15 @@
         </Grid.ColumnDefinitions>
 
         <!-- ===== 左侧阅读区 =====
-             ★ HorizontalScrollBarVisibility=Disabled: 正文按可用宽度换行, 永不出现横向滚动条。
-             ★ 正文宽度基准由 ArticleBodyView 自己按"内容区宽度"算, 图片高度不随页面抖动跳变。 -->
+             HorizontalScrollBarVisibility=Disabled: 正文按可用宽度换行, 永不出现横向滚动条。
+             正文宽度基准由 ArticleBodyView 自己按"内容区宽度"算, 图片高度不随页面抖动跳变。 -->
         <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled"
                       Style="{StaticResource OverlayScrollViewerStyle}">
-            <!-- ★★ 2026-12-12 修"点赞后画幅被改变": 这里原本是 HorizontalAlignment="Center",
-                 而 Grid 在 Center 下会按**内容的期望宽度**收窄 —— 操作栏文字一变长("点赞 7781" →
-                 "已点赞 7782"), 整块 Grid 跟着变宽, 正文的可用宽度就变了, 图片按新宽度重算高度,
-                 观感就是"点个赞画面跳了一下"。
-                 Stretch + MaxWidth 是同一个居中效果, 但宽度恒等于 min(可用宽, 860) ——
+            <!-- 用 Stretch + MaxWidth 居中而不是 HorizontalAlignment="Center":
+                 Grid 在 Center 下会按内容的期望宽度收窄, 操作栏文字一变长("点赞 7781" →
+                 "已点赞 7782")整块 Grid 就变宽, 正文可用宽度跟着变, 图片重算高度, 观感就是
+                 "点个赞画面跳了一下"。Stretch + MaxWidth 宽度恒等于 min(可用宽, 860),
                  与子元素文字长短无关, 正文宽度永远稳定。 -->
             <Grid MaxWidth="860" HorizontalAlignment="Stretch">
                 <StackPanel Margin="44,28,44,64" Visibility="{Binding HasDocument, Converter={StaticResource BoolToVis}}">
@@ -178,10 +177,10 @@
                     <!-- 正文: 段落 / 标题 / 引用 / 代码 / 图片 -->
                     <controls:ArticleBodyView x:Name="Body" Document="{Binding Document}" Margin="0,22,0,0" />
 
-                    <!-- 操作栏(2026-12-12 改为播放器同款图标按钮)
-                         ★ 点赞/收藏: 官方 SVG 几何 + 纯数字计数, 点亮时图标与数字一起变色并弹跳。
-                         ★ 两个按钮的宽度只由数字位数决定(MinWidth 兜住两位数), 文案不再随
-                           "已点赞/点赞" 变长 —— 那会让操作栏在点下去的一瞬间重排, 观感像"页面跳了一下"。 -->
+                    <!-- 操作栏(播放器同款图标按钮)
+                         点赞/收藏: 官方 SVG 几何 + 纯数字计数, 点亮时图标与数字一起变色并弹跳。
+                         两个按钮的宽度只由数字位数决定(MinWidth 兜住两位数), 文案不随
+                         "已点赞/点赞" 变长 —— 那会让操作栏在点下去的一瞬间重排, 观感像"页面跳了一下"。 -->
                     <Border Margin="0,20,0,0" Padding="6" CornerRadius="10"
                             Background="{DynamicResource ControlFillDefaultBrush}"
                             BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1">
@@ -244,7 +243,7 @@
                 </StackPanel>
 
                 <!-- 加载 / 失败 -->
-                <!-- ===== 正文骨架(2026-12-13) =====
+                <!-- ===== 正文骨架 =====
                      专栏正文是一段段文字, 用 Lines 版式(不等宽灰线), 比卡片更像"文章正在排上来"。 -->
                 <controls:SkeletonHost Kind="Lines" IsActive="{Binding ShowSkeleton}" Margin="0,24,0,0" />
 
@@ -264,13 +263,11 @@
         </ScrollViewer>
 
         <!-- ===== 右侧评论栏 =====
-             ★ 2026-12-12 删掉了原来那行「评论 | 909 点赞 · 281 收藏 · 10 评论」:
-               CommentSection 自己带「评论 N / 最热 / 最新」表头, 外层再来一行就是同一件事说两遍。
-             ★★ 2026-12-12 发评论改成**右下角 FAB + 浮出面板**, 与播放器/动态详情评论区同一套做法
-               (用户要求"把评论做成一个按钮, 参考现有评论区的做法"):
-                 常态: 只剩列表, 右下角一颗强调色圆形按钮;
-                 点按钮: 面板从下方浮出、按钮图标换成「收起」, 再点收起。
-               好处是列表能占满整栏高度 —— 原来输入框常驻在栏顶, 一进页面就占掉一百多像素。 -->
+             不另加「评论 | N 点赞 · N 收藏 · N 评论」一行: CommentSection 自己带「评论 N / 最热 / 最新」表头。
+             发评论采用右下角 FAB + 浮出面板, 与播放器/动态详情评论区同一套做法:
+               常态: 只剩列表, 右下角一颗强调色圆形按钮;
+               点按钮: 面板从下方浮出、按钮图标换成「收起」, 再点收起。
+             好处是列表能占满整栏高度(输入框常驻在栏顶会占掉一百多像素)。 -->
         <Border x:Name="CommentsHost" Grid.Column="1" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0"
                 Background="{DynamicResource AppBackgroundBrush}" MinWidth="360"
                 HorizontalAlignment="Stretch">
@@ -318,7 +315,7 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <!-- ★ 跟随内容自动长高: MinHeight 撑住静止态, 写长评时一行行长到 MaxHeight,
+                                <!-- 跟随内容自动长高: MinHeight 撑住静止态, 写长评时一行行长到 MaxHeight,
                                      再多就在框内滚动(与播放器/动态详情的评论框同一套交互)。 -->
                                 <TextBox x:Name="CommentDraft" Grid.Column="0"
                                          Style="{StaticResource FluentTextBoxStyle}"

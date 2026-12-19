@@ -16,11 +16,11 @@ namespace BiliDesk.Views.Pages;
 /// <summary>
 /// 「我的空间」页: 三个 Tab(动态 / 关注 / 粉丝), 看的是同一个 mid 的三份内容。
 ///
-/// ★ 2026-11-18 新增(issue #90):「我的」页点动态/关注/粉丝三个数字进来,
-///   UP 主主页点关注数/粉丝数也进来 —— 两处入口共用这一个页面, 行为一致。
+/// issue #90: 「我的」页点动态/关注/粉丝三个数字进来, UP 主主页点关注数/粉丝数也进来 ——
+/// 两处入口共用这一个页面, 行为一致。
 ///
-/// ★ 选中态**只在这里写 IsChecked**(与播放页「简介/评论」那条经验一致):
-///   分散着改必然出现"两个都亮"或"两个都不亮"。
+/// 选中态只在这里写 IsChecked(与播放页「简介/评论」那条经验一致):
+/// 分散着改必然出现"两个都亮"或"两个都不亮"。
 /// </summary>
 public partial class UserCenterPage : UserControl, IRefreshable
 {
@@ -29,9 +29,9 @@ public partial class UserCenterPage : UserControl, IRefreshable
 
     /// <summary>
     /// 内容不足一屏时的主动补页次数上限。
-    /// ★ 内容装得下一屏时列表根本没有滚动条, 滚动事件不会触发 ⇒ "到底了"没人更新,
-    ///   列表会永远停在这一页(用户感受就是"滑不动了")。所以要主动补。
-    ///   上限是防"接口一直回空页"时无限自补(与 FollowPage 的同一道闸)。
+    /// 内容装得下一屏时列表根本没有滚动条, 滚动事件不会触发 ⇒ "到底了"没人更新,
+    /// 列表会永远停在这一页。所以要主动补。
+    /// 上限是防"接口一直回空页"时无限自补(与 FollowPage 的同一道闸)。
     /// </summary>
     private const int MaxShortContentFills = 3;
 
@@ -41,9 +41,9 @@ public partial class UserCenterPage : UserControl, IRefreshable
     /// <summary>
     /// 是否正在同步 Tab 选中态。
     ///
-    /// ★ 为什么需要这个闸: RadioButton 的 Checked 事件会调 SwitchTabAsync,
-    ///   而 SwitchTabAsync 又会回写 IsChecked —— 不加这道闸就会**来回弹**。
-    ///   (与播放页「简介/评论」那套同样要小心。)
+    /// 为什么需要这个闸: RadioButton 的 Checked 事件会调 SwitchTabAsync,
+    /// 而 SwitchTabAsync 又会回写 IsChecked —— 不加这道闸就会来回弹。
+    /// (与播放页「简介/评论」那套同样要小心。)
     /// </summary>
     private bool _syncingTab;
 
@@ -53,14 +53,14 @@ public partial class UserCenterPage : UserControl, IRefreshable
     {
         InitializeComponent();
 
-        // ★ 列表纳入全局屏蔽(与首页/动态/收藏/历史同一套条件)。
-        //   FollowUser 不在屏蔽谓词的认识范围内, 会被原样放行 —— 符合语义。
+        // 列表纳入全局屏蔽(与首页/动态/收藏/历史同一套条件)。
+        // FollowUser 不在屏蔽谓词的认识范围内, 会被原样放行 —— 符合语义。
         FilterService.Instance.Changed += OnFilterApplied;
 
-        // ★★★ 必须退订: 这个页面是**每次打开时新建**的(不是 MainWindow 缓存的那种),
-        //   而 FilterService 是单例、持有强引用。不退订的话每打开一次「我的空间」
-        //   就多挂一个死页面的处理器 —— 打开几十次就把这些页面全钉在内存里。
-        //   (FollowPage 那种常驻页不用操心这个, 它是唯一实例。)
+        // 必须退订: 这个页面是每次打开时新建的(不是 MainWindow 缓存的那种),
+        // 而 FilterService 是单例、持有强引用。不退订的话每打开一次「我的空间」
+        // 就多挂一个死页面的处理器 —— 打开几十次就把这些页面全钉在内存里。
+        // (FollowPage 那种常驻页是唯一实例, 不用操心这个。)
         Unloaded += (_, _) => FilterService.Instance.Changed -= OnFilterApplied;
 
         HookTabIndicator();
@@ -69,8 +69,8 @@ public partial class UserCenterPage : UserControl, IRefreshable
         // 否则"页面初始停在关注"而按钮亮的是"动态", 两边对不上。
         DataContextChanged += (_, e) => AttachVm(e.NewValue as UserCenterViewModel);
 
-        // ★ 页面第一次上屏时也要同步一次: 构造参数那路已经同步过了,
-        //   但 XAML 里直接 new + 赋 DataContext 的用法(探针/测试)走的是这条。
+        // 页面第一次上屏时也要同步一次: 构造参数那路已经同步过了,
+        // 但 XAML 里直接 new + 赋 DataContext 的用法(测试宿主)走的是这条。
         Loaded += (_, _) => AttachVm(Vm);
     }
 
@@ -94,7 +94,7 @@ public partial class UserCenterPage : UserControl, IRefreshable
     {
         InitializeComponent();
         FilterService.Instance.Changed += OnFilterApplied;
-        // ★ 同上: 每次打开都新建页面, 必须退订单例上的强引用(见无参构造里的说明)。
+        // 同上: 每次打开都新建页面, 必须退订单例上的强引用(见无参构造里的说明)。
         Unloaded += (_, _) => FilterService.Instance.Changed -= OnFilterApplied;
 
         var vm = new UserCenterViewModel();
@@ -102,12 +102,12 @@ public partial class UserCenterPage : UserControl, IRefreshable
 
         HookTabIndicator();
 
-        // ★ VM 的 Tab 变了要同步 RadioButton 的选中态 ——
-        //   否则"页面初始停在关注"而按钮亮的是"动态", 两边对不上。
+        // VM 的 Tab 变了要同步 RadioButton 的选中态 ——
+        // 否则"页面初始停在关注"而按钮亮的是"动态", 两边对不上。
         vm.TabChanged += OnVmTabChanged;
 
-        // ★ 先把 Tab 摆好再 InitAsync: 否则页面一上屏显示的就是"动态"Tab,
-        //   而用户点的其实是"关注" —— 要等第一次请求回来才跳过去, 看着像没响应。
+        // 先把 Tab 摆好再 InitAsync: 否则页面一上屏显示的就是"动态"Tab,
+        // 而点击的其实是"关注" —— 要等第一次请求回来才跳过去, 看着像没响应。
         vm.SetInitialTab(tab);
 
         _ = vm.InitAsync(mid, name, face, isSelf);
@@ -149,13 +149,13 @@ public partial class UserCenterPage : UserControl, IRefreshable
 
     /// <summary>
     /// 下划线是否已经完成过首次摆放。
-    /// ★ 首次必须**直接落位**: 否则一上屏就能看到线从最左边滑过来, 像页面还在初始化。
+    /// 首次必须直接落位: 否则一上屏就能看到线从最左边滑过来, 像页面还在初始化。
     /// </summary>
     private bool _tabIndicatorPlaced;
 
     /// <summary>
     /// 挂上"首次摆放"与"尺寸变化时重新对齐"两条路。
-    /// ★ 两个构造函数都要调(带参数那个没有复用无参构造)。
+    /// 两个构造函数都要调(带参数那个没有复用无参构造)。
     /// </summary>
     private void HookTabIndicator()
     {
@@ -179,12 +179,12 @@ public partial class UserCenterPage : UserControl, IRefreshable
     /// <summary>
     /// 把下划线移到指定 Tab 下面。
     ///
-    /// ★ 位置与宽度都**实测**(TranslatePoint / ActualWidth): 标签文字长短会变, 推不出来。
-    /// ★★ 顺序: **先读当前值 → 清动画 → 设基准值(终点) → 起动画**。
-    ///   先清动画再读的话, X/Width 会立刻回落到上一次动画开始前的本地值, 新动画就从那里
-    ///   起步 —— 表现是"线先跳回旧位置再滑过来"(见 HomePage.MoveTabIndicator 的同款经验)。
-    /// ★★★ 动画用 FillBehavior.Stop, 而基准值直接设成终点 ⇒ 动画一结束属性自然回落到终点,
-    ///   不需要 Completed 回调; 连点 Tab 时上一段动画的收尾也就没机会把位置改回去。
+    /// 位置与宽度都实测(TranslatePoint / ActualWidth): 标签文字长短会变, 推不出来。
+    /// 顺序: 先读当前值 → 清动画 → 设基准值(终点) → 起动画。
+    /// 先清动画再读的话, X/Width 会立刻回落到上一次动画开始前的本地值, 新动画就从那里
+    /// 起步 —— 表现是"线先跳回旧位置再滑过来"(见 HomePage.MoveTabIndicator 的同款经验)。
+    /// 动画用 FillBehavior.Stop, 而基准值直接设成终点 ⇒ 动画一结束属性自然回落到终点,
+    /// 不需要 Completed 回调; 连点 Tab 时上一段动画的收尾也就没机会把位置改回去。
     /// </summary>
     private void MoveTabIndicator(UserCenterTab tab, bool animate)
     {
@@ -233,8 +233,8 @@ public partial class UserCenterPage : UserControl, IRefreshable
 
     private void OnTabDynamicsChecked(object sender, RoutedEventArgs e)
     {
-        // ★ 同步中不响应: SetCheckedTab 改 IsChecked 会再触发一次 Checked,
-        //   不挡住就会"页面回写 → 事件再回写"地弹。
+        // 同步中不响应: SetCheckedTab 改 IsChecked 会再触发一次 Checked,
+        // 不挡住就会"页面回写 → 事件再回写"地弹。
         if (_syncingTab) return;
         _ = SwitchTabAsync(UserCenterTab.Dynamics);
     }
@@ -254,8 +254,8 @@ public partial class UserCenterPage : UserControl, IRefreshable
     private async Task SwitchTabAsync(UserCenterTab tab)
     {
         if (Vm == null) return;
-        // ★ 不需要再判"是不是当前 Tab": RadioButton 点自己时 Checked **不会触发**,
-        //   而程序化改选中态的那条路已被 _syncingTab 挡住。走到这里就说明真的要切。
+        // 不需要再判"是不是当前 Tab": RadioButton 点自己时 Checked 不会触发,
+        // 而程序化改选中态的那条路已被 _syncingTab 挡住。走到这里就说明真的要切。
         await Vm.SwitchTabAsync(tab);
         _shortContentFills = 0;
         _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(TryAutoFillShortContent));
@@ -283,8 +283,8 @@ public partial class UserCenterPage : UserControl, IRefreshable
     /// <summary>
     /// 三个列表共用的"滚到底加载下一页"。
     ///
-    /// ★ 内容明显不足一屏时**主动**补一次: 没有滚动条 ⇒ 永远等不到 ScrollChanged。
-    /// ★ 用户自己滚动过就清零补页额度 —— 不然会把手滑出来的翻页机会白吃掉。
+    /// 内容明显不足一屏时主动补一次: 没有滚动条 ⇒ 永远等不到 ScrollChanged。
+    /// 用户自己滚动过就清零补页额度 —— 不然会把手滑出来的翻页机会白吃掉。
     /// </summary>
     private void HandleScrollChanged(ScrollChangedEventArgs e, bool isActiveTab, Func<Task?> loadMore)
     {
@@ -293,8 +293,8 @@ public partial class UserCenterPage : UserControl, IRefreshable
         // 用户滚动过 ⇒ 补页额度重新开始
         if (Math.Abs(e.VerticalChange) > 0.5) _shortContentFills = 0;
 
-        // ★★★ 缩放/分帧填充会连续发 ScrollChanged, 其中 Extent/Viewport 是变的 ——
-        //   这一拍的高度不是用户看着的稳定版式, 立即判"离底很近"必然误触发。
+        // 缩放/分帧填充会连续发 ScrollChanged, 其中 Extent/Viewport 是变的 ——
+        // 这一拍的高度不是稳定的版式, 立即判"离底很近"必然误触发。
         if (CardWall.IsResizing) return;
         if (e.ExtentHeightChange != 0 || e.ViewportHeightChange != 0) return;
 
@@ -321,8 +321,8 @@ public partial class UserCenterPage : UserControl, IRefreshable
     /// <summary>
     /// 内容明显不足一屏时的主动补页。
     ///
-    /// ★ 只在"用户没有滚动"的时机调用(页面加载完 / 切 Tab 后 / 刷新后):
-    ///   这些时候如果没有滚动条, ScrollChanged 不会再来, 不主动补就会永远停在一页上。
+    /// 只在"用户没有滚动"的时机调用(页面加载完 / 切 Tab 后 / 刷新后):
+    /// 这些时候如果没有滚动条, ScrollChanged 不会再来, 不主动补就会永远停在一页上。
     /// </summary>
     private void TryAutoFillShortContent()
     {

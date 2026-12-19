@@ -6,13 +6,13 @@ namespace BiliDesk.Helpers;
 /// <summary>
 /// 图片查看器的纯规则: 预览地址、体积/像素上限、限幅解码与缩放百分比(可单测, 不依赖 WPF)。
 ///
-/// ★ 为什么预览要**先缩小再传输**: 解码宽度只管解码后的内存, 拦不住一张 30MB 的原图先被
-///   完整下到本地。公共 CDN 支持在路径后加 <c>@宽w_高h_缩放方式.格式</c>, 先取 1280 档就能
-///   让"点开即出图", 原图再按体积决定是否升级(见 <see cref="AutomaticOriginalBytes"/>)。
+/// 为什么预览要先缩小再传输: 解码宽度只管解码后的内存, 拦不住一张 30MB 的原图先被
+/// 完整下到本地。公共 CDN 支持在路径后加 <c>@宽w_高h_缩放方式.格式</c>, 先取 1280 档就能
+/// 让"点开即出图", 原图再按体积决定是否升级(见 <see cref="AutomaticOriginalBytes"/>)。
 ///
-/// ★ 为什么预览用 <c>.jpg</c> 而不是 <c>.webp</c>: WPF 的 WIC 不保证装 WebP 解码器
-///   (项目里 <c>DynamicParser.MakeThumb</c> 早就按这个取舍走了 jpg)。公共 CDN 对
-///   <c>@1280w_1280h_0e.jpg</c> 实测返回 <c>200 image/jpeg</c>。
+/// 为什么预览用 <c>.jpg</c> 而不是 <c>.webp</c>: WPF 的 WIC 不保证装 WebP 解码器
+/// (项目里 <c>DynamicParser.MakeThumb</c> 早就按这个取舍走了 jpg)。公共 CDN 对
+/// <c>@1280w_1280h_0e.jpg</c> 返回 <c>200 image/jpeg</c>。
 /// </summary>
 public static class ImageViewerPolicy
 {
@@ -21,7 +21,7 @@ public static class ImageViewerPolicy
 
     /// <summary>
     /// 自动升级原图的体积上限。
-    /// ★ 超过它就只留"查看原图"按钮由用户决定: 打开一张图顺手拉 20MB 不是所有网络都受得了。
+    /// 超过它就只留"查看原图"按钮由用户决定: 打开一张图顺手拉 20MB 不是所有网络都受得了。
     /// </summary>
     public const long AutomaticOriginalBytes = 8L * 1024 * 1024;
 

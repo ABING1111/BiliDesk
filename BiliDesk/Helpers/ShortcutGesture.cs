@@ -6,10 +6,10 @@ namespace BiliDesk.Helpers;
 /// <summary>
 /// 快捷键的修饰键集合。
 ///
-/// ★ 为什么不直接用 WPF 的 <see cref="System.Windows.Input.ModifierKeys"/>:
-///   <see cref="ShortcutGesture"/> / <see cref="ShortcutMap"/> 要能在 BiliDesk.Tests 里
-///   脱离 WPF 直接单测(测试工程刻意不引用 UseWPF, 见 BiliDesk.Tests.csproj 的说明)。
-///   与 WPF 的换算只发生在 ShortcutService(UI 边界)那一个地方。
+/// 不直接用 WPF 的 <see cref="System.Windows.Input.ModifierKeys"/>:
+/// <see cref="ShortcutGesture"/> / <see cref="ShortcutMap"/> 要能在 BiliDesk.Tests 里
+/// 脱离 WPF 直接单测(测试工程刻意不引用 UseWPF, 见 BiliDesk.Tests.csproj 的说明)。
+/// 与 WPF 的换算只发生在 ShortcutService(UI 边界)那一个地方。
 /// </summary>
 [Flags]
 public enum ShortcutModifiers
@@ -23,10 +23,10 @@ public enum ShortcutModifiers
 /// <summary>
 /// 一个组合键 = 一个主键 + 修饰键。存储/序列化格式是 "Ctrl+Shift+K"。
 ///
-/// ★ 主键用 WPF <c>Key</c> 枚举的名字(如 "Space" / "OemPlus" / "D1"), 而不是字符:
-///   Key 名称是稳定的, 字符会随键盘布局变化。解析时只接受
-///   <see cref="ShortcutKeys"/> 白名单里的名字 —— 白名单同时挡住 Key.None / 修饰键 /
-///   ImeProcessed 这类没有实际按键含义的枚举成员。
+/// 主键用 WPF <c>Key</c> 枚举的名字(如 "Space" / "OemPlus" / "D1"), 而不是字符:
+/// Key 名称是稳定的, 字符会随键盘布局变化。解析时只接受
+/// <see cref="ShortcutKeys"/> 白名单里的名字 —— 白名单同时挡住 Key.None / 修饰键 /
+/// ImeProcessed 这类没有实际按键含义的枚举成员。
 /// </summary>
 public readonly record struct ShortcutGesture(string Key, ShortcutModifiers Modifiers)
 {
@@ -128,10 +128,10 @@ public readonly record struct ShortcutGesture(string Key, ShortcutModifiers Modi
 /// <summary>
 /// 允许出现在快捷键里的主键白名单 + 界面展示名。
 ///
-/// ★ 白名单而不是"Enum.TryParse 能过就行": 设置页的捕获框可能收到 Key.None /
-///   LeftCtrl / ImeProcessed 等没有实际含义的枚举值; 手改 settings.json 也可能塞进
-///   一个永远不会匹配的键名。统一在这里收口, 解析失败 = 当作没绑定。
-/// ★ 这是纯字符串层的东西, 不依赖 WPF —— 与 WPF Key 的换算在 ShortcutService 里。
+/// 白名单而不是"Enum.TryParse 能过就行": 设置页的捕获框可能收到 Key.None /
+/// LeftCtrl / ImeProcessed 等没有实际含义的枚举值; 手改 settings.json 也可能塞进
+/// 一个永远不会匹配的键名。统一在这里收口, 解析失败 = 当作没绑定。
+/// 这是纯字符串层的东西, 不依赖 WPF —— 与 WPF Key 的换算在 ShortcutService 里。
 /// </summary>
 public static class ShortcutKeys
 {
@@ -161,11 +161,11 @@ public static class ShortcutKeys
         var map = new Dictionary<string, string>(names.Count + 8, StringComparer.OrdinalIgnoreCase);
         foreach (var name in names) map[name] = name;
 
-        // ★★★ WPF 的 Key 枚举里有一批**同值别名**, Enum.ToString() 返回的是先定义的那个:
-        //   Enter → Return / PageDown → Next / OemSemicolon → Oem1 / OemTilde → Oem3 /
-        //   OemPipe → Oem5 / OemCloseBrackets → Oem6(实测 .NET 10 + WPF)。
-        //   捕获框用 key.ToString() 生成字符串, 所以上面白名单必须收正式名;
-        //   这里再把用户更熟悉的写法映射到正式名, 手改配置两种写法都能读。
+        // WPF 的 Key 枚举里有一批同值别名, Enum.ToString() 返回的是先定义的那个:
+        // Enter → Return / PageDown → Next / OemSemicolon → Oem1 / OemTilde → Oem3 /
+        // OemPipe → Oem5 / OemCloseBrackets → Oem6。
+        // 捕获框用 key.ToString() 生成字符串, 所以上面白名单必须收正式名;
+        // 这里再把更常见的写法映射到正式名, 手改配置两种写法都能读。
         map["Enter"] = "Return";
         map["PageDown"] = "Next";
         map["OemSemicolon"] = "Oem1";

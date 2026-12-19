@@ -4,7 +4,7 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 播放器窗口大小/位置记忆的纯几何逻辑(2026-11-14)。
+/// 播放器窗口大小/位置记忆的纯几何逻辑。
 /// 覆盖: 有效性判断、按虚拟桌面/目标显示器夹取、副屏(负坐标)与"显示器被拔掉"的兜底。
 /// </summary>
 public class PlayerWindowPlacementTests
@@ -38,7 +38,7 @@ public class PlayerWindowPlacementTests
         Assert.False(PlayerWindowPlacement.IsUsable(new(0, 0, width, height), 320, 200));
     }
 
-    // ------------------------------------------------------------ 常规最大化记忆(2026-12-01)
+    // ------------------------------------------------------------ 常规最大化记忆
 
     [Fact]
     public void ShouldRestoreMaximized_三条件齐备_恢复最大化()

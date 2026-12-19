@@ -26,7 +26,7 @@ public partial class BangumiPage : UserControl
 
     private void OnPlayLatestClick(object sender, RoutedEventArgs e) => Vm?.PlayLatest();
 
-    /// <summary>追番 / 取消追番(2026-11-19)。状态与请求全在 VM 里, 这里只接线。</summary>
+    /// <summary>追番 / 取消追番。状态与请求全在 VM 里, 这里只接线。</summary>
     private async void OnFollowClick(object sender, RoutedEventArgs e)
     {
         if (Vm != null) await Vm.ToggleFollowAsync();

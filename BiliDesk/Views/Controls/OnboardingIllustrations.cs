@@ -9,13 +9,13 @@ using BiliDesk.Helpers;
 namespace BiliDesk.Views.Controls;
 
 /// <summary>
-/// 设置向导里的预览图元：全部用**真实笔刷**画，不依赖任何位图。
+/// 设置向导里的预览图元：全部用真实笔刷画，不依赖任何位图。
 ///
-/// ★ 为什么不用截图：这些预览要跟着主题（浅/深）与强调色一起变，位图做不到。
-///   取色是"构建时取一次"，所以向导在主题变化时会整页重建（见 OnboardingWindow.OnThemeChanged）。
+/// 为什么不用截图：这些预览要跟着主题（浅/深）与强调色一起变，位图做不到。
+/// 取色是"构建时取一次"，所以向导在主题变化时会整页重建（见 OnboardingWindow.OnThemeChanged）。
 ///
-/// ★ Build(id) 是唯一入口：数据层（Models/OnboardingCatalog）只存字符串 Id，不持有任何 UI 类型，
-///   测试工程不引用 WPF 仍然能跑那些逻辑。
+/// Build(id) 是唯一入口：数据层（Models/OnboardingCatalog）只存字符串 Id，不持有任何 UI 类型，
+/// 测试工程不引用 WPF 仍然能跑那些逻辑。
 /// </summary>
 internal static class OnboardingIllustrations
 {
@@ -84,8 +84,8 @@ internal static class OnboardingIllustrations
 
     /// <summary>
     /// 三张迷你窗口：浅 / 深 / 跟随系统（左浅右深）。
-    /// ★ 预览里的窗口用**固定**的浅/深色值，不跟当前主题走 —— 这一页就是让人比较两者长什么样，
-    ///   跟着当前主题变就三张全一样了。外框仍走当前主题，深色模式下不突兀。
+    /// 预览里的窗口用固定的浅/深色值，不跟当前主题走 —— 这一页就是让人比较两者长什么样，
+    /// 跟着当前主题变就三张全一样了。外框仍走当前主题，深色模式下不突兀。
     /// </summary>
     public static FrameworkElement ThemeMock(string kind)
     {
@@ -157,9 +157,9 @@ internal static class OnboardingIllustrations
     {
         if (hex == "system")
         {
-            // ★ 不写死 34×34：外层 Border 的内框（40 - 边框 2×2 - 内边距 2×1）就是 34。
-            //   写死尺寸而内框更小会触发 WPF 的**布局裁剪**（元素被裁到布局槽），
-            //   圆点会被削成"扇形"—— 正是用户 2026-12-13 报的"颜色是扇形的、选择框是圆的"。
+            // 不写死 34×34：外层 Border 的内框（40 - 边框 2×2 - 内边距 2×1）就是 34。
+            // 写死尺寸而内框更小会触发 WPF 的布局裁剪（元素被裁到布局槽），
+            // 圆点会被削成"扇形"。
             var ring = new Grid();
             ring.Children.Add(new Ellipse
             {
@@ -391,8 +391,8 @@ internal static class OnboardingIllustrations
 
     /// <summary>
     /// 五档缩放的对照：同一份内容放进固定视口，按倍率放大。
-    /// ★ 视口尺寸固定、图元自己放大后被裁切 —— "整窗放大后能看到的条目变少"就是这个效果。
-    ///   不能用 Viewbox：它会把每一档等比缩回同一尺寸，五张图看起来一模一样。
+    /// 视口尺寸固定、图元自己放大后被裁切 —— "整窗放大后能看到的条目变少"就是这个效果。
+    /// 不能用 Viewbox：它会把每一档等比缩回同一尺寸，五张图看起来一模一样。
     /// </summary>
     public static FrameworkElement ScaleMock(double scale)
     {
@@ -591,16 +591,13 @@ internal static class OnboardingIllustrations
     // ------------------------------------------------------------ 弹幕预览带
 
     /// <summary>
-    /// 弹幕预览带：**跟着四个设置实时变**（用户 2026-12-13 报"按钮上面的框一点都不动"）。
+    /// 弹幕预览带：跟着四个设置实时变。
     ///
-    /// ★ 画法与播放器保持一致（PlayerWindow.Danmaku 的 AddDanmaku）:
-    ///   · 底衬 = 55% 黑(#8C000000) + **全圆角**(圆角半径 = 量出来的高度 / 2)；
+    /// 画法与播放器保持一致（PlayerWindow.Danmaku 的 AddDanmaku）:
+    ///   · 底衬 = 55% 黑(#8C000000) + 全圆角(圆角半径 = 量出来的高度 / 2)；
     ///   · 胶囊内边距 12,3（纯文字模式 6,1）；
-    ///   · 不透明度作用在**整个弹幕项**上（文字与底衬一起淡，不是只淡底衬）；
+    ///   · 不透明度作用在整个弹幕项上（文字与底衬一起淡，不是只淡底衬）；
     ///   · 字号 = 基准 15 × 用户档位。
-    ///   之前这里画的是"淡强调色圆角块"，与真实弹幕底衬完全不像 —— 用户一眼就看出来了。
-    /// ★ 背景是一块深色"画面"（视频底色），因为真实弹幕是白字压在视频上的：
-    ///   用浅色卡片当底，白字要么看不见、要么与真实观感无关。
     /// </summary>
     private static FrameworkElement BuildDanmaku(string spec)
     {
@@ -641,8 +638,8 @@ internal static class OnboardingIllustrations
             {
                 Text = "弹幕已关闭",
                 FontSize = 13,
-                // ★ 预览底现在固定是亮色（见上方 Background），占位字不能用主题色：
-                //   深色主题下 TextTertiaryBrush 是浅灰，压在亮底上几乎看不清。
+                // 预览底固定是亮色（见上方 Background），占位字不能用主题色：
+                // 深色主题下 TextTertiaryBrush 是浅灰，压在亮底上几乎看不清。
                 Foreground = new SolidColorBrush(Color.FromRgb(0x3C, 0x46, 0x56)),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -677,8 +674,8 @@ internal static class OnboardingIllustrations
             }
             else
             {
-                // ★ 用**真实控件**画预览：与播放器同一套几何描边/投影，
-                //   向导里看到的粗细和右下阴影就是实际观感（跟着字号一起缩放）。
+                // 用真实控件画预览：与播放器同一套几何描边/投影，
+                // 向导里看到的粗细和右下阴影就是实际观感（跟着字号一起缩放）。
                 glyph = new DanmakuOutlinedText(
                     new[] { new DanmakuTextRun(text, Brushes.White, FontWeights.SemiBold, false) },
                     UiFont.Current, size, textEffect);
@@ -701,7 +698,7 @@ internal static class OnboardingIllustrations
                 Child = glyph,
                 Opacity = alpha,
             };
-            // ★ 与播放器同一套算法：圆角半径 = 高度的一半（量完才知道高度）。
+            // 与播放器同一套算法：圆角半径 = 高度的一半（量完才知道高度）。
             host.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             host.CornerRadius = new CornerRadius(host.DesiredSize.Height / 2.0);
             Canvas.SetLeft(host, x);

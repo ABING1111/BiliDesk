@@ -27,7 +27,7 @@ public interface ICommentCardHost
     void OpenUserSpace(long mid);
 
     /// <summary>
-    /// 是否支持"卡片内联回复"(2026-12-04)。
+    /// 是否支持"卡片内联回复"。
     /// · 消息页卡片 = true: 点「回复」在卡片里展开输入框直接发；
     /// · 播放器卡片 = false: 保持原行为(交回右栏评论详情输入)。
     /// </summary>
@@ -37,7 +37,7 @@ public interface ICommentCardHost
     bool SupportsOpenSource { get; }
 
     /// <summary>
-    /// 是否支持"点击评论正文里的空降时间点跳转"(2026-12-12)。
+    /// 是否支持"点击评论正文里的空降时间点跳转"。
     /// · 播放器卡片 = true: 卡片盖在播放器上, 点了直接 seek;
     /// · 消息页卡片 = false: 那里没有正在播放的视频, 时间点保持普通文字。
     /// </summary>
@@ -93,8 +93,8 @@ public partial class CommentCardView : UserControl
         if (ReplyComposer != null && _host?.SupportsInlineReply != true)
             ReplyComposer.Visibility = Visibility.Collapsed;
 
-        // ★ 空降时间点(2026-12-12): 只有宿主能跳转时才画成链接。这里是**可继承**属性,
-        //   设一次就覆盖卡片正文与楼中楼里由模板生成的全部 CommentText。
+        // 空降时间点: 只有宿主能跳转时才画成链接。这里是可继承属性,
+        // 设一次就覆盖卡片正文与楼中楼里由模板生成的全部 CommentText。
         CommentText.SetShowTimestamps(this, _host?.SupportsTimestampSeek == true);
     }
 

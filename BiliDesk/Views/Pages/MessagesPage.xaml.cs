@@ -63,8 +63,7 @@ public partial class MessagesPage : UserControl, IRefreshable
         {
             old.Messages.CollectionChanged -= OnMessagesChanged;
             old.PropertyChanged -= OnVmPropertyChanged;
-            // ★ 旧 VM 退订单例服务(2026-11-28): 表情面板改成 Svc.CommentEmotes 之后,
-            //   不退订的话单例会一直握着旧 VM(连同整份消息列表)。
+            // 退订单例服务 Svc.CommentEmotes, 否则它会一直握着旧 VM(连同整份消息列表)。
             old.Detach();
         }
         if (e.NewValue is MessagesViewModel vm)
@@ -82,9 +81,9 @@ public partial class MessagesPage : UserControl, IRefreshable
     {
         if (e.PropertyName != nameof(MessagesViewModel.Tab)) return;
         if (Vm != null) OnTabSwitched(Vm.Tab);
-        // ★ 切走聊天 Tab ⇒ 整个消息列表不可见, 但它的 RichTextBox 仍然常驻。
-        //   放掉离屏内容(容器与高度保留, 回来时按视口重建) —— 与评论区同一套做法。
-        //   切回来时排一次扫描补回来。
+        // 切走聊天 Tab ⇒ 整个消息列表不可见, 但它的 RichTextBox 仍然常驻。
+        // 放掉离屏内容(容器与高度保留, 回来时按视口重建) —— 与评论区同一套做法。
+        // 切回来时排一次扫描补回来。
         if (Vm is { IsChatTab: false }) ReleaseAllMessageContent();
         else QueueMessageWindowUpdate();
     }
@@ -100,24 +99,19 @@ public partial class MessagesPage : UserControl, IRefreshable
         LikeTabBtn.IsChecked = vm.Tab == MsgTab.Like;
     }
 
-    // ================================================================ 离屏降级(2026-12-12)
+    // ---------------------------------------------------------------- 离屏降级
     //
-    // 私信列表是**非虚拟化**的 ItemsControl(外层还套着 StackPanel), 每个消息容器都一直活着;
-    // 而每条正文是 MessageText(RichTextBox), 自带文本引擎 + FlowDocument。
-    // 长会话(几百条)时这就是几百个富文本引擎常驻 —— 内存与布局成本随会话长度线性上涨。
-    //
-    // ★ 做法与评论区完全同构(见 PlayerWindow.Comments.cs + Helpers/CommentWindow.cs):
-    //   离视口足够远 ⇒ 换空模板, 销毁整棵气泡视觉树, 只保留容器与**冻结的高度**;
-    //   回到视口附近 ⇒ 换回原模板重建。
-    //
-    // ★ 冻结高度是硬要求: 私信页"查看更早的消息"的前插锚点补偿(OnLoadOlderClick)依赖
-    //   ExtentHeight 的增量; 高度一变补偿量就失真, 用户会看到消息跳位。
-    //   区间口径与阈值见 Helpers/MessageWindow.cs(纯函数, 可单测)。
+    // 私信列表是非虚拟化的 ItemsControl(外层还套着 StackPanel), 每条正文是 MessageText(RichTextBox),
+    // 自带文本引擎 + FlowDocument; 长会话时内存与布局成本随会话长度线性上涨。
+    // 做法与评论区同构(见 PlayerWindow.Comments.cs + Helpers/CommentWindow.cs):
+    // 离视口足够远 ⇒ 换空模板, 销毁整棵气泡视觉树, 只保留容器与冻结的高度; 回到视口附近 ⇒ 换回原模板重建。
+    // 冻结高度是硬要求: "查看更早的消息"的前插锚点补偿(OnLoadOlderClick)依赖 ExtentHeight 的增量,
+    // 高度一变补偿量就失真, 消息会跳位。区间口径与阈值见 Helpers/MessageWindow.cs(纯函数, 可单测)。
 
     /// <summary>
     /// 已降级的消息容器: 记着原模板, 恢复时换回去。
-    /// ★ 状态本体是公共的 OffscreenContent.State —— 降级/恢复这套机制只有一处实现,
-    ///   评论区与私信页共用, 真机探针也能直接驱动同一份代码验证。
+    /// 状态本体是公共的 OffscreenContent.State —— 降级/恢复这套机制只有一处实现,
+    /// 评论区与私信页共用。
     /// </summary>
     private sealed class MessageCardParts : OffscreenContent.State
     {
@@ -144,7 +138,7 @@ public partial class MessagesPage : UserControl, IRefreshable
 
     /// <summary>
     /// 私信正文区滚动了 ⇒ 更新离屏降级窗口。
-    /// ★ 只在**聊天 Tab** 下做: 其它三个 Tab 是互动卡片流(不是消息气泡)。
+    /// 只在聊天 Tab 下做: 其它三个 Tab 是互动卡片流(不是消息气泡)。
     /// </summary>
     private void OnMsgScrollChanged(object sender, ScrollChangedEventArgs e)
     {
@@ -155,12 +149,11 @@ public partial class MessagesPage : UserControl, IRefreshable
 
     /// <summary>
     /// 排一次离屏扫描(合并窗口)。
-    /// ★ 优先级分两层(2026-12-12 修"滚动后可见气泡是空白"):
-    ///   · **视口内恢复**走 <see cref="DispatcherPriority.Loaded"/>(布局之后、渲染之前)
-    ///     ⇒ 用户看得见的那一屏在这一帧就有内容, 不会先看到占位再补上;
-    ///   · **离屏预取/释放**走 Background(输入与渲染先走, 重活插在空闲间隙里)。
-    /// ★ 之前把整轮扫描都放在 Background, 于是"拖到哪一帧、那一屏就得有内容"这条
-    ///   要求被破坏了 —— 滚动后可见气泡会短暂是空模板。
+    /// 优先级分两层:
+    ///   · 视口内恢复走 <see cref="DispatcherPriority.Loaded"/>(布局之后、渲染之前)
+    ///     ⇒ 看得见的那一屏在这一帧就有内容, 不会先看到占位再补上;
+    ///   · 离屏预取/释放走 Background(输入与渲染先走, 重活插在空闲间隙里),
+    ///     整轮都放 Background 会让滚动后可见气泡短暂是空模板。
     /// </summary>
     private bool _messageWindowQueued;
 
@@ -179,7 +172,7 @@ public partial class MessagesPage : UserControl, IRefreshable
 
     /// <summary>
     /// 同步恢复视口内的消息(拖到哪一帧, 那一屏就得有内容)。
-    /// ★ 只恢复, 不释放 —— 释放是重活, 留给后台那一拍。
+    /// 只恢复, 不释放 —— 释放是重活, 留给后台那一拍。
     /// </summary>
     private void RestoreVisibleMessagesNow()
     {
@@ -198,10 +191,10 @@ public partial class MessagesPage : UserControl, IRefreshable
     /// 按当前滚动位置更新消息的离屏降级状态。
     /// </summary>
     /// <remarks>
-    /// ★ 规则(区间见 Helpers/MessageWindow.cs):
+    /// 规则(区间见 Helpers/MessageWindow.cs):
     ///   · 视口 + 一小截余量: 同步恢复(拖到哪一帧, 那一屏就得有内容);
-    ///   · 视口外预取: 按滚动方向偏置, 每轮按**时间预算**切片(重建一条富文本气泡要几毫秒);
-    ///   · 超出 ±1 屏: 释放(只释放**内容**, 容器与高度保留 ⇒ 滚动位置不动)。
+    ///   · 视口外预取: 按滚动方向偏置, 每轮按时间预算切片(重建一条富文本气泡要几毫秒);
+    ///   · 超出 ±1 屏: 释放(只释放内容, 容器与高度保留 ⇒ 滚动位置不动)。
     /// </remarks>
     private void UpdateMessageWindow()
     {
@@ -244,9 +237,9 @@ public partial class MessagesPage : UserControl, IRefreshable
     }
 
     /// <summary>
-    /// 恢复 [bandTop, bandBottom] 区间内**已被释放**的消息。
-    /// ★ 用二分定位边界, 只扫带内那段 —— 每次滚动都从第 0 条扫到最后一条,
-    ///   在几百条消息的长会话里是实打实的卡顿源(评论区同款教训)。
+    /// 恢复 [bandTop, bandBottom] 区间内已被释放的消息。
+    /// 用二分定位边界, 只扫带内那段 —— 每次滚动都从第 0 条扫到最后一条,
+    /// 在几百条消息的长会话里是实打实的卡顿源(评论区同款教训)。
     /// </summary>
     private int RestoreMessageBand(double bandTop, double bandBottom, int maxRestores)
     {
@@ -281,7 +274,7 @@ public partial class MessagesPage : UserControl, IRefreshable
 
     /// <summary>
     /// 二分查找第一条"下边缘 >= y"的消息(视口坐标, y 单调递增)。
-    /// ★ 消息在 StackPanel 里从上往下排, y 单调 ⇒ 可以二分。
+    /// 消息在 StackPanel 里从上往下排, y 单调 ⇒ 可以二分。
     /// </summary>
     private int FindFirstMessageIndexAt(ScrollViewer sv, double y)
     {
@@ -348,8 +341,8 @@ public partial class MessagesPage : UserControl, IRefreshable
 
     /// <summary>
     /// 释放超出释放带的消息内容(容器与高度保留)。
-    /// ★ 只扫**带外**的两段(上方/下方), 带内完全不看 ——
-    ///   每条都要一次 TransformToAncestor, 全表扫在长会话里就是每帧几十毫秒。
+    /// 只扫带外的两段(上方/下方), 带内完全不看 ——
+    /// 每条都要一次 TransformToAncestor, 全表扫在长会话里就是每帧几十毫秒。
     /// </summary>
     private void ReleaseMessageBand(double bandTop, double bandBottom)
     {
@@ -408,17 +401,17 @@ public partial class MessagesPage : UserControl, IRefreshable
     }
 
     /// <summary>
-    /// 释放一条离屏消息: 换空模板 ⇒ 销毁整棵气泡视觉树, 并**冻结高度**。
+    /// 释放一条离屏消息: 换空模板 ⇒ 销毁整棵气泡视觉树, 并冻结高度。
     /// </summary>
     /// <remarks>
-    /// ★ 冻结高度是硬要求: 前插锚点补偿(OnLoadOlderClick)用 ExtentHeight 增量算补偿量,
-    ///   高度一变补偿量就失真 —— 用户会看到消息跳位。
-    /// ★ 模板不可用时**不降级**(宁可不省内存, 也不能让高度/版式出问题)。
+    /// 冻结高度是硬要求: 前插锚点补偿(OnLoadOlderClick)用 ExtentHeight 增量算补偿量,
+    /// 高度一变补偿量就失真 —— 消息会跳位。
+    /// 模板不可用时宁可不降级, 也不能让高度/版式出问题。
     /// </remarks>
     private void ReleaseMessageCard(ContentPresenter card, MessageCardParts parts)
     {
-        // ★ 机制本体在 OffscreenContent(与评论区共用的那一份实现):
-        //   换空模板 => 销毁整棵气泡视觉树; 退化路径 => 只清正文。
+        // 机制本体在 OffscreenContent(与评论区共用的那一份实现):
+        // 换空模板 => 销毁整棵气泡视觉树; 退化路径 => 只清正文。
         var h = MessageWindow.FrozenHeight(card.ActualHeight);
         OffscreenContent.Release(card, MessagePlaceholderTemplate, parts, h);
     }
@@ -436,10 +429,10 @@ public partial class MessagesPage : UserControl, IRefreshable
         => OffscreenContent.TryGetBounds(card, sv, out top, out bottom);
 
     /// <summary>
-    /// 释放**所有**消息气泡的正文(切走聊天 Tab 时用)。
-    /// ★ 与评论区 ReleaseAllCommentContent 同款: 列表整块被隐藏, 但每条消息的
-    ///   RichTextBox/FlowDocument 仍然常驻 —— 长会话时那是一大块内存。
-    /// ★ 高度拿不到的(还没排版)跳过, 它本来也没有可放的内容。
+    /// 释放所有消息气泡的正文(切走聊天 Tab 时用)。
+    /// 与评论区 ReleaseAllCommentContent 同款: 列表整块被隐藏, 但每条消息的
+    /// RichTextBox/FlowDocument 仍然常驻 —— 长会话时那是一大块内存。
+    /// 高度拿不到的(还没排版)跳过, 它本来也没有可放的内容。
     /// </summary>
     private void ReleaseAllMessageContent()
     {
@@ -460,10 +453,10 @@ public partial class MessagesPage : UserControl, IRefreshable
     }
 
     /// <summary>
-    /// 消息列表整个换掉(切会话)时: 把冻结的高度与占位模板**就地解除**, 再丢掉缓存。
-    /// ★ 这里**不要**把原模板设回去: 列表马上要清空, 设回原模板会一次性重建所有离屏消息的
-    ///   视觉树(RichTextBox/图片), 造成一次巨大的内存与 CPU 尖峰。
-    /// ★ 但冻结高度与本地占位模板必须清掉: 它们挂在容器上是本地值, 容器若被复用会带过去。
+    /// 消息列表整个换掉(切会话)时: 把冻结的高度与占位模板就地解除, 再丢掉缓存。
+    /// 这里不要把原模板设回去: 列表马上要清空, 设回原模板会一次性重建所有离屏消息的
+    /// 视觉树(RichTextBox/图片), 造成巨大的内存与 CPU 尖峰。
+    /// 但冻结高度与本地占位模板必须清掉: 它们挂在容器上是本地值, 容器若被复用会带过去。
     /// </summary>
     private void ResetMessageParts()
     {
@@ -474,8 +467,8 @@ public partial class MessagesPage : UserControl, IRefreshable
     /// <summary>消息有增删就滚到底部, 否则发完消息看不到自己的气泡</summary>
     private void OnMessagesChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        // ★ 列表被整体换掉(切会话 => Messages.Clear())时, 把冻结的高度与占位模板就地解除,
-        //   再丢掉缓存 —— 否则容器被复用时会带着上一条会话的冻结高度/占位模板。
+        // 列表被整体换掉(切会话 => Messages.Clear())时, 把冻结的高度与占位模板就地解除,
+        // 再丢掉缓存 —— 否则容器被复用时会带着上一条会话的冻结高度/占位模板。
         if (e.Action == NotifyCollectionChangedAction.Reset) ResetMessageParts();
         // 只有"追加"才滚到底; 往上翻历史(Insert 到头部)时绝不能滚, 否则用户刚翻到的位置会跳走
         if (e.Action == NotifyCollectionChangedAction.Add && e.NewStartingIndex >= 0)
@@ -499,8 +492,8 @@ public partial class MessagesPage : UserControl, IRefreshable
 
     /// <summary>
     /// 切 Tab 的副作用(翻页闸门 + 滚动)。
-    /// ★ 选中态本身由 VM 的 TabIsXxx 双向绑定负责, 这里不再碰 IsChecked ——
-    ///   两边都写会互相打架(用户在界面上点一下, VM 改一次, 界面又被推回去)。
+    /// 选中态本身由 VM 的 TabIsXxx 双向绑定负责, 这里不再碰 IsChecked ——
+    /// 两边都写会互相打架。
     /// </summary>
     private void OnTabSwitched(MsgTab tab)
     {
@@ -520,19 +513,17 @@ public partial class MessagesPage : UserControl, IRefreshable
         // 少一层"选中 → 双向绑定回写 → 再读回来"的往返, 就少一个"点了没反应"的可能。
         if ((sender as ListBox)?.SelectedItem is not MsgSession session) return;
 
-        // ★ 右键引起的选中: 不打开会话, 并把选中回滚到右键前的那条(2026-11-28)。
-        //   WPF 的 ListBoxItem 右键按下时自己也会选中行, 只删掉旧版手动改 SelectedItem
-        //   的代码还不够 —— 选中变化照样会走到这里。
+        // 右键引起的选中: 不打开会话, 并把选中回滚到右键前的那条。
+        // WPF 的 ListBoxItem 右键按下时自己也会选中行, 选中变化照样会走到这里。
         //
-        // ★★ 回滚必须用**高于 Render(7) 的优先级**(2026-11-28 用户反馈"右键时右边会闪一下
-        //   对方的聊天页"): 第一次写成 Input(5), 而 WPF 的布局/渲染跑在 Render(7) 上 ——
-        //   优先级更高, 于是错误状态先被排了一帧版, 下一轮才轮到我们回滚, 肉眼就是闪一下。
-        //   改成 Normal(9) 后, 回滚一定在渲染之前完成, 那一帧根本不会发生。
+        // 回滚必须用高于 Render(7) 的优先级: Input(5) 比 WPF 的布局/渲染(Render(7))低,
+        // 错误状态会先被排一帧版, 下一轮才回滚, 肉眼就是右栏闪一下对方的聊天页。
+        // 改成 Normal(9) 后, 回滚一定在渲染之前完成。
         //
-        // ★★ 顺序也不能反(2026-11-28 第二版): 回滚自身也会触发一次 SelectionChanged。
-        //   如果先判"右键标记"再判 _restoringSelection, 这次回滚就会被当成新的右键事件,
-        //   而 _selectionBeforeRightClick 已经被清成 null —— 于是再回滚成"没有选中",
-        //   右栏彻底变空。所以 _restoringSelection 必须最先判, 右键标记只用一次就清。
+        // 顺序也不能反: 回滚自身也会触发一次 SelectionChanged。若先判"右键标记"再判
+        // _restoringSelection, 这次回滚会被当成新的右键事件, 而 _selectionBeforeRightClick
+        // 已被清成 null —— 于是再回滚成"没有选中", 右栏彻底变空。
+        // 所以 _restoringSelection 必须最先判, 右键标记只用一次就清。
         if (_restoringSelection) return;
 
         if (_pendingRightClickRestore)
@@ -597,7 +588,7 @@ public partial class MessagesPage : UserControl, IRefreshable
         new Services.NavigationDispatcher(Window.GetWindow(this)).OpenUserSpace(mid.ToString());
     }
 
-    /// <summary>点击聊天区头像跳转对方主页(用户 2026-11-15 要求)。
+    /// <summary>点击聊天区头像跳转对方主页。
     /// 自己的头像不跳 —— 跳自己主页应该从「我的」页进。</summary>
     private void OnPeerAvatarClick(object sender, MouseButtonEventArgs e)
     {
@@ -608,19 +599,14 @@ public partial class MessagesPage : UserControl, IRefreshable
     }
 
     /// <summary>
-    /// 会话行的右键菜单(2026-11-15 用户要求, 视觉与首页视频卡片的右键菜单一致)。
+    /// 会话行的右键菜单(视觉与首页视频卡片的右键菜单一致)。
     ///
-    /// ★★ 为什么挂在 **PreviewMouseRightButtonDown**、并且不再改选中项(2026-11-28 修):
-    ///   旧版在 ContextMenuOpening 里给 row.ContextMenu 赋值再手动 IsOpen —— WPF 的
-    ///   ContextMenuService 在事件**之前**就已经完成了"取菜单"这一步, 拿到的是 null,
-    ///   只能靠手动 IsOpen 补一枪; 而手动弹出的菜单绕过了服务正常的打开流程。
-    ///   更直接的副作用是旧版顺手把 SelectedItem 改成被右键的那一行, 选中变化又触发
-    ///   SelectionChanged → OpenSessionAsync, 表现就是"右键一下等于左键点了会话"
-    ///   (右栏内容被切走、私信开始加载)。现在:
-    ///   · 菜单在右键**按下**时就挂到行上, 由服务在右键抬起时按正常流程弹出;
-    ///   · 不再手动改选中项。但 WPF 的 ListBoxItem 右键按下时**自己**也会选中行,
-    ///     所以还要配合 <see cref="OnSessionSelectionChanged"/> 里的 `_pendingRightClickRestore`
-    ///     分支: 那条选中变化只回滚、不加载, 右栏保持原样。
+    /// 为什么挂在 PreviewMouseRightButtonDown: WPF 的 ContextMenuService 在 ContextMenuOpening
+    /// 之前就已经完成"取菜单"这一步, 那时拿到的是 null, 只能手动 IsOpen; 而在右键按下时
+    /// 挂到行上, 服务会在右键抬起时按正常流程弹出。
+    /// 这里不手动改选中项。但 WPF 的 ListBoxItem 右键按下时自己也会选中行, 所以还要配合
+    /// <see cref="OnSessionSelectionChanged"/> 里的 `_pendingRightClickRestore`
+    /// 分支: 那条选中变化只回滚、不加载, 右栏保持原样。
     /// </summary>
     private void OnSessionRightButtonDown(object sender, MouseButtonEventArgs e)
     {
@@ -668,7 +654,7 @@ public partial class MessagesPage : UserControl, IRefreshable
     /// <summary>
     /// 返回上一级: 目标与鼠标侧键 / Esc 一致 —— 有来源页回来源页(通常就是首页),
     /// 没有才回首页, 见 MainViewModel.ResolveBackTarget。
-    /// ★ 走 GoBackFromChild 而不是 Navigate: 这样刚离开的本页会进前进栈, 侧键前进能回来。
+    /// 走 GoBackFromChild 而不是 Navigate: 这样刚离开的本页会进前进栈, 侧键前进能回来。
     /// </summary>
     private void OnBackClick(object sender, RoutedEventArgs e)
         => App.MainVm.GoBackFromChild(PageKey.Messages);
@@ -678,11 +664,11 @@ public partial class MessagesPage : UserControl, IRefreshable
     /// <summary>
     /// 回车即发送(B 站网页端的习惯), Shift+Enter 换行。
     ///
-    /// ★★ 必须挂 <b>PreviewKeyDown</b>(隧道)而不是 KeyDown: 输入框 AcceptsReturn=True,
-    ///   Enter 会在 TextBox 自己的 KeyDown 里先被吃掉并插入换行, 挂 KeyDown 到冒泡阶段
-    ///   已经晚了 —— 表现就是"按 Enter 只换行, 私信发不出去"(与评论输入框同一套做法,
-    ///   见 DynamicDetailView.OnComposerKeyDown / PlayerWindow.OnCommentDraftPreviewKeyDown)。
-    /// ★ IME 组字时 WPF 报的 Key 是 ImeProcessed, 选词的回车不会误触发送。
+    /// 必须挂 <b>PreviewKeyDown</b>(隧道)而不是 KeyDown: 输入框 AcceptsReturn=True,
+    /// Enter 会在 TextBox 自己的 KeyDown 里先被吃掉并插入换行, 挂 KeyDown 到冒泡阶段
+    /// 已经晚了(与评论输入框同一套做法,
+    /// 见 DynamicDetailView.OnComposerKeyDown / PlayerWindow.OnCommentDraftPreviewKeyDown)。
+    /// IME 组字时 WPF 报的 Key 是 ImeProcessed, 选词的回车不会误触发送。
     /// </summary>
     private void OnDraftPreviewKeyDown(object sender, KeyEventArgs e)
     {
@@ -705,8 +691,8 @@ public partial class MessagesPage : UserControl, IRefreshable
             return;
         }
 
-        // ★ 插到光标位置而不是直接追加: 用户常常是"写一半 → 点个表情 → 接着写",
-        //   追加到末尾会让表情跑到句子外面。
+        // 插到光标位置而不是直接追加: 常常是"写一半 → 点个表情 → 接着写",
+        // 追加到末尾会让表情跑到句子外面。
         var text = DraftBox.Text ?? "";
         var caret = DraftBox.CaretIndex;
         if (caret < 0 || caret > text.Length) caret = text.Length;
@@ -746,7 +732,7 @@ public partial class MessagesPage : UserControl, IRefreshable
     /// <summary>
     /// 点击私信里的分享卡片(issue #148: 转发到私信的视频只剩标题、无法跳转)。
     /// 视频分享优先进内置播放器; 番剧/专栏/动态等没有 BV 号的用内置浏览器打开原地址。
-    /// ★ 这里刻意不弹"复制链接"之类的多余确认: 和点视频卡片一样, 点一下就该有结果。
+    /// 这里刻意不弹"复制链接"之类的多余确认: 和点视频卡片一样, 点一下就该有结果。
     /// </summary>
     private void OnMessageShareClick(object sender, MouseButtonEventArgs e)
     {
@@ -794,8 +780,8 @@ public partial class MessagesPage : UserControl, IRefreshable
             try
             {
                 if (MsgScroll == null) return;
-                // ★ 补偿公式走纯函数(MessageWindow.AnchorCompensation), 便于单测钉住
-                //   "离屏降级冻结了高度 ⇒ ExtentHeight 增量只反映真正插入的内容"这条性质。
+                // 补偿公式走纯函数(MessageWindow.AnchorCompensation), 便于单测钉住
+                // "离屏降级冻结了高度 ⇒ ExtentHeight 增量只反映真正插入的内容"这条性质。
                 var target = MessageWindow.AnchorCompensation(before, beforeExtent, MsgScroll.ExtentHeight);
                 if (Math.Abs(target - before) > 0.5) MsgScroll.ScrollToVerticalOffset(target);
             }
@@ -833,11 +819,10 @@ public partial class MessagesPage : UserControl, IRefreshable
     }
 
     /// <summary>
-    /// 点互动卡片:
-    /// ★ 2026-12-04 用户要求: 「回复我的 / @我的 / 收到的赞」点击后**直接看对应的评论**,
-    ///   而不是打开视频 —— 用评论卡片(CommentCardWindow)展示这条评论。
-    ///   定位不到评论(老接口形态 / 点赞对象是视频)时回退到原行为:
-    ///   视频进内置播放器, 其它用内置浏览器打开。
+    /// 点互动卡片: 「回复我的 / @我的 / 收到的赞」点击后直接看对应的评论,
+    /// 而不是打开视频 —— 用评论卡片(CommentCardWindow)展示这条评论。
+    /// 定位不到评论(接口形态无评论 / 点赞对象是视频)时回退:
+    /// 视频进内置播放器, 其它用内置浏览器打开。
     /// </summary>
     private void OnFeedItemClick(object sender, MouseButtonEventArgs e)
     {
@@ -912,9 +897,9 @@ public partial class MessagesPage : UserControl, IRefreshable
 
     /// <summary>
     /// 保证弹出的评论卡片能显示表情。
-    /// ★ 卡片的内容是从 msgfeed 字段拼的, 表情图要靠本地表情面板反查短代码;
-    ///   面板是异步预热的, 首次点开时可能还没到位 —— 这里补一次加载, 并在到位后
-    ///   用新的 CommentItem 重绑卡片正文(CommentText 会据此重排版, 短代码变图片)。
+    /// 卡片的内容是从 msgfeed 字段拼的, 表情图要靠本地表情面板反查短代码;
+    /// 面板是异步预热的, 首次点开时可能还没到位 —— 这里补一次加载, 并在到位后
+    /// 用新的 CommentItem 重绑卡片正文(CommentText 会据此重排版, 短代码变图片)。
     /// </summary>
     private void EnsureFeedCardEmotes(CommentCardWindow win, MsgFeedItem item)
     {

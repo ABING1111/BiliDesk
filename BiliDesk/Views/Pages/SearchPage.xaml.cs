@@ -16,16 +16,16 @@ namespace BiliDesk.Views.Pages;
 /// <summary>
 /// 搜索页。
 ///
-/// 页面上只有一个搜索入口: 浮在正上方中间的那张搜索卡(2026-09-26 用户要求
-/// "搜索改成主页那种样式, 固定在正上方中间位置, 不会平移, 但有展开动画")。
+/// 页面上只有一个搜索入口: 浮在正上方中间的那张搜索卡, 固定在正上方中间位置,
+/// 不会平移, 但有展开动画。
 /// 它与首页 SearchCard 是同一套视觉、同一套展开动作, 差别只有两点:
 ///
 ///   ① 位置固定 —— 卡片是 HorizontalAlignment=Center, 所以宽度 440→520 时布局自己会
-///      继续保持居中, **完全没有位移补偿**。首页那张卡要从右上角"飞"到页面正中, 才有
+///      继续保持居中, 完全没有位移补偿。首页那张卡要从右上角"飞"到页面正中, 才有
 ///      关键帧 + PanXFor 那套推导。这里只需要动 Width / Height。
-///   ② 触发方式 —— 这里**聚焦输入框**就展开、焦点离开就收起(用户定); 首页是点一下那条灰框。
+///   ② 触发方式 —— 这里聚焦输入框就展开、焦点离开就收起; 首页是点一下那条灰框。
 ///
-/// 展开露出的内容只有「搜索历史」(用户定), 页面原先那条独立的历史条已挪进内容框。
+/// 展开露出的内容为「搜索历史」与类别标签。
 /// </summary>
 public partial class SearchPage : UserControl, IRefreshable
 {
@@ -43,7 +43,7 @@ public partial class SearchPage : UserControl, IRefreshable
     private const int SearchCollapseMs = 300;
     /// <summary>历史增删后, 已展开卡片改高度的时长</summary>
     private const int SearchResizeMs = 220;
-    /// <summary>聚焦时粉色描边淡入的最终不透明度(2026-09-26 起是描边、不再是光晕)</summary>
+    /// <summary>聚焦时粉色描边淡入的最终不透明度(是描边、不是光晕)</summary>
     private const double SearchRingOpacity = 1.0;
 
     /// <summary>卡片处于"打开"状态(含正在展开的那一段)</summary>
@@ -58,9 +58,9 @@ public partial class SearchPage : UserControl, IRefreshable
     private SearchViewModel? Vm => DataContext as SearchViewModel;
 
     /// <summary>
-    /// 视频/番剧结果卡片墙的分帧填充器(2026-11-29): 把"一次布局生成整页卡片(最贵的是标题
+    /// 视频/番剧结果卡片墙的分帧填充器: 把"一次布局生成整页卡片(最贵的是标题
     /// 换行排版 + 同时起二十多张入场动画)"拆成每帧小批。搜索一次 20 条、翻页再 20 条,
-    /// 不拆的话"新卡片出现那一下"就是一次可感知的卡顿(用户报"新卡片出现时会卡顿")。
+    /// 不拆的话"新卡片出现那一下"就是一次可感知的卡顿。
     /// 与首页/历史/稍后再看同一套。
     /// </summary>
     private DeferredFill? _videoFill;
@@ -75,7 +75,7 @@ public partial class SearchPage : UserControl, IRefreshable
 
         // 排序胶囊展开/收起时, 让搜索框让位(见 UpdateSearchCardForExpandedCapsules)
         SortPill.ExpandedChanged += OnSortPillExpandedChanged;
-        // 分类胶囊点开后同样可能压到搜索框(2026-12-13 用户要求"展开位置不够就隐藏搜索框")
+        // 分类胶囊点开后同样可能压到搜索框: 展开位置不够就隐藏搜索框
         KindTabs.ExpandedChanged += OnKindTabsExpandedChanged;
         // 排序圆的直径跟着分类胶囊的高度走(两者等高才对得齐, 见 SyncSortPillHeight)
         KindTabs.SizeChanged += (_, _) => UpdateFilterRowVisibility();
@@ -112,9 +112,9 @@ public partial class SearchPage : UserControl, IRefreshable
                 _videoFill.Start();
                 _bangumiFill = new DeferredFill(BangumiResultsList, vm.BangumiResults, FillChunkSize);
                 _bangumiFill.Start();
-                // ★ 换了一次搜索内容(新一次搜索 / 换类别): 连续补页额度重开,
+                // 换了一次搜索内容(新一次搜索 / 换类别): 连续补页额度重开,
                 //   并把结果区滚回顶部 —— 否则偏移停在上一次的位置, 新结果更短就被夹到底部,
-                //   反复命中"内容不足一屏"就是用户看到的"不断下拉刷新"。
+                //   反复命中"内容不足一屏"就会不断自动补页。
                 vm.ScrollToTopRequested -= OnScrollToTopRequested;
                 vm.ScrollToTopRequested += OnScrollToTopRequested;
                 // 排序圆随"已搜过视频"出现 / 消失, 这一行的显隐要跟着重算
@@ -129,7 +129,7 @@ public partial class SearchPage : UserControl, IRefreshable
         };
         // 屏蔽筛掉一批结果后, 结果区可能不够一屏: 主动补下一页(滚动事件不会因此触发)
         FilterService.Instance.Changed += OnFilterApplied;
-        // ★ 切到别的页时收起搜索卡: 页面常驻 PageLayer 后导航不再触发 Unloaded,
+        // 切到别的页时收起搜索卡: 页面常驻 PageLayer 后导航不再触发 Unloaded,
         //   挂 IsVisibleChanged 才能收到"离开页面"的信号(焦点丢失 + 卡片应收起)。
         IsVisibleChanged += (_, e) =>
         {
@@ -152,7 +152,7 @@ public partial class SearchPage : UserControl, IRefreshable
     // ------------------------------------------------------------ 左上角筛选行: 分类胶囊 / 排序圆的让位
 
     /// <summary>
-    /// 分类胶囊的高度。排序圆的直径要跟它一致 —— 2026-12-04 用户反馈"圆比胶囊大一圈"。
+    /// 分类胶囊的高度。排序圆的直径要跟它一致(两者等高才对得齐)。
     /// 值由 <see cref="Controls.KindTabsBox"/> 自己按内容自然高度算好(CapsuleHeight),
     /// 收成圆钮时也是同一个值, 所以两者永远等高。
     /// </summary>
@@ -183,22 +183,19 @@ public partial class SearchPage : UserControl, IRefreshable
     }
 
     /// <summary>
-    /// 决定左上角这一行里**分类胶囊**摊开还是收成圆钮, 以及排序圆还留不留。
+    /// 决定左上角这一行里分类胶囊摊开还是收成圆钮, 以及排序圆还留不留。
     ///
-    /// ★★ 2026-12-13 用户要求: "搜索页位置不够时, 把搜索分类也做成一个按钮而不是直接隐藏,
-    ///   点击后展开。展开位置不够就隐藏搜索框"。
-    ///   改造前这里是 <c>KindTabs.Visibility = Collapsed</c> —— 窄窗口下分类整个消失, 用户既看不到
-    ///   当前类别也切不了。现在改成 <see cref="Controls.KindTabsBox.IsCompact"/>:
-    ///   放不下就收成一颗与排序圆等高的圆钮(常驻, 永远不消失), 点开才长成整条胶囊。
+    /// 搜索分类不直接隐藏: 位置不够时改成 <see cref="Controls.KindTabsBox.IsCompact"/>,
+    ///   收成一颗与排序圆等高的圆钮(常驻, 永远不消失), 点开才长成整条胶囊。
     ///
     /// 判据(<see cref="SearchFilterRowPolicy"/>, 纯函数有单测):
     ///   ① 整条胶囊 + 排序圆都放得下 ⇒ 摊开;
     ///   ② 放不下 ⇒ 分类收圆钮;
-    ///   ③ 圆钮 + 排序圆在最窄窗口里也挤 ⇒ 把**排序圆**让掉(排序只在视频类别下有意义,
+    ///   ③ 圆钮 + 排序圆在最窄窗口里也挤 ⇒ 把排序圆让掉(排序只在视频类别下有意义,
     ///      优先级低于分类)。这是唯一会"消失"的东西, 且收起的是排序而不是分类。
-    ///   容差 4px: 原设计里分类胶囊本来就会和搜索框擦边 1~2px(一直如此), 不能因此就收成圆钮。
-    /// ★ 2026-12-10: 搜索卡自身也会从 440 展开到 520, 左缘左移 40px。判断时必须用
-    ///   <see cref="GetSearchLeftForFilterLayout"/> 的**目标左缘**, 且搜索卡开始展开时重判一次 ——
+    ///   容差 4px: 原设计里分类胶囊本来就会和搜索框擦边 1~2px, 不能因此就收成圆钮。
+    /// 搜索卡自身也会从 440 展开到 520, 左缘左移 40px。判断时必须用
+    ///   <see cref="GetSearchLeftForFilterLayout"/> 的目标左缘, 且搜索卡开始展开时重判一次 ——
     ///   否则"收起放得下、展开放不下"的窗口宽度里, 圆钮会被展开后的搜索框压住。
     /// </summary>
     private void UpdateFilterRowVisibility()
@@ -210,9 +207,9 @@ public partial class SearchPage : UserControl, IRefreshable
         _updatingFilterRow = true;
         try
         {
-            // ★ 读 SortPill 自己的 Visibility(绑定结果是 VM.ShowVideoSort): 那是"想不想显示",
-            //   这里只决定"放不放得下"。★ 不要直接读 Vm.ShowVideoSort —— 探针会绕过绑定直接把
-            //   SortPill 置为 Visible 来模拟"已搜过视频", 读 VM 就漏掉那种情形。
+            // 读 SortPill 自己的 Visibility(绑定结果是 VM.ShowVideoSort): 那是"想不想显示",
+            //   这里只决定"放不放得下"。不要直接读 Vm.ShowVideoSort —— 直接改 SortPill 显隐时
+            //   读 VM 会漏掉那种情形。
             var sortWanted = SortPill.Visibility == Visibility.Visible;
             var kindWidth = KindTabs.FullWidth;   // 收成圆钮时也要拿全宽来判"摊开放不放得下"
             var height = CapsuleHeight;
@@ -226,7 +223,7 @@ public partial class SearchPage : UserControl, IRefreshable
                               (mode == SearchFilterRowPolicy.RowMode.Full ||
                                SearchFilterRowPolicy.SortFits(searchLeft, height, height));
             var targetVis = sortVisible ? Visibility.Visible : Visibility.Collapsed;
-            // ★ 改的是**宿主** SortHost 的显隐: SortPill 自己的 Visibility 绑着 VM.ShowVideoSort,
+            // 改的是宿主 SortHost 的显隐: SortPill 自己的 Visibility 绑着 VM.ShowVideoSort,
             //   直接赋值会把绑定顶掉(之后切类别就不动了)。
             if (SortHost.Visibility != targetVis) SortHost.Visibility = targetVis;
         }
@@ -242,15 +239,14 @@ public partial class SearchPage : UserControl, IRefreshable
     /// <summary>
     /// 筛选行避让计算用的搜索卡左缘。
     ///
-    /// ★ 必须按**目标状态**算, 不能只看当前布局值(2026-12-10 修"搜索栏展开有概率被左侧
-    ///   筛选图案遮挡"): 搜索卡居中, 收起宽 440、展开宽 520, 展开动画一开始 ActualWidth
-    ///   还是 440, 但下一帧起会一路长到 520 —— 左缘要向左让 40px。用当前值判断会得出
-    ///   "放得下", 等动画追上来左侧排序圆/类别胶囊已经压在搜索框左缘上了。
+    /// 必须按目标状态算, 不能只看当前布局值: 搜索卡居中, 收起宽 440、展开宽 520,
+    ///   展开动画一开始 ActualWidth 还是 440, 但下一帧起会一路长到 520 —— 左缘要向左让 40px。
+    ///   用当前值判断会得出"放得下", 等动画追上来左侧排序圆/类别胶囊已经压在搜索框左缘上了。
     ///   _open 期间统一按展开目标宽预判, 筛选行在聚焦那一刻就让位;
     ///   收起期间 _open 已是 false, 但卡片还宽着 —— 取 max(目标宽, 实际宽), 于是
     ///   开合两个方向都按"更宽的那一个"算, 永远偏保守。
     ///
-    /// ★ 用 <see cref="SearchFilterRowPolicy.SearchLeft"/> 从页面宽度算, 而不是 TranslatePoint:
+    /// 用 <see cref="SearchFilterRowPolicy.SearchLeft"/> 从页面宽度算, 而不是 TranslatePoint:
     ///   卡片被藏起来(展开胶囊时)后 Visibility=Collapsed, 它不再参与布局, TranslatePoint
     ///   取到的是过期的变换 —— 用它判断会让"该不该恢复搜索框"得出错误结论。
     ///   卡片是 HorizontalAlignment=Center 的, 左缘 = (页面宽 - 卡片宽) / 2, 几何上就是确定的。
@@ -268,7 +264,7 @@ public partial class SearchPage : UserControl, IRefreshable
     private void OnSortPillExpandedChanged(object? sender, bool expanded)
         => UpdateSearchCardForExpandedCapsules();
 
-    /// <summary>分类圆钮展开 / 收起: 同上(2026-12-13 用户要求"展开位置不够就隐藏搜索框")。</summary>
+    /// <summary>分类圆钮展开 / 收起: 同上(展开位置不够就隐藏搜索框)。</summary>
     private void OnKindTabsExpandedChanged(object? sender, bool expanded)
         => UpdateSearchCardForExpandedCapsules();
 
@@ -276,11 +272,10 @@ public partial class SearchPage : UserControl, IRefreshable
     /// 按"这一行展开后的右缘 vs 搜索框左缘"决定藏不藏搜索框。
     /// 两个可展开的东西(分类圆钮 / 排序圆钮)共用这一份判断 —— 它们同处一行, 谁展开都向右长。
     ///
-    /// ★ 只在**真的会重叠**时才藏(2026-12-04 用户要求"位置足够时就不隐藏搜索框"):
-    ///   之前多留了 8px 安全余量, 结果窗口 1536 时胶囊展开到 x≈510、搜索框从 x≈512 开始,
-    ///   明明还有空隙也被判成不够、把搜索框藏了 —— 那个余量是过度保守, 已去掉。
-    ///   这里允许贴边(留 1px 抗取整误差), 只要没压上就不藏。
-    /// ★ 为什么是"藏搜索框"而不是"缩胶囊": 搜索框是页面主入口, 但用户此刻在选类别 / 排序、
+    /// 只在真的会重叠时才藏(位置足够时就不隐藏搜索框):
+    ///   不加额外安全余量(8px 余量会把明明有空隙的情形也判成不够), 允许贴边留 1px 抗取整误差,
+    ///   只要没压上就不藏。
+    /// 为什么是"藏搜索框"而不是"缩胶囊": 搜索框是页面主入口, 但用户此刻在选类别 / 排序、
     ///   不会同时打字; 展开是一次短暂操作, 收起后搜索框原样回来。把胶囊缩到只露一半更难看也点不准。
     /// </summary>
     private void UpdateSearchCardForExpandedCapsules()
@@ -306,7 +301,7 @@ public partial class SearchPage : UserControl, IRefreshable
 
         var searchLeft = GetSearchLeftForFilterLayout();
         if (double.IsNaN(searchLeft)) { RestoreSearchCard(); return; }
-        // 容差 0.5(半 DIP): 探针实测 1024 窗口下排序胶囊展开后正好压 0.5 DIP —— 那是真重叠,
+        // 容差 0.5(半 DIP): 排序胶囊展开后可能正好压 0.5 DIP —— 那是真重叠,
         // 不能因为"看着像取整误差"就放过。半 DIP 是 WPF 布局的取整单位, 再小就是噪声了。
         if (right > searchLeft + 0.5) HideSearchCard();
         else RestoreSearchCard();
@@ -351,7 +346,7 @@ public partial class SearchPage : UserControl, IRefreshable
     /// 选中状态由 RadioButton 的绑定写进 VM(Kind setter 会重搜一次), 这里只做两件事:
     ///   ① 圆钮形态下停一下再收回成圆 —— 选中态的淡入(180ms)要看得见;
     ///   ② 收起后这一行变窄, 原本为它让位的搜索框可以放回来了(见 UpdateSearchCardForExpandedCapsules)。
-    /// ★ 收起动作走控件的延迟收回, 这里不立刻 Collapse: 立刻收会让用户看不到自己点中了哪一枚。
+    /// 收起动作走控件的延迟收回, 这里不立刻 Collapse: 立刻收会让用户看不到自己点中了哪一枚。
     /// </summary>
     private void OnKindTabClick(object sender, RoutedEventArgs e)
     {
@@ -385,10 +380,9 @@ public partial class SearchPage : UserControl, IRefreshable
     /// <summary>
     /// 离底部还剩多少才算"该补下一页" = max(240, 约 2 屏)。
     ///
-    /// ★ 2026-11-29(用户报"划到底了要等一秒才刷新新内容、不跟手"):
-    ///   旧值固定 240px, 等于**滑到几乎贴底**才开始请求 —— 搜索接口本身有网络往返,
-    ///   用户看到的就是"到底了还要等一下才冒出新内容"。
-    ///   改成和首页同款"约 2 屏提前量": 还有两屏时就开始拉下一页, 用户滑到底时内容已就位。
+    /// 固定 240px 等于滑到几乎贴底才开始请求 —— 搜索接口本身有网络往返,
+    ///   滑到底时还要等新内容。与首页同款"约 2 屏提前量": 还有两屏时就开始拉下一页,
+    ///   滑到底时内容已就位。
     /// </summary>
     private const double AutoLoadThresholdMin = 240;
     private static double AutoLoadThresholdFor(ScrollViewer sv)
@@ -397,11 +391,10 @@ public partial class SearchPage : UserControl, IRefreshable
     /// <summary>
     /// 连续自动补页的闸门(见 <see cref="AutoFillGuard"/>)。
     ///
-    /// ★★★ 2026-11-28(用户报"再次点击搜索后会不断触发下拉刷新视频"):
-    ///   原来这里是 `_autoFillCount++ / finally { _autoFillCount--; }` —— await 一结束就减回去,
-    ///   计数器只等于"在飞请求数", **永远到不了上限 5**, 连续补页没有刹车。
+    /// 再次点击搜索后会不断自动补页的根因:
+    ///   计数器若在 await 结束时减回去, 就只等于"在飞请求数", 永远到不了上限 5, 连续补页没有刹车。
     ///   再搜一次时滚动偏移还停在上次的位置, 新结果更短就被夹到底部, 反复命中"内容不足一屏"
-    ///   ⇒ 页面自己不停加载。现在改成只增不减, 由用户滚动 / 重新搜索来重置。
+    ///   ⇒ 页面自己不停加载。现在只增不减, 由用户滚动 / 重新搜索来重置。
     /// </summary>
     private readonly AutoFillGuard _autoFillGuard = new();
 
@@ -411,7 +404,7 @@ public partial class SearchPage : UserControl, IRefreshable
     /// <summary>
     /// 结果区滚到接近底部(或内容不足一屏)就自动翻下一页 —— 与首页/稍后再看页同一套写法。
     ///
-    /// ★ 这里**不是** async void: 计数已挪进 <see cref="AutoFillGuard"/>(它跨 await 有效),
+    /// 这里不是 async void: 计数已挪进 <see cref="AutoFillGuard"/>(它跨 await 有效),
     ///   所以事件处理器只负责派发, 不需要 await。
     /// </summary>
     private void OnResultScrollChanged(object sender, ScrollChangedEventArgs e)
@@ -419,8 +412,7 @@ public partial class SearchPage : UserControl, IRefreshable
         if (sender is not ScrollViewer sv) return;
         // 右下角「回到顶部 / 刷新」按钮: 滚过 32px 切到"回到顶部"
         BtnTopRefresh.UpdateForOffset(sv);
-        // ★ 2026-11-29(用户报"下滑刷新要等一秒才自动刷新"):
-        //   用户**真的**滚动过(偏移变了、内容高度/视口没变) ⇒ 连续补页额度重开,
+        // 用户真的滚动过(偏移变了、内容高度/视口没变) ⇒ 连续补页额度重开,
         //   并清掉上一轮自动加载的冷却 —— 滑到底的这一拍应当立刻补页, 而不是被冷却挡住
         //   再等下一轮(冷却 500ms + 稳定计时 300ms 叠加, 观感就是"等一秒")。
         var userScrolled = e.ExtentHeightChange == 0 && e.ViewportHeightChange == 0
@@ -431,7 +423,7 @@ public partial class SearchPage : UserControl, IRefreshable
             _autoLoadThrottle.NotifyUserScroll();
         }
         // 缩放/布局变化会连续发 ScrollChanged, 不能立即判(见 AutoLoadThrottle)。
-        // ★ 必须先过这道闸再判——卡片墙补锚点自己调的 ScrollToVerticalOffset 也会带来
+        // 必须先过这道闸再判——卡片墙补锚点自己调的 ScrollToVerticalOffset 也会带来
         //   VerticalChange, 那是程序化滚动。现在它被挡下时会排队补判一次(见 AutoLoadThrottle)。
         if (_autoLoadThrottle.ShouldSkipLayoutChange(e, () => _ = MaybeAutoLoadAsync(sv))) return;
         _ = MaybeAutoLoadAsync(sv);
@@ -444,9 +436,9 @@ public partial class SearchPage : UserControl, IRefreshable
         if (!IsVisible) return;   // 页面切走了就别再补(实例常驻 PageLayer)
         if (Vm is not { HasMore: true } vm) return;
         if (vm.LoadingMore || vm.Searching || vm.Blocked) return;
-        // ★ 分帧填充进行中: 每补一批内容高度都在长, 此时"内容不足一屏/到底了"都是假象 —— 暂停。
+        // 分帧填充进行中: 每补一批内容高度都在长, 此时"内容不足一屏/到底了"都是假象 —— 暂停。
         if (_videoFill is { IsActive: true } || _bangumiFill is { IsActive: true }) return;
-        // ★ 连续补页上限: 补了还是不满一屏时不能无限自补(见 AutoFillGuard)。
+        // 连续补页上限: 补了还是不满一屏时不能无限自补(见 AutoFillGuard)。
         if (!_autoFillGuard.CanFill) return;
 
         var distanceToBottom = sv.ScrollableHeight - sv.VerticalOffset;
@@ -455,13 +447,13 @@ public partial class SearchPage : UserControl, IRefreshable
 
         if (!_autoLoadThrottle.TryEnter())
         {
-            // ★ 冷却中(上一次补页才刚发生): 不要把"滑到底"的意图丢掉 —— 排一次稳定后重判,
-            //   冷却一到就补上。旧实现这里直接 return, 用户就得自己再滑一下(观感约 1 秒)。
+            // 冷却中(上一次补页才刚发生): 不要把"滑到底"的意图丢掉 —— 排一次稳定后重判,
+            //   冷却一到就补上; 直接 return 的话用户得自己再滑一下(观感约 1 秒)。
             _autoLoadThrottle.Schedule(() => _ = MaybeAutoLoadAsync(sv));
             return;
         }
 
-        // ★ 只累加、不在 finally 里回退 —— 回退就等于没有上限(见字段上的说明)。
+        // 只累加、不在 finally 里回退 —— 回退就等于没有上限(见字段上的说明)。
         _autoFillGuard.OnFilled();
         await vm.LoadMoreAsync();
     }
@@ -470,7 +462,7 @@ public partial class SearchPage : UserControl, IRefreshable
     private void OnFilterApplied()
     {
         if (!IsLoaded || !IsVisible) return;
-        // ★ 屏蔽刚筛掉一批内容: 这是"内容变短"的新前提, 连续补页额度重开一次。
+        // 屏蔽刚筛掉一批内容: 这是"内容变短"的新前提, 连续补页额度重开一次。
         _autoFillGuard.Reset();
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(async () =>
         {
@@ -481,11 +473,11 @@ public partial class SearchPage : UserControl, IRefreshable
     /// <summary>
     /// 新的一次搜索 / 换了类别: 结果区滚回顶部, 并把连续补页额度清零。
     ///
-    /// ★★★ 2026-11-28(用户报"再次点击搜索后会不断触发下拉刷新视频"):
-    ///   搜索前用户可能已经滚到很下面, 而新结果往往更短 —— ScrollViewer 会把越界的偏移
+    /// 再次点击搜索会不断触发自动补页的根因:
+    ///   搜索前可能已经滚到很下面, 而新结果往往更短 —— ScrollViewer 会把越界的偏移
     ///   夹回底部, 那一拍的 ScrollChanged 正好命中"离底很近", 于是自动补页被反复触发。
     ///   回到顶部是"换了一批内容"语义下唯一确定的落点(与首页刷新同款做法)。
-    /// ★ 必须派到 Loaded 优先级: 此刻新结果还没排进布局, 当场滚会被夹回旧位置。
+    /// 必须派到 Loaded 优先级: 此刻新结果还没排进布局, 当场滚会被夹回旧位置。
     /// </summary>
     private void OnScrollToTopRequested()
     {
@@ -532,14 +524,14 @@ public partial class SearchPage : UserControl, IRefreshable
     /// 为什么光靠"失焦"不够: 结果区的 VideoCard 是 `Focusable="False"` + MouseLeftButtonUp,
     /// 点它**不会**移走键盘焦点, 于是卡片会一直盖在结果区顶部收不掉。这里补一条兜底。
     ///
-    /// ★ 刻意**不吞掉这次点击**(不设 e.Handled): 点在结果卡片上时, 卡片照常收起,
+    /// 刻意不吞掉这次点击(不设 e.Handled): 点在结果卡片上时, 卡片照常收起,
     ///   这一下点击也照常把视频打开 —— 要的是"点一下两件事都办", 而不是先点一下只收卡片。
     ///   这也是这里不用首页那种遮罩层的原因: 遮罩会把第一下点击吃掉。
     /// </summary>
     private void OnPagePreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
         if (!_open) return;
-        // OriginalSource 是真实点击时的最内层元素; 探针手工造的事件没有它, 退回 Source
+        // OriginalSource 是真实点击时的最内层元素; 手工合成的事件没有它, 退回 Source
         var hit = (DependencyObject?)e.OriginalSource ?? (DependencyObject?)e.Source;
         if (IsInside(hit, SearchCard)) return;
         CloseCard();
@@ -562,7 +554,7 @@ public partial class SearchPage : UserControl, IRefreshable
     private void RunSearch()
     {
         if (Vm == null) return;
-        // 空关键词: 不搜, 也不收卡片 —— 这时收起只会让用户觉得"点了没反应"
+        // 空关键词: 不搜, 也不收卡片 —— 收起却没有新结果, 看起来像"点了没反应"
         if (string.IsNullOrWhiteSpace(Vm.Keyword)) return;
 
         // 走 VM 的命令而不是直接调 SearchAsync: 与首页搜索卡同一个入口, 免得两处慢慢长歪
@@ -572,7 +564,7 @@ public partial class SearchPage : UserControl, IRefreshable
 
     /// <summary>
     /// 搜过之后把卡片收起来, 顺便把键盘焦点交出去。
-    /// ★ 焦点必须交出去: 展开是"聚焦"驱动的, 焦点还留在输入框里的话, 卡片会停在
+    /// 焦点必须交出去: 展开是"聚焦"驱动的, 焦点还留在输入框里的话, 卡片会停在
     ///   "聚焦着却是收起态"的矛盾状态上, 之后再点它也不会展开(焦点压根没变过)。
     /// </summary>
     private void CollapseAfterSearch()
@@ -609,9 +601,8 @@ public partial class SearchPage : UserControl, IRefreshable
     /// 卡片是居中的, 所以**只需要动尺寸** —— 布局每帧都会把它重新摆在正中, 宽度长开是
     /// 左右对称的。没有位移补偿。
     ///
-    /// ★ 2026-10-03: **去掉了"没有搜索历史就不展开"这道闸**。内容框里现在除了搜索历史,
-    ///   还有"视频 / 直播间"这排类别标签(用户新增需求) —— 若还按老规矩"没历史就不展开",
-    ///   全新用户(历史为空)就永远点不到类别标签, 那个功能等于不存在。
+    /// 不能因"没有搜索历史"就不展开: 内容框里除了搜索历史, 还有"视频 / 直播间"这排类别标签 ——
+    ///   否则全新用户(历史为空)就永远点不到类别标签。
     ///   搜索历史为空时由 XAML 把那一段整个藏掉, 内容框里只剩类别标签, 高度也会跟着缩。
     /// </summary>
     private void OpenCard()
@@ -622,9 +613,9 @@ public partial class SearchPage : UserControl, IRefreshable
         _open = true;
         // 关键词可能还在(搜过一次再回来), 但联想列表在选中时已经清空了 —— 按当前词补一次。
         Vm?.RefreshSuggestions();
-        // ★ 2026-12-10: 搜索卡居中, 展开时左缘会向左移 40px。先按展开态的目标左缘
+        // 搜索卡居中, 展开时左缘会向左移 40px。先按展开态的目标左缘
         //   把左上角筛选行重判一次 —— 装不下就在动画开始前收起类别胶囊, 避免展开途中/之后
-        //   被排序圆或类别胶囊压住(用户报"搜索栏展开有概率被左侧筛选图案遮挡")。
+        //   被排序圆或类别胶囊压住。
         UpdateFilterRowVisibility();
         // 高度在变, 这段别让 Auto 闪出滚动条(动画结束再切回 Auto)
         SearchCardScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
@@ -733,14 +724,14 @@ public partial class SearchPage : UserControl, IRefreshable
     /// 为什么不写死: 搜索历史可能有两条也可能有 20 条, 写死不是底部空一大块就是内容被裁掉。
     /// 好在 ScrollViewer 即使在 0 高的行里也会拿无限高度去量内容, ExtentHeight 随时可读。
     ///
-    /// ★ 量之前必须把宽度摆到展开值: 收起态宽 440、展开态宽 520, 标签的换行结果不一样
+    /// 量之前必须把宽度摆到展开值: 收起态宽 440、展开态宽 520, 标签的换行结果不一样
     ///   (实测同一批词条能差整整一行), 按收起态量出来的高度会偏大。
     /// </summary>
     private double ComputeOpenHeight()
     {
-        // ★ 2026-10-03: 这里**不再**因"历史为空"而返回收起态高度 —— 内容框里还有
-        //   "视频 / 直播间"那排类别标签(见 OpenCard 的说明), 历史为空时那一整段由 XAML 藏掉,
-        //   剩下的类别标签仍然要露出来。高度直接按实际内容量算(下面 ExtentHeight 就是它)。
+        // 不因"历史为空"而返回收起态高度 —— 内容框里还有"视频 / 直播间"那排类别标签
+        //   (见 OpenCard 的说明), 历史为空时那一整段由 XAML 藏掉, 剩下的类别标签仍然要露出来。
+        //   高度直接按实际内容量算(下面 ExtentHeight 就是它)。
         var needRemeasure = Math.Abs(SearchCard.Width - SearchCardW) > 0.5;
         if (needRemeasure)
         {

@@ -8,11 +8,11 @@ namespace BiliDesk.Views.Controls;
 /// <summary>
 /// 评论输入框的表情墙(视频评论区与图文动态评论区共用)。
 ///
-/// ★ 只管"显示 + 选中", 不碰输入框: 插到光标处的计算在 Helpers/EmoteInsert 里,
-///   写回 TextBox 的时机由宿主窗口决定(两个输入框的绑定方式不同, 这里不该替它们做)。
-/// ★ 数据来自 Svc.CommentEmotes(单例缓存), 两个输入框共用一次请求;
-///   退出登录时服务会清缓存并触发 Changed, 这里跟着刷新。
-/// ★ 不用 Popup: 见 XAML 头部的说明。
+/// 只管"显示 + 选中", 不碰输入框: 插到光标处的计算在 Helpers/EmoteInsert 里,
+/// 写回 TextBox 的时机由宿主窗口决定(两个输入框的绑定方式不同, 这里不该替它们做)。
+/// 数据来自 Svc.CommentEmotes(单例缓存), 两个输入框共用一次请求;
+/// 退出登录时服务会清缓存并触发 Changed, 这里跟着刷新。
+/// 不用 Popup: 见 XAML 头部的说明。
 /// </summary>
 public partial class CommentEmotePanel : UserControl
 {
@@ -68,7 +68,7 @@ public partial class CommentEmotePanel : UserControl
 
     /// <summary>
     /// 按服务状态切换"加载中 / 错误 / 表情墙"三种样子。
-    /// ★ 有表情就一律显示表情墙 —— 哪怕这次请求失败: 旧数据比一片空白有用得多。
+    /// 有表情就一律显示表情墙 —— 哪怕这次请求失败: 旧数据比一片空白有用得多。
     /// </summary>
     private void UpdateState()
     {

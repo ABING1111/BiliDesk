@@ -5,10 +5,10 @@ namespace BiliDesk.Helpers;
 /// <summary>
 /// 弹出式评论卡片的覆盖几何与宿主可用性判定(纯逻辑, 不依赖 WPF 类型, 便于单测)。
 ///
-/// ★ 卡片窗是**独立顶层窗口**(跨越播放器视频区的 airspace), 它必须和播放器
-///   客户端矩形严格重合, 遮罩才能完整压住画面、点遮罩关闭才不会漏到视频上。
-///   这里把"覆盖矩形 = 播放器矩形"和"播放器还能不能承载卡片"收敛成纯函数,
-///   窗口侧只负责把结果套到 Left/Top/Width/Height。
+/// 卡片窗是独立顶层窗口(跨越播放器视频区的 airspace), 它必须和播放器
+/// 客户端矩形严格重合, 遮罩才能完整压住画面、点遮罩关闭才不会漏到视频上。
+/// 这里把"覆盖矩形 = 播放器矩形"和"播放器还能不能承载卡片"收敛成纯函数,
+/// 窗口侧只负责把结果套到 Left/Top/Width/Height。
 /// </summary>
 public static class CommentCardPlacement
 {
@@ -21,15 +21,15 @@ public static class CommentCardPlacement
         => (left, top, Math.Max(0, width), Math.Max(0, height));
 
     /// <summary>
-    /// 把 owner **客户区**的屏幕物理矩形换算成 DIP 覆盖矩形(2026-12-04, 修最大化错位)。
+    /// 把 owner 客户区的屏幕物理矩形换算成 DIP 覆盖矩形。
     ///
-    /// ★ 为什么不能再用 <c>owner.Left/Top</c>:
-    ///   窗口最大化后, WPF 的 <c>Left/Top</c> 仍停留在**最大化之前**的位置(还原矩形),
-    ///   而 <c>ActualWidth/ActualHeight</c> 却是当前(最大化)尺寸。两者一混, 覆盖窗就被
-    ///   平移到"还原左上角 + 屏宽"—— 卡片右移、遮罩/阴影贴不到窗口边缘。
-    ///   客户区左上角的屏幕坐标(PointToScreen / ClientToScreen 得到)才是当前真实位置。
+    /// 为什么不能用 <c>owner.Left/Top</c>:
+    /// 窗口最大化后, WPF 的 <c>Left/Top</c> 仍停留在最大化之前的位置(还原矩形),
+    /// 而 <c>ActualWidth/ActualHeight</c> 却是当前(最大化)尺寸。两者一混, 覆盖窗就被
+    /// 平移到"还原左上角 + 屏宽"—— 卡片右移、遮罩/阴影贴不到窗口边缘。
+    /// 客户区左上角的屏幕坐标(PointToScreen / ClientToScreen 得到)才是当前真实位置。
     ///
-    /// ★ 物理像素 ÷ 每 DIP 像素 = DIP。scale 非法(0/负)时按 1 处理。
+    /// 物理像素 ÷ 每 DIP 像素 = DIP。scale 非法(0/负)时按 1 处理。
     /// </summary>
     public static (double X, double Y, double Width, double Height) OverlayFromClient(
         double clientOriginXPhysical, double clientOriginYPhysical,

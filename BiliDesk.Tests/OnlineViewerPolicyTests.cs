@@ -4,7 +4,7 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 播放器信息栏「N 人正在看」的展示判定(2026-12-06)。
+/// 播放器信息栏「N 人正在看」的展示判定。
 ///
 /// 输入是 /x/player/online/total 的原始字段; 这里把几条不变量钉死:
 ///   · 服务端关闭展示 / 字段为空 / 数值非正 ⇒ 不显示(null);

@@ -23,7 +23,7 @@ public class CommentSectionViewModel : ObservableObject
 
     public CommentSectionViewModel()
     {
-        // 骨架屏(2026-12-13): 评论增删都要重算 ShowSkeleton
+        // 骨架屏: 评论增删都要重算 ShowSkeleton
         Comments.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowSkeleton));
 
         Svc.Session.Changed += OnSessionChanged;
@@ -70,8 +70,8 @@ public class CommentSectionViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 评论首屏骨架(2026-12-13): 正在拉评论、而且一条都没有。
-    /// ★ 与 LoadingMore 分开: 补页时列表已有评论, 该看到的是已有内容 + 底部小转圈。
+    /// 评论首屏骨架: 正在拉评论、而且一条都没有。
+    /// 与 LoadingMore 分开: 补页时列表已有评论, 该看到的是已有内容 + 底部小转圈。
     /// </summary>
     public bool ShowSkeleton => SkeletonPolicy.ShouldShow(LoadingComments, Comments.Count);
 
@@ -527,7 +527,7 @@ public class CommentSectionViewModel : ObservableObject
         }
     }
 
-    // ------------------------------------------------------------ 删除评论(2026-11-28)
+    // ------------------------------------------------------------ 删除评论
 
     public Task<(bool ok, string? err)> DeleteAsync(CommentItem item)
         => RunAsync(() => DeleteAsyncCore(item));

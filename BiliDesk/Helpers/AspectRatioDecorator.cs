@@ -5,17 +5,17 @@ using System.Windows.Controls;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// 把子元素的高度**按宽度与固定宽高比算出来**(2026-12-05, 播完页推荐卡用)。
+/// 把子元素的高度按宽度与固定宽高比算出来(播完页推荐卡用)。
 ///
-/// ★ 为什么需要它: WPF 没有 CSS 的 <c>aspect-ratio</c>。播完页的推荐卡在
-///   <see cref="System.Windows.Controls.Primitives.UniformGrid"/> 里, 每格宽度由
-///   面板算出来, 卡片自己**拿不到**这个宽度去算高度 —— 写死高度会在宽屏/窄窗下
-///   把封面拉扁或裁掉。
-/// ★ 与卡片墙(CardWall.CoverHeight)的区别: 那套是"墙算好高度写在继承属性上",
-///   要求卡片墙自己按列数算槽宽; 这里只是一个"宽度已知、高度按比例"的通用装饰器,
-///   不依赖任何外层协议, 放进任何宽度受限的容器都能用。
-/// ★ 只重写测量与排列, 不碰子元素的尺寸约束之外的东西: 子元素仍按 (宽, 宽/比例) 排,
-///   圆角裁剪等仍由子元素自己负责。
+/// 为什么需要它: WPF 没有 CSS 的 <c>aspect-ratio</c>。播完页的推荐卡在
+/// <see cref="System.Windows.Controls.Primitives.UniformGrid"/> 里, 每格宽度由
+/// 面板算出来, 卡片自己拿不到这个宽度去算高度 —— 写死高度会在宽屏/窄窗下
+/// 把封面拉扁或裁掉。
+/// 与卡片墙(CardWall.CoverHeight)的区别: 那套是"墙算好高度写在继承属性上",
+/// 要求卡片墙自己按列数算槽宽; 这里只是一个"宽度已知、高度按比例"的通用装饰器,
+/// 不依赖任何外层协议, 放进任何宽度受限的容器都能用。
+/// 只重写测量与排列, 不碰子元素的尺寸约束之外的东西: 子元素仍按 (宽, 宽/比例) 排,
+/// 圆角裁剪等仍由子元素自己负责。
 /// </summary>
 public class AspectRatioDecorator : Decorator
 {
@@ -57,7 +57,7 @@ public class AspectRatioDecorator : Decorator
 
     protected override Size ArrangeOverride(Size finalSize)
     {
-        // 排列用**最终**尺寸: UniformGrid 可能把格子拉得比测量时略宽/略窄,
+        // 排列用最终尺寸: UniformGrid 可能把格子拉得比测量时略宽/略窄,
         // 按 finalSize 铺满才能和相邻卡片对齐(高度差会被行高吸收, 不会留缝)。
         Child?.Arrange(new Rect(finalSize));
         return finalSize;

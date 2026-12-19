@@ -10,19 +10,18 @@
                     WindowStyle="None" ResizeMode="CanResize" UseLayoutRounding="True"
                     ShowInTaskbar="False">
     <!--
-        「首次启动设置向导」(2026-12-13)。
+        「首次启动设置向导」。
 
         骨架: 自绘标题栏 / 14 段进度条 / 中间页面主体 / 底部「跳过 · 上一步 · 下一步」。
         页面主体由 OnboardingPageRenderer 按 Models/OnboardingCatalog 的数据渲染 —— 四种选项形态
         (卡片 / 色板 / 竖排行 / 胶囊) 要数据驱动，写在 XAML 里得靠一堆模板选择器。
 
-        ★ WindowStyle="None" + WindowChrome: 和主窗口一样**去掉系统标题栏**，
-          最小化 / 最大化 / 关闭用项目自己的 WindowButtons（2026-12-13 用户要求，
-          早先是系统标题栏，和主窗口的观感不一致）。
-          CaptionHeight=44 = 标题栏高度: 整条都能拖动、双击最大化，按钮自己带
-          IsHitTestVisibleInChrome（见 WindowButtons），所以不会被拖动区吃掉点击。
-        ★ 关掉向导(点 × / Esc / 完成)都算"完成"，见 OnClosing。
-        ★ 整个向导不参与软件缩放(见 OnboardingWindow.ScaleRoot 的覆写)。
+        WindowStyle="None" + WindowChrome: 和主窗口一样去掉系统标题栏，
+        最小化 / 最大化 / 关闭用项目自己的 WindowButtons。
+        CaptionHeight=44 = 标题栏高度: 整条都能拖动、双击最大化，按钮自己带
+        IsHitTestVisibleInChrome（见 WindowButtons），所以不会被拖动区吃掉点击。
+        关掉向导(点 × / Esc / 完成)都算"完成"，见 OnClosing。
+        整个向导不参与软件缩放(见 OnboardingWindow.ScaleRoot 的覆写)。
     -->
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="44" ResizeBorderThickness="6"

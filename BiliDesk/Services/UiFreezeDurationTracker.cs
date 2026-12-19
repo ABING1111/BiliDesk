@@ -3,24 +3,19 @@ using System;
 namespace BiliDesk.Services;
 
 /// <summary>
-/// 一场 UI 冻结的**真实持续时长**追踪(2026-12-05 新增)。
+/// 一场 UI 冻结的真实持续时长追踪。
 ///
-/// ★★★ 为什么必须有它(本机 errors.txt 实测):
-///   看门狗已经能判定"UI 线程卡住了", 但报告里那句"无响应约 5.1 秒"**不是真实时长** ——
-///   5.1s 恒等于 <see cref="UiFreezePolicy.DefaultThresholdMs"/>(5000) + 一次 200ms 的探测分段,
-///   也就是"刚越过阈值的那一拍"。冻 5 秒和冻 60 秒在日志里长得一模一样。
-///   ⇒ 于是无法回答最基本的问题: 这次是"轻微卡顿"还是"用户以为死机了"?
-///     而这两者的处理优先级完全不同。
+/// 为什么必须有它: 看门狗只能判定"UI 线程卡住了", 它报的"无响应约 5.1 秒"恒等于
+/// <see cref="UiFreezePolicy.DefaultThresholdMs"/>(5000) + 一次 200ms 的探测分段, 即刚越过阈值的
+/// 那一拍, 冻 5 秒和冻 60 秒在日志里长得一样, 分不出轻微卡顿与死机。
 ///
-/// ★ 为什么不能直接在看门狗里记一个开始时刻:
-///   探测是**分段等**的(每 200ms 醒一次), 而每一轮的等待上限是 60 秒
-///   (<see cref="UiFreezeWatchdog"/> 的 ProbeWaitCapMs)。一次 90 秒的冻结会跨过至少两轮探测,
-///   如果只在一轮内记时刻, 第二轮的"开始时刻"会被重置 ⇒ 报出来的时长又变短了。
-///   ⇒ 所以状态必须**跨轮次**存活, 由本类持有; 只有"确认 UI 线程重新响应"才收尾。
+/// 为什么不能直接在看门狗里记一个开始时刻: 探测是分段等的(每 200ms 醒一次), 而每一轮的
+/// 等待上限是 60 秒(<see cref="UiFreezeWatchdog"/> 的 ProbeWaitCapMs)。一次 90 秒的冻结会跨过
+/// 至少两轮探测, 只在一轮内记时刻会被下一轮重置 ⇒ 时长又变短。所以状态必须跨轮次存活,
+/// 由本类持有; 只有"确认 UI 线程重新响应"才收尾。
 ///
-/// ★ 纯逻辑(不碰 Dispatcher/时钟): 时长由调用方把 `Environment.TickCount64` 传进来,
-///   这样"跨轮次累计""只判一次""恢复后复位"三条规则都能单测 ——
-///   而真冻住 UI 线程这件事在单测里根本复现不了(见 <see cref="UiFreezePolicy"/> 的同类说明)。
+/// 纯逻辑(不碰 Dispatcher/时钟): 时长由调用方把 `Environment.TickCount64` 传进来,
+/// 这样"跨轮次累计""只判一次""恢复后复位"三条规则都能单测(真冻住 UI 线程无法在单测里复现)。
 /// </summary>
 public sealed class UiFreezeDurationTracker
 {
@@ -54,10 +49,10 @@ public sealed class UiFreezeDurationTracker
     /// <summary>
     /// 冻结仍在持续, 且这一刻要上报一次。返回**从开始到现在的总时长**(毫秒)。
     ///
-    /// ★ 与 <see cref="UiFreezePolicy"/> 的分工: 那边管"该不该报"(阈值 + 一场只报一次),
-    ///   这边管"这场到底多长了"。所以调用方应当在 policy 判出 Report 时调它。
-    /// ★ 重复调用会返回**更大**的时长(冻结在持续), 并刷新 <see cref="ReportedMs"/> ——
-    ///   调用方据此决定要不要补一条"仍在持续"的记录(默认只报第一次)。
+    /// 与 <see cref="UiFreezePolicy"/> 的分工: 那边管"该不该报"(阈值 + 一场只报一次),
+    /// 这边管"这场到底多长了"。所以调用方应当在 policy 判出 Report 时调它。
+    /// 重复调用会返回更大的时长(冻结在持续), 并刷新 <see cref="ReportedMs"/> ——
+    /// 调用方据此决定要不要补一条"仍在持续"的记录(默认只报第一次)。
     /// </summary>
     /// <param name="nowTick">当前时刻(<see cref="Environment.TickCount64"/>)</param>
     public long NoteReport(long nowTick)
@@ -101,7 +96,7 @@ public sealed class UiFreezeDurationTracker
 
     /// <summary>
     /// 从开始到 <paramref name="nowTick"/> 的时长(毫秒)。
-    /// ★ 夹到 0 以上: TickCount64 单调递增, 但测试会传入任意值, 别让负数漏出去。
+    /// 夹到 0 以上: TickCount64 单调递增, 但测试会传入任意值, 别让负数漏出去。
     /// </summary>
     private long Elapsed(long nowTick)
     {

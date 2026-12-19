@@ -6,16 +6,13 @@ namespace BiliDesk.Helpers;
 /// <summary>
 /// 图片预览窗的"相邻图预取"策略(纯函数, 有单测)。
 ///
-/// ★ 为什么需要它(2026-11-28 用户报"快速点 →/← 时新图半天不出来, 翻过一圈就好转"):
-///   预览窗每张图第一次出现都要先取 1280 档预览(与原列表的 `@480w.jpg` / `@720w.jpg`
+/// 为什么需要它: 预览窗每张图第一次出现都要先取 1280 档预览(与原列表的 `@480w.jpg` / `@720w.jpg`
 ///   缓存键不同), 再按体积决定是否升级原图; 网络慢时切一张仍要等一两秒。
-///   "翻过一圈就好转"正是因为那一圈把磁盘缓存预热完了 —— 不是代码在第二轮变快了。
+///   解法不是在点下去之后想办法加速, 而是把等待挪到看当前这张的时间里:
+///   当前图一上屏就预取相邻的预览档, 点的时候大概率已经在手里(或至少已在下载)。
 ///
-///   解法不是在点下去之后想办法加速, 而是**把等待挪到用户看当前这张的时间里**:
-///   当前图一上屏就预取相邻的**预览档**, 点的时候大概率已经在手里(或至少已在下载)。
-///
-/// ★ 这两个函数被两边共用, 必须**只读纯值**: <see cref="IsWanted"/> 会被
-///   <see cref="CoverLoader"/> 在**后台线程**当 `abandoned` 回调调用, 碰 DependencyObject 会炸。
+/// 这两个函数被两边共用, 必须只读纯值: <see cref="IsWanted"/> 会被
+///   <see cref="CoverLoader"/> 在后台线程当 `abandoned` 回调调用, 碰 DependencyObject 会炸。
 /// </summary>
 public static class PreviewPreload
 {
@@ -27,8 +24,8 @@ public static class PreviewPreload
 
     /// <summary>
     /// 同时在飞的预取通道数。
-    /// ★ 为什么不是"全部一起发": 预取会占 <see cref="CoverLoader"/> 的下载/解码槽(解码只有
-    ///   min(CPU/2,4) 个), 全发出去会把用户真正在等的那张挤到队尾 —— 正是要修的那个毛病。
+    /// 为什么不是"全部一起发": 预取会占 <see cref="CoverLoader"/> 的下载/解码槽(解码只有
+    ///   min(CPU/2,4) 个), 全发出去会把用户真正在等的那张挤到队尾。
     /// </summary>
     public const int MaxConcurrent = 2;
 
@@ -45,7 +42,7 @@ public static class PreviewPreload
         var max = Math.Max(Ahead, Behind);
         for (var d = 1; d <= max; d++)
         {
-            // ★ 先加正向: 同一个 d 下"下一张"必须排在"上一张"前面(SchedulePrefetch 按顺序填通道)。
+            // 先加正向: 同一个 d 下"下一张"必须排在"上一张"前面(SchedulePrefetch 按顺序填通道)。
             if (d <= Ahead && index + d < count) list.Add(d);
             if (d <= Behind && index - d >= 0) list.Add(-d);
         }
@@ -53,11 +50,11 @@ public static class PreviewPreload
     }
 
     /// <summary>
-    /// 某一张是否**还要**(= 当前这张, 或落在预取窗口内)。
+    /// 某一张是否还要(= 当前这张, 或落在预取窗口内)。
     ///
-    /// ★★ 这是 `abandoned` 回调的唯一判据, 别改回"看加载代数": 代数一变就把请求判死的话,
-    ///   用户往回点一张时, 那张图在途的加载会把自己判成"没人要"而放弃解码 ⇒ 画面停在旧图上,
-    ///   也就是这次要修的现象。判"还在窗口内"才既能让真正过期的请求让出解码槽, 又不会误杀。
+    /// 这是 `abandoned` 回调的唯一判据, 别改回"看加载代数": 代数一变就把请求判死的话,
+    /// 用户往回点一张时, 那张图在途的加载会把自己判成"没人要"而放弃解码 ⇒ 画面停在旧图上。
+    /// 判"还在窗口内"才既能让真正过期的请求让出解码槽, 又不会误杀。
     /// </summary>
     public static bool IsWanted(int count, int index, int target)
     {

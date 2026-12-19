@@ -62,13 +62,13 @@ public readonly struct MdSpan
 /// <summary>
 /// 发布说明用的 **Markdown 子集** 解析器。
 ///
-/// ★ 为什么不引库: 需要的只是"把 GitHub Release 的 body 读成人话"这几条规则 ——
-///   标题 / 列表 / 加粗 / 行内代码 / 链接 / 引用 / 代码块 / 分隔线。
-///   一个通用渲染库会给弹窗与关于页拖进整套主题化、图片、表格、HTML 复杂度,
-///   而发布说明里这些从来不用(表与图片为零)。规则少, 就能把边界写成单测。
-/// ★ 不追求规范: 只认"行首标记", 不做 setext 标题、引用块嵌套、任务列表。
-///   ★ 未知 HTML 标签一律剥掉、保留内文 —— 发布说明里偶尔出现 &lt;kbd&gt;,
-///   其余标签(如旧的 &lt;details&gt;)按纯文字显示, 总好过把尖括号原样丢给用户。
+/// 为什么不引库: 需要的只是"把 GitHub Release 的 body 读成人话"这几条规则 ——
+/// 标题 / 列表 / 加粗 / 行内代码 / 链接 / 引用 / 代码块 / 分隔线。
+/// 一个通用渲染库会给弹窗与关于页拖进整套主题化、图片、表格、HTML 复杂度,
+/// 而发布说明里这些从来不用(表与图片为零)。规则少, 就能把边界写成单测。
+/// 不追求规范: 只认"行首标记", 不做 setext 标题、引用块嵌套、任务列表。
+/// 未知 HTML 标签一律剥掉、保留内文 —— 发布说明里偶尔出现 &lt;kbd&gt;,
+/// 其余标签(如 &lt;details&gt;)按纯文字显示, 总好过把尖括号原样丢给用户。
 /// </summary>
 public static class MarkdownLite
 {
@@ -93,7 +93,7 @@ public static class MarkdownLite
         var fenceOpened = false;
 
         // 逐行扫, 块级标记之间用"先收束上一段"的方式衔接(与 Markdown 的块边界一致)。
-        // ★ 用本地函数往同一个 List 里攒, 是为了让"收束上一段"只写一次。
+        // 用本地函数往同一个 List 里攒, 是为了让"收束上一段"只写一次。
         var result = new List<MdBlock>();
 
         void FlushParagraphToResult()
@@ -400,8 +400,8 @@ public static class MarkdownLite
     /// <summary>
     /// 纯文本化(给断言/无障碍用): 抹掉所有行内标记, 只留能读的字。
     ///
-    /// ★ 只用在测试与 ToolTip 这类"要一句话"的地方 —— 界面渲染走 <see cref="ParseInlines"/>,
-    ///   别拿它当渲染结果(它把加粗/链接的层次信息都丢了)。
+    /// 只用在测试与 ToolTip 这类"要一句话"的地方 —— 界面渲染走 <see cref="ParseInlines"/>,
+    /// 别拿它当渲染结果(它把加粗/链接的层次信息都丢了)。
     /// </summary>
     public static string ToPlainText(string? markdown)
     {

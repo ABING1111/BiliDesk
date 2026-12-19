@@ -6,11 +6,11 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 「切换账号」面板里每一行的原地刷新(2026-12-13 修"预选账号会往下移一格")。
+/// 「切换账号」面板里每一行的原地刷新(修复"预选账号会往下移一格")。
 ///
-/// ★ 背景: 旧实现每次 Session.Changed 都把 ObservableCollection Clear+Add 重建,
-///   ItemsControl 丢掉全部容器重新生成, 用户点完那一行后整列错位。
-///   现在同序时只翻 IsCurrent, 行实例必须保持不变。
+/// 背景: 不能每次 Session.Changed 都把 ObservableCollection Clear+Add 重建,
+/// 否则 ItemsControl 丢掉全部容器重新生成, 点完那一行后整列错位。
+/// 同序时只翻 IsCurrent, 行实例必须保持不变。
 /// </summary>
 public sealed class AccountItemTests
 {

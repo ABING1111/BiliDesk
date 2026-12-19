@@ -8,7 +8,7 @@ namespace BiliDesk.Services.Playback;
 /// <summary>
 /// libmpv 选项/属性的纯逻辑构造（不碰原生库、不依赖 WPF，可单测）。
 ///
-/// 固定前提（全部来自阶段 A 探针实测，见 docs/mpv-migration-stage-a.md）：
+/// 固定前提（全部来自阶段 A 实测，见 docs/mpv-migration-stage-a.md）：
 ///   · config=no / load-scripts=no / osc=no：禁止读用户 mpv 配置与内置 OSD，行为完全由本应用决定；
 ///   · input-default-bindings=no / input-vo-keyboard=no：键盘鼠标全部由 WPF 层接管；
 ///   · ytdl=no：否则 mpv 会对 B 站 URL 起 youtube-dl 子进程并报错；

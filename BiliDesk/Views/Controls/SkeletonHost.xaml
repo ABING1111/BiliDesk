@@ -5,24 +5,24 @@
              xmlns:helpers="clr-namespace:BiliDesk.Helpers"
              Focusable="False" IsHitTestVisible="False"
              HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-    <!-- ===== 骨架屏宿主(2026-12-13) =====
+    <!-- ===== 骨架屏宿主 =====
          统一负责"什么时候显形 / 显形后画什么版式 / 动效怎么跑"。页面只给它一个 IsActive 与 Kind。
 
-         ★★★ 为什么骨架是**叠加浮层**而不是塞进列表流里:
+         为什么骨架是叠加浮层而不是塞进列表流里:
            塞进流里就要往真实集合里插占位项, 骨架消失时集合长度会变 —— ScrollViewer 的内容高度
            塌一次再长回来, 当前滚动偏移会被夹小(DeferredFill 那边记着同一个坑: 刷新时内容塌到 0
            会把偏移从 700 夹到 140)。浮层不进流, 真实墙的 extent 与 offset 全程不动。
 
-         ★★★ 两层 Opacity 而不是一层:
+         两层 Opacity 而不是一层:
            FadeLayer 负责"显形/淡出"(0↔1, 一次性动画), PulseLayer 负责"呼吸"(0.45↔0.95, 循环)。
            两者叠乘就是最终不透明度。分开的好处是"淡出"可以随时打断"呼吸"而不需要先停后启,
            也不用为了淡出把循环动画的当前值取出来当起点(那会跳一下)。
 
-         ★ 动效只在**真的可见**时跑: IsVisibleChanged / 窗口失活 / Unloaded 都会 StopPulse。
+         动效只在真的可见时跑: IsVisibleChanged / 窗口失活 / Unloaded 都会 StopPulse。
            页面常驻 PageLayer(见 MainWindow.ShowPage), 不这样做的话后台页面会一直空转时钟。
 
-         ★ 版式复用卡片墙: 占位卡也放进 helpers:CardWallPanel, 于是列数与槽宽由 CardWall
-           按宽度算出来, 与真实卡片墙**同一份逻辑** —— 骨架和内容不会出现"一个 4 列一个 5 列"。 -->
+         版式复用卡片墙: 占位卡也放进 helpers:CardWallPanel, 于是列数与槽宽由 CardWall
+           按宽度算出来, 与真实卡片墙同一份逻辑 —— 骨架和内容不会出现"一个 4 列一个 5 列"。 -->
 
     <UserControl.Resources>
         <!-- 横封面视频卡墙(16:9) -->
@@ -42,9 +42,9 @@
         </DataTemplate>
     </UserControl.Resources>
 
-    <!-- ★★★ RootLayer 才是"显隐"的开关, 而**不是** UserControl 自己的 Visibility:
+    <!-- RootLayer 才是"显隐"的开关, 而不是 UserControl 自己的 Visibility:
          页面常常要把骨架挂一个 Visibility 绑定(比如搜索页按类别只显示一套), 而 code-behind 里
-         对 Visibility 赋一次值就会**把那条绑定顶掉**(WPF 的局部值优先于绑定), 之后类别切换
+         对 Visibility 赋一次值就会把那条绑定顶掉(WPF 的局部值优先于绑定), 之后类别切换
          就再也换不过来了。改控制内层根元素的可见性, 外层绑定就永远是页面说了算。 -->
     <Grid x:Name="RootLayer" Visibility="Collapsed">
 
@@ -65,13 +65,12 @@
             <!-- 行式版式(列表条目 / 评论 / 正文行) -->
             <StackPanel x:Name="RowHost" Visibility="Collapsed" Margin="12,4" />
 
-            <!-- 动态卡版式(2026-12-14): 与 DynamicCard 同构的高卡, 见 SkeletonDynamicCard.xaml。
-                 ★ 为什么不复用上面的 RowHost: 那 12,4 的内边距是给"评论 / 私信 / UP 列表"
-                   那类通用行定的, 而动态卡自己是 MaxWidth=720 居中 + 外层列表还有 4,0,8,0,
-                   两套边距叠加会让灰卡明显偏右、也偏窄。
-                 ★ 右边 20 = 列表的右外边距 8 + 垂直滚动条 12: 骨架是浮层、本身没有滚动条,
-                   不补这 12px 的话, MaxWidth=720 的居中卡会比真实卡**偏右 6px** ——
-                   这正是用户说的"骨架与动态卡位置不符"里最直观的那一半。 -->
+            <!-- 动态卡版式: 与 DynamicCard 同构的高卡, 见 SkeletonDynamicCard.xaml。
+                 为什么不复用上面的 RowHost: 那 12,4 的内边距是给"评论 / 私信 / UP 列表"
+                 那类通用行定的, 而动态卡自己是 MaxWidth=720 居中 + 外层列表还有 4,0,8,0,
+                 两套边距叠加会让灰卡明显偏右、也偏窄。
+                 右边 20 = 列表的右外边距 8 + 垂直滚动条 12: 骨架是浮层、本身没有滚动条,
+                 不补这 12px 的话, MaxWidth=720 的居中卡会比真实卡偏右 6px。 -->
             <StackPanel x:Name="DynamicHost" Visibility="Collapsed" Margin="4,0,20,0" />
 
             <!-- 详情页头版式(番剧详情) -->

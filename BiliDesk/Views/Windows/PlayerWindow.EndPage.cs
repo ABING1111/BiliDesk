@@ -16,7 +16,7 @@ using BiliDesk.Services.Playback;
 namespace BiliDesk.Views;
 
 /// <summary>
-/// 播放器 · **播完页**(2026-12-05 重做)。
+/// 播放器 · 播完页。
 ///
 /// 分片职责: 「视频播完之后屏幕上是什么、能做什么」的全部 UI 状态。
 ///   · 背景: 当前视频封面的模糊版(纯装饰, 不参与命中);
@@ -24,14 +24,11 @@ namespace BiliDesk.Views;
 ///   · 主体: 「相关推荐」网格(数据复用右栏那份 <c>_relatedAll</c>, 不另发请求);
 ///   · 右下角: 自动连播倒计时胶囊(状态与动作仍在 PlayerWindow.Autoplay.cs)。
 ///
-/// ★ 为什么单独开一个分片: 它横跨 Playback(播完/重播/seek 收起)/ Loading(换片重置)/
-///   Autoplay(倒计时)三处, 塞进任何一个都会让那个分片的职责变浑。判定部分是纯函数,
-///   放在 <see cref="EndPagePolicy"/> 里可以单测。
+/// 单独开一个分片是因为它横跨 Playback(播完/重播/seek 收起)/ Loading(换片重置)/
+/// Autoplay(倒计时)三处。判定部分是纯函数, 放在 <see cref="EndPagePolicy"/> 里可以单测。
 ///
-/// ★★★ 与「直接给 EndOverlay.Visibility 赋值」的关系(最容易写错的一点):
-///   现在**只有一个入口**能改它 —— <see cref="ShowEndPage"/> / <see cref="HideEndPage"/>。
-///   以前散在 Playback/Loading 里六处裸赋值, 每加一个状态(控制栏、光标、背景图)
-///   就要把六处都改一遍, 必然漏。新增调用点请走这两个方法。
+/// 修改 EndOverlay.Visibility 只有 <see cref="ShowEndPage"/> / <see cref="HideEndPage"/> 两个入口:
+/// 不要裸赋值, 否则每加一个状态(控制栏、光标、背景图)都要同步所有调用点, 必然漏。
 /// </summary>
 public partial class PlayerWindow : FluentWindow
 {
@@ -40,7 +37,7 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 尺寸变化后合并重算推荐列数的节流计时器。
-    /// ★ 不进字段自检清单: DispatcherTimer 由 <c>StopAllTimers</c> 反射自动停。
+    /// 不进字段自检清单: DispatcherTimer 由 <c>StopAllTimers</c> 反射自动停。
     /// </summary>
     private DispatcherTimer? _endPageRelayoutTimer;
 
@@ -55,14 +52,14 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 显示播完页。
     ///
-    /// ★ 由 <see cref="HandleEndReached"/> 的"真播完"分支与 <see cref="RestoreEndedOverlay"/>
-    ///   (重建失败兜底)调用。
-    /// ★ 顺手收起控制栏: 播完之后 `EngineIsPlaying` 为 false, 控制栏的自动隐藏判据
-    ///   (<see cref="ShouldHideControls"/>) 在非播放态恒不成立 —— 一开始不收的话它会一直压在
-    ///   结束页上。★ 但用户仍可移动鼠标把它**临时唤出**(拖回去重看/调清晰度), 由 ShouldHideControls
-    ///   对播完页新增的"静止自动收起"分支负责再藏起来(2026-12-06)。
-    /// ★ 光标必须恢复成箭头: <see cref="HideControls"/> 会把视频区光标设成 None,
-    ///   在"整页都是可点内容"的结束页上不显示指针等于没法操作。
+    /// 由 <see cref="HandleEndReached"/> 的"真播完"分支与 <see cref="RestoreEndedOverlay"/>
+    /// (重建失败兜底)调用。
+    /// 顺手收起控制栏: 播完之后 `EngineIsPlaying` 为 false, 控制栏的自动隐藏判据
+    /// (<see cref="ShouldHideControls"/>) 在非播放态恒不成立 —— 一开始不收的话它会一直压在结束页上。
+    /// 鼠标移动仍可把它临时唤出(拖回去重看/调清晰度), 由 ShouldHideControls 对播完页的
+    /// "静止自动收起"分支负责再藏起来。
+    /// 光标必须恢复成箭头: <see cref="HideControls"/> 会把视频区光标设成 None,
+    /// 在"整页都是可点内容"的结束页上不显示指针等于没法操作。
     /// </summary>
     /// <param name="refresh">true = 同时刷新内容(首次显示); false = 只保证可见
     /// (例如"取消连播"退回普通态, 内容没变, 不必重排整张网格)。</param>
@@ -72,7 +69,7 @@ public partial class PlayerWindow : FluentWindow
 
         _endPageVisible = true;
         EndOverlay.Visibility = Visibility.Visible;
-        // 播完页不显示"控制栏收起时的底部进度"(2026-12-19): 这里盖的是页面内容,
+        // 播完页不显示"控制栏收起时的底部进度": 这里盖的是页面内容,
         // 再露一条视频进度既没用、又会透过半透明遮罩露出来。
         RefreshMiniProgressVisibility(animate: false);
 
@@ -94,7 +91,7 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 收起播完页(重播 / 拖进度条续播 / 换片)。
-    /// ★ 只收 UI, 不动 `_ended` —— 那个标记的语义是"这条片子播完了", 由调用方各自维护。
+    /// 只收 UI, 不动 `_ended` —— 那个标记的语义是"这条片子播完了", 由调用方各自维护。
     /// </summary>
     /// <param name="restoreControls">
     /// true(默认) = 把控制栏还回来。重播/续播之后用户回到播放态, 不恢复的话
@@ -110,9 +107,9 @@ public partial class PlayerWindow : FluentWindow
         _endPageVisible = false;
         EndOverlay.Visibility = Visibility.Collapsed;
         SetEndAutoPanelVisible(false);
-        // ★ 背景图与倒计时小封面都是位图, 收起就放开引用。
-        //   ★ 必须**同时**清掉附加属性: 下次显示时设回同一个 URL, 若附加属性值没变
-        //     依赖属性回调不会触发 ⇒ 图永远不回来(设 Source=null 而 url 没变是这个坑的入口)。
+        // 背景图与倒计时小封面都是位图, 收起就放开引用。
+        // 必须同时清掉附加属性: 下次显示时设回同一个 URL, 若附加属性值没变
+        // 依赖属性回调不会触发 ⇒ 图永远不回来(设 Source=null 而 url 没变是这个坑的入口)。
         if (EndBackdropImage != null)
         {
             Cover.SetImageSource(EndBackdropImage, null);
@@ -121,13 +118,13 @@ public partial class PlayerWindow : FluentWindow
         if (EndAutoCover != null) Cover.SetSource(EndAutoCover, null);
         _endPageRelayoutTimer?.Stop();
 
-        // ★ 把控制栏还回来: ShowEndPage 为了不压住页面内容把它收掉了(HideControls),
-        //   重播/续播之后必须恢复, 否则用户回到播放态却看不到任何控件。
-        //   ★ 只在"确实是从播完页退回"时才恢复: 这个方法也会在普通 seek 路径上被调用
-        //     (MarkSeekIssued), 每次都 ShowControls 会让键盘跳转时控制栏莫名弹出来。
-        //   ★ 换片路径传 false: 那边紧接着进加载遮罩并重新起播, 由 Playing 接管, 抢先亮一下会闪。
+        // 把控制栏还回来: ShowEndPage 为了不压住页面内容把它收掉了(HideControls),
+        // 重播/续播之后必须恢复, 否则回到播放态却看不到任何控件。
+        // 只在"确实是从播完页退回"时才恢复: 这个方法也会在普通 seek 路径上被调用
+        // (MarkSeekIssued), 每次都 ShowControls 会让键盘跳转时控制栏莫名弹出来。
+        // 换片路径传 false: 那边紧接着进加载遮罩并重新起播, 由 Playing 接管, 抢先亮一下会闪。
         if (restoreControls && wasVisible && !_closing) ShowControls();
-        // 从播完页退回后按当前控制栏状态重算底部进度(2026-12-19):
+        // 从播完页退回后按当前控制栏状态重算底部进度:
         // 恢复控制栏时上面已经把它淡出; 不恢复控制栏但仍在隐藏态时则把它接回来。
         RefreshMiniProgressVisibility(animate: false);
     }
@@ -136,8 +133,8 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 一次性刷新整页: 背景图 / UP 信息 / 关注态 / 动作点亮态 / 推荐网格。
-    /// ★ 数据全部来自本窗口已有的字段(`_coverUrl` / `_ownerName` / `_ownerFace` / `_isFollowed`),
-    ///   不额外打接口 —— 这些在 <see cref="UpdateUiFromDetail"/> 里已经取过了。
+    /// 数据全部来自本窗口已有的字段(`_coverUrl` / `_ownerName` / `_ownerFace` / `_isFollowed`),
+    /// 不额外打接口 —— 这些在 <see cref="UpdateUiFromDetail"/> 里已经取过了。
     /// </summary>
     private void RefreshEndPage()
     {
@@ -156,10 +153,9 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// UP 头像 / 名字 / 关注按钮。
-    /// ★ 拿不到 mid 时(番剧 PGC / 数据残缺)整行收起: 一个没有主人的头像 + 点不动的关注
-    ///   比不显示更糟。
-    /// ★ 头像复用 <see cref="LoadUpAvatarAsync"/> 已经解码好的那一份(80 宽), 不重复下载;
-    ///   这里只负责把位图贴到结束页那个 44px 圆框里。
+    /// 拿不到 mid 时(番剧 PGC / 数据残缺)整行收起: 一个没有主人的头像 + 点不动的关注比不显示更糟。
+    /// 头像复用 <see cref="LoadUpAvatarAsync"/> 已经解码好的那一份(80 宽), 不重复下载;
+    /// 这里只负责把位图贴到结束页那个 44px 圆框里。
     /// </summary>
     private void RefreshEndUpInfo()
     {
@@ -184,7 +180,7 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 关注按钮的视觉。与信息栏那颗 <see cref="UpdateFollowButton"/> 同源(同一个 `_isFollowed`),
-    /// 但底色/前景**写死白系** —— 播完页压在深色模糊封面上, 那颗样式的"已关注"态取主题
+    /// 但底色/前景写死白系 —— 播完页压在深色模糊封面上, 那颗样式的"已关注"态取主题
     /// 次要色(浅色主题下是深灰), 在这里等于看不见。
     /// </summary>
     private void UpdateEndFollowButton()
@@ -202,8 +198,8 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 把已解码的 UP 头像贴到结束页的圆框里(空 = 显示兜底人形图标)。
-    /// ★ 位图由 <see cref="LoadUpAvatarAsync"/> 缓存并传入(见 `_upAvatarBitmap`),
-    ///   这里只做"贴/不贴", 不发起下载 —— 否则同一张头像会被解两次。
+    /// 位图由 <see cref="LoadUpAvatarAsync"/> 缓存并传入(见 `_upAvatarBitmap`),
+    /// 这里只做"贴/不贴", 不发起下载 —— 否则同一张头像会被解两次。
     /// </summary>
     private void ApplyEndUpAvatar(BitmapSource? bmp)
     {
@@ -221,10 +217,10 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 把右栏操作栏的"点亮态 / 计数"同步到结束页的动作按钮。
     ///
-    /// ★ 由 <see cref="UpdateActionCounts"/> 末尾调用 —— 那一处是全站唯一的"点赞/投币/收藏
-    ///   状态出口", 从这里再往结束页抄一份, 就不会出现"右栏点亮了、结束页还是灰的"。
-    /// ★ 色相沿用操作栏那套固定值(红/金/蓝): 播完页与右栏是同一组动作, 颜色必须一致。
-    /// ★ 结束页按钮本身不显示计数 —— 参考图只有图标 + 文字, 数字留给右栏。
+    /// 由 <see cref="UpdateActionCounts"/> 末尾调用 —— 那一处是全站唯一的"点赞/投币/收藏
+    /// 状态出口", 从这里再往结束页抄一份, 就不会出现"右栏点亮了、结束页还是灰的"。
+    /// 色相沿用操作栏那套固定值(红/金/蓝): 播完页与右栏是同一组动作, 颜色必须一致。
+    /// 结束页按钮本身不显示计数 —— 只显示图标 + 文字, 数字留给右栏。
     /// </summary>
     private void SyncEndPageActions()
     {
@@ -248,7 +244,7 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 单个动作按钮的着色。与 <see cref="ApplyActionVisual"/> 同一套规则, 但基准色不同:
-    /// 操作栏未点亮是主题次要色(浅底上读得清), 这里未点亮必须是**半透明白**(深底上才读得清)。
+    /// 操作栏未点亮是主题次要色(浅底上读得清), 这里未点亮必须是半透明白(深底上才读得清)。
     /// </summary>
     private void ApplyEndActionVisual(Button? btn, bool on, Color? accent)
     {
@@ -271,11 +267,10 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 按视频区当前宽度重算列数并挂上推荐。
     ///
-    /// ★ 数据源就是右栏那份 <see cref="_relatedAll"/> —— 不重新请求。两个开关(显示相关视频 /
-    ///   自动连播)任意一个开着, 那份列表就一定是已经取过的(见 LoadRelatedAsync 的说明)。
-    /// ★ 关掉「显示相关视频」时整块收起: 用户在设置里明确说过"不想看推荐", 播完页
-    ///   不该绕过这个意愿(虽然为了连播队列我们仍然取过数据)。
-    /// ★ 条数上限 8(4 列 × 2 行), 由 <see cref="EndPagePolicy"/> 决定。
+    /// 数据源就是右栏那份 <see cref="_relatedAll"/> —— 不重新请求。两个开关(显示相关视频 /
+    /// 自动连播)任意一个开着, 那份列表就一定是已经取过的(见 LoadRelatedAsync 的说明)。
+    /// 关掉「显示相关视频」时整块收起, 播完页不绕过这个设置(虽然为了连播队列仍然取过数据)。
+    /// 条数上限 8(4 列 × 2 行), 由 <see cref="EndPagePolicy"/> 决定。
     /// </summary>
     private void RefreshEndRelated()
     {
@@ -288,8 +283,8 @@ public partial class PlayerWindow : FluentWindow
         }
 
         var all = _relatedAll;
-        // ★ 必须按**内容宽度**分档, 不能用视频区宽度: 内容列还扣掉了左右内边距,
-        //   拿视频区宽度算会高估一档 ⇒ 4 列挤进只够 3 列的宽度 ⇒ 卡片被裁/被压扁。
+        // 必须按内容宽度分档, 不能用视频区宽度: 内容列还扣掉了左右内边距,
+        // 拿视频区宽度算会高估一档 ⇒ 4 列挤进只够 3 列的宽度 ⇒ 卡片被裁/被压扁。
         var width = VideoAreaRoot?.ActualWidth ?? 0;
         var contentWidth = EndFullPanel != null && EndFullPanel.ViewportWidth > 0
             ? Math.Min(EndPagePolicy.MaxContentWidth, EndFullPanel.ViewportWidth)
@@ -300,8 +295,8 @@ public partial class PlayerWindow : FluentWindow
 
         // 列数写到 ItemsControl.Tag: 模板里的 UniformGrid 直接绑它(见 XAML 注释 ——
         // 结束页在浮层窗口里, 绑 Window 会失效)。
-        // ★ Tag 是 object 类型, XAML 里写的 "4" 会被解析成**字符串**; 直接比 int 永远不等,
-        //   每次都重新赋值(等于每帧刷新一次面板)。统一转成 string 比较。
+        // Tag 是 object 类型, XAML 里写的 "4" 会被解析成字符串; 直接比 int 永远不等,
+        // 每次都重新赋值(等于每帧刷新一次面板)。统一转成 string 比较。
         var cols = columns.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (!Equals(EndRelatedList.Tag, cols)) EndRelatedList.Tag = cols;
         if (count == 0)
@@ -313,10 +308,10 @@ public partial class PlayerWindow : FluentWindow
         }
 
         SetEndRelatedPanelVisible(true);
-        // ★ 只在"条数或首条"真的变了时换 ItemsSource: 尺寸每变一次就重挂会重建全部卡片
-        //   (容器、模板、封面异步加载全重跑), 拖窗口时肉眼可见地闪。
-        //   ★ 列数/行数变化时条数也会跟着变，所以这里不必单独判列数 ——
-        //     列数写在 Tag 上, UniformGrid 自己会重排。
+        // 只在"条数或首条"真的变了时换 ItemsSource: 尺寸每变一次就重挂会重建全部卡片
+        // (容器、模板、封面异步加载全重跑), 拖窗口时肉眼可见地闪。
+        // 列数/行数变化时条数也会跟着变，所以这里不必单独判列数 ——
+        // 列数写在 Tag 上, UniformGrid 自己会重排。
         var shown = EndRelatedList.ItemsSource as IReadOnlyList<VideoItem>;
         if (shown == null || shown.Count != count || !ReferenceEquals(shown[0], all[0]))
             EndRelatedList.ItemsSource = all.Take(count).ToList();
@@ -325,11 +320,10 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 显示/收起「相关推荐」区块, 并同步头部对齐方式。
     ///
-    /// ★ 为什么头部对齐要跟着推荐区一起切(2026-12-12): 内容列 <c>EndContentColumn</c> 是
-    ///   固定宽度、居中的一条"带子", 头部 <c>WrapPanel</c>(UP 信息 + 动作栏)默认铺满它。
-    ///   有相关推荐时铺满是**对的** —— 头部与下方网格左缘对齐; 但关掉「显示相关视频」后网格
-    ///   整块收起, 页面上只剩头部这一行, 铺满会让它在内容列里贴左, 视觉上明显偏左。
-    ///   所以: 有网格 → 铺满(Stretch); 没网格 → 整行居中(Center)。
+    /// 头部对齐要跟着推荐区一起切: 内容列 <c>EndContentColumn</c> 是固定宽度、居中的一条"带子",
+    /// 头部 <c>WrapPanel</c>(UP 信息 + 动作栏)默认铺满它。有相关推荐时铺满, 头部与下方网格左缘对齐;
+    /// 关掉「显示相关视频」后网格整块收起, 只剩头部一行, 铺满会让它贴左、视觉上明显偏左。
+    /// 所以: 有网格 → 铺满(Stretch); 没网格 → 整行居中(Center)。
     /// </summary>
     private void SetEndRelatedPanelVisible(bool visible)
     {
@@ -344,17 +338,17 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 播完页头部的窄窗自适应: 头部那一行按内容宽度收紧, 放不下时收起点赞/投币/收藏。
     ///
-    /// ★ 连播卡片固定在右上角，内容区固定居中；这里只管头部自身的窄窗自适应。
-    /// ★ 头部外层 WrapPanel 只允许「UP 信息 / 右组」整体换行; 右组内部是单行 StackPanel,
-    ///   因此不可能再出现「头像一行、点赞一行、卡片一行」的三行布局。
-    /// ★ 所有宽度都取实测值, 跟随字号/字体变化; 仅首次布局前使用保守估算。
+    /// 连播卡片固定在右上角，内容区固定居中；这里只管头部自身的窄窗自适应。
+    /// 头部外层 WrapPanel 只允许「UP 信息 / 右组」整体换行; 右组内部是单行 StackPanel,
+    /// 因此不会再出现「头像一行、点赞一行、卡片一行」的三行布局。
+    /// 所有宽度都取实测值, 跟随字号/字体变化; 仅首次布局前使用保守估算。
     /// </summary>
     private void ApplyEndHeaderResponsive(double width)
     {
         if (EndUpNameText == null || EndRightGroup == null || width <= 0) return;
 
-        // ★ 内容宽度必须按"视频区宽 − 左右内边距"算, 并且不超过内容列上限 ——
-        //   用视频区宽度算会高估可用空间, 正是"看起来算得下、实际被挤出去"的来源。
+        // 内容宽度必须按"视频区宽 − 左右内边距"算, 并且不超过内容列上限 ——
+        // 用视频区宽度算会高估可用空间, 正是"看起来算得下、实际被挤出去"的来源。
         var contentWidth = EndPagePolicy.ContentWidthFor(width);
 
         // 左侧最小占用: 头像 + 名字间距 + 关注按钮 + 组右边距 + 名字至少 80 DIP。
@@ -390,7 +384,7 @@ public partial class PlayerWindow : FluentWindow
             rightWithoutInteractions = rightWidth;
         }
 
-        // ★ 互动按钮只在"与 UP 信息同排放得下"时保留; 窄窗里先收它们, 不收 UP 信息。
+        // 互动按钮只在"与 UP 信息同排放得下"时保留; 窄窗里先收它们, 不收 UP 信息。
         var showInteractions = EndPagePolicy.CanShowInteractionActions(
             contentWidth, leftMinWidth, rightWithoutInteractions, interactionWidth);
 
@@ -477,9 +471,9 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 点结束页上的点赞。
-    /// ★ 直接复用 <see cref="OnLikeClick"/>: 它有完整的"长按三连吞点击 / 未登录提示 /
-    ///   取消后锁 hover"逻辑, 抄一份必然漂移。区别只在于成功后由 UpdateActionCounts
-    ///   把状态同步回本页(见 <see cref="SyncEndPageActions"/>)。
+    /// 直接复用 <see cref="OnLikeClick"/>: 它有完整的"长按三连吞点击 / 未登录提示 /
+    /// 取消后锁 hover"逻辑, 抄一份必然漂移。区别只在于成功后由 UpdateActionCounts
+    /// 把状态同步回本页(见 <see cref="SyncEndPageActions"/>)。
     /// </summary>
     private void OnEndLikeClick(object sender, RoutedEventArgs e) => OnLikeClick(sender, e);
 
@@ -491,9 +485,9 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 点结束页上的一张推荐卡: 换到那条视频。
-    /// ★ 走 <see cref="PlayRelated"/> 而不是直接 PlayVideo —— 那里已经有"点自己没意义"
-    ///   的挡板(接口滤过一次, 但同一片快速点两次仍可能撞上)。
-    /// ★ bvid 从按钮的 Tag 拿: 结束页在浮层窗口里, 命令/相对源绑定都不可靠(见 XAML 注释)。
+    /// 走 <see cref="PlayRelated"/> 而不是直接 PlayVideo —— 那里已经有"点自己没意义"
+    /// 的挡板(接口滤过一次, 但同一片快速点两次仍可能撞上)。
+    /// bvid 从按钮的 Tag 拿: 结束页在浮层窗口里, 命令/相对源绑定都不可靠(见 XAML 注释)。
     /// </summary>
     private void OnEndRelatedClick(object sender, RoutedEventArgs e)
     {

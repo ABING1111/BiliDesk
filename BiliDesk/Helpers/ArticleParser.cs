@@ -13,9 +13,9 @@ namespace BiliDesk.Helpers;
 /// <summary>
 /// 专栏解析器: 把 <c>/x/article/view</c> 的 data 解析成可排版的 <see cref="ArticleDocument"/>。
 ///
-/// ★ 与动态详情的分工: 动态详情只需要"文字 + 全部图片", 用
-///   <see cref="ToDynamicArticle"/> 投影即可; 独立阅读页要保留段落顺序、标题/引用/代码/图片
-///   的行内样式, 所以这里解析成 block 列表。
+/// 与动态详情的分工: 动态详情只需要"文字 + 全部图片", 用
+/// <see cref="ToDynamicArticle"/> 投影即可; 独立阅读页要保留段落顺序、标题/引用/代码/图片
+/// 的行内样式, 所以这里解析成 block 列表。
 /// </summary>
 public static class ArticleParser
 {

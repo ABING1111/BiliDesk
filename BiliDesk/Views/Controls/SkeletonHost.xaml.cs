@@ -18,12 +18,12 @@ namespace BiliDesk.Views.Controls;
 /// &lt;controls:SkeletonHost IsActive="{Binding ShowRecommendSkeleton}" Kind="Video" /&gt;
 /// </code>
 ///
-/// ★ 时序(全部由 <see cref="SkeletonPolicy"/> 定, 有单测):
+/// 时序(全部由 <see cref="SkeletonPolicy"/> 定, 有单测):
 ///   IsActive=true  → 等 120ms → 还是 true 才显形(短于 120ms 的加载根本看不到骨架);
 ///   IsActive=false → 120ms 淡出 → Collapsed + 停动效。
 ///
-/// ★ 本控件**不判断**"该不该显示"(那是 VM 的 ShowSkeleton 计算属性: 正在加载且一条内容都没有),
-///   只负责"被要求显示时怎么显示"。这样刷新时旧内容还在的场景不会误遮。
+/// 本控件不判断"该不该显示"(那是 VM 的 ShowSkeleton 计算属性: 正在加载且一条内容都没有),
+/// 只负责"被要求显示时怎么显示"。这样刷新时旧内容还在的场景不会误遮。
 /// </summary>
 public partial class SkeletonHost : UserControl
 {
@@ -39,8 +39,8 @@ public partial class SkeletonHost : UserControl
 
     /// <summary>
     /// 单个占位块的高度(DIP), 只用来算"铺满一屏要几块"。
-    /// ★ 0 = 按 <see cref="Kind"/> 与当前封面高推算(默认路径)。极少数版式差异大的地方
-    ///   (比如播放器右侧窄栏的相关视频)可以显式给一个值, 避免算出过多占位块。
+    /// 0 = 按 <see cref="Kind"/> 与当前封面高推算(默认路径)。极少数版式差异大的地方
+    /// (比如播放器右侧窄栏的相关视频)可以显式给一个值, 避免算出过多占位块。
     /// </summary>
     public static readonly DependencyProperty ItemHeightProperty = DependencyProperty.Register(
         nameof(ItemHeight), typeof(double), typeof(SkeletonHost),
@@ -49,13 +49,11 @@ public partial class SkeletonHost : UserControl
     /// <summary>
     /// 骨架在**流内**时占的高度(DIP)。0 = 不指定, 按内容自适应(叠加浮层用这个)。
     ///
-    /// ★★★ 为什么需要这个属性, 而不能直接在页面里写 <c>Height="260"</c>:
-    ///   本控件的显隐开关是内层 <c>RootLayer</c>(见 SkeletonHost.xaml 的说明), 外层的
-    ///   <c>Height</c> 与显隐**无关** —— 于是骨架明明收起了, 那 260px 仍然实打实占着位置。
-    ///   踩过的具体症状(2026-12-13): 我的页「收藏夹」那一块在标题与卡片之间空出近 300px,
-    ///   收藏夹卡片被顶到窗口最底下。
-    ///   把高度下沉到 RootLayer 之后: 收起时 Collapsed 不参与布局 ⇒ 外层自然量到 0;
-    ///   显形时 RootLayer 撑到 260 ⇒ 外层跟着变成 260。
+    /// 为什么需要这个属性, 而不能直接在页面里写 <c>Height="260"</c>:
+    /// 本控件的显隐开关是内层 <c>RootLayer</c>(见 SkeletonHost.xaml 的说明), 外层的
+    /// <c>Height</c> 与显隐无关 —— 骨架收起了, 那 260px 仍会占着位置。
+    /// 把高度下沉到 RootLayer 之后: 收起时 Collapsed 不参与布局 ⇒ 外层自然量到 0;
+    /// 显形时 RootLayer 撑到 260 ⇒ 外层跟着变成 260。
     /// </summary>
     public static readonly DependencyProperty FillHeightProperty = DependencyProperty.Register(
         nameof(FillHeight), typeof(double), typeof(SkeletonHost),
@@ -92,10 +90,10 @@ public partial class SkeletonHost : UserControl
 
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
-        // ★ 盯 RootLayer 而不是 UserControl 自己的 IsVisibleChanged: 外层 Visibility 可能被页面
-        //   绑在某个类别开关上(搜索页就是这样), 那时"骨架该不该呼吸"要跟着**内层**根元素走。
-        //   两者都要听: UserControl 被页面收起时 RootLayer 的 IsVisible 也会跟着变 false,
-        //   所以只听 RootLayer 就够, 但 SizeChanged 仍要挂在 UserControl 上(它才是被拉伸的那个)。
+        // 盯 RootLayer 而不是 UserControl 自己的 IsVisibleChanged: 外层 Visibility 可能被页面
+        // 绑在某个类别开关上(搜索页就是这样), 那时"骨架该不该呼吸"要跟着内层根元素走。
+        // UserControl 被页面收起时 RootLayer 的 IsVisible 也会跟着变 false, 所以只听 RootLayer 就够;
+        // 但 SizeChanged 仍要挂在 UserControl 上(它才是被拉伸的那个)。
         RootLayer.IsVisibleChanged += OnIsVisibleChanged;
         SizeChanged += OnSizeChanged;
     }
@@ -367,8 +365,8 @@ public partial class SkeletonHost : UserControl
             WallHost.ItemTemplate = (DataTemplate)FindResource(
                 poster ? "PosterItemTemplate" : "VideoItemTemplate");
 
-            // ★ 列数必须与真实卡片墙同一份算法: FixedColumns(用户设置)优先, 否则按宽度算。
-            //   与 CardWall.ColumnsFor 的区别只是这里能传海报的最小宽度。
+            // 列数必须与真实卡片墙同一份算法: FixedColumns(用户设置)优先, 否则按宽度算。
+            // 与 CardWall.ColumnsFor 的区别只是这里能传海报的最小宽度。
             var columns = CardWall.FixedColumns > 0
                 ? CardWall.FixedColumns
                 : CardWall.ColumnsForWidth(AvailableWidth(), 0,
@@ -396,8 +394,8 @@ public partial class SkeletonHost : UserControl
 
     /// <summary>
     /// 正文行: 一条不等宽的灰线。
-    /// ★ 用两列星号 Grid 而不是算具体宽度: 这样它会跟着宿主宽度自动伸缩,
-    ///   不需要在 SizeChanged 里逐条重算宽度(那正是"拖动窗口时骨架抖"的来源)。
+    /// 用两列星号 Grid 而不是算具体宽度: 这样它会跟着宿主宽度自动伸缩,
+    /// 不需要在 SizeChanged 里逐条重算宽度(那正是"拖动窗口时骨架抖"的来源)。
     /// </summary>
     private static Grid BuildLine(int index)
     {
@@ -415,8 +413,8 @@ public partial class SkeletonHost : UserControl
 
     /// <summary>
     /// 占位卡高度估算(只用于算"铺满一屏要几块", 不影响真实排版)。
-    /// ★ 加 95/68 是文字区: 视频卡是"两行标题 + 一行 meta", 海报卡是"标题 + 副标题"。
-    ///   估算偏大只会少建一两块占位卡, 偏小才会多建 —— 所以这里刻意取偏大值。
+    /// 加 95/68 是文字区: 视频卡是"两行标题 + 一行 meta", 海报卡是"标题 + 副标题"。
+    /// 估算偏大只会少建一两块占位卡, 偏小才会多建 —— 所以这里刻意取偏大值。
     /// </summary>
     private double EstimateItemHeight(bool poster)
     {
@@ -435,18 +433,17 @@ public partial class SkeletonHost : UserControl
     /// <summary>
     /// 动态卡占位块的高度估算(只用于算"铺满一屏要几张", 不影响真实排版)。
     ///
-    /// ★★★ 这里**绝不能**再退回 <see cref="EstimateRowHeight"/> 那个 76/84: 动态卡是
-    ///   "外壳 + 头像行 + 整宽 16:9 封面 + 操作栏"的高卡, 实测 300~500+, 而扁行只有 84。
-    ///   用 84 会算出"一屏十几张", 铺出来的灰卡数量是真实卡的五六倍 ——
-    ///   骨架消失的瞬间高度骤变, 用户看到的就是"骨架与内容位置不符, 很割裂"。
+    /// 绝不能退回 <see cref="EstimateRowHeight"/> 那个 76/84: 动态卡是
+    /// "外壳 + 头像行 + 整宽 16:9 封面 + 操作栏"的高卡, 实测 300~500+, 而扁行只有 84。
+    /// 用 84 会算出"一屏十几张", 灰卡数量是真实卡的五六倍, 骨架消失时高度骤变。
     ///
-    /// ★ 逐项对应 SkeletonDynamicCard.xaml 的度量(改那边要同步这里):
-    ///   上 padding 16 + 头像 40 + 封面之上间距 12 + 封面高 + 操作栏之上间距 14
-    ///   + 操作栏 20 + 下 padding 16 + 卡片下外边距 12。
-    /// ★ 宽度同样要减掉 DynamicHost 自己的外边距(4 + 20)才等于卡片可用宽度;
-    ///   MaxWidth=720 是封顶, 窗口很宽时卡片不再变宽(封面高度也就不再涨)。
-    /// ★ 封面一律按"有 16:9 封面"估: 纯文字动态落地后会比骨架矮, 属于刻意偏大 ——
-    ///   估算偏大只会少建一两张, 偏小才会多建并溢出视口(与 EstimateItemHeight 同一取向)。
+    /// 逐项对应 SkeletonDynamicCard.xaml 的度量(改那边要同步这里):
+    /// 上 padding 16 + 头像 40 + 封面之上间距 12 + 封面高 + 操作栏之上间距 14
+    /// + 操作栏 20 + 下 padding 16 + 卡片下外边距 12。
+    /// 宽度同样要减掉 DynamicHost 自己的外边距(4 + 20)才等于卡片可用宽度;
+    /// MaxWidth=720 是封顶, 窗口很宽时卡片不再变宽(封面高度也就不再涨)。
+    /// 封面一律按"有 16:9 封面"估: 纯文字动态落地后会比骨架矮, 属于刻意偏大 ——
+    /// 估算偏大只会少建一两张, 偏小才会多建并溢出视口(与 EstimateItemHeight 同一取向)。
     /// </summary>
     private double EstimateDynamicCardHeight()
     {

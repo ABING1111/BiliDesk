@@ -34,9 +34,8 @@ public sealed class UpdateInfo
     public DateTimeOffset? PublishedAt { get; init; }
 
     /// <summary>
-    /// 该 Release 挂着的下载文件(安装器 / 便携包), 取自 GitHub API 的 assets。
-    /// ★ 2026-12-16: 应用内下载安装包要用它 —— 以前只拿版本号与网页地址,
-    ///   用户得跳到浏览器自己挑文件; 现在由 <see cref="UpdateDownloader.PickAsset"/> 挑该装的那个。
+    /// 该 Release 挂着的下载文件(安装器 / 便携包), 取自 GitHub API 的 assets, 供应用内下载安装包使用;
+    /// 由 <see cref="UpdateDownloader.PickAsset"/> 挑该装的那个。
     /// Atom 备用源没有 assets 字段(见 <see cref="BuildConventionalAssets"/>), 那里按发版约定拼出候选地址。
     /// </summary>
     public IReadOnlyList<UpdateAsset> Assets { get; init; } = Array.Empty<UpdateAsset>();
@@ -81,8 +80,7 @@ public enum UpdateCheckFailureKind
 }
 
 /// <summary>
-/// 检查更新失败。带"给用户看的短句"与失败分类 —— 关闭本程序前的旧实现把所有失败都压成
-/// 一个静默 catch, 用户完全看不出是 VPN 不通、超时还是 GitHub 限流。
+/// 检查更新失败。带"给用户看的短句"与失败分类, 让用户看得出是 VPN 不通、超时还是 GitHub 限流。
 /// </summary>
 public sealed class UpdateCheckException : Exception
 {
@@ -110,21 +108,20 @@ public sealed class UpdateCheckException : Exception
 ///
 /// 职责边界: 比版本号 → 有新版就弹窗 → 用户选"应用内下载"或"跳浏览器"。
 ///
-/// ★ 2026-12-16 起应用内可下载安装包(用户要求): 本类只负责"检查 + 把 assets 读回来",
-///   真正的下载/进度/取消在 <see cref="UpdateDownloader"/> 里(带实时速度与随时终止)。
-///   **仍然不做静默自更新**: 下载完由用户点"立即安装"运行官方安装器, 进程替换交给 Inno,
-///   客户端不自己覆盖 exe(权限/UAC/文件占用都会变成用户的坑)。
-///   便携版 zip 也会被识别, 但默认推荐安装器 —— 见 <see cref="UpdateDownloader.PickAsset"/>。
+/// 本类只负责"检查 + 把 assets 读回来", 真正的下载/进度/取消在 <see cref="UpdateDownloader"/> 里
+/// (带实时速度与随时终止)。不做静默自更新: 下载完由用户点"立即安装"运行官方安装器, 进程替换交给 Inno,
+/// 客户端不自己覆盖 exe(权限/UAC/文件占用都会变成坑)。便携版 zip 也会被识别, 但默认推荐安装器 ——
+/// 见 <see cref="UpdateDownloader.PickAsset"/>。
 ///
-/// 网络上的独立性: 这不是 B 站接口, **不走 ApiClient**(那里带 WBI/appkey 签名语义和风控
-/// 相关的默认值, 混进来只会互相牵连), 单独一个 HttpClient, 失败只影响"检查更新"这一件事。
+/// 网络上的独立性: 这不是 B 站接口, 不走 ApiClient(那里带 WBI/appkey 签名语义和风控相关的默认值,
+/// 混进来只会互相牵连), 单独一个 HttpClient, 失败只影响"检查更新"这一件事。
 ///
-/// ★ 2026-11-21 起失败不再全静默:
+/// 失败不再静默:
 ///   · 失败按 <see cref="UpdateCheckFailureKind"/> 分类, 自动检查失败时弹提示窗
 ///     (见 AutoCheckAsync / NotifyFailureAsync), 但 24 小时内最多一次、完全断网不弹;
 ///   · api.github.com 不通时再用 Releases Atom 备用源试一次 —— Atom 不占匿名 API 限额,
 ///     对"共享 VPN 出口 IP 被限流"这种最常见的失败尤其有效。
-/// ★ 2026-11-28: 支持更新镜像源(设置 → 关于 → 更新镜像源), 默认仍直连 GitHub。
+/// 支持更新镜像源(设置 → 关于 → 更新镜像源), 默认仍直连 GitHub。
 /// </summary>
 public static class UpdateChecker
 {
@@ -145,9 +142,7 @@ public static class UpdateChecker
     public const string IssuesPageUrl =
         $"https://github.com/{RepoOwner}/{RepoName}/issues";
 
-    // ★ 这里曾经有一个"微云高速下载"镜像按钮(WeiYunShareUrl / WeiYunSharePwd 两个常量)。
-    //   2026-10-01 用户要求**下载全部走 GitHub**, 两个常量与那个按钮一起删掉了。
-    //   现在只做 GitHub 代理转发, 不维护云端副本; 默认直连。
+    // 下载全部走 GitHub, 只做 GitHub 代理转发, 不维护云端副本; 默认直连。
 
     private static readonly HttpClient Http = new()
     {
@@ -484,8 +479,8 @@ public static class UpdateChecker
     /// 启动后的自动检查: 设置里开着才查; 用户对**这个版本**点过「跳过此版本」就不再打扰
     /// (跳过只对当次发版有效, 下一个新版本照常弹)。
     ///
-    /// ★ 失败不再静默(2026-11-21): VPN/代理、GitHub 被干扰、DNS 异常、共享出口 IP 被限流
-    ///   时用户需要知道"自动检查没完成", 否则会以为功能坏了。提示本身有节流, 见 NotifyFailureAsync。
+    /// 失败不再静默: VPN/代理、GitHub 被干扰、DNS 异常、共享出口 IP 被限流时
+    /// 用户需要知道"自动检查没完成", 否则会以为功能坏了。提示本身有节流, 见 NotifyFailureAsync。
     /// </summary>
     public static async Task AutoCheckAsync()
     {

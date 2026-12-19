@@ -19,32 +19,29 @@ public enum AudioOutageAction
 }
 
 /// <summary>
-/// 「本片确实有过音频, 之后整条音频输出(aout)突然消失」的**与 MediaStats 无关**的兜底判定
-/// (2026-12-05, issue #150)。
+/// 「本片确实有过音频, 之后整条音频输出(aout)突然消失」的、不依赖 MediaStats 的兜底判定(issue #150)。
 ///
-/// ★ 为什么保留这一层: 2026-12-19 libmpv 迁移后旧的 MediaStats 音频健康层（AudioHealthPolicy）
-///   已删除 —— B 站点播的 DASH 双流 / input-slave 音频计数本就不可靠，且 libmpv 不暴露等价的
-///   累计计数。本策略只靠 音轨数 / 当前 aid / 音量 / 播放态 判"曾有过音频、后来掉线"，
-///   不依赖任何统计，因此是当前唯一的音频掉线自愈层。
+/// 为什么保留这一层: B 站点播的 DASH 双流 / input-slave 音频计数本就不可靠, 且 libmpv 不暴露等价的
+/// 累计计数。本策略只靠 音轨数 / 当前 aid / 音量 / 播放态 判"曾有过音频、后来掉线",
+/// 不依赖任何统计, 因此是当前唯一的音频掉线自愈层。
 ///
-/// ★ 本类改用三个**不依赖 MediaStats、且经本仓库验证可靠**的原生读数:
+/// 三个不依赖 MediaStats 的原生读数:
 ///   · <c>MediaPlayer.AudioTrackCount</c>  —— 已选的音轨数; 掉到 0 = 音频 ES 没了。
 ///   · <c>MediaPlayer.AudioTrack</c>       —— 当前选中音轨; 掉回 <c>-1</c> = 音轨被丢回"没选"。
-///     2026-12-05 现场实测: 此时 `Volume` 仍能读到值、`AudioTrackCount` 仍为 2, 且当时的
-///     `HealAudioIfDead` 用硬编码 <c>SetAudioTrack(0)</c> 反复返回 **False**(0 是视频 ES 的 ID,
-///     音频 ES 实为 1, 2026-12-16 已改用真实音轨 ID); 持续 3 秒仍选不回来时只有重建 input 可靠。
-///   · <c>MediaPlayer.Volume</c>           —— **没有 aout 时纯原生 getter 返回 -1**
+///     此时 `Volume` 仍能读到值、`AudioTrackCount` 仍为 2; 用硬编码 <c>SetAudioTrack(0)</c> 重选会失败
+///     (0 是视频 ES 的 ID, 音频 ES 实为 1, 须用真实音轨 ID); 持续 3 秒仍选不回来时只有重建 input 可靠。
+///   · <c>MediaPlayer.Volume</c>           —— 没有 aout 时纯原生 getter 返回 -1
 ///     (见 PlayerWindow.Controls.cs 里 _volumeCache 的长注释)。这是"音频输出还在不在"的指纹。
-///   ★ 特意**不用** <c>MediaPlayer.Mute</c>: 本机 LibVLCSharp 3.8 上它读数不可靠
-///     (全新进程里第一个播放器读回就是 True, 置 false 也改不动, 见 PlayerWindow.Lifetime.cs), 不能当判据。
+///   特意不用 <c>MediaPlayer.Mute</c>: 本机 LibVLCSharp 3.8 上它读数不可靠
+///   (全新进程里第一个播放器读回就是 True, 置 false 也改不动, 见 PlayerWindow.Lifetime.cs), 不能当判据。
 ///
-/// ★ 误伤防护(宁可漏救, 也不要在正常播放里反复打断画面):
-///   · **先要求本片"确实出现过 aout"**(<c>Volume &gt;= 0</c> 至少被采样到一次, 或起播 Playing 时
+/// 误伤防护(宁可漏救, 也不要在正常播放里反复打断画面):
+///   · 先要求本片"确实出现过 aout"(<c>Volume &gt;= 0</c> 至少被采样到一次, 或起播 Playing 时
 ///     由 <see cref="NoteAoutReady"/> 明确告知) —— 纯视频/未起播的 aout 未就绪阶段一律不判;
 ///     "曾经有过、后来没了"才是"掉线", 纯静音视频因此天然免疫。
-///   · 掉线要**持续</c> <see cref="OutageAfterMs"/> 才动作(起播瞬间 Volume 短暂为 -1 是正常的)。
+///   · 掉线要持续 <see cref="OutageAfterMs"/> 才动作(起播瞬间 Volume 短暂为 -1 是正常的)。
 ///   · 每次动作后进入 <see cref="SettleAfterActionMs"/> 沉降期, 新 aout 建立期间不判。
-///   · 连续健康 <see cref="HealthyResetMs"/> 后复位预算, 让后续**新的**独立故障还能再救。
+///   · 连续健康 <see cref="HealthyResetMs"/> 后复位预算, 让后续新的独立故障还能再救。
 ///
 /// 纯逻辑: 不碰 WPF / 不碰 LibVLC, 单测直接喂 (nowMs, eligible, trackCount, nativeVolume) 断言。
 /// </summary>
@@ -152,10 +149,9 @@ public sealed class AudioOutagePolicy
         // 掉线判据(各自用"曾出现过"做闸, 避免起播阶段 aout/音轨尚未就绪被误判):
         //   · 曾有 aout、现在 Volume<0                      → aout 没了;
         //   · 曾有音频证据、现在 AudioTrackCount==0         → 音频 ES 没了;
-        //   · 现在 AudioTrackCount>1(含 Disable)且 AudioTrack<-1 → ★ issue #150 现场指纹。
-        //     ★ 2026-12-16: 第三种不再要求 _sawTrack —— 如果音轨在第一次每秒采样之前就掉了,
-        //       _sawTrack 永远为 false, 原来会永久漏报。AudioTrackCount 含 Disable 项, >1
-        //       本身就能证明存在真实音频 ES(纯视频 count==0 天然免疫)。
+        //   · 现在 AudioTrackCount>1(含 Disable)且 AudioTrack<-1 → issue #150 现场指纹。
+        //     第三种不要求 _sawTrack —— 如果音轨在第一次每秒采样之前就掉了, _sawTrack 永远为 false,
+        //     会永久漏报。AudioTrackCount 含 Disable 项, >1 本身就能证明存在真实音频 ES(纯视频 count==0 天然免疫)。
         var trackDeselected = trackCount > 1 && audioTrack == -1;
 
         // 从没见过任何音频链证据、也不在"有真实音轨却未选中"的指纹里: 纯视频 / 还没起播 —— 不判。
@@ -192,9 +188,9 @@ public sealed class AudioOutagePolicy
         if (nowMs - _outageSince < OutageAfterMs) return AudioOutageAction.None;
 
         // 到阈值: 按预算决定动作。
-        // ★ trackDeselected: 音轨被丢回 -1 已持续 3 秒 —— 心跳里的 HealAudioIfDead 已用真实
-        //   音轨 ID 尝试过重选仍没回来, 再"廉价重选"没有意义 —— 直接重建 input(唯一被实测能恢复的手段)。
-        // ★ 其余(trackCount==0 / aout 没了): 先试一次廉价重选, 不灵再升级重建。
+        // trackDeselected: 音轨被丢回 -1 已持续 3 秒 —— 心跳里的 HealAudioIfDead 已用真实
+        // 音轨 ID 尝试过重选仍没回来, 再"廉价重选"没有意义 —— 直接重建 input(唯一能恢复的手段)。
+        // 其余(trackCount==0 / aout 没了): 先试一次廉价重选, 不灵再升级重建。
         var maySoftReset = trackCount > 0 && !trackDeselected;
         if (maySoftReset && !_softResetThisEpisode && _softResets < MaxSoftResets)
         {

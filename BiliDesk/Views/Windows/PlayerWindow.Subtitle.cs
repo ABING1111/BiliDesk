@@ -15,14 +15,14 @@ namespace BiliDesk.Views;
 
 public partial class PlayerWindow : FluentWindow
 {
-    // ------------------------------------------------------------ 字幕全链路(2026-11-15)
+    // ------------------------------------------------------------ 字幕全链路
     //
     // 数据: /x/player/wbi/v2 拿轨道列表 → 下载字幕 JSON → 内存时间轴。
-    // 渲染: WPF 浮层(SubitleLayer), 时间用**弹幕时钟**(已按倍速外推、暂停冻结)。
+    // 渲染: WPF 浮层(SubitleLayer), 时间用媒体时间(见 RefreshSubtitleNow)。
     // 记忆: SubtitleEnabled(开关) / SubtitleLan(语言) / SubtitleFontPercent(字号)。
     //
-    // ★ 为什么不用 LibVLC 原生字幕: 要把 JSON 转成临时 SRT 文件再挂给 Media,
-    //   文件生命周期/样式控制都是额外负担; WPF 层还能任意调字号与延迟。
+    // 为什么不用 LibVLC 原生字幕: 要把 JSON 转成临时 SRT 文件再挂给 Media,
+    // 文件生命周期/样式控制都是额外负担; WPF 层还能任意调字号与延迟。
 
     /// <summary>本次播放可选的字幕轨(CC + AI, 已按接口顺序去重)。属于"这一片"。</summary>
     private readonly List<SubtitleTrack> _subtitleTracks = new();
@@ -61,7 +61,7 @@ public partial class PlayerWindow : FluentWindow
     private bool _subtitleExporting;
 
     /// <summary>
-    /// 字幕刷新心跳(100ms)。★ 为什么不用 TimeChanged 逐条驱动: 那个事件在 seek 等待期
+    /// 字幕刷新心跳(100ms)。为什么不用 TimeChanged 逐条驱动: 那个事件在 seek 等待期
     /// 可能不来(看门狗路径), 而字幕必须"哪怕时间没变也要能藏/显" —— 独立心跳最省心。
     /// 定时器由反射式 StopAllTimers 自动停(见 Lifetime.cs 的说明), 不用手动清理。
     /// </summary>
@@ -86,11 +86,11 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
-    /// 拉取播放器信息(**字幕轨 + 章节**; 换片后由 LoadVideoAsync 并行调起, **不 await** —— 绝不阻塞起播)。
-    /// ★ 章节与字幕在同一个 player/wbi/v2 响应里(2026-11-21), 所以这里一次请求拿两份数据;
-    ///   章节不依赖字幕开关 —— 用户关着字幕, 章节照样要能用。
-    /// ★ gen 用调用方的加载代次而不是自己的: 两者都必须跟着"这次换片"走,
-    ///   用户连点两个视频时, 慢的那个响应不能盖到新视频上。
+    /// 拉取播放器信息(字幕轨 + 章节; 换片后由 LoadVideoAsync 并行调起, 不 await —— 绝不阻塞起播)。
+    /// 章节与字幕在同一个 player/wbi/v2 响应里, 所以这里一次请求拿两份数据;
+    /// 章节不依赖字幕开关 —— 关着字幕时章节照样要能用。
+    /// gen 用调用方的加载代次而不是自己的: 两者都必须跟着"这次换片"走,
+    /// 用户连点两个视频时, 慢的那个响应不能盖到新视频上。
     /// </summary>
     private async Task LoadPlayerInfoAsync(int gen)
     {
@@ -114,11 +114,10 @@ public partial class PlayerWindow : FluentWindow
             _subtitleLoadingTracks = false;
             _subtitleNeedsLogin = needLogin;
             _subtitleTracks.AddRange(tracks);
-            // ★ 章节先落地(在"有没有字幕轨"的判断之前): 它们是两件独立的事,
-            //   没字幕的视频照样可能有章节(课程/纪录片都是这种)。
-            // ★★ 本地文件**不**应用在线章节: 用户可能在这个请求还在途时切到本地文件,
-            //   而本地加载不改 _loadGen ⇒ 上面那道 gen 闸拦不住它 ⇒ 在线的章节会盖到
-            //   本地文件上(本地文件自己的章节是读文件拿的, 两者会打架)。
+            // 章节先落地(在"有没有字幕轨"的判断之前): 它们是两件独立的事,
+            // 没字幕的视频照样可能有章节(课程/纪录片都是这种)。
+            // 本地文件不应用在线章节: 切到本地文件时加载不改 _loadGen, 上面那道 gen 闸拦不住,
+            // 在线章节会盖到本地文件上(本地文件自己的章节是读文件拿的, 两者会打架)。
             if (!_isLocalPlayback) ApplyChapters(chapters);
 
             if (_subtitleTracks.Count == 0)
@@ -151,8 +150,8 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 选择一条轨道并下载时间轴。
-    /// ★ 成功后把 SubtitleEnabled/SubtitleLan 一起落盘: 用户"点开字幕"这个动作本身就是
-    ///   偏好表达 —— 下一个有字幕的视频应该自动起显(这正是"开启后记忆"的语义)。
+    /// 成功后把 SubtitleEnabled/SubtitleLan 一起落盘: 点开字幕这个动作本身就是
+    /// 偏好表达 —— 下一个有字幕的视频应该自动起显(这正是"开启后记忆"的语义)。
     /// </summary>
     private async Task SelectSubtitleTrackAsync(SubtitleTrack track, int gen)
     {
@@ -182,10 +181,9 @@ public partial class PlayerWindow : FluentWindow
             _subtitleLan = track.Lan;
             _subtitleOn = true;
             _subtitleLastText = "\0";   // 强制下一跳写一次文本(隐藏态刚被展示)
-            // 诊断(2026-11-21): "字幕一直停在第一句"这类问题光看界面判断不了是
-            //   "时间不走"还是"时间轴本身只有一句/首句超长"。这里写一行摘要(每片一次,
-            //   不刷屏): 轨、条数、首末条时间、以及本片时长 —— 首条 to 接近时长就是脏数据,
-            //   首末条分布正常那就是取时间的那一侧有问题。
+            // 诊断: 光看界面判断不了是"时间不走"还是"时间轴本身只有一句/首句超长"。
+            // 这里写一行摘要(每片一次, 不刷屏): 轨、条数、首末条时间、本片时长 ——
+            // 首条 to 接近时长就是脏数据, 分布正常则是取时间的一侧有问题。
             WritePlayerDebug(
                 $"[Subtitle] track={track.Lan} cues={cues.Count} " +
                 $"first={cues[0].FromMs}~{cues[0].ToMs}ms " +
@@ -307,8 +305,8 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>弹层选中项变化: 空 Tag = 关闭; 其余按 lan 找轨道加载。
-    /// ★ 加载失败后再点同一条轨道会**重试**(选同轨且未显示时不再被短路) ——
-    ///   否则用户遇到一次网络抖动就永远点不动了。</summary>
+    /// 加载失败后再点同一条轨道会重试(选同轨且未显示时不再被短路) ——
+    /// 否则遇到一次网络抖动就永远点不动了。</summary>
     private void OnSubtitleSelected(object sender, SelectionChangedEventArgs e)
     {
         if (_fillingSubtitleMenu || SubtitlePopup == null) return;
@@ -349,7 +347,7 @@ public partial class PlayerWindow : FluentWindow
         var usable = !_isLive && !_subtitleLoadingTracks && (!_isLocalPlayback || _subtitleTracks.Count > 0);
         BtnSubtitle.IsEnabled = usable;
         BtnSubtitle.Opacity = usable ? 1.0 : 0.4;
-        // ★ 2026-12-13: 与弹幕按钮同款 —— 颜色从 PlayerChrome* 取, 深浅两套配色各自可读。
+        // 与弹幕按钮同款 —— 颜色从 PlayerChrome* 取, 深浅两套配色各自可读。
         var brush = _subtitleOn
             ? PlayerChromeBrush("PlayerChromeTextPrimaryBrush", System.Windows.Media.Brushes.White)
             : PlayerChromeBrush("PlayerChromeIconOffBrush", System.Windows.Media.Brushes.Gray);
@@ -377,13 +375,13 @@ public partial class PlayerWindow : FluentWindow
         !_subtitleLoadingTracks && !_subtitleLoadingCues && !_subtitleExporting && _subtitleCues.Count > 0;
 
     /// <summary>
-    /// 导出入口。★ 用 PreviewMouseLeftButtonDown 而不是 Button.Click / PreviewMouseLeftButtonUp:
-    ///   SubtitlePopup 是 StaysOpen="False", 弹层自身握着鼠标捕获(PopupRoot)。
-    ///   · Up 在弹层捕获下根本送不进可视树(实测 PreviewDown=1 / PreviewUp=0);
-    ///   · 而 ButtonBase 在按下时会 CaptureMouse() 抢走捕获, 和弹层互相卡死 ——
-    ///     Click 永远不触发, 捕获却一直挂在按钮上 ⇒ 整个应用鼠标都失灵("点了没反应")。
-    ///   所以这里把「导出字幕…」做成 Border(不捕获鼠标) + PreviewDown 直接触发, 并吞掉这一下
-    ///   以免再走 ButtonBase 那条抢捕获的路径。参见 XAML 里 PlayerGhostBorder 的说明。
+    /// 导出入口。用 PreviewMouseLeftButtonDown 而不是 Button.Click / PreviewMouseLeftButtonUp:
+    /// SubtitlePopup 是 StaysOpen="False", 弹层自身握着鼠标捕获(PopupRoot)。
+    /// · Up 在弹层捕获下根本送不进可视树(实测 PreviewDown=1 / PreviewUp=0);
+    /// · ButtonBase 在按下时会 CaptureMouse() 抢走捕获, 和弹层互相卡死 ——
+    ///   Click 永远不触发, 捕获却一直挂在按钮上 ⇒ 整个应用鼠标都失灵。
+    /// 所以「导出字幕…」做成 Border(不捕获鼠标) + PreviewDown 直接触发, 并吞掉这一下
+    /// 以免再走 ButtonBase 那条抢捕获的路径。参见 XAML 里 PlayerGhostBorder 的说明。
     /// </summary>
     private void OnExportSubtitlePreviewMouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
@@ -399,8 +397,8 @@ public partial class PlayerWindow : FluentWindow
         UpdateSubtitleButton();
         try
         {
-            // ★ 保存框是模态的, 但仍会泵消息(比如自动连播)。打开前一起快照字幕和文件名,
-            //   避免换片后用旧标题保存新字幕。导出使用轨道原本的时间轴, 播放器的延迟只作用于显示。
+            // 保存框是模态的, 但仍会泵消息(比如自动连播)。打开前一起快照字幕和文件名,
+            // 避免换片后用旧标题保存新字幕。导出使用轨道原本的时间轴, 播放器的延迟只作用于显示。
             var cues = _subtitleCues.ToArray();
             var title = string.IsNullOrWhiteSpace(_videoTitle) ? _currentBvid : _videoTitle;
             var page = _pages.Count > 1 ? _pages.Find(p => p.Cid == _currentCid) : null;
@@ -525,7 +523,7 @@ public partial class PlayerWindow : FluentWindow
         SubtitleText.LineHeight = SubtitleText.FontSize * 1.35;
         // 最大宽限在 78%: 字幕超出画面边缘必然难读, 换行比溢出好
         SubtitleText.MaxWidth = Math.Max(240, VideoAreaRoot.ActualWidth * 0.78);
-        // 界面字体(2026-11-14 新增): 字幕层在独立浮层可视树里, 不跟窗口继承走(同弹幕层)
+        // 界面字体: 字幕层在独立浮层可视树里, 不跟窗口继承走(同弹幕层)
         SubtitleText.FontFamily = UiFont.Current;
     }
 
@@ -570,19 +568,14 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 按当前媒体时间刷新字幕文本。
     ///
-    /// ★★★ 2026-11-21 修「带字幕的视频字幕一直停在第一句」:
-    ///   原来这里的时间取的是**弹幕时钟** DanmakuClock(), 而那个时钟当时唯一的校准点是
-    ///   <see cref="DispatchDanmaku"/> —— 它第一句就是 `if (!_danmakuOn ...) return;`。
-    ///   于是**关掉弹幕**之后:
-    ///     · CalibrateDanmakuClock 再也跑不到 ⇒ `_dmClockRunning` 恒为 false、
-    ///       `_dmClockMedia` 恒为 0;
-    ///     · DanmakuClock() 只会返回 0 ⇒ 字幕每一跳都按 0ms 去查表 ⇒ 永远显示第一句。
-    ///   弹幕开关是观看偏好, 与字幕是两件事, 不该有这种耦合。
-    ///   （本次已把校准一并挪到 <see cref="OnTimeChanged"/>, 见 PlayerWindow.Playback.cs。）
+    /// 不能读弹幕时钟 DanmakuClock(): 它的校准点 <see cref="DispatchDanmaku"/> 在关闭弹幕时
+    /// 直接 return, 会导致 `_dmClockRunning` 恒为 false、DanmakuClock() 永远返回 0,
+    /// 字幕每一跳都按 0ms 查表而一直停在第一句。弹幕开关与字幕是两件事, 不该有这种耦合。
+    /// (校准已挪到 <see cref="OnTimeChanged"/>, 见 PlayerWindow.Playback.cs。)
     ///
-    /// ★ 现在改读**媒体时间**(10Hz 心跳, 不是逐帧路径, 一次原生读取可忽略), 且与章节的
-    ///   "当前播放位置"共用 <see cref="CurrentPlaybackMs"/>: 暂停时它不动、倍速时它按媒体
-    ///   时间走、seek 后它就是落点 —— 不再经过"墙钟外推 + 校准"那层间接。
+    /// 这里读媒体时间(10Hz 心跳, 不是逐帧路径, 一次原生读取可忽略), 且与章节的
+    /// "当前播放位置"共用 <see cref="CurrentPlaybackMs"/>: 暂停时它不动、倍速时它按媒体
+    /// 时间走、seek 后它就是落点 —— 不再经过"墙钟外推 + 校准"那层间接。
     /// </summary>
     private void RefreshSubtitleNow()
     {

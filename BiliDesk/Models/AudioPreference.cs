@@ -5,12 +5,12 @@ namespace BiliDesk.Models;
 /// <summary>
 /// 「音质」可选项 —— 播放器控制栏那枚音质按钮 + 设置页共用。
 ///
-/// ★ 与 <see cref="QualityPreference"/> 的分工:
-///   · QualityPreference 管的是**画质**(视频流的 qn);
-///   · 本类管的是**音轨**(DASH 里 dash.audio / dash.dolby.audio / dash.flac.audio)。
+/// 与 <see cref="QualityPreference"/> 的分工:
+///   · QualityPreference 管的是画质(视频流的 qn);
+///   · 本类管的是音轨(DASH 里 dash.audio / dash.dolby.audio / dash.flac.audio)。
 ///   两者互不影响: 换音质不换视频流, 换画质不动音轨档位的选择。
 ///
-/// ★ 枚举值刻意与 B 站的音轨 id 对齐(30251/30250/30280/30232/30216):
+/// 枚举值刻意与 B 站的音轨 id 对齐(30251/30250/30280/30232/30216):
 ///   这样落盘的配置本身就是接口里的真实 id, 排查问题时不用再查一遍映射表。
 ///   Auto = 0 是哨兵值, 真实音轨 id 不可能是 0。
 /// </summary>
@@ -90,7 +90,7 @@ public static class AudioPreference
     };
 
     /// <summary>
-    /// 音质"高度"排序值, 只用于「用户指定档位不可用时取最接近的」这套降级规则。
+    /// 音质"高度"排序值, 只用于「所选档位不可用时取最接近的」这套降级规则。
     /// 数字越大音质越高。
     /// </summary>
     public static int LevelOf(int audioId) => audioId switch

@@ -4,14 +4,14 @@ using System.Collections.Generic;
 namespace BiliDesk.Services.Playback;
 
 /// <summary>
-/// <see cref="MpvPlayerEngine"/> 的构造参数（全部是显式输入，方便探针/单测按需覆盖）。
+/// <see cref="MpvPlayerEngine"/> 的构造参数（全部是显式输入，方便测试/基准按需覆盖）。
 /// 默认值 = 真实应用在 Windows 桌面上的常规形态：真实窗口 + 硬件解码 + 缓存 + 无日志。
 /// </summary>
 public sealed class MpvEngineConfig
 {
     /// <summary>
     /// 视频输出宿主窗口句柄（传给 mpv 的 <c>wid</c>）。
-    /// <see cref="IntPtr.Zero"/> = 无窗口（探针的无窗基准，此时默认 vo=null）。
+    /// <see cref="IntPtr.Zero"/> = 无窗口（无窗基准场景，此时默认 vo=null）。
     /// </summary>
     public IntPtr WindowHandle { get; init; }
 

@@ -5,14 +5,11 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 骨架屏策略(2026-12-13)的纯逻辑测试。
+/// 骨架屏策略的纯逻辑测试。
 ///
-/// 背景: 骨架屏有三件事是**可以调错的策略**, 而它们写进 code-behind 就只能靠真机探针回归 ——
-/// 「多快算快」「铺几块」「要不要播动效」各自都有一个很容易搞反的边界:
-///   · 显形延迟调成 0 会让每次切 tab 都闪一下灰块;
-///   · 占位块下限漏掉会在首帧(ActualHeight=0)铺出 0 块, 比转圈更糟;
-///   · 动效档位把"跟随系统"当成"永远开"会无视用户的减少动效设置。
-/// 所以这三组判据抽在 <see cref="SkeletonPolicy"/> 里, 由这里钉住。
+/// 骨架屏有三组容易调反的策略抽在 <see cref="SkeletonPolicy"/> 里, 由这里钉住:
+/// 显形延迟调成 0 会让每次切 tab 都闪一下灰块; 占位块下限漏掉会在首帧(ActualHeight=0)铺出 0 块;
+/// 动效档位把"跟随系统"当成"永远开"会无视用户的减少动效设置。
 /// </summary>
 public class SkeletonPolicyTests
 {
@@ -39,7 +36,7 @@ public class SkeletonPolicyTests
     [Fact]
     public void 未知档位按跟随系统处理而不是永远关()
     {
-        // ★ 配置文件被手改坏(写成 99)时, 宁可多播一个动效, 也不要让整个骨架屏变成一块死灰。
+        // 配置文件被手改坏(写成 99)时, 宁可多播一个动效, 也不要让整个骨架屏变成一块死灰。
         var unknown = (SkeletonMotionMode)99;
         Assert.Equal(SkeletonPolicy.ShouldAnimate(SkeletonMotionMode.FollowSystem, true),
                      SkeletonPolicy.ShouldAnimate(unknown, true));
@@ -60,8 +57,8 @@ public class SkeletonPolicyTests
     [Fact]
     public void 负数条数也按空处理()
     {
-        // ★ 判据是 <= 0 而不是 == 0: 集合长度理论上不会为负, 但"已加载条数"这种计数器
-        //   在并发/回滚路径上是有可能被减过头的; 那时显示骨架远好过显示一片白。
+        // 判据是 <= 0 而不是 == 0: 集合长度理论上不会为负, 但"已加载条数"这种计数器
+        // 在并发/回滚路径上是有可能被减过头的; 那时显示骨架远好过显示一片白。
         Assert.True(SkeletonPolicy.ShouldShow(true, -1));
     }
 
@@ -71,7 +68,7 @@ public class SkeletonPolicyTests
     [InlineData(true, false, 0, true)]     // 首屏: 加载中 + 空 ⇒ 整页遮住(原来的行为)
     [InlineData(true, false, 7, false)]    // 首屏但已有内容 ⇒ 不遮
     [InlineData(false, false, 0, false)]   // 没在加载 ⇒ 不遮
-    [InlineData(true, true, 0, false)]     // ★ 已加载过 + 加载中 + 空 ⇒ **不遮**(本 bug 的钉子)
+    [InlineData(true, true, 0, false)]     // 已加载过 + 加载中 + 空 ⇒ 不遮(本 bug 的钉子)
     [InlineData(true, true, 7, false)]     // 已加载过 + 有内容 ⇒ 不遮
     [InlineData(false, true, 0, false)]    // 已加载过 + 没在加载 ⇒ 不遮
     public void 只有首屏的空列表才允许盖住整页(bool loading, bool loadedOnce, int count, bool expected)
@@ -80,10 +77,10 @@ public class SkeletonPolicyTests
     [Fact]
     public void 切选择时的空列表不会被当成整页空白()
     {
-        // ★★★ 2026-12-14 用户报"动态页选 UP 主时画面突然空白一下再刷新":
-        //   reset 分支会先清空集合再发请求, 于是每次点 UP 主都满足"Loading 且内容为 0"。
-        //   旧判据(ShouldShow)在这里返回 true ⇒ 主体整块 Collapsed + 整页骨架铺满。
-        //   加上"首屏"这一项之后, 同样的输入必须返回 false —— 改回旧写法这条会立刻红。
+        // 动态页切换 UP 主时画面会先空白一下再刷新:
+        // reset 分支会先清空集合再发请求, 于是每次点 UP 主都满足"Loading 且内容为 0"。
+        // 只看 ShouldShow 会返回 true ⇒ 主体整块 Collapsed + 整页骨架铺满。
+        // 加上"首屏"这一项之后, 同样的输入必须返回 false —— 改回旧写法这条会立刻红。
         Assert.True(SkeletonPolicy.ShouldShow(true, 0));                  // 只看条数确实"像首屏"
         Assert.False(SkeletonPolicy.ShouldCoverPage(true, true, 0));      // 但已经加载过 ⇒ 不整页遮
         Assert.True(SkeletonPolicy.ShouldCoverPage(true, false, 0));      // 真首屏 ⇒ 仍然遮
@@ -115,8 +112,8 @@ public class SkeletonPolicyTests
     [Fact]
     public void 视口高度为零时仍给下限而不是零块()
     {
-        // ★ 这是最要紧的一条: 首帧 ActualHeight 还是 0, 按 0 算会得到 0 块,
-        //   骨架层是空的 —— 用户看到"什么都没有", 比原来的转圈更糟。
+        // 这是最要紧的一条: 首帧 ActualHeight 还是 0, 按 0 算会得到 0 块,
+        // 骨架层是空的 —— 用户看到"什么都没有", 比转圈更糟。
         Assert.Equal(SkeletonPolicy.MinPlaceholders, SkeletonPolicy.PlaceholderCount(1, 0, 200));
     }
 
@@ -163,7 +160,7 @@ public class SkeletonPolicyTests
     [Fact]
     public void 行宽系数是确定的()
     {
-        // ★ 必须确定: 用随机数的话每次重建骨架宽度都会跳, 看着像在抖。
+        // 必须确定: 用随机数的话每次重建骨架宽度都会跳, 看着像在抖。
         Assert.Equal(SkeletonPolicy.LineWidthFactor(3), SkeletonPolicy.LineWidthFactor(3));
         Assert.Equal(SkeletonPolicy.LineWidthFactor(0), SkeletonPolicy.LineWidthFactor(7));
     }
@@ -178,7 +175,7 @@ public class SkeletonPolicyTests
     [Fact]
     public void 相邻两行不会等宽()
     {
-        // ★ 等宽会连成一条长横线, 看起来像表格而不是段落。
+        // 等宽会连成一条长横线, 看起来像表格而不是段落。
         for (var i = 0; i < 20; i++)
             Assert.NotEqual(SkeletonPolicy.LineWidthFactor(i), SkeletonPolicy.LineWidthFactor(i + 1));
     }

@@ -120,9 +120,9 @@ public class MsgFeedParserTests
         Assert.Single(page.Items);
         var item = page.Items[0];
         Assert.Equal("甲", item.UserName);
-        // ★ 人数取 users 数组长度, **不是** counts ——
-        //   counts 是被赞内容的总赞数(真实数据里是 3867), 拿它当人数会显示成
-        //   "等 3867 人 赞了你", 严重误导。这里特意用 3867 当 counts 来钉住这条规则。
+        // 人数取 users 数组长度, 不是 counts ——
+        // counts 是被赞内容的总赞数(真实数据里是 3867), 拿它当人数会显示成
+        // "等 3867 人 赞了你", 严重误导。这里特意用 3867 当 counts 来钉住这条规则。
         Assert.Equal("等 3 人", item.ExtraText);
         Assert.Equal("甲 等 3 人 赞了你", item.HeaderText);
         // 点赞通知的 title 是"被赞的内容", 显示在正文行而不是来源标题行
@@ -131,10 +131,10 @@ public class MsgFeedParserTests
     }
 
     /// <summary>
-    /// ★★ 点赞接口的真实结构(2026-11-14 用真实账号实测):
+    /// 点赞接口的真实结构:
     ///    data = { latest: { items, last_view_at }, total: { cursor, items } }
     ///    —— 没有根级 items, 也没有根级 cursor。
-    ///    只读 items 的话整页永远是空的(用户看到"还没有收到赞"), 而接口明明有几百条。
+    ///    只读 items 的话整页永远是空的(显示"还没有收到赞"), 而接口明明有几百条。
     /// </summary>
     [Fact]
     public void Like_ReadsLatestAndTotalLayers()
@@ -284,7 +284,7 @@ public class MsgFeedParserTests
         Assert.Equal("BV1GJ411x7h7", MsgFeedParser.ParsePage(MsgTab.Reply, data).Items[0].Bvid);
     }
 
-    // ---------------------------------------------------------------- 跳转评论(2026-12-04)
+    // ---------------------------------------------------------------- 跳转评论
 
     [Fact]
     public void Reply_ParsesCommentTarget()
@@ -395,7 +395,7 @@ public class MsgFeedParserTests
         Assert.False(vi.HasComment);
     }
 
-    // ---------------------------------------------------------------- 打开出处: 动态 id(2026-12-04)
+    // ---------------------------------------------------------------- 打开出处: 动态 id
 
     [Fact]
     public void 动态id_优先取opus地址而不是专栏cv号()

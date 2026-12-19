@@ -14,16 +14,16 @@ namespace BiliDesk.Views.Windows;
 /// <summary>
 /// 首次启动设置向导。
 ///
-/// 需求三条（2026-12-13 定稿，别改）：
-///   ① 首启动接替已删除的免责声明：新用户第一次打开弹一次；老用户更新到含向导的版本也弹一次
+/// 三条约束（别改）：
+///   ① 新用户第一次打开弹一次；老用户更新到含向导的版本也弹一次
 ///      （判据是"已看过哪个版本"，见 SettingsStore.NeedsOnboarding）；
 ///   ② 关掉就算完成：末页「完成」、点 ×、按 Esc 都写"已看过当前版本"；
-///   ③ 末页**不跳转**设置页 —— 它就是"完成"。
+///   ③ 末页不跳转设置页 —— 它就是"完成"。
 ///
-/// ★ 由 App 在主窗口 Show() **之后**以 Owner=main 弹出（Show，不是 ShowDialog）：
-///   向导是可跳过的引导，不该把主界面锁死，也不能被 WPF 当成 Application.MainWindow
-///   （App.xaml 是 ShutdownMode=OnMainWindowClose，第一个窗口被当成主窗口时关掉它就退进程）。
-/// ★ 非模态：向导打开期间主窗口照常可用，改完的设置会立刻反映到背后。
+/// 由 App 在主窗口 Show() 之后以 Owner=main 弹出（Show，不是 ShowDialog）：
+/// 向导是可跳过的引导，不该把主界面锁死，也不能被 WPF 当成 Application.MainWindow
+/// （App.xaml 是 ShutdownMode=OnMainWindowClose，第一个窗口被当成主窗口时关掉它就退进程）。
+/// 非模态：向导打开期间主窗口照常可用，改完的设置会立刻反映到背后。
 /// </summary>
 public partial class OnboardingWindow : FluentWindow
 {
@@ -49,10 +49,10 @@ public partial class OnboardingWindow : FluentWindow
     }
 
     /// <summary>
-    /// ★★★ 向导**不参与**软件缩放（UiScale）。
-    ///   原因有二：① 窗口本身是 960×640 的固定画布，再被外层 LayoutTransform 放大一次会溢出屏幕；
-    ///   ② 页内预览图元（字号 / 缩放 / 列数三页）的尺寸是设计死的，被整体缩放后五档之间的差异会被抹平，
-    ///      用户看不出「80」和「150」的区别，那几页就白做了。
+    /// 向导不参与软件缩放（UiScale）。
+    /// 原因有二：① 窗口本身是 960×640 的固定画布，再被外层 LayoutTransform 放大一次会溢出屏幕；
+    /// ② 页内预览图元（字号 / 缩放 / 列数三页）的尺寸是设计死的，被整体缩放后五档之间的差异会被抹平，
+    /// 用户看不出「80」和「150」的区别，那几页就白做了。
     /// </summary>
     protected override FrameworkElement? ScaleRoot => null;
 
@@ -81,10 +81,9 @@ public partial class OnboardingWindow : FluentWindow
 
     private void ShowPage(int index)
     {
-        // ★ 每次渲染都重建一份页面数据。
-        //   原因: 弹幕页的预览带把"显示/底衬/不透明度/字号/文字效果"五个值编进了 PreviewId（见 OnboardingCatalog），
-        //   复用旧的页面对象的话，点完按钮重画出来的还是旧值 —— 那正是用户 2026-12-13 报的
-        //   "上面的框一点反应都没有"。重建 14 个纯数据对象是微秒级操作，随便点。
+        // 每次渲染都重建一份页面数据。
+        // 原因: 弹幕页的预览带把"显示/底衬/不透明度/字号/文字效果"五个值编进了 PreviewId（见 OnboardingCatalog），
+        // 复用旧的页面对象的话，点完按钮重画出来的还是旧值。重建 14 个纯数据对象是微秒级操作，随便点。
         _pages = OnboardingCatalog.Build();
 
         if (_pages.Count == 0) return;
@@ -109,8 +108,8 @@ public partial class OnboardingWindow : FluentWindow
 
     /// <summary>
     /// 点某个选项：先写设置（立刻生效，主窗口当场跟着变），再重建当前页。
-    /// ★ 重建是必要的：选中态是**现读设置**算出来的（OnboardingOption.IsSelected），
-    ///   不重建的话界面还停在上一次的点选结果；强调色页的预览图元也要跟着新色重画。
+    /// 重建是必要的：选中态是现读设置算出来的（OnboardingOption.IsSelected），
+    /// 不重建的话界面还停在上一次的点选结果；强调色页的预览图元也要跟着新色重画。
     /// </summary>
     private void OnOptionSelected(OnboardingOption option)
     {
@@ -148,8 +147,8 @@ public partial class OnboardingWindow : FluentWindow
 
     private void OnThemeChanged()
     {
-        // ★ 用 BeginInvoke 让 ThemeService 先把资源字典换完再重建；
-        //   直接同步重建有可能取到一半新一半旧的笔刷。
+        // 用 BeginInvoke 让 ThemeService 先把资源字典换完再重建；
+        // 直接同步重建有可能取到一半新一半旧的笔刷。
         Dispatcher.BeginInvoke(new Action(() =>
         {
             if (IsLoaded) ShowPage(_index);
@@ -160,8 +159,8 @@ public partial class OnboardingWindow : FluentWindow
 
     /// <summary>
     /// 关闭 = 完成。
-    /// ★ 无条件写"已看过当前版本"：点 ×、按 Esc、点「完成」走的是同一条路（需求 2）。
-    ///   写盘在 MarkOnboardingSeen 内部完成（含"已经看过就不重复写"的判断）。
+    /// 无条件写"已看过当前版本"：点 ×、按 Esc、点「完成」走的是同一条路（约束 ②）。
+    /// 写盘在 MarkOnboardingSeen 内部完成（含"已经看过就不重复写"的判断）。
     /// </summary>
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {

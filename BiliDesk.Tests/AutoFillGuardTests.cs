@@ -4,10 +4,10 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 连续自动补页闸门(2026-11-28, 修"搜索页再次点击搜索后不断下拉刷新")。
+/// 连续自动补页闸门: 防止"搜索页再次点击搜索后不断下拉刷新"。
 ///
-/// 核心语义: <see cref="AutoFillGuard.OnFilled"/> **只增不减** ——
-/// 旧写法在 finally 里减回去, 计数器只等于"在飞请求数", 永远到不了上限, 等于没有刹车。
+/// 核心语义: <see cref="AutoFillGuard.OnFilled"/> 只增不减 ——
+/// 若在 finally 里减回去, 计数器只等于"在飞请求数", 永远到不了上限, 等于没有刹车。
 /// </summary>
 public class AutoFillGuardTests
 {
@@ -40,7 +40,7 @@ public class AutoFillGuardTests
         guard.OnFilled();
         guard.OnFilled();
 
-        // 这里刻意**不**模拟"请求结束": 旧实现的 bug 正是在 await 结束后减回去。
+        // 这里刻意不模拟"请求结束": 若在 await 结束后减回去, 计数器永远到不了上限。
         Assert.Equal(2, guard.Consecutive);
         Assert.True(guard.CanFill);
     }

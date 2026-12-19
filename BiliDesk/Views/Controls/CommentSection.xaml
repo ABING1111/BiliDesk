@@ -6,9 +6,9 @@
              Background="Transparent" Focusable="False"
              controls:CommentText.ShowTimestamps="False">
     <!--
-        ★ 这里关掉评论里的「空降时间点」跳转(2026-12-12): 本控件是**动态详情**的评论区,
-          评论里的 "03:45" 不属于任何正在播放的视频, 画成可点的链接只会点了没反应。
-          这个属性是可继承的, 设在这里就覆盖了下方所有(含模板生成的)CommentText。
+        这里关掉评论里的「空降时间点」跳转: 本控件是动态详情的评论区,
+        评论里的 "03:45" 不属于任何正在播放的视频, 画成可点的链接只会点了没反应。
+        这个属性是可继承的, 设在这里就覆盖了下方所有(含模板生成的)CommentText。
     -->
     <UserControl.Resources>
         <Style x:Key="SortChipStyle" TargetType="Button">
@@ -133,10 +133,10 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                         <!-- UP 主觉得很赞: 正文/图片之后、点赞按钮之前; 与正文左对齐。
-                             ★ 文案取自接口(card_label.text_content), 不写死。
-                             ★ 实心强调色底 + 白字的圆角方框(UpLikedBadgeStyle, 应用级共享样式);
-                               文字色用 TextOnAccentBrush —— 淡底白字只有 1.22:1 看不见,
-                               且它按底色亮度自动取黑/白(见 Styles.xaml 的说明)。 -->
+                             文案取自接口(card_label.text_content), 不写死。
+                             实心强调色底 + 白字的圆角方框(UpLikedBadgeStyle, 应用级共享样式);
+                             文字色用 TextOnAccentBrush —— 淡底白字只有 1.22:1 看不见,
+                             且它按底色亮度自动取黑/白(见 Styles.xaml 的说明)。 -->
                         <Border Style="{StaticResource UpLikedBadgeStyle}"
                                 Visibility="{Binding IsUpLiked, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="{Binding UpLikedText}" FontSize="{DynamicResource Fs100}"
@@ -198,7 +198,7 @@
                                 <TextBlock Text="&#xE90A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                            FontSize="12" />
                             </Button>
-                            <!-- 删除评论(2026-11-28): 图标形式, 紧跟回复键右侧; 只对自己/自己动态下的评论显示 -->
+                            <!-- 删除评论: 图标形式, 紧跟回复键右侧; 只对自己/自己动态下的评论显示 -->
                             <Button Style="{StaticResource CommentActionButtonStyle}" Margin="4,0,0,0"
                                     Click="OnCommentDeleteClick"
                                     IsEnabled="{Binding CanDeleteNow}"
@@ -208,12 +208,11 @@
                                            FontSize="12" />
                             </Button>
                         </StackPanel>
-                        <!-- 楼中楼预览: **整框可点** → 打开评论详情页(与视频评论区一致)
-                             ★ 2026-11-14: 去掉 IsHitTestVisible=False, 让预览正文里的链接也能点。
-                               点非链接处仍打开详情 —— 但事件必须走 **Preview**(隧道):
-                               RichTextBox(CommentText) 会自己吃掉 MouseLeftButtonUp 做拖选,
-                               冒泡到 Border 的普通 MouseLeftButtonUp 根本收不到。
-                               见 OnReplyBoxClick。 -->
+                        <!-- 楼中楼预览: 整框可点 → 打开评论详情页(与视频评论区一致)
+                             预览正文里的链接也能点, 点非链接处仍打开详情 —— 但事件必须走 Preview(隧道):
+                             RichTextBox(CommentText) 会自己吃掉 MouseLeftButtonUp 做拖选,
+                             冒泡到 Border 的普通 MouseLeftButtonUp 根本收不到。
+                             见 OnReplyBoxClick。 -->
                         <Border Margin="0,8,0,0" Padding="8,6" CornerRadius="6"
                                 Background="{DynamicResource ControlFillDefaultBrush}"
                                 BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1"
@@ -317,10 +316,10 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                         <!-- UP 主觉得很赞: 正文/图片之后、点赞按钮之前; 与正文左对齐。
-                             ★ 文案取自接口(card_label.text_content), 不写死。
-                             ★ 实心强调色底 + 白字的圆角方框(UpLikedBadgeStyle, 应用级共享样式);
-                               文字色用 TextOnAccentBrush —— 淡底白字只有 1.22:1 看不见,
-                               且它按底色亮度自动取黑/白(见 Styles.xaml 的说明)。 -->
+                             文案取自接口(card_label.text_content), 不写死。
+                             实心强调色底 + 白字的圆角方框(UpLikedBadgeStyle, 应用级共享样式);
+                             文字色用 TextOnAccentBrush —— 淡底白字只有 1.22:1 看不见,
+                             且它按底色亮度自动取黑/白(见 Styles.xaml 的说明)。 -->
                         <Border Style="{StaticResource UpLikedBadgeStyle}"
                                 Visibility="{Binding IsUpLiked, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="{Binding UpLikedText}" FontSize="{DynamicResource Fs100}"
@@ -382,7 +381,7 @@
                                 <TextBlock Text="&#xE90A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                            FontSize="12" />
                             </Button>
-                            <!-- 删除评论(2026-11-28): 图标形式, 紧跟回复键右侧; 只对自己/自己动态下的评论显示 -->
+                            <!-- 删除评论: 图标形式, 紧跟回复键右侧; 只对自己/自己动态下的评论显示 -->
                             <Button Style="{StaticResource CommentActionButtonStyle}" Margin="4,0,0,0"
                                     Click="OnCommentDeleteClick"
                                     IsEnabled="{Binding CanDeleteNow}"
@@ -438,10 +437,10 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                         <!-- UP 主觉得很赞: 正文/图片之后、点赞按钮之前; 与正文左对齐。
-                             ★ 文案取自接口(card_label.text_content), 不写死。
-                             ★ 实心强调色底 + 白字的圆角方框(UpLikedBadgeStyle, 应用级共享样式);
-                               文字色用 TextOnAccentBrush —— 淡底白字只有 1.22:1 看不见,
-                               且它按底色亮度自动取黑/白(见 Styles.xaml 的说明)。 -->
+                             文案取自接口(card_label.text_content), 不写死。
+                             实心强调色底 + 白字的圆角方框(UpLikedBadgeStyle, 应用级共享样式);
+                             文字色用 TextOnAccentBrush —— 淡底白字只有 1.22:1 看不见,
+                             且它按底色亮度自动取黑/白(见 Styles.xaml 的说明)。 -->
                         <Border Style="{StaticResource UpLikedBadgeStyle}"
                                 Visibility="{Binding IsUpLiked, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="{Binding UpLikedText}" FontSize="{DynamicResource Fs100}"
@@ -474,7 +473,7 @@
                                 <TextBlock Text="&#xE90A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                            FontSize="11" />
                             </Button>
-                            <!-- 删除回复(2026-11-28): 图标形式, 紧跟回复键右侧 -->
+                            <!-- 删除回复: 图标形式, 紧跟回复键右侧 -->
                             <Button Style="{StaticResource CommentActionButtonStyle}" Margin="4,0,0,0"
                                     Click="OnCommentDeleteClick"
                                     IsEnabled="{Binding CanDeleteNow}"
@@ -522,10 +521,9 @@
 
         <!-- ===== 列表态 ===== -->
         <StackPanel Visibility="{Binding IsListMode, Converter={StaticResource BoolToVis}}">
-            <!-- ===== 评论首屏骨架(2026-12-13) =====
-                 取代原来那只居中转圈。与下面的 LoadingMore 分开: 补页时列表已有评论,
-                 该看到的是已有内容 + 底部小转圈。 -->
-            <!-- ★ 父级是 StackPanel(列表态), 骨架在流内 ⇒ 用 FillHeight 给它高度(不能用 Height,
+            <!-- ===== 评论首屏骨架 =====
+                 与下面的 LoadingMore 分开: 补页时列表已有评论, 该看到的是已有内容 + 底部小转圈。 -->
+            <!-- 父级是 StackPanel(列表态), 骨架在流内 ⇒ 用 FillHeight 给它高度(不能用 Height,
                  外层 Height 与内层显隐无关, 收起后会留一块空白)。
                  CommentRow 单行 84, 这里铺三行多一点, 正好一屏。 -->
             <controls:SkeletonHost Kind="CommentRow" IsActive="{Binding ShowSkeleton}"

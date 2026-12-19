@@ -5,16 +5,16 @@ using System.Linq;
 namespace BiliDesk.Models;
 
 /// <summary>
-/// 设置页搜索索引里的一条(2026-11-28)。
+/// 设置页搜索索引里的一条。
 ///
-/// ★ 为什么用"行的标题文字"当定位锚点, 而不是给 XAML 每个行加 x:Name / Tag:
-///   五个 Tab 的内容在 <c>Views/Pages/Settings/SettingsTabs.xaml</c> 里, 是 DataTemplate
-///   而不是页面字段 —— 每次切 Tab 都是全新的一棵可视树, x:Name 拿不到、Tag 要手写 55 遍。
-///   标题文字本来就是唯一的(测试会校验), 定位时在**当前 Tab 的子树**里按 Text 找即可。
+/// 为什么用"行的标题文字"当定位锚点, 而不是给 XAML 每个行加 x:Name / Tag:
+/// 五个 Tab 的内容在 <c>Views/Pages/Settings/SettingsTabs.xaml</c> 里, 是 DataTemplate
+/// 而不是页面字段 —— 每次切 Tab 都是全新的一棵可视树, x:Name 拿不到、Tag 要手写 55 遍。
+/// 标题文字本来就是唯一的(测试会校验), 定位时在当前 Tab 的子树里按 Text 找即可。
 ///
-/// ★ 维护约定: **新增/改名一个设置行, 必须同步这里**, 否则
-///   <c>BiliDesk.Tests/SettingsSearchTests</c> 里的契约测试会直接失败(它会数
-///   SettingsTabs.xaml 里 SettingsRowTitleStyle 的出现次数并逐条核对 Text="…")。
+/// 维护约定: 新增/改名一个设置行, 必须同步这里, 否则
+/// <c>BiliDesk.Tests/SettingsSearchTests</c> 里的契约测试会直接失败(它会数
+/// SettingsTabs.xaml 里 SettingsRowTitleStyle 的出现次数并逐条核对 Text="…")。
 /// </summary>
 public sealed class SettingsSearchEntry
 {
@@ -75,7 +75,7 @@ public sealed class SettingsSearchEntry
 }
 
 /// <summary>
-/// 设置页搜索的索引(2026-11-28, 用户要求"设置页增加搜索功能")。
+/// 设置页搜索的索引。
 ///
 /// 纯本地: 不请求网络、不需要防抖 —— 55 条静态行 + 15 条快捷键, 每次输入遍历一遍即可。
 /// 命中后由页面负责"切 Tab + 滚到那一行 + 高亮一下"(见 SettingsPage.xaml.cs)。
@@ -107,7 +107,7 @@ public static class SettingsSearchCatalog
                 "强调色 配色 颜色 hex 调色盘 粉色 跟随系统"),
             new(TabGeneral, TabTitles[TabGeneral], "外观", "界面字体",
                 "字体 字形 导入字体 ttf otf 微软雅黑"),
-            // 字号/行距(2026-12-05): 与「界面字体」相邻, 但用户常把它们混为一谈,
+            // 字号/行距: 与「界面字体」相邻但容易混为一谈,
             // 同义词里刻意写上"字太小 / 看不清 / 行间距"这类口语说法。
             new(TabGeneral, TabTitles[TabGeneral], "外观", "字体大小",
                 "字号 字体大小 放大文字 字太小 看不清 可读性 文字缩放 字号缩放"),
@@ -239,7 +239,7 @@ public static class SettingsSearchCatalog
         // 分组直接用目录里的分组名(界面上就是那张卡片的区块标题)。
         list.Add(new SettingsSearchEntry(TabShortcut, TabTitles[TabShortcut], "快捷键", "自定义按键",
             "快捷键 按键 改键 组合键 恢复默认"));
-        // 鼠标侧键翻页(2026-12-15): 与键盘快捷键分开的独立一组, 必须同步进静态索引
+        // 鼠标侧键翻页: 与键盘快捷键分开的独立一组, 必须同步进静态索引
         // (SettingsSearchTests 会数 SettingsTabs.xaml 的标题行数核对)。
         list.Add(new SettingsSearchEntry(TabShortcut, TabTitles[TabShortcut], "鼠标侧键", "鼠标侧键翻页",
             "侧键 鼠标 后退 前进 翻页 返回 上一页 下一页 禁用 关闭 开关"));

@@ -10,10 +10,9 @@
              MinWidth="840" MinHeight="660" WindowStartupLocation="CenterScreen"
              WindowStyle="None" ResizeMode="CanResize" UseLayoutRounding="True">
     <!--
-        ★ MinWidth 1060 → 840(2026-11-03, issue #31): 1080×1920 竖屏副屏在 125% 缩放下
-          可用宽度只有 864 DIP, 原来的下限比屏幕还宽 —— 窗口右侧(含自绘的关闭/最大化按钮)
-          永远在屏幕外, 用户往左拖也会被这个下限卡住。
-          840 给 864 留了 24 DIP 余量; 再窄的屏由 FluentWindow 启动时按工作区夹取。
+        MinWidth 840(issue #31): 1080×1920 竖屏副屏在 125% 缩放下可用宽度只有 864 DIP,
+        下限再大窗口右侧(含自绘的关闭/最大化按钮)就永远在屏幕外。
+        840 给 864 留了 24 DIP 余量; 再窄的屏由 FluentWindow 启动时按工作区夹取。
     -->
 
     <!--
@@ -123,10 +122,8 @@
                                          Storyboard.TargetProperty="Opacity" To="0" Duration="0" />
                         <DoubleAnimation Storyboard.TargetName="NavLabelSettings"
                                          Storyboard.TargetProperty="Height" To="0" Duration="0" />
-                        <!-- ★ 2026-10-13: 这里原来还有两条针对 NavLabelPartition 的动画
-                             (2026-10-12 左下角那一版的分区按钮文字)。入口已改回左上角 logo、
-                             那个元素已删除, 这两条必须一起撤 —— 否则 VisualState 一进 Compact
-                             就会因为找不到 TargetName 而抛异常(运行时才炸, 编译期无感)。 -->
+                        <!-- 不要动画已不存在的元素: VisualState 一进 Compact 就会因为找不到
+                             TargetName 而抛异常(运行时才炸, 编译期无感)。 -->
                     </Storyboard>
                 </VisualState>
             </VisualStateGroup>
@@ -145,14 +142,11 @@
                 Background="{DynamicResource SideBarBackgroundBrush}"
                 BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,1,0">
             <Grid>
-                <!-- ★ 2026-10-13 用户要求"改回左上角 logo 点击后显示分区, 一切与以前保持一致":
-                     于是恢复成 2026-10-12 之前的三行结构 ——
+                <!-- 分区面板入口是左上角 logo:
                        ① 第一行(Auto): 左上角 logo, 点它展开分区面板;
-                       ② 第二行(*"):  导航项, 在"logo 与底部之间"那段里垂直居中;
-                       ③ 底部不再有「分区」按钮(2026-10-12 搬去左下角那一版已撤掉)。
-                     ★ 三行而不是"logo 与导航项挤一格": 导航项要"在剩余空间里垂直居中",
-                       而 logo 必须**贴顶**; 用行来分能让"贴顶"这件事一眼可见。
-                     ★ 第一行必须是 Auto: 写 "*" 的话 logo 会被拉到整列高, 图片变形。 -->
+                       ② 第二行(*):  导航项, 在"logo 与底部之间"那段里垂直居中。
+                     用行来分是因为导航项要在剩余空间里垂直居中, 而 logo 必须贴顶。
+                     第一行必须是 Auto: 写 "*" 的话 logo 会被拉到整列高, 图片变形。 -->
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
@@ -163,15 +157,14 @@
                      与各页面大标题(PageTitleStyle 28 号字 + 头部上边距 20)的中心基本重合 ——
                      也就是首页那两个字和这个 logo 处在同一条水平线上。
                      CaptionHeight 只有 20, 图标基本不在拖动区里, 但它本来也不是可点的东西。
-                     ★ 用 app.png 当 ImageBrush(而不是再画一个图标): 这是"以前"的样子,
-                       用户要求一切保持一致, 包括这个图。 -->
+                     用 app.png 当 ImageBrush 而不是再画一个图标。 -->
                 <Border x:Name="BrandLogo" Grid.Row="0" Width="42" Height="42" CornerRadius="12"
                         HorizontalAlignment="Center" Margin="0,18,0,20"
                         Cursor="Hand" ToolTip="分区" MouseLeftButtonUp="OnBrandLogoClick">
                     <Border.Background>
-                        <!-- ★ 2026-11-17: 必须带程序集名 —— 探针/测试工程会在自己的进程里
-                             new BiliDesk.App() 复用 App.xaml 资源, 入口程序集不是 BiliDesk;
-                             只写 /Assets/app.png 会按入口程序集解析, 找不到图并弹全局错误框。 -->
+                        <!-- 必须带程序集名 —— 测试工程会在自己的进程里 new BiliDesk.App()
+                             复用 App.xaml 资源, 入口程序集不是 BiliDesk; 只写 /Assets/app.png
+                             会按入口程序集解析, 找不到图并弹全局错误框。 -->
                         <ImageBrush ImageSource="pack://application:,,,/BiliDesk;component/Assets/app.png"
                                     Stretch="UniformToFill" />
                     </Border.Background>
@@ -179,11 +172,10 @@
 
                 <!-- 导航项: 图标在上、文字在下(NavRadioStyle)。
                      间距 4 而不是贴着排: 58px 高的块连成一串会显得很闷。
-                     ★ 上边距 18: 与内容区的大标题对齐; 顶部 20px 是拖动区, 不能压上去。
-                     ★ VerticalAlignment="Center" 让这几项在"logo 与底部之间"那段里垂直居中,
-                       而不是紧贴 logo 下方、把大半个侧边栏空着。
-                     2026-09-26 用户改版: 收藏/历史从侧栏撤下(入口收进「我的」页),
-                     新增「我的」; 左下角的头像账户区也一并撤掉。 -->
+                     上边距 18: 与内容区的大标题对齐; 顶部 20px 是拖动区, 不能压上去。
+                     VerticalAlignment="Center" 让这几项在"logo 与底部之间"那段里垂直居中,
+                     而不是紧贴 logo 下方、把大半个侧边栏空着。
+                     侧栏只有 首页/动态/我的/设置 四项(收藏/历史入口收进「我的」页)。 -->
                 <StackPanel Grid.Row="1" HorizontalAlignment="Stretch" Margin="10,18,10,0"
                             VerticalAlignment="Center">
                     <StackPanel.Resources>
@@ -233,8 +225,7 @@
                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Grid>
                         </StackPanel>
-                        <!-- 2026-11-06 用户要求去掉侧边栏「动态」入口的未读红点:
-                             入口自己不需要报未读, 红点只在动态页左栏每一行上给。 -->
+                        <!-- 侧边栏「动态」入口不显示未读红点: 红点只在动态页左栏每一行上给。 -->
                     </RadioButton>
 
                     <RadioButton x:Name="NavMine" GroupName="NavGroup" Style="{StaticResource NavRadioStyle}"
@@ -267,34 +258,26 @@
                         </StackPanel>
                     </RadioButton>
                 </StackPanel>
-                <!-- ★★ 2026-10-13: 底部不再有「分区」按钮。
-                     用户要求"改回左上角 logo 点击后显示分区, 一切与以前保持一致" ——
-                     2026-10-12 那一版(入口搬去左下角)已整体撤掉, 入口回到顶部的 BrandLogo。
-                     ★ NavActionButtonStyle 样式目前**无人使用**, 但先留着:
-                       删样式要连带确认没有别处引用, 而它本身无害(不被引用就不进视觉树)。 -->
+                <!-- 底部没有「分区」按钮, 分区入口是顶部的 BrandLogo。
+                     NavActionButtonStyle 样式目前无人使用, 但先留着:
+                     删样式要连带确认没有别处引用, 而它本身无害(不被引用就不进视觉树)。 -->
             </Grid>
         </Border>
 
         <!-- ============ 右侧: 内容区 ============
              内容区**占满整列**, 顶部不再留一条标题栏的高度 —— 页面内容因此整体上移,
-             与左侧导航项保持在同一条水平线上(见 NavRail 那段的说明)。
-             ★ 2026-10-13 左上角 logo 已恢复, "内容区上移到最上沿"的结论不变:
-               它当初是为了与 logo 对齐, 现在仍然与 logo 对齐。 -->
+             与左侧导航项保持在同一条水平线上(见 NavRail 那段的说明), 也与左上角 logo 对齐。 -->
         <Grid Grid.Column="1" ClipToBounds="True">
             <!--
                 ============ 页面层(所有页面常驻, 切显隐) ============
 
-                ★★★ 为什么不再"换 ContentControl 的 Content"(2026-11-07 修"切回首页空白一秒"):
-                  旧实现只有一个 ContentControl, 切页时把旧页摘掉、把新页塞进去。首页是**零虚拟化**
-                  卡片墙(几百上千张卡), 重新挂回可视树时要重新测量/排布整棵树 —— 本机探针实测
-                  430 张卡 89ms、1530 张卡 278ms, 慢机器/更多卡片就是用户看到的"白屏一秒"。
-
-                  现在所有页面都是 PageLayer 的**直接子元素**, 只切 Visibility:
-                    · 切走的页面 = Visibility.Collapsed —— 不参与布局/渲染, 但**布局状态被保留**
-                      (探针实测 830 张卡 Collapsed→Visible 的 UpdateLayout 只要 11ms, 而先摘再挂是 176ms);
-                    · 切页时目标页先 Visible + UpdateLayout(), 布局发生在**旧页面遮挡下**,
-                      用户看到的始终是旧页, 不会出现白底;
-                    · 然后由 Helpers/PageTransition 播 Claude 风格「内容淡入 + 轻微上浮」过渡。
+                不能靠"换 ContentControl 的 Content"切页: 首页是零虚拟化卡片墙(几百上千张卡),
+                重新挂回可视树要重新测量/排布整棵树, 慢机器/更多卡片就是"切回首页空白一秒"。
+                所有页面都是 PageLayer 的直接子元素, 只切 Visibility:
+                  · 切走的页面 = Visibility.Collapsed —— 不参与布局/渲染, 但布局状态被保留
+                    (Collapsed→Visible 的 UpdateLayout 只需十几毫秒, 而先摘再挂是百毫秒级);
+                  · 切页时目标页先 Visible + UpdateLayout(), 布局发生在旧页面遮挡下, 不会出现白底;
+                  · 然后由 Helpers/PageTransition 播「内容淡入 + 轻微上浮」过渡。
             -->
             <Grid x:Name="PageLayer" ClipToBounds="True" />
 
@@ -306,8 +289,8 @@
                 页面底色不参与透明度动画, 任何主题/材质下都不会闪白; 同时只有一层内容参与合成,
                 不叠化新旧页面, 也不做缩放/截图。内嵌页也复用同一实现, 不再保留旧切页动画。
 
-                ★ 页面常驻 PageLayer(只切 Visibility)。目标页在旧页遮挡下完成布局,
-                  首次建页再慢也不会露出白底。
+                页面常驻 PageLayer(只切 Visibility)。目标页在旧页遮挡下完成布局,
+                首次建页再慢也不会露出白底。
             -->
 
             <!--
@@ -326,8 +309,7 @@
                      返回按钮要落到右上角窗口按钮(y=0~44)的下方, 否则和它们叠在一起 -->
                 <!--
                     DockPanel 而不是 StackPanel: 返回按钮的停靠边由代码按页面类型切换 ——
-                    UP 主主页 / 番剧详情 / 合集详情 / 我的空间页都把返回放右上角
-                    (2026-11-27、2026-11-28 用户要求)。
+                    UP 主主页 / 番剧详情 / 合集详情 / 我的空间页都把返回放右上角。
                     LastChildFill 让标题占住剩余宽度, 两种停靠边下标题都在左侧。
                 -->
                 <Border Grid.Row="0" Padding="36,44,36,14"
@@ -364,11 +346,11 @@
 
             <!--
                 下载进度(issue #38)。
-                ★ 不再复用上面那块 Toast: 多个任务同时下载时, 一块文本框会被互相覆盖,
-                  而且每次 Show 都重播淡入 → 每 1% 闪一下。进度改由 DownloadProgressService
-                  合并成一条稳定文案, 在这里原地更新。
-                ★ 固定放在 Toast 下方(y=92): Toast 单行时高约 40(44+40=84), 留 8px 间隙;
-                  两条同时出现也不会叠在一起。ZIndex 低于右上角窗口按钮(20)。
+                不复用上面那块 Toast: 多个任务同时下载时一块文本框会被互相覆盖,
+                而且每次 Show 都重播淡入 → 每 1% 闪一下。进度改由 DownloadProgressService
+                合并成一条稳定文案, 在这里原地更新。
+                固定放在 Toast 下方(y=92): Toast 单行时高约 40(44+40=84), 留 8px 间隙。
+                ZIndex 低于右上角窗口按钮(20)。
             -->
             <controls:DownloadProgressBanner Margin="0,92,24,0" Panel.ZIndex="10" />
 
@@ -386,17 +368,13 @@
         </Grid>
 
         <!-- ============ 分区面板(点左上角 logo 展开) ============
-             2026-09-26 用户要求: 只保留"与视频相关"的分区(其他全精简掉), 且展开后**占用左上角区域**
-             —— 所以是一个从 logo 下方长出来的下拉卡, 不再是盖满整窗的大面板。
-             从 logo 处展开: 遮罩淡入 + 面板以左上角为锚点缩放放大(RenderTransformOrigin=0,0)。
+             只列"与视频相关"的分区, 展开后占用左上角区域 —— 一个从 logo 下方长出来的下拉卡,
+             不是盖满整窗的大面板。遮罩淡入 + 面板以左上角为锚点缩放放大(RenderTransformOrigin=0,0)。
              点遮罩 / 点任一分区项 / 鼠标侧键 / 切导航页都会收起。
-
-             ★★ 2026-10-13 用户要求"改回左上角 logo 点击后显示分区, 一切与以前保持一致":
-                于是撤销 2026-10-12 那一版的"左下角"改动, 回到左上角展开 ——
-                  · VerticalAlignment=Top + RenderTransformOrigin="0,0": 缩放锚点是面板左上角,
-                    动画看起来就是"从 logo 下方长出来";
-                  · 上边距留 66: 避开左上角的 BrandLogo(42px + 上 18px = 60), 并给一点呼吸;
-                  · 左边距 14 与右侧工具列的 16 对齐, 底部不设(内容多高就多高)。 -->
+               · VerticalAlignment=Top + RenderTransformOrigin="0,0": 缩放锚点是面板左上角,
+                 动画看起来就是"从 logo 下方长出来";
+               · 上边距留 66: 避开左上角的 BrandLogo(42px + 上 18px = 60), 并给一点呼吸;
+               · 左边距 14 与右侧工具列的 16 对齐, 底部不设(内容多高就多高)。 -->
         <Border x:Name="PartitionScrim" Grid.ColumnSpan="2" Panel.ZIndex="40"
                 Background="#4D000000" Opacity="0" Visibility="Collapsed"
                 MouseLeftButtonDown="OnPartitionScrimClick" />
@@ -434,10 +412,9 @@
         </Border>
 
         <!-- ============ 动态详情(应用级遮罩, 覆盖左侧导航 + 内容区) ============
-             2026-11-14 用户要求:
                · 打开详情后左侧 tab 栏也要变暗 ⇒ 遮罩必须挂在 MainWindow 根 Grid 上,
                  不能只挂在 FollowPage 里;
-               · 亚克力模式下详情页几乎透明 ⇒ 面板底色用**恒不透明**的 OverlaySurfaceBrush;
+               · 亚克力模式下详情页几乎透明 ⇒ 面板底色用恒不透明的 OverlaySurfaceBrush;
                · 详情页居中显示;
                · 打开/关闭播放"从卡片长出来 / 收回卡片"的缩放动画(见 ShowDynamicDetail)。
              点遮罩空白处 / 右上角 X / Esc 关闭; 点面板内部不关闭。 -->
@@ -465,11 +442,10 @@
                         <TextBlock Text="动态详情" FontSize="{DynamicResource Fs150}" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimaryBrush}"
                                    VerticalAlignment="Center" />
-                        <!-- 关闭按钮的 ✕ 用矢量图标(2026-11-28 用户报"X 不在按钮正中间"):
-                             E711 字形在 ContentPresenter 里居中的是**行框**, 墨迹在 em 框里
-                             天然偏左上(125% 缩放下实测约 0.4~0.5 DIP, 96 DPI 下两轴都偏 0.5)。
-                             换成就地对称的 CloseIconGeometry 后, 墨迹中心与按钮中心严格重合,
-                             也不再依赖系统图标字体是否齐全。 -->
+                        <!-- 关闭按钮的 ✕ 用矢量图标而不是系统图标字体:
+                             E711 字形在 ContentPresenter 里居中的是行框, 墨迹在 em 框里
+                             天然偏左上(约 0.4~0.5 DIP)。就地对称的 CloseIconGeometry 让
+                             墨迹中心与按钮中心严格重合, 也不再依赖图标字体是否齐全。 -->
                         <Button HorizontalAlignment="Right" Style="{StaticResource IconButtonStyle}"
                                 Width="32" Height="32"
                                 Click="OnDynamicDetailCloseClick" ToolTip="关闭 (Esc)">
@@ -487,11 +463,9 @@
             </Border>
         </Grid>
         <!-- ============ 切换账号(应用级遮罩, 覆盖左侧导航 + 内容区) ============
-             2026-12-13 用户反馈"切换账号的阴影没有覆盖到左侧的侧边栏":
-             原来面板挂在 MinePage 里, 遮罩只能盖住内容区。现在与动态详情遮罩同款,
-             挂在根 Grid 上、ColumnSpan=2, 左侧导航栏一起变暗。
-             ★ 层级 55: 高于动态详情(50), 低于各类 Popup —— 账号面板打开时不该被别的东西盖住。
-             ★ 点遮罩空白处关闭; 点面板内部不关闭(与动态详情同一套判据)。 -->
+             与动态详情遮罩同款: 挂在根 Grid 上、ColumnSpan=2, 左侧导航栏一起变暗。
+             层级 55: 高于动态详情(50), 低于各类 Popup —— 账号面板打开时不该被别的东西盖住。
+             点遮罩空白处关闭; 点面板内部不关闭(与动态详情同一套判据)。 -->
         <Grid x:Name="AccountOverlay" Grid.ColumnSpan="2" Panel.ZIndex="55"
               Background="#73000000" Visibility="{Binding AccountSwitch.OverlayVisibility}"
               MouseLeftButtonDown="OnAccountScrimClick">

@@ -15,16 +15,15 @@ namespace BiliDesk.Views.Controls;
 /// <summary>
 /// 视频卡片: 入场淡入上浮动画 + 悬停放大 + 点击播放。
 ///
-/// 版式(2026-09-26 用户改版): 卡片**只含封面**(四角圆角), 标题/UP 主/日期挪到封面下方。
+/// 版式: 卡片只含封面(四角圆角), 标题/UP 主/日期在封面下方。
 /// 于是两道动画分挂两处:
 ///   · 入场淡入上浮 → 最外层 Root(封面和文字一起进场);
 ///   · 悬停放大     → 封面 CoverCard(放大文字会让下面两行互相挤压, 没有意义)。
 /// 两者都是 RenderTransform, 不参与布局, 缩放不会把周围的卡片挤开。
 ///
-/// ★ 2026-11-28(历史页): 封面底部加观看进度条、右下角时长变成"已看 / 总长"、
-///   第二行右端显示"今天 14:30"式观看时间。三样都**由数据驱动**
-///   (VideoItem.ProgressRatio / DurationBadgeText / ViewTimeText, 只有云端历史会填),
-///   其它页面取到的都是空值/0, 卡片外观与改前完全一致 —— 这个卡片全站共用, 改它必须保持这条。
+/// 历史页扩展: 封面底部观看进度条、右下角时长变成"已看 / 总长"、第二行右端显示"今天 14:30"式观看时间。
+/// 三样都由数据驱动(VideoItem.ProgressRatio / DurationBadgeText / ViewTimeText, 只有云端历史会填),
+/// 其它页面取到的都是空值/0, 卡片外观不变 —— 这个卡片全站共用, 改它必须保持这条。
 /// </summary>
 public partial class VideoCard : UserControl, IVideoPreviewTarget
 {
@@ -35,38 +34,33 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
     /// <summary>
     /// 本次左键手势是否**从这张卡片上按下**。
     ///
-    /// ★★★ 为什么必须有它(2026-11-06 修 issue #50):
-    ///   卡片的打开动作挂在 MouseLeftButtonUp 上, 而 WPF 的 Up 是**按抬起时的坐标重新命中测试**
-    ///   派发的, 不要求同一个元素先收到 Down。窗口最大化/页面重排之后, 同一个屏幕坐标可能
-    ///   落到另一张卡片的封面上, 它会收到一个"没有配对 Down"的 Up 并直接开始播放。
-    ///   有了这道闸, 只有"在这张卡片上按下、也在这张卡片上抬起"才算点击。
-    ///   ★ 播放器视频区已经在用同一套判据(见 PlayerWindow.OnVideoAreaMouseLeftUp 的
-    ///     _videoGestureActive), 这里是列表侧的对应实现。
+    /// 为什么必须有它(issue #50):
+    /// 卡片的打开动作挂在 MouseLeftButtonUp 上, 而 WPF 的 Up 是按抬起时的坐标重新命中测试派发的,
+    /// 不要求同一个元素先收到 Down。窗口最大化/页面重排之后, 同一个屏幕坐标可能落到另一张卡片的封面上,
+    /// 它会收到一个"没有配对 Down"的 Up 并直接开始播放。
+    /// 有了这道闸, 只有"在这张卡片上按下、也在这张卡片上抬起"才算点击。
+    /// 播放器视频区已经在用同一套判据(见 PlayerWindow.OnVideoAreaMouseLeftUp 的 _videoGestureActive)。
     /// </summary>
     private bool _pressInside;
 
     /// <summary>
     /// 已经"亮过相"的视频条目。
     ///
-    /// ★ 为什么需要它(2026-10-02 修"切 tab 卡片闪几下"): 入场动画(360ms 淡入+上浮)挂在
-    ///   <see cref="OnLoaded"/> 上, 而切 tab 会把**整墙卡片销毁再重建** —— 每个 VideoCard 实例
-    ///   都是新的, `_entered` 也会重置, 于是每次切 tab 一百多张卡同时重播一遍 360ms 入场动画,
-    ///   和封面的异步回填叠在一起, 就是用户报的"切 tab 闪几下"。
-    ///   但条目本身(VideoItem)在切 tab 时是**同一份对象**(ObservableCollection 没换)——
-    ///   用 ConditionalWeakTable 记"这条已经亮过相", 换 tab 回来就直接落位、不再重播。
-    ///   ★ ConditionalWeakTable 的键是弱引用: 刷新换了一批新 VideoItem 时, 旧条目被 GC、
-    ///   表项自动清掉, 新一批照常播入场动画(那才是真正的"新内容第一次亮相")。
+    /// 为什么需要它: 入场动画挂在 <see cref="OnLoaded"/> 上, 而切 tab 会把整墙卡片销毁再重建 ——
+    /// 每个 VideoCard 实例都是新的, `_entered` 也会重置, 于是每次切 tab 一百多张卡同时重播一遍入场动画,
+    /// 和封面的异步回填叠在一起, 表现为"切 tab 卡片闪几下"。
+    /// 但条目本身(VideoItem)在切 tab 时是同一份对象(ObservableCollection 没换)——
+    /// 用 ConditionalWeakTable 记"这条已经亮过相", 换 tab 回来就直接落位、不再重播。
+    /// ConditionalWeakTable 的键是弱引用: 刷新换了一批新 VideoItem 时, 旧条目被 GC、表项自动清掉,
+    /// 新一批照常播入场动画(那才是真正的"新内容第一次亮相")。
     /// </summary>
     private static readonly ConditionalWeakTable<VideoItem, object?> _seenItems = new();
 
     /// <summary>
-    /// 标记"这一条是**滚动加载追加**进来的, 不要播入场淡入"。
+    /// 标记"这一条是滚动加载追加进来的, 不要播入场淡入"。
     ///
-    /// ★ 2026-11-14(用户报"往下滑到未加载内容卡 1 秒"): 一页 20~30 张卡片同时起
-    ///   160ms 的 Opacity 动画, 合成器就要同时混合这么多动画层 —— 那一下的卡顿有相当一部分
-    ///   来自这里。而这些卡片是用户**盯着列表往下滑**时补进来的, 本来也不该再演一次入场;
-    ///   首屏/切 tab 那批(真正的"第一次亮相")仍然照旧播。
-    ///
+    /// 一页 20~30 张卡片同时起 160ms 的 Opacity 动画, 合成器要同时混合这么多动画层, 会造成明显卡顿;
+    /// 而且这些卡片是盯着列表往下滑时补进来的, 本来也不该再演一次入场; 首屏/切 tab 那批仍然照旧播。
     /// 实现上复用 <see cref="_seenItems"/>: OnLoaded 见到"已亮过相"就只落位、不动画。
     /// 类型不是 <see cref="VideoItem"/> 的(番剧海报卡等)直接忽略 —— 那些卡片自己决定入场。
     /// </summary>
@@ -104,13 +98,12 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
     private System.Collections.Specialized.INotifyCollectionChanged? _extraSource;
 
     /// <summary>
-    /// 卡片右键菜单。**第一次右键时才创建**(2026-11-09 内存优化)。
+    /// 卡片右键菜单。第一次右键时才创建(内存优化)。
     ///
-    /// ★ 为什么改成懒建: 以前菜单写在 XAML 的 &lt;UserControl.ContextMenu&gt; 里, 每张卡片
-    ///   实例化时就把整棵菜单树(约 10 个 MenuItem + 图标 TextBlock + 分隔线)一起建好。
-    ///   卡片墙零虚拟化 + 无限滚动, 滚几百条就是几百套完整菜单 —— 而其中绝大多数卡片
-    ///   用户**一次右键都不会点**。这笔常驻内存完全是浪费。
-    ///   现在只在真的弹出右键菜单时建一次, 之后复用。
+    /// 懒建的原因: 若菜单写在 XAML 的 &lt;UserControl.ContextMenu&gt; 里, 每张卡片实例化时就会把
+    /// 整棵菜单树(约 10 个 MenuItem + 图标 TextBlock + 分隔线)一起建好。卡片墙零虚拟化 + 无限滚动,
+    /// 滚几百条就是几百套完整菜单, 而其中绝大多数一次右键都不会点。
+    /// 现在只在真的弹出右键菜单时建一次, 之后复用。
     /// </summary>
     private ContextMenu? _menu;
 
@@ -120,9 +113,9 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
 
     /// <summary>
     /// 把页面给的菜单项定义插进卡片右键菜单。
-    /// ★ 必须在 code-behind 里动态插, 不能用 XAML 里嵌 ItemsControl + ItemTemplate 的写法:
-    ///   ContextMenu 是 MenuBase, 会把 ItemsControl **本身**当做一个 item 包进 MenuItem 壳,
-    ///   集合为空的页面(首页等)菜单底部就会多出一个 14px 高、可悬停发灰的空块(探针渲染实锤)。
+    /// 必须在 code-behind 里动态插, 不能用 XAML 里嵌 ItemsControl + ItemTemplate 的写法:
+    /// ContextMenu 是 MenuBase, 会把 ItemsControl 本身当做一个 item 包进 MenuItem 壳,
+    /// 集合为空的页面(首页等)菜单底部就会多出一个 14px 高、可悬停发灰的空块。
     /// CommandParameter 绑到卡片 DataContext(= 被右键的那条 VideoItem), 和旧模板行为一致;
     /// 绑定 Source 直接指向卡片本身 —— 菜单弹出在别处, AncestorType 解析不到卡片会失效。
     /// </summary>
@@ -144,10 +137,9 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
     /// <summary>
     /// 把 <paramref name="items"/> 对应的菜单壳插到 <paramref name="menu"/> 末尾。
     ///
-    /// ★★ 目标菜单必须由调用方**显式传入**, 不能在里面读 <see cref="_menu"/>:
-    ///   首次弹菜单时 <see cref="BuildMenu"/> 还没返回、_menu 仍是 null, 在里面读它就直接
-    ///   早退 —— 表现就是收藏/稍后再看页的「移出收藏 / 移出稍后再看」永远不出现在右键菜单里
-    ///   (issue #84)。菜单项本身在定义集合里, 集合有内容但一个都插不进去。
+    /// 目标菜单必须由调用方显式传入, 不能在里面读 <see cref="_menu"/>:
+    /// 首次弹菜单时 <see cref="BuildMenu"/> 还没返回、_menu 仍是 null, 在里面读它就直接早退 ——
+    /// 表现就是收藏/稍后再看页的「移出收藏 / 移出稍后再看」永远不出现在右键菜单里(issue #84)。
     /// </summary>
     private void ApplyExtraMenuItems(
         ContextMenu menu,
@@ -211,8 +203,8 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
         _extraSeparator = new Separator { Visibility = Visibility.Collapsed };
         menu.Items.Add(_extraSeparator);
 
-        // ★ 把 menu 显式传进去: 这时 _menu 还是 null(本方法还没返回), 让 ApplyExtraMenuItems
-        //   自己读 _menu 会直接早退, 收藏/稍后再看的「移出」项就永远进不了菜单(issue #84)。
+        // 把 menu 显式传进去: 这时 _menu 还是 null(本方法还没返回), 让 ApplyExtraMenuItems
+        // 自己读 _menu 会直接早退, 收藏/稍后再看的「移出」项就永远进不了菜单(issue #84)。
         ApplyExtraMenuItems(menu, _extraSource as System.Collections.ObjectModel.ObservableCollection<BiliDesk.Models.CardMenuItem>);
         return menu;
     }
@@ -235,17 +227,13 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
     /// <summary>
     /// 右键菜单即将弹出: 首次建菜单, 并按当前这条视频(直播/普通)修正两个条目的显隐。
     ///
-    /// ★★★ 首次右键必须**自己把菜单弹出来**(2026-11-16 修 issue #84 的"要点两下"):
-    ///   菜单是懒建的, 第一次右键时 <see cref="ContextMenu"/> 还是 null。而 WPF 的
-    ///   <c>ContextMenuService</c> 是以 **class handler** 注册的, 执行顺序在实例 handler **之前** ——
-    ///   它那一趟去取菜单时还是 null, 于是 `e.TargetElement` 没被设置; 等本方法把菜单挂上,
-    ///   弹出流程已经走完(源码里拿到 null 的 TargetElement 就直接 return)。
-    ///   结果就是"第一次右键只是把菜单建好挂上, 第二次才弹"。
-    ///   所以首次建菜单这一趟要 e.Handled + 手动 IsOpen, 补上 WPF 跳过的那一步。
-    ///
-    /// ★ 为什么旧注释写的是"不要手动 IsOpen": 那时菜单在 XAML 里预建、从构造起就挂在元素上,
-    ///   class handler 每次都能取到菜单, WPF 自己弹得出来, 手动再弹反而是干扰。
-    ///   改成懒建(见 <see cref="_menu"/>)之后前提就不成立了。
+    /// 首次右键必须自己把菜单弹出来(issue #84 的"要点两下"):
+    /// 菜单是懒建的, 第一次右键时 <see cref="ContextMenu"/> 还是 null。而 WPF 的
+    /// <c>ContextMenuService</c> 是以 class handler 注册的, 执行顺序在实例 handler 之前 ——
+    /// 它那一趟去取菜单时还是 null, 于是 `e.TargetElement` 没被设置; 等本方法把菜单挂上,
+    /// 弹出流程已经走完(源码里拿到 null 的 TargetElement 就直接 return)。
+    /// 结果就是"第一次右键只是把菜单建好挂上, 第二次才弹"。
+    /// 所以首次建菜单这一趟要 e.Handled + 手动 IsOpen, 补上 WPF 跳过的那一步。
     /// </summary>
     private void OnContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
@@ -334,7 +322,7 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
         CoverCard.RenderTransform = _coverScale;
         CoverCard.RenderTransformOrigin = new Point(0.5, 0.5);
 
-        // ★ 切 tab 重建的卡片**不播入场动画**(见 _seenItems 的说明): 直接落位。
+        // 切 tab 重建的卡片不播入场动画(见 _seenItems 的说明): 直接落位。
         if (DataContext is VideoItem item && _seenItems.TryGetValue(item, out _))
         {
             _trans.Y = 0;
@@ -343,10 +331,9 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
         }
         if (DataContext is VideoItem item2) _seenItems.Add(item2, null);
 
-        // 入场: 只做一次**很快**的淡入(不再上浮)。原来 360ms 淡入 + 18px 上浮, 首屏/切 tab/进分区
-        // 一次生成几十上百张卡同时播, 合成器一帧要混合几十个动画层 —— 用户报的"闪几下 / 第一秒卡顿"
-        // 有一半来自这里。砍到 160ms 纯淡入: 观感仍是"柔和出现", 但动画负担降到原来的 1/4 以下
-        // (时长减半 + 去掉位移那条动画通道)。
+        // 入场: 只做一次很快的淡入(不上浮)。首屏/切 tab/进分区一次生成几十上百张卡同时播,
+        // 合成器一帧要混合几十个动画层会造成"闪几下 / 第一秒卡顿"。160ms 纯淡入观感仍是"柔和出现",
+        // 动画负担却降到 360ms 淡入+18px 上浮时的 1/4 以下(时长减半 + 去掉位移通道)。
         Opacity = 0;
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         BeginAnimation(OpacityProperty,
@@ -364,9 +351,9 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
     /// <summary>
     /// 鼠标在卡片上**真的移动**过之后再预热 LibVLC(见 VlcCore.PrewarmOnDemand)。
     ///
-    /// ★ 为什么不用 MouseEnter: 窗口刚出现时如果鼠标正好停在某张卡上, WPF 会补一个
-    ///   MouseEnter —— 那不是用户想看的信号, 却会立刻把 LibVLC 的 ~28MB 常驻内存拉起来。
-    ///   MouseMove 只由真实移动触发, 是更可靠的"意图"判据。
+    /// 为什么不用 MouseEnter: 窗口刚出现时如果鼠标正好停在某张卡上, WPF 会补一个
+    /// MouseEnter —— 那不是真实的悬停意图, 却会立刻把 LibVLC 的 ~28MB 常驻内存拉起来。
+    /// MouseMove 只由真实移动触发, 是更可靠的"意图"判据。
     /// </summary>
     private void OnHoverMove(object sender, MouseEventArgs e)
     {
@@ -387,7 +374,7 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
         VideoPreviewService.Instance.Leave(this);
     }
 
-    // ------------------------------------------------------------ 悬停自动预览(2026-12-01)
+    // ------------------------------------------------------------ 悬停自动预览
 
     /// <summary>
     /// 悬停开始: 交给进程级 <see cref="VideoPreviewService"/> 排一个"停留一会儿再起播"的防抖任务。
@@ -410,10 +397,9 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
 
     /// <summary>
     /// 贴预览画面并淡入(与卡片其它淡入保持同一节奏)。
-    /// ★ 位图交给 Border 的 ImageBrush 显示(而不是 Image.Source): 这样预览画面跟着封面的圆角一起裁,
-    ///   不会在四角露出方角。WriteableBitmap 原地更新时 ImageBrush 会自动重绘, 不必每帧换 Source。
-    /// ★ 已经可见时不再重播淡入: vout 中途重建会让服务换一张新位图并再通知一次,
-    ///   从 0 再淡入会闪一下。
+    /// 位图交给 Border 的 ImageBrush 显示(而不是 Image.Source): 这样预览画面跟着封面的圆角一起裁,
+    /// 不会在四角露出方角。WriteableBitmap 原地更新时 ImageBrush 会自动重绘, 不必每帧换 Source。
+    /// 已经可见时不再重播淡入: vout 中途重建会让服务换一张新位图并再通知一次, 从 0 再淡入会闪一下。
     /// </summary>
     private void ShowPreview(WriteableBitmap frame)
     {
@@ -469,7 +455,7 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
     /// <summary>
     /// 已加入 = 对勾 + 强调色底; 未加入 = 旗帜图标 + 半透明黑底。
     /// 判定用 item.Aid —— 解析侧已按接口 aid / bvid 换算兜底(见 VideoItem.ResolveAid),
-    /// 热门/排行这类页不再是恒 0, 否则按钮永远不亮(2026-11-15 用户报的问题)。
+    /// 热门/排行这类页不再是恒 0, 否则按钮永远不亮。
     /// </summary>
     private void RefreshLaterState()
     {
@@ -503,7 +489,7 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
         return true;
     }
 
-    /// <summary>悬停放大(作用在封面卡片上, 用户要求"放大效果不要删")</summary>
+    /// <summary>悬停放大(作用在封面卡片上)</summary>
     private void AnimateCoverScale(double zoom)
     {
         if (_coverScale == null) return;
@@ -518,7 +504,7 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
     // ------------------------------------------------------------ 右上角「稍后再看」悬浮按钮
 
     /// <summary>
-    /// 悬停封面时淡入右上角的「稍后再看」按钮(2026-11-12 用户要求, 参考 B 站客户端)。
+    /// 悬停封面时淡入右上角的「稍后再看」按钮(参考 B 站客户端)。
     /// 直播卡片没有这个动作, 直接不显示; 隐藏时同时收起文字标签, 避免下次进来残留。
     /// </summary>
     private void ShowLaterBar(bool show)
@@ -545,8 +531,8 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
 
     /// <summary>
     /// 点悬浮按钮 = 加入稍后再看。
-    /// ★ 必须 e.Handled = true: 按钮在 CoverCard 的 Grid 里, 不拦的话 Up 会冒泡到封面,
-    ///   被 OnClick 当成"点开视频"(用户点的明明是稍后再看)。
+    /// 必须 e.Handled = true: 按钮在 CoverCard 的 Grid 里, 不拦的话 Up 会冒泡到封面,
+    /// 被 OnClick 当成"点开视频"。
     /// </summary>
     private void OnAddWatchLaterClick(object sender, MouseButtonEventArgs e)
     {
@@ -558,7 +544,7 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
     private void OpenVideo()
     {
         // 点开 = 这一条的预览到此为止: 先收掉预览层(播放器窗口要复用同一套 LibVLC 资源),
-        // 再走原来的打开流程。
+        // 再走打开流程。
         VideoPreviewService.Instance.Leave(this);
 
         if (DataContext is not VideoItem v) return;
@@ -609,9 +595,9 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
     /// 走的是和"播放器里点 UP 主头像 / 评论头像"完全相同的一条路(NavigationDispatcher):
     /// 在主窗口内容区盖一层带返回按钮的主页, 不另开独立窗口。
     ///
-    /// ★ 列表没给 OwnerMid 时**先补查一次视频详情**(与 OnAddWatchLater 同款), 而不是直接弹提示:
-    ///   提示等于"这条路走不通", 而详情接口几乎总能给出 owner.mid, 用户点一下就进去了。
-    /// ★ async 方法 + Forget: await 期间卡片可能被虚拟化回收, 异常不冒全局弹框。
+    /// 列表没给 OwnerMid 时先补查一次视频详情(与 OnAddWatchLater 同款), 而不是直接弹提示:
+    /// 详情接口几乎总能给出 owner.mid。
+    /// async 方法 + Forget: await 期间卡片可能被虚拟化回收, 异常不冒全局弹框。
     /// </summary>
     private void OnAuthorClick(object sender, MouseButtonEventArgs e)
     {
@@ -643,8 +629,7 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
 
     private VideoItem? Current => DataContext as VideoItem;
 
-    // "查看封面大图"曾按用户要求移除(2026-09-26), 2026-10-31 预览窗重写后按新要求加回
-    // (OnPreviewCover); MediaActions.ShowImage 同时被头像/私信图片预览使用。
+    // "查看封面大图"走 OnPreviewCover; MediaActions.ShowImage 同时被头像/私信图片预览使用。
 
     private void OnDownloadCover(object sender, RoutedEventArgs e)
     {
@@ -653,7 +638,7 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
         MediaActions.SaveImageAsync(v.Cover, v.Title).Forget();
     }
 
-    /// <summary>预览封面大图(2026-10-31 加回): 与"下载封面"同一个 Cover URL。</summary>
+    /// <summary>预览封面大图: 与"下载封面"同一个 Cover URL。</summary>
     private void OnPreviewCover(object sender, RoutedEventArgs e)
     {
         var v = Current;
@@ -666,7 +651,7 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
         var v = Current;
         if (v == null || string.IsNullOrEmpty(v.Bvid)) return;
         // 列表页的卡片没有 cid, 由 DownloadActions 补查详情后弹选择窗
-        // (清晰度 + 保存位置, 用户 2026-11-14 要求)
+        // (可选清晰度 + 保存位置)
         DownloadActions.ShowAndDownloadAsync(
             v.Bvid, 0, v.Title, QualityPreference.RequestQn(Svc.Settings.PreferredQualityQn),
             Window.GetWindow(this), v.Cover).Forget();
@@ -710,13 +695,12 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
     /// <summary>
     /// 把这条视频加进 B 站账号的「稍后再看」。
     ///
-    /// 接口只认 avid。以前"搜索/推荐这类列表不下发 avid"要补查详情, 现在解析侧
-    ///   已按接口 aid / bvid 换算兜底(见 VideoItem.ResolveAid), ResolveAidAsync 只在
-    ///   两者都拿不到时才真正打一次 view 接口。
+    /// 接口只认 avid。解析侧已按接口 aid / bvid 换算兜底(见 VideoItem.ResolveAid),
+    /// ResolveAidAsync 只在两者都拿不到时才真正打一次 view 接口。
     /// 服务端对"已经在列表里"再调一次是幂等的(code 0), 所以不需要先去查列表。
     ///
-    /// ★ 用 async 方法体 + Forget 而不是 async void: await 期间卡片可能已被虚拟化回收
-    ///   (DataContext 换人), 异常也不再冒全局弹框。
+    /// 用 async 方法体 + Forget 而不是 async void: await 期间卡片可能已被虚拟化回收
+    /// (DataContext 换人), 异常也不再冒全局弹框。
     /// </summary>
     private void OnAddWatchLater(object sender, RoutedEventArgs e) => AddWatchLaterAsync().Forget();
 
@@ -743,7 +727,7 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
     }
 
     /// <summary>
-    /// 悬浮按钮: 在「加入」和「移除」之间切换(2026-11-12 用户要求)。
+    /// 悬浮按钮: 在「加入」和「移除」之间切换。
     /// 状态以 <see cref="WatchLaterState"/> 为准; 成功后本地立即反映并广播给所有卡片,
     /// 服务端列表才是持久化来源 —— 下次启动重新拉一次, 与账号完全一致。
     /// </summary>

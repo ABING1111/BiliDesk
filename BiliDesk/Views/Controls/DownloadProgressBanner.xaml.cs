@@ -11,24 +11,21 @@ using BiliDesk.Views.Windows;
 namespace BiliDesk.Views.Controls;
 
 /// <summary>
-/// 右上角的下载进度条(2026-11-04, issue #38)。
+/// 右上角的下载进度条(issue #38)。
 ///
 /// 状态全部来自 <see cref="Svc.DownloadProgress"/>; 本控件只做三件事:
 ///   1. 订阅进度变化, 把合并后的文案贴到 TextBlock;
-///   2. 管理"出现/消失"的透明度 —— **只在从无到有时淡入**;
-///   3. 提供「终止」入口(2026-12-05), 把取消请求转给 DownloadProgressService.Job。
+///   2. 管理"出现/消失"的透明度 —— 只在从无到有时淡入;
+///   3. 提供「终止」入口, 把取消请求转给 DownloadProgressService.Job。
 ///
-/// ★ 关键: 后续每一条进度更新都只换文字, 绝不重播淡入。
-///   以前 Toast 每次 Show 都从透明度 0 淡到 1, 进度一刷新就黑一下,
-///   用户看到的就是"每 1% 闪烁"。这里的更新必须是完全静态的。
+/// 关键: 后续每一条进度更新都只换文字, 绝不重播淡入。
+/// 每次进度刷新都从透明度 0 淡到 1 会表现为"每 1% 闪烁", 更新必须是完全静态的。
 ///
-/// ★ 订阅挂在 Loaded/Unloaded 上: 播放器窗口会反复开关, 不摘事件会一直把旧窗口
-///   留在 DownloadProgressService.Changed 的调用列表里(窗口关不掉 / 内存泄漏)。
+/// 订阅挂在 Loaded/Unloaded 上: 播放器窗口会反复开关, 不摘事件会一直把旧窗口
+/// 留在 DownloadProgressService.Changed 的调用列表里(窗口关不掉 / 内存泄漏)。
 ///
-/// ★★ 命中测试(2026-12-05 加终止按钮时重做):
-///   以前整个控件 IsHitTestVisible=False(纯展示)。现在只有**按钮**可点,
-///   底板与文字仍然穿透 —— 这块提示浮在播放器视频上, 若整块可点,
-///   用户在它底下拖进度条/点暂停就会被吞掉。
+/// 命中测试: 只有按钮可点, 底板与文字仍然穿透 —— 这块提示浮在播放器视频上,
+/// 若整块可点, 在它底下拖进度条/点暂停就会被吞掉。
 /// </summary>
 public partial class DownloadProgressBanner : UserControl
 {
@@ -101,8 +98,8 @@ public partial class DownloadProgressBanner : UserControl
         else if (wasHiding)
         {
             // 淡出中途又来了新下载: 撤掉淡出, 直接把透明度拉回 1。
-            // ★ 只有 wasHiding 才动透明度 —— 普通进度更新(包括正在淡入时)一律不碰,
-            //   否则刚淡入 50ms 就被第二条进度打断, 等于没有淡入。
+            // 只有 wasHiding 才动透明度 —— 普通进度更新(包括正在淡入时)一律不碰,
+            // 否则刚淡入 50ms 就被第二条进度打断, 等于没有淡入。
             BeginAnimation(OpacityProperty, null);
             Opacity = 1;
         }
@@ -132,7 +129,7 @@ public partial class DownloadProgressBanner : UserControl
     ///
     /// · 只有一个任务: 直接确认 → 取消;
     /// · 多个任务: 弹一个小菜单让用户挑(或"全部终止")。
-    ///   ★ 不能默认"全杀": 用户可能只想停掉刚才误点的那一个。
+    ///   不能默认"全杀": 用户可能只想停掉刚才误点的那一个。
     /// </summary>
     private void OnCancelClick(object sender, RoutedEventArgs e)
     {

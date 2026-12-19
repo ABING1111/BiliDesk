@@ -9,22 +9,20 @@ using System.Windows.Threading;
 namespace BiliDesk.Views.Controls;
 
 /// <summary>
-/// 搜索页左上角的可折叠「搜索分类」(2026-12-13 用户要求)。
-///
-/// 用户原话: "搜索页位置不够时, 把搜索分类也做成一个按钮而不是直接隐藏, 点击后展开。
-///           展开位置不够就隐藏搜索框"。
+/// 搜索页左上角的可折叠「搜索分类」: 位置不够时收成按钮而不是直接隐藏, 点击后展开,
+/// 展开位置不够就由宿主隐藏搜索框。
 ///
 /// 两种形态:
-///   · <see cref="IsCompact"/> = false —— 全宽胶囊, 五枚类别 tab 直接可点(与改造前一样);
+///   · <see cref="IsCompact"/> = false —— 全宽胶囊, 五枚类别 tab 直接可点;
 ///   · <see cref="IsCompact"/> = true  —— 收成一颗与排序圆等高的磨砂圆(分类图标),
 ///     点击后宽度动画展开成胶囊露出五枚 tab, 选完 / 点外面 / 失焦 / Esc 收回。
 ///
-/// ★ 改造前"位置不够"是直接把类别胶囊 <c>Visibility=Collapsed</c> —— 窄窗口下用户既看不到
-///   当前类别、也切不了(2026-12-13 反馈)。收成一颗圆至少保住入口, 与排序圆并排也只占一颗圆的宽度。
-/// ★ 展开时**左缘不动、向右长**(与 <see cref="TabSortBox"/> / <see cref="TabSearchBox"/> 同一套约定)。
-///   展开后右缘若压到居中的搜索框, 由宿主页面把搜索框整个藏起来
-///   (见 SearchPage.UpdateSearchCardForExpandedCapsules)。
-/// ★ 内容(tab 行)由宿主通过 <see cref="Tabs"/> 传进来 —— 本控件不认 VM, 只认"一颗胶囊 + 折叠"。
+/// 窄窗口下不能直接把类别胶囊 <c>Visibility=Collapsed</c> —— 那样既看不到当前类别、也切不了;
+/// 收成一颗圆至少保住入口, 与排序圆并排也只占一颗圆的宽度。
+/// 展开时左缘不动、向右长(与 <see cref="TabSortBox"/> / <see cref="TabSearchBox"/> 同一套约定)。
+/// 展开后右缘若压到居中的搜索框, 由宿主页面把搜索框整个藏起来
+/// (见 SearchPage.UpdateSearchCardForExpandedCapsules)。
+/// 内容(tab 行)由宿主通过 <see cref="Tabs"/> 传进来 —— 本控件不认 VM, 只认"一颗胶囊 + 折叠"。
 /// </summary>
 public partial class KindTabsBox : UserControl
 {
@@ -49,9 +47,9 @@ public partial class KindTabsBox : UserControl
 
     /// <summary>
     /// 展开的那一拍先压住"失焦就收起"。
-    /// ★ 与 <see cref="TabSortBox"/> 同一个坑: 鼠标点开时 OpenButton 先拿到键盘焦点,
-    ///   Expand 里随即把它 Visibility=Collapsed, WPF 会把焦点移走 ⇒ LostKeyboardFocus 立刻触发
-    ///   ⇒ 刚展开就被收起(表现为"点了没反应")。OpenButton 已设 Focusable=False, 这是双保险。
+    /// 与 <see cref="TabSortBox"/> 同一个坑: 鼠标点开时 OpenButton 先拿到键盘焦点,
+    /// Expand 里随即把它 Visibility=Collapsed, WPF 会把焦点移走 ⇒ LostKeyboardFocus 立刻触发
+    /// ⇒ 刚展开就被收起(表现为"点了没反应")。OpenButton 已设 Focusable=False, 这是双保险。
     /// </summary>
     private bool _ignoreFocusLoss;
 
@@ -96,7 +94,7 @@ public partial class KindTabsBox : UserControl
 
     /// <summary>
     /// 胶囊高度(也是收成圆钮时的直径)。由控件自己按内容自然高度写回(<see cref="MeasureContent"/>) ——
-    /// 宿主的排序圆直接读它保持等高: 圆比胶囊大一圈会很明显(2026-12-04 在排序圆上踩过)。
+    /// 宿主的排序圆直接读它保持等高: 圆比胶囊大一圈会很明显。
     /// </summary>
     public static readonly DependencyProperty CapsuleHeightProperty = DependencyProperty.Register(
         nameof(CapsuleHeight), typeof(double), typeof(KindTabsBox),
@@ -108,7 +106,7 @@ public partial class KindTabsBox : UserControl
         set => SetValue(CapsuleHeightProperty, value);
     }
 
-    /// <summary>当前是否展开(只读, 给宿主 / 探针看)。</summary>
+    /// <summary>当前是否展开(只读, 给宿主看)。</summary>
     public bool IsExpanded => _expanded;
 
     /// <summary>
@@ -151,7 +149,7 @@ public partial class KindTabsBox : UserControl
     {
         var box = (KindTabsBox)d;
         // 圆钮形态下直径要立刻跟上; 全宽形态高度本来就是内容撑的, 不用动。
-        // ★ 测量过程中写回的这个值不要再触发一次 ApplyMode —— 那会在量到一半时改宽度。
+        // 测量过程中写回的这个值不要再触发一次 ApplyMode —— 那会在量到一半时改宽度。
         if (box._measuring) return;
         if (box.IsCompact && !box._expanded) box.ApplyMode();
     }
@@ -169,7 +167,7 @@ public partial class KindTabsBox : UserControl
         Host.BeginAnimation(OpacityProperty, null);
         Host.Opacity = 0;
 
-        // ★ 先清宽度动画再落本地值, 否则动画值(HoldEnd)会把这次赋值顶掉
+        // 先清宽度动画再落本地值, 否则动画值(HoldEnd)会把这次赋值顶掉
         BeginAnimation(WidthProperty, null);
 
         if (IsCompact)
@@ -193,10 +191,10 @@ public partial class KindTabsBox : UserControl
 
     /// <summary>
     /// 量 tab 行的自然尺寸(不含外边距, 含内边距与描边)。顺手把 CapsuleHeight 同步成内容高度。
-    /// ★ 必须先把 Host 切成 Hidden 再量: Collapsed 的元素被父级布局跳过, DesiredSize 可能还是 0,
-    ///   而 Hidden 一定参与测量。方法内同步还原, 中间不会有布局跑进来。
-    /// ★ 收成圆钮后内容一直是 Collapsed, 量不到就退回缓存值 —— 否则"放不放得下"会算出 0,
-    ///   界面会在全宽与圆钮之间来回跳。
+    /// 必须先把 Host 切成 Hidden 再量: Collapsed 的元素被父级布局跳过, DesiredSize 可能还是 0,
+    /// 而 Hidden 一定参与测量。方法内同步还原, 中间不会有布局跑进来。
+    /// 收成圆钮后内容一直是 Collapsed, 量不到就退回缓存值 —— 否则"放不放得下"会算出 0,
+    /// 界面会在全宽与圆钮之间来回跳。
     /// </summary>
     private Size MeasureContent()
     {
@@ -226,7 +224,7 @@ public partial class KindTabsBox : UserControl
 
     private void OnOpenClick(object sender, RoutedEventArgs e) => Expand();
 
-    /// <summary>展开成胶囊。公开是为了让宿主 / 探针能在不点鼠标的情况下驱动它。</summary>
+    /// <summary>展开成胶囊。公开是为了让宿主能在不点鼠标的情况下驱动它。</summary>
     public void Expand()
     {
         if (_expanded || !IsCompact) return;

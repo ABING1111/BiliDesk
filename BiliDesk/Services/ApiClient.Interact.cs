@@ -14,8 +14,7 @@ namespace BiliDesk.Services;
 
 /// <summary>
 /// 哔哩哔哩 API 客户端: 带浏览器 UA、Cookie、WBI 签名与风控降级逻辑。
-/// ★ 2026-11-07 由单文件拆成 17 个 partial 分片(纯移动、零逻辑改动),
-///   分片清单与动机见 ApiClient.Core.cs 头部说明。
+/// 由 17 个 partial 分片组成, 分片清单与动机见 ApiClient.Core.cs 头部说明。
 /// </summary>
 public partial class ApiClient
 {
@@ -41,13 +40,13 @@ public partial class ApiClient
     /// <summary>
     /// POST 表单, 除业务码外把响应里的 <c>data</c> 也带回来。
     ///
-    /// ★ 为什么需要它: 点赞/收藏这类接口只看成功与否, 现有的
-    ///   <see cref="PostFormCodeAsync"/> 就够了; 但**新建收藏夹**(/x/v3/fav/folder/add)
-    ///   的返回值里才有新夹的 id —— 不解析 data 就只能建完再拉一次列表猜哪个是新的。
-    /// ★ <c>data</c> 必须 <c>Clone()</c>: 方法返回时 <c>using var doc</c> 已经释放了,
-    ///   直接把这枚 JsonElement 传出去就是"访问已释放的文档"(运行时抛 ObjectDisposedException)。
-    /// ★ 风控预热 / csrf / Cookie / Origin 与 <see cref="PostFormCodeAsync"/> 完全同一套,
-    ///   两个方法不能各写一份 —— 少一个头就是一次 -352。
+    /// 为什么需要它: 点赞/收藏这类接口只看成功与否, 现有的
+    /// <see cref="PostFormCodeAsync"/> 就够了; 但新建收藏夹(/x/v3/fav/folder/add)
+    /// 的返回值里才有新夹的 id —— 不解析 data 就只能建完再拉一次列表猜哪个是新的。
+    /// <c>data</c> 必须 <c>Clone()</c>: 方法返回时 <c>using var doc</c> 已经释放了,
+    /// 直接把这枚 JsonElement 传出去就是"访问已释放的文档"(运行时抛 ObjectDisposedException)。
+    /// 风控预热 / csrf / Cookie / Origin 与 <see cref="PostFormCodeAsync"/> 完全同一套,
+    /// 两个方法不能各写一份 —— 少一个头就是一次 -352。
     /// </summary>
     private async Task<(int code, string? msg, JsonElement? data)> PostFormDataAsync(
         string url, Dictionary<string, string> ps, string? referer = null)
@@ -57,8 +56,8 @@ public partial class ApiClient
         ps["csrf"] = csrf;
         try
         {
-            // ★ 写操作(点赞/投币/收藏/三连)的风控门比读接口严, 实测要点见下面 EnsureWriteReadyAsync。
-            //   在真正发写请求前把设备身份预热一次, 不做的话新登录用户第一次点赞极易撞 -352。
+            // 写操作(点赞/投币/收藏/三连)的风控门比读接口严, 要点见下面 EnsureWriteReadyAsync。
+            // 在真正发写请求前把设备身份预热一次, 不做的话新登录用户第一次点赞极易撞 -352。
             await EnsureWriteReadyAsync();
 
             using var req = new HttpRequestMessage(HttpMethod.Post, url);
@@ -66,8 +65,8 @@ public partial class ApiClient
                 AppendFingerprint(SessionManager.Instance.BuildCookieHeader()));
             if (!string.IsNullOrEmpty(referer))
                 req.Headers.TryAddWithoutValidation("Referer", referer);
-            // ★ Origin 必须与 Referer 同源: B 站 web 端所有 POST 都带这个头, 缺了
-            //   读接口照样过, 写接口却会被当成"非浏览器客户端"直接判风控。
+            // Origin 必须与 Referer 同源: B 站 web 端所有 POST 都带这个头, 缺了
+            // 读接口照样过, 写接口却会被当成"非浏览器客户端"直接判风控。
             req.Headers.TryAddWithoutValidation("Origin", OriginFor(referer));
             req.Content = new FormUrlEncodedContent(ps);
             using var resp = await _http.SendAsync(req);
@@ -95,9 +94,8 @@ public partial class ApiClient
     /// `action` 1 = 赞 / 0 = 取消赞。要带 csrf(bili_jct), 所以必须登录。
     /// 注意它和视频点赞是**两套接口**, 别混: 视频走 `/x/web-interface/archive/like`(like=1/2)。
     ///
-    /// ★ **点踩是另一个接口**(`/x/v2/reply/hate`), 见 <see cref="CommentDislikeAsync"/>。
-    ///   2026-09-27 修: 之前把踩也当成 action=2 发给这个接口, 服务端直接回
-    ///   `12011 不合法的赞或踩`, 表现就是"点踩点了报错"。
+    /// 点踩是另一个接口(`/x/v2/reply/hate`), 见 <see cref="CommentDislikeAsync"/>。
+    /// 把踩当成 action=2 发给这个接口, 服务端直接回 `12011 不合法的赞或踩`。
     /// </summary>
     public Task<(bool ok, string? err)> CommentLikeAsync(long aid, long rpid, bool like, int type = 1)
         => CommentReactionAsync("https://api.bilibili.com/x/v2/reply/action", aid, rpid, like, type);
@@ -159,15 +157,15 @@ public partial class ApiClient
     /// `message` 是正文(带换行也行, 表单编码会处理)。要带 csrf(bili_jct), 所以必须登录。
     /// `plat=1` 声明"来自 web 端", 少了它评论会以"未知来源"落库(网页版看不到来源标识)。
     ///
-    /// 回复楼中楼时必须**同时**带 `root`(顶层评论 id) 与 `parent`(被回复的那条 id) ——
-    /// 实测(2026-09-25 抓包): 只回复楼主时两者相等; 回复楼中楼里的某个人时 root 仍是顶层、
+    /// 回复楼中楼时必须同时带 `root`(顶层评论 id) 与 `parent`(被回复的那条 id) ——
+    /// 只回复楼主时两者相等; 回复楼中楼里的某个人时 root 仍是顶层、
     /// parent 指向那个人。少了 root 会被服务端当成普通评论挂到根上(表现是"回错位置")。
     ///
-    /// ★ 表情短代码(`[doge]` / `[tv_doge]`)直接放进 message 即可, **不需要**
-    ///   `new_face_version=1` —— 那个参数只有私信发送要带(见 ApiClient.Message.cs 的 SendMsgAsync)。
-    ///   2026-11-22 真机实测: 从这里发出的评论正文里带短代码, 服务端按表情入库,
-    ///   回显时由 content.emote 带回图片地址(见 ParseComment), 显示成图片表情。
-    ///   别照着私信那条去补参数: 评论接口不认它, 加了只是噪音。
+    /// 表情短代码(`[doge]` / `[tv_doge]`)直接放进 message 即可, 不需要
+    /// `new_face_version=1` —— 那个参数只有私信发送要带(见 ApiClient.Message.cs 的 SendMsgAsync)。
+    /// 从这里发出的评论正文里带短代码, 服务端按表情入库,
+    /// 回显时由 content.emote 带回图片地址(见 ParseComment), 显示成图片表情。
+    /// 别照着私信那条去补参数: 评论接口不认它, 加了只是噪音。
     /// </summary>
     /// <param name="rootRpid">要回复的**顶层评论** id; 0 = 发普通评论(挂在新楼层上)</param>
     /// <param name="parentRpid">被回复的那条 id; 传 0 表示"回复楼主"(自动用 rootRpid)</param>
@@ -209,7 +207,7 @@ public partial class ApiClient
             -403 => "当前账号没有评论权限",
             -412 => "操作太频繁, 请稍后再试",
             -509 => "操作太频繁, 请稍后再试",
-            // 实测(空正文探针): 服务端用 12066 表示"内容为空" ——
+            // 服务端用 12066 表示"内容为空" ——
             // 客户端已经 Trim 过, 正常不会走到这里, 留着是为了不把裸数字抛给用户
             12066 => "评论内容不能为空",
             _ => msg
@@ -267,10 +265,8 @@ public partial class ApiClient
     /// <summary>
     /// 查询当前用户是否已点赞该视频(aid)。
     ///
-    /// ★ 2026-10-01 从 <c>Task&lt;bool?&gt;</c> 改为 (ok, err, value):
-    ///   原来的三态约定是"null = 查询失败", 但**失败原因被丢掉了**, 调用方只能默默
-    ///   保持原状, 用户看到的就是"点了没反应"。现在 ok=false 时 err 会说明原因。
-    ///   value 仍然只在 ok=true 时有意义。
+    /// 返回 (ok, err, value): 不用可空三态"null = 查询失败", 那样失败原因会被丢掉,
+    /// 调用方只能默默保持原状。ok=false 时 err 会说明原因, value 只在 ok=true 时有意义。
     /// </summary>
     public async Task<(bool ok, string? err, bool value)> HasLikedAsync(long aid)
     {
@@ -293,18 +289,14 @@ public partial class ApiClient
     /// <summary>
     /// 查询当前用户对该视频**已投了几枚币**(0 = 没投过)。
     ///
-    /// ★★ 2026-10-13 用户报"投过币、关掉重开, 投币键还是灰的"——真根因是
-    ///   <c>GetVideoAsync</c> 里那句 <c>GetInt(d, "coin") == 1</c> 读的字段**根本不存在**。
-    ///   实测(探针 bd-probe-coin, 带真实登录 Cookie):
-    ///     · <c>/x/web-interface/view</c> 的 data 里**没有** coin / req_user 这类用户态字段,
-    ///       只有 <c>data.stat.coin</c> —— 那是**全站投币总数**(实测 128 万), 与本账号无关;
-    ///     · 真正管用的是 <c>/x/web-interface/archive/coins</c>, 返回
-    ///       <c>{"code":0,"data":{"multiply":N}}</c>, N 就是本人投的枚数(0/1/2)。
-    ///   决定性验证: 真投 1 枚后, 同一个 aid 的 multiply 由 0 变成 1(探针已跑通)。
-    ///   ⇒ 判断"曾经投过币"必须走这里, 不能靠详情接口。
+    /// 判断"曾经投过币"必须走这里, 不能靠详情接口:
+    ///   · <c>/x/web-interface/view</c> 的 data 里没有 coin / req_user 这类用户态字段,
+    ///     只有 <c>data.stat.coin</c> —— 那是全站投币总数, 与本账号无关;
+    ///   · <c>/x/web-interface/archive/coins</c> 返回
+    ///     <c>{"code":0,"data":{"multiply":N}}</c>, N 就是本人投的枚数(0/1/2)。
     ///
-    /// ★ 返回**枚数**而不是 bool: 单稿件上限 2 枚, 界面上"已投 1 枚还想再投 1 枚"
-    ///   是有意义的场景, bool 会把这个信息丢掉。
+    /// 返回枚数而不是 bool: 单稿件上限 2 枚, 界面上"已投 1 枚还想再投 1 枚"
+    /// 是有意义的场景, bool 会把这个信息丢掉。
     /// </summary>
     public async Task<(bool ok, string? err, int coins)> GetCoinCountAsync(long aid)
     {
@@ -332,16 +324,14 @@ public partial class ApiClient
     /// <summary>
     /// 把服务端的风控文案翻译成**用户能照着做**的提示。
     ///
-    /// ★ 为什么需要它(2026-10-06 用户报"点赞投币依然报错"):
-    ///   账号被风控时服务端回的是 `-403 账号异常,操作失败` / `-401 非法访问` ——
-    ///   这两句对用户毫无信息量, 他只会反复点、然后以为程序坏了。
-    ///   实测把完整响应打出来后, 真因写在 data.ga_data 里:
-    ///       decisions = ["verify_captcha_level2"]   ← 要求二级人机验证
-    ///   这是 B 站的**风控门**, 客户端绕不过(实测: 换 Referer/Origin/参数/端点/稿件,
-    ///   以及补 b_nut/_uuid/bili_ticket 全部无效)。所以只能把话说清楚, 指引用户去官方
-    ///   渠道完成一次验证 —— 而不是把服务端原文丢给用户。
+    /// 为什么需要它: 账号被风控时服务端回的是 `-403 账号异常,操作失败` / `-401 非法访问` ——
+    /// 这两句对用户毫无信息量, 只会反复点、以为程序坏了。
+    /// 真因写在 data.ga_data 里: decisions = ["verify_captcha_level2"](要求二级人机验证)。
+    /// 这是 B 站的风控门, 客户端绕不过(换 Referer/Origin/参数/端点/稿件,
+    /// 以及补 b_nut/_uuid/bili_ticket 全部无效)。所以只能把话说清楚, 指引用户去官方
+    /// 渠道完成一次验证。
     ///
-    /// ★ 只替换**明确是风控**的这几种文案, 其它错误原样透出 —— 不吃掉真实报错。
+    /// 只替换明确是风控的这几种文案, 其它错误原样透出 —— 不吃掉真实报错。
     /// </summary>
     internal static string FriendlyRiskMessage(string? raw)
     {
@@ -390,8 +380,8 @@ public partial class ApiClient
     }
 
     /// <summary>
-    /// 查询与指定用户的关系(是否已关注)。同 <see cref="HasLikedAsync"/>: 2026-10-01 由
-    /// <c>Task&lt;bool?&gt;</c> 改为 (ok, err, value), 失败时给出原因而不是静默返回 null。
+    /// 查询与指定用户的关系(是否已关注)。同 <see cref="HasLikedAsync"/>: 返回 (ok, err, value),
+    /// 失败时给出原因而不是静默返回 null。
     /// </summary>
     public async Task<(bool ok, string? err, bool value)> GetRelationAsync(long mid)
     {
@@ -415,17 +405,17 @@ public partial class ApiClient
     }
 
     /// <summary>
-    /// 批量查询与一批 UP 主的关系, 只挑出**已关注**的 mid(2026-11-14, 搜索页「已关注」标签用)。
+    /// 批量查询与一批 UP 主的关系, 只挑出已关注的 mid(搜索页「已关注」标签用)。
     ///
     /// 接口: GET /x/relation/relations?fids=a,b,c —— 需要登录 Cookie, 未登录回 -101。
-    /// ★ 搜索接口(search/type)的字段表里**没有** `is_followed`(只有首页推荐流带),
-    ///   所以搜索页想显示卡片上那枚「已关注」标签, 只能拿当前页作者的 mid 来这里批量问一次;
-    ///   逐个调 /x/relation 会把一页拆成 20 个请求, 更容易踩风控。
-    /// ★ data 有两种形状: 有关系时是 `{ "123": { attribute: 2, ... } }`, 一个都没有时
-    ///   服务端给的是 `[]` 而不是 `{}` —— 只按 Object 读, 其它形状一律当"没人被关注"。
-    /// ★ attribute: 0 未关注 / 2 已关注 / 3、6 互关 / 128 拉黑。只看 &gt;0 会把拉黑过的人
-    ///   也算成"已关注", 所以显式排除 128。
-    /// ★ 失败一律静默: 标签只是装饰, 不能因为关注查询失败打断搜索结果(未登录就是最常见的失败)。
+    /// 搜索接口(search/type)的字段表里没有 `is_followed`(只有首页推荐流带),
+    /// 所以搜索页想显示卡片上那枚「已关注」标签, 只能拿当前页作者的 mid 来这里批量问一次;
+    /// 逐个调 /x/relation 会把一页拆成 20 个请求, 更容易踩风控。
+    /// data 有两种形状: 有关系时是 `{ "123": { attribute: 2, ... } }`, 一个都没有时
+    /// 服务端给的是 `[]` 而不是 `{}` —— 只按 Object 读, 其它形状一律当"没人被关注"。
+    /// attribute: 0 未关注 / 2 已关注 / 3、6 互关 / 128 拉黑。只看 &gt;0 会把拉黑过的人
+    /// 也算成"已关注", 所以显式排除 128。
+    /// 失败一律静默: 标签只是装饰, 不能因为关注查询失败打断搜索结果(未登录就是最常见的失败)。
     /// </summary>
     public async Task<(bool ok, string? err, HashSet<long> followed)> GetFollowedMidsAsync(
         IReadOnlyCollection<long> mids)

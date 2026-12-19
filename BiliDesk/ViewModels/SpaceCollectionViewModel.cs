@@ -35,7 +35,7 @@ public class SpaceCollectionViewModel : ObservableObject, IPagedViewModel
         _item = item ?? throw new ArgumentNullException(nameof(item));
         _upName = upName ?? "";
 
-        // 骨架屏(2026-12-13): 视频增删都要重算 ShowSkeleton
+        // 骨架屏: 视频增删都要重算 ShowSkeleton
         Videos.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowSkeleton));
 
         RefreshCommand = new AsyncRelayCommand(RefreshAsync);
@@ -82,7 +82,7 @@ public class SpaceCollectionViewModel : ObservableObject, IPagedViewModel
         }
     }
 
-    /// <summary>首屏骨架(2026-12-13): 正在拉合集、而且一个视频都没有。</summary>
+    /// <summary>首屏骨架: 正在拉合集、而且一个视频都没有。</summary>
     public bool ShowSkeleton => SkeletonPolicy.ShouldShow(Loading, Videos.Count);
 
     public string Error
@@ -143,14 +143,14 @@ public class SpaceCollectionViewModel : ObservableObject, IPagedViewModel
     public ICommand PrevPageCommand { get; }
     public ICommand NextPageCommand { get; }
 
-    // ------------------------------------------------------------ 合集订阅(2026-12-13)
+    // ------------------------------------------------------------ 合集订阅
     //
     // 只有 **合集**(Season) 能订阅: 系列(series_id)没有对应的服务端接口, 界面侧不给按钮。
     // 未登录也不给 —— /x/web-interface/archive/relation 匿名返回 -101(实测), 显示"未订阅"是错的。
 
     /// <summary>
     /// 订阅状态: null = 还没查到 / 查不到(此时隐藏按钮), true/false = 已订阅/未订阅。
-    /// ★ 用可空布尔而不是"默认 false": 把"未知"当成"未订阅"会让已订阅的合集显示成可订阅。
+    /// 用可空布尔而不是"默认 false": 把"未知"当成"未订阅"会让已订阅的合集显示成可订阅。
     /// </summary>
     private bool? _isSubscribed;
 
@@ -195,7 +195,7 @@ public class SpaceCollectionViewModel : ObservableObject, IPagedViewModel
 
     /// <summary>
     /// 静默查询订阅状态(初始化时调一次)。
-    /// ★ 失败**不**置 false: 保持 null ⇒ 按钮隐藏, 用户不会看到一个可能错的状态。
+    /// 失败不置 false: 保持 null ⇒ 按钮隐藏, 用户不会看到一个可能错的状态。
     /// </summary>
     private async Task LoadSubscribeStateAsync()
     {

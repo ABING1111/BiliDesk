@@ -8,10 +8,10 @@ namespace BiliDesk.Helpers;
 /// 把评论图片(<see cref="CommentPicture"/>)映射成图文网格
 /// (<see cref="BiliDesk.Views.Controls.DynamicImageGrid"/>)要求的 <see cref="DynamicImage"/>。
 ///
-/// ★ 为什么需要这层映射: 评论图片与动态图片是两套模型 ——
-///   评论只给 img_src + 原始宽高, 动态那边分 Url / ThumbUrl / DetailUrl 三档。
-///   评论图片没有多档尺寸, 三档统一用同一个地址即可(网格用 DetailUrl 取图)。
-/// ★ 顺带过滤空地址: 接口偶尔会下发空串, 直接塞进网格会算不出宽高、图不显示。
+/// 为什么需要这层映射: 评论图片与动态图片是两套模型 ——
+/// 评论只给 img_src + 原始宽高, 动态那边分 Url / ThumbUrl / DetailUrl 三档。
+/// 评论图片没有多档尺寸, 三档统一用同一个地址即可(网格用 DetailUrl 取图)。
+/// 顺带过滤空地址: 接口偶尔会下发空串, 直接塞进网格会算不出宽高、图不显示。
 /// </summary>
 public static class CommentCardImages
 {

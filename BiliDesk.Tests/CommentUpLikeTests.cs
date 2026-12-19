@@ -11,10 +11,10 @@ namespace BiliDesk.Tests;
 /// 这里用最小 JSON 直接打到 ParseComment, 防止解析字段被后续重构悄悄挪走
 /// (UI 上就表现为标记不出现)。
 ///
-/// ★ 实测依据(2026-11-27 抓 /x/v2/reply/main, 333 条样本):
-///   · up_action 在**评论条目顶层**, 从不为 null;
-///   · 里面的 like 是**真 bool**;
-///   · 官方文案在**另一处** card_label[].text_content 里, 不在 up_action 里。
+/// 样本依据(/x/v2/reply/main 的 333 条评论):
+///   · up_action 在评论条目顶层, 从不为 null;
+///   · 里面的 like 是真 bool;
+///   · 官方文案在另一处 card_label[].text_content 里, 不在 up_action 里。
 /// </summary>
 public class CommentUpLikeTests
 {
@@ -77,7 +77,7 @@ public class CommentUpLikeTests
 
     /// <summary>
     /// up_action 为 null 时不能崩(接口偶尔会给 null), 也不能算已赞。
-    /// ★ ParseComment 外层只有一个大 try —— 这里抛异常整页评论全丢。
+    /// ParseComment 外层只有一个大 try —— 这里抛异常整页评论全丢。
     /// </summary>
     [Fact]
     public void UpAction为null时不算已赞()
@@ -96,9 +96,8 @@ public class CommentUpLikeTests
 
     /// <summary>
     /// 数字形态的 like 也要认。
-    /// ★ 这里特意用 **1.0**(小数) 而不是 1: JsonElement.TryGetInt32 遇到小数
-    ///   会直接返回 false(实测确认), 所以早先那版用 TryGetInt32 的兜底分支
-    ///   遇到小数是**静默失效**的 —— 改成 GetDouble 才走得通。
+    /// 这里特意用 1.0(小数) 而不是 1: JsonElement.TryGetInt32 遇到小数
+    /// 会直接返回 false, 所以用 TryGetInt32 的兜底分支遇到小数会静默失效 —— 必须用 GetDouble。
     /// </summary>
     [Theory]
     [InlineData("1")]

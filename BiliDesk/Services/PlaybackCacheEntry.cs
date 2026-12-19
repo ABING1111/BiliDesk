@@ -13,23 +13,20 @@ using BiliDesk.Helpers;
 namespace BiliDesk.Services;
 
 /// <summary>
-/// 一条**远端**点播流(视频流或 input-slave 音轨)的本地 Range 缓存条目。
+/// 一条远端点播流(视频流或 input-slave 音轨)的本地 Range 缓存条目。
 ///
-/// ★ 目的(issue #67): libVLC 的 HTTP access 只做前向预读, 已播过的字节会被丢弃,
-///   所以回退时要重新向 CDN 发 Range → 3~4 秒缓冲。这里把"libVLC 实际拉过的字节"
-///   顺手 tee 到本地文件, 之后**回退到已看过位置**时直接从本地吐, 不再回源。
-///   libVLC 只看到一条普通的可 Range 的 HTTP 流, 不知道背后有缓存。
+/// 目的(issue #67): libVLC 的 HTTP access 只做前向预读, 已播过的字节会被丢弃,
+/// 回退时要重新向 CDN 发 Range → 3~4 秒缓冲。这里把 libVLC 实际拉过的字节顺手 tee 到本地文件,
+/// 之后回退到已看过位置时直接从本地吐, 不再回源。libVLC 只看到一条普通的可 Range HTTP 流。
 ///
-/// ★ 工作方式(按请求读穿 / read-through):
-///   收到 libVLC 的 Range 请求后, 按目标区间顺序拼装响应 ——
-///   已缓存的部分从本地文件读, 缺口部分向 CDN 发新的 Range 请求(边写缓存边转发)。
-///   请求结束即该区间缓存完成; 下次命中直接读文件, 无需回源。
+/// 工作方式(按请求读穿 / read-through): 收到 Range 请求后按目标区间顺序拼装响应 ——
+/// 已缓存部分读本地文件, 缺口部分向 CDN 发新的 Range 请求(边写缓存边转发)。
 ///
-/// ★ 并发: 同一 token 可能同时有新旧两条请求(seek 时旧连接未断、新连接已来)。
+/// 并发: 同一 token 可能同时有新旧两条请求(seek 时旧连接未断、新连接已来)。
 ///   - 文件读写全部在 <see cref="_fileGate"/> 短临界区内完成;
 ///   - 网络读写不持锁, 允许并发回源(极少数重复拉同一段, 字节相同、幂等, 无害)。
 ///
-/// ★ 不含任何播放语义: 只搬运字节+存盘, 不解容器、不改内容(原样转发)。
+/// 不含任何播放语义: 只搬运字节+存盘, 不解容器、不改内容(原样转发)。
 /// </summary>
 internal sealed class PlaybackCacheEntry : IDisposable
 {
@@ -65,7 +62,7 @@ internal sealed class PlaybackCacheEntry : IDisposable
     {
         var handler = new SocketsHttpHandler
         {
-            // ★ 必须**不解压**: 否则字节数与 Content-Length 对不上, Range 语义全乱。
+            // 必须不解压: 否则字节数与 Content-Length 对不上, Range 语义全乱。
             AutomaticDecompression = DecompressionMethods.None,
             AllowAutoRedirect = true,
             ConnectTimeout = TimeSpan.FromSeconds(15),
@@ -302,8 +299,8 @@ internal sealed class PlaybackCacheEntry : IDisposable
     /// <paramref name="endExclusive"/> 传 null 表示"开区间"(bytes=pos-), 一路流到 EOF。
     /// 不带 If-Range/If-None-Match(部分线路对条件 Range 敏感, 见 CdnService 注释)。
     ///
-    /// ★ 为什么一次拉整个缺口(而不是小段): 顺序播放时缺口就是"到文件末尾", 一次开区间请求
-    ///   即可边播边缓存; 若按小段反复请求, 一部电影要发成千上万次 Range, 反而更慢。
+    /// 为什么一次拉整个缺口(而不是小段): 顺序播放时缺口就是"到文件末尾", 一次开区间请求
+    /// 即可边播边缓存; 若按小段反复请求, 一部电影要发成千上万次 Range, 反而更慢。
     /// </summary>
     private async Task<long> FetchAndTeeAsync(long pos, long? endExclusive, Stream output)
     {

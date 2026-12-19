@@ -19,13 +19,13 @@ public sealed class UpNotifyState
     public string Name { get; set; } = "";
 
     /// <summary>
-    /// UP 头像地址(2026-11-06)。
+    /// UP 头像地址。
     ///
-    /// ★ 为什么必须有: 左栏那些"有未读、但还没被分页加载出来"的 UP 是**占位行**,
-    ///   它们不来自关注列表接口, 只能从 portal 的 up_list 拿 —— 而 up_list 是带 face 的
-    ///   (实测 31/31 全有)。不给 face 的话占位行就没有头像。
-    /// ★ 更要命的是虚拟化回收: 容器被复用给下一个 UP 时, 旧头像会留在那一格上,
-    ///   于是"这个 UP 显示的是别人的头像"(用户 2026-11-06 报的头像错乱)。
+    /// 为什么必须有: 左栏那些"有未读、但还没被分页加载出来"的 UP 是占位行,
+    /// 它们不来自关注列表接口, 只能从 portal 的 up_list 拿 —— 而 up_list 是带 face 的。
+    /// 不给 face 的话占位行就没有头像。
+    /// 更要命的是虚拟化回收: 容器被复用给下一个 UP 时, 旧头像会留在那一格上,
+    /// 于是"这个 UP 显示的是别人的头像"。
     /// </summary>
     public string Face { get; set; } = "";
 
@@ -44,20 +44,20 @@ public sealed class UpNotifyState
 }
 
 /// <summary>
-/// 「UP 主新动态」的应用级检测服务(2026-11-06 重做)。
+/// 「UP 主新动态」的应用级检测服务。
 ///
-/// 为什么不再放在 FollowViewModel 里:
-///   · 旧实现只在你停留在动态页时才轮询, 人在首页/设置页/托盘时收不到红点;
+/// 为什么不能放在 FollowViewModel 里:
+///   · 只在停留在动态页时才轮询, 人在首页/设置页/托盘时收不到红点;
 ///   · 只看动态流第一页, 繁忙时新视频被挤到第二页就漏;
 ///   · 本地拿 bvid 逐个比对, 只能判断"最新一条变没变", 很容易漏掉多条更新。
 ///
-/// 现在的做法:
+/// 做法:
 ///   · 每 60 秒请求一次 feed/nav, 带上一次的 `update_baseline`;
 ///   · 接口返回的 `update_num` 是服务端统计的新动态数, 用它判断要不要多翻几页;
 ///   · 用动态 id(雪花 id, 单调递增)做新旧判断, 比 bvid 可靠;
 ///   · 状态在应用生命周期内常驻, 动态页/导航栏都订阅它的事件。
 ///
-/// 只统计**视频投稿**: feed/nav 本身就是视频动态列表, 与动态页右栏内容一致。
+/// 只统计视频投稿: feed/nav 本身就是视频动态列表, 与动态页右栏内容一致。
 /// </summary>
 public sealed class DynamicNotifyService
 {
@@ -107,9 +107,9 @@ public sealed class DynamicNotifyService
     /// <summary>
     /// 所有"有未读红点"的 UP 快照, 按最近发布时间从新到旧。
     ///
-    /// ★ 用途: 关注 2790 人时, 一个刚更新的 UP 很可能还在左栏第 2 页之后,
-    ///   用户根本翻不到。动态页把这份快照渲染成「有新视频」置顶分组,
-    ///   保证"谁刚更了"永远在可见区最上面, 而不是靠排序把它排到前面(排序只影响已加载的行)。
+    /// 用途: 关注 2790 人时, 一个刚更新的 UP 很可能还在左栏第 2 页之后,
+    /// 用户根本翻不到。动态页把这份快照渲染成「有新视频」置顶分组,
+    /// 保证"谁刚更了"永远在可见区最上面, 而不是靠排序把它排到前面(排序只影响已加载的行)。
     /// </summary>
     public List<(long Mid, string Name, string Face, int NewCount, long LatestPubdate)> GetUnreadSnapshot()
     {
@@ -142,11 +142,11 @@ public sealed class DynamicNotifyService
     }
 
     /// <summary>
-    /// 取某个 UP 的头像快照(2026-11-07)。没有状态或还没拿到头像返回 false。
+    /// 取某个 UP 的头像快照。没有状态或还没拿到头像返回 false。
     ///
-    /// ★ 用途: 左栏未读占位行的头像可能"这轮才补上"(feed/nav 的 author.face /
-    ///   portal 的 up_list 都是异步轮询里陆续到位的), VM 在 60 秒轮询事件里
-    ///   把它就地同步到 <c>FollowUser.Face</c> —— 属性带变更通知, 那一格会自动重新绑定。
+    /// 用途: 左栏未读占位行的头像可能"这轮才补上"(feed/nav 的 author.face /
+    /// portal 的 up_list 都是异步轮询里陆续到位的), VM 在 60 秒轮询事件里
+    /// 把它就地同步到 <c>FollowUser.Face</c> —— 属性带变更通知, 那一格会自动重新绑定。
     /// </summary>
     public bool TryGetFace(long mid, out string face)
     {
@@ -189,10 +189,10 @@ public sealed class DynamicNotifyService
     }
 
     /// <summary>
-    /// 退出前排空"已读基准"与"轮询基线"的在途写(2026-12-05)。
-    /// ★ 这两份都改成了后台合并写(见 <see cref="DynamicSeenStore.FlushAll"/> 与
-    ///   <see cref="DynamicPollStore.FlushAll"/>) —— 没有这一步, "最后一次写完就退出"
-    ///   会把那一笔丢在队列里。
+    /// 退出前排空"已读基准"与"轮询基线"的在途写。
+    /// 这两份都走后台合并写(见 <see cref="DynamicSeenStore.FlushAll"/> 与
+    /// <see cref="DynamicPollStore.FlushAll"/>) —— 没有这一步, "最后一次写完就退出"
+    /// 会把那一笔丢在队列里。
     /// </summary>
     public static void FlushPendingSaves()
     {
@@ -230,8 +230,8 @@ public sealed class DynamicNotifyService
         {
             // 第一次(或刚登录)不带 baseline, 拿完整第一页来建立基准/统计历史未读;
             // 之后带 baseline 走增量, update_num 会告诉我们新增了几条。
-            // ★ 重启后 _pollBaseline 是持久化的: 即使本进程 _initialized=false, 也优先用它,
-            //   这样 update_num 能准确告诉我们"离线期间新增了多少", 再按需多翻页。
+            // 重启后 _pollBaseline 是持久化的: 即使本进程 _initialized=false, 也优先用它,
+            // 这样 update_num 能准确告诉我们"离线期间新增了多少", 再按需多翻页。
             var firstRun = !_initialized;
             var hasBaseline = !string.IsNullOrEmpty(_pollBaseline);
             var oldBaseline = _pollBaseline;
@@ -245,7 +245,7 @@ public sealed class DynamicNotifyService
 
             // 判断"这一页是否已经回到上次的基线": 若旧基线出现在本页, 说明新增条目都拿到了,
             // 不需要再翻。若没出现, 说明新增比一页还多, 需要继续翻到旧基线为止。
-            // ★ 这比 update_num 可靠: 实测 update_num 有时恒为 0, 但 update_baseline 确实前进了。
+            // 这比 update_num 可靠: update_num 有时恒为 0, 但 update_baseline 确实前进了。
             var covered = string.IsNullOrEmpty(oldBaseline) ||
                           all.Exists(e => string.Equals(e.Id, oldBaseline, StringComparison.Ordinal));
 
@@ -280,7 +280,7 @@ public sealed class DynamicNotifyService
             // feed/nav 只给近期动态, 关注 2790 人时, 一个 UP 前天发的视频早就被挤出流;
             // 这时红点永远不会亮。portal 的 up_list 是 B 站自己算的"这个 UP 最近有更新",
             // 覆盖更广 —— 用它把"有更新但动态流里没出现"的 UP 也标上红点。
-            // ★ 只标 1 条: 没有具体条目, 算不出准确条数, 但"有没有"这件事它是权威的。
+            // 只标 1 条: 没有具体条目, 算不出准确条数, 但"有没有"这件事它是权威的。
             await ApplyPortalFallbackAsync();
 
             FireUpdated();
@@ -389,7 +389,7 @@ public sealed class DynamicNotifyService
                 if (latest.Pubdate > state.LatestPubdate) state.LatestPubdate = latest.Pubdate;
                 if (IdCompare.IsNewer(latest.Id, state.LatestId, baseline)) state.LatestId = latest.Id;
                 if (!string.IsNullOrEmpty(latest.AuthorName)) state.Name = latest.AuthorName;
-                // 头像也跟着条目走(2026-11-07): 已有状态可能是在 face 还没解析的年代建的
+                // 头像也跟着条目走: 已有状态可能还没解析到 face
                 // (旧进程残留 / portal 没收录它), 本轮条目带了 face 就补上 ——
                 // 占位行靠它才有头像, 空串不覆盖, 避免把 portal 已补的脸清掉。
                 if (!string.IsNullOrEmpty(latest.AuthorFace) && state.Face != latest.AuthorFace)
@@ -423,12 +423,12 @@ public sealed class DynamicNotifyService
     /// portal up_list 兜底: 服务端说"这个 UP 最近有更新"、而动态流里没出现过它的条目时,
     /// 至少给它亮 1 条红点。
     ///
-    /// ★ 为什么不做成"直接覆盖 NewCount":
+    /// 为什么不做成"直接覆盖 NewCount":
     ///   up_list 只给布尔值, 没有条数; 若动态流已经算出 3 条, 用 1 覆盖是倒退。
     ///   所以只在 NewCount == 0 时补 1。
-    /// ★ 也不推进 DynamicSeenStore 基准: 没有动态 id 可存。用户点开这个 UP 后
-    ///   MarkRead 找不到 LatestId 会跳过, 红点保持到下一轮 —— 但下一轮动态流若给了
-    ///   具体条目就会正常推进, 属于可接受的过渡态。
+    /// 也不推进 DynamicSeenStore 基准: 没有动态 id 可存。用户点开这个 UP 后
+    /// MarkRead 找不到 LatestId 会跳过, 红点保持到下一轮 —— 但下一轮动态流若给了
+    /// 具体条目就会正常推进, 属于可接受的过渡态。
     /// </summary>
     private async Task ApplyPortalFallbackAsync()
     {
@@ -577,11 +577,11 @@ public sealed class DynamicNotifyService
         private static readonly object Gate = new();
 
         /// <summary>
-        /// 后台合并写的落盘器(2026-12-05)。
-        /// ★ 原来 Save 在 RefreshAsync 里**同步**写盘, 而那一步跑在 UI 线程的续体上
-        ///   (ApplyEntries → FireUpdated 之间) —— 每分钟一次 UI 线程文件 IO。
-        ///   现在序列化照旧、写盘交给后台合并写。
-        /// ★ 懒建: 路径依赖 AppPaths.DataDir。
+        /// 后台合并写的落盘器。
+        /// 为什么不在 RefreshAsync 里同步写盘: 那一步跑在 UI 线程的续体上
+        /// (ApplyEntries → FireUpdated 之间) —— 每分钟一次 UI 线程文件 IO。
+        /// 序列化照旧、写盘交给后台合并写。
+        /// 懒建: 路径依赖 AppPaths.DataDir。
         /// </summary>
         private static AsyncFileWriter? _writer;
 

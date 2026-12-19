@@ -15,8 +15,8 @@ namespace BiliDesk.Helpers;
 /// 全局列表**屏蔽**: 把标题或 UP 主里含指定词的视频从列表中隐藏掉。
 ///
 /// 语义是"屏蔽"而不是"查找": 命中关键词的内容**不再显示**, 没命中的照常列出来。
-/// 之前做成了"只显示包含关键词的内容", 那本质上是二次搜索 —— 用户想要的却是
-/// "我不想再看到这类东西", 于是输入一个词之后满屏只剩这个词的内容, 完全是反的。
+/// 注意不是"只显示包含关键词的内容"(那本质上是二次搜索): 需求是"不想再看到这类东西",
+/// 输入一个词之后满屏只剩这个词的内容是反的。
 ///
 /// 三类条件(全部**叠加**生效):
 ///   · 标题关键词 / UP 关键词: 手打, 包含匹配(模糊)。适合"综艺 / 剧透"这类词。
@@ -65,15 +65,14 @@ public sealed class FilterService : INotifyPropertyChanged
         public Func<object, bool>? Extra;
 
         /// <summary>
-        /// 这个视图所属页面当前是不是"用户看得见"。null = 不区分(启动早期/探针这类没有页面的宿主),
+        /// 这个视图所属页面当前是不是"用户看得见"。null = 不区分(启动早期/测试这类没有页面的宿主),
         /// 一律当场刷新。
         ///
-        /// ★★★ 2026-11-20(用户报"屏蔽/取消屏蔽卡 1 秒再刷新"):
-        ///   页面都常驻 PageLayer, 一次 RefreshAll 会把**所有**缓存页的列表一起 Refresh ——
-        ///   隐藏页的容器虽然不渲染, 但非虚拟化卡片墙(首页/历史/稍后再看…)的几百个卡片
-        ///   容器会被逐个销毁重建, 全压在这一拍里就是那 1 秒。
-        ///   有了这个谓词, 隐藏页只记账(见 <see cref="Pending"/>), 等它下次显示时
-        ///   由 <see cref="RefreshPendingVisible"/> 补刷。
+        /// 页面都常驻 PageLayer, 一次 RefreshAll 会把所有缓存页的列表一起 Refresh ——
+        /// 隐藏页的容器虽然不渲染, 但非虚拟化卡片墙(首页/历史/稍后再看…)的几百个卡片
+        /// 容器会被逐个销毁重建, 全压在这一拍里会卡约 1 秒。
+        /// 有了这个谓词, 隐藏页只记账(见 <see cref="Pending"/>), 等它下次显示时
+        /// 由 <see cref="RefreshPendingVisible"/> 补刷。
         /// </summary>
         public Func<bool>? IsActive;
 
@@ -113,8 +112,8 @@ public sealed class FilterService : INotifyPropertyChanged
 
     /// <summary>
     /// 「屏蔽标题含」当前生效的词条(面板里画成可单条删除的标签)。
-    /// ★ 与 <see cref="Rules"/> 分开: 两者的数据来源与增删入口都不同,
-    ///   挤进同一个集合会让面板只能靠 Badge 猜该显示在哪一栏。
+    /// 与 <see cref="Rules"/> 分开: 两者的数据来源与增删入口都不同,
+    /// 挤进同一个集合会让面板只能靠 Badge 猜该显示在哪一栏。
     /// </summary>
     public ObservableCollection<FilterRule> TitleKeywordRules { get; } = new();
 
@@ -176,7 +175,7 @@ public sealed class FilterService : INotifyPropertyChanged
             var parts = new List<string>();
             if (_blockedUps.Count > 0) parts.Add($"UP 主 {_blockedUps.Count} 个");
             if (_blockedTitles.Count > 0) parts.Add($"标题 {_blockedTitles.Count} 条");
-            // ★ 词条可能多达 200 个: 超过 3 个就只报数量, 否则这行会被撑成一条长带。
+            // 词条可能多达 200 个: 超过 3 个就只报数量, 否则这行会被撑成一条长带。
             if (_titleTerms.Length > 0)
                 parts.Add(_titleTerms.Length <= 3
                     ? $"标题含「{string.Join(" / ", _titleTerms)}」"
@@ -246,8 +245,8 @@ public sealed class FilterService : INotifyPropertyChanged
     /// 屏蔽一个 UP 主。优先用 UID 记规则(UP 改名也拦得住), 同时记下昵称给面板显示、
     /// 以及给"列表没下发 UID"的接口(搜索/推荐的部分条目)兜底。
     ///
-    /// ★ 精确同名而不是包含匹配: 用户点的是"这个 UP", 不是"名字里带这几个字的所有 UP"。
-    ///   想要模糊屏蔽, 面板里的"屏蔽 UP 主含"就是干这个的。
+    /// 精确同名而不是包含匹配: 点的是"这个 UP", 不是"名字里带这几个字的所有 UP"。
+    /// 想要模糊屏蔽, 面板里的"屏蔽 UP 主含"就是干这个的。
     /// </summary>
     public void BlockUp(string? author, long mid = 0)
     {
@@ -285,9 +284,9 @@ public sealed class FilterService : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// 批量屏蔽 UP 主(2026-11-20, issue #98): 导入 B 站黑名单时一次加几十上百条。
-    /// ★ 不能循环调 <see cref="BlockUp"/>: 每一条都会 RebuildIndexes + 落盘 + RefreshAll,
-    ///   500 条就是 500 次全列表刷新(界面会卡住几秒)。这里合并成一次。
+    /// 批量屏蔽 UP 主(issue #98): 导入 B 站黑名单时一次加几十上百条。
+    /// 不能循环调 <see cref="BlockUp"/>: 每一条都会 RebuildIndexes + 落盘 + RefreshAll,
+    /// 500 条就是 500 次全列表刷新(界面会卡住几秒)。这里合并成一次。
     /// 已存在(同 UID 或同名)的规则不重复加; 缺 UID 的顺手补上。
     /// </summary>
     /// <returns>实际新增的条数</returns>
@@ -335,7 +334,7 @@ public sealed class FilterService : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// 屏蔽一个标题。只有**标题完全相同**的条目才隐藏 —— 用户点的是"这一条",
+    /// 屏蔽一个标题。只有标题完全相同的条目才隐藏 —— 点的是"这一条",
     /// 不该顺手把同 UP 的其它视频一起干掉。要屏蔽整个系列请用标题关键词。
     /// </summary>
     public void BlockTitle(string? title)
@@ -390,11 +389,10 @@ public sealed class FilterService : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// 添加屏蔽关键词(2026-11-20, issue #98)。<paramref name="raw"/> 可以一次带多个词
-    /// (空格 / 逗号 / 顿号 / 分号分隔) —— 与旧版单行文本框的分隔规则完全一致,
-    /// 老用户"一次贴一串词"的习惯不用改。
-    /// ★ 单条超长直接截断、重复(忽略大小写)跳过、总数封顶 <see cref="FilterKeywords.MaxTerms"/>:
-    ///   面板是标签墙, 一条超长词会把整行撑开, 而配置被手改坏时也不能让列表无限长。
+    /// 添加屏蔽关键词(issue #98)。<paramref name="raw"/> 可以一次带多个词
+    /// (空格 / 逗号 / 顿号 / 分号分隔) —— 与单行文本框的分隔规则一致, 一次贴一串词不用改。
+    /// 单条超长直接截断、重复(忽略大小写)跳过、总数封顶 <see cref="FilterKeywords.MaxTerms"/>:
+    /// 面板是标签墙, 一条超长词会把整行撑开, 而配置被手改坏时也不能让列表无限长。
     /// </summary>
     /// <returns>实际新增的条数(重复/空项不计)</returns>
     public int AddKeywords(FilterRuleKind kind, string? raw)
@@ -474,7 +472,7 @@ public sealed class FilterService : INotifyPropertyChanged
         Raise(nameof(HasRules));
         Raise(nameof(Description));
 
-        // 清空要**立刻**生效, 不要等防抖: 用户点"清除"时期待的是马上看到全部内容。
+        // 清空要立刻生效, 不要等防抖: 点"清除"时期待的是马上看到全部内容。
         // 顺手把已经排上的那一次防抖取消掉, 免得 220ms 后又白刷一遍。
         _debounce.Stop();
         Persist();
@@ -559,7 +557,7 @@ public sealed class FilterService : INotifyPropertyChanged
                 Label = t
             });
 
-        // 关键词单独两份(2026-11-20, issue #98): 面板里分栏展示, 每条都能单独删。
+        // 关键词单独两份(issue #98): 面板里分栏展示, 每条都能单独删。
         TitleKeywordRules.Clear();
         foreach (var t in _titleTerms)
             TitleKeywordRules.Add(new FilterRule
@@ -698,10 +696,9 @@ public sealed class FilterService : INotifyPropertyChanged
     /// 规则变化后：**只当场刷新显示页上的视图**，隐藏页的视图挂起（Pending），
     /// 等它下次显示时由 <see cref="RefreshPendingVisible"/> 补刷。
     ///
-    /// ★★★ 2026-11-20(用户报"屏蔽/取消屏蔽卡 1 秒再刷新"):
-    ///   旧版对所有注册视图同步 `view.Refresh()`。页面全部常驻 PageLayer, 于是一次屏蔽要把
-    ///   首页四面墙、关注页、历史、稍后再看…全刷一遍 —— 非虚拟化卡片墙的几百个容器在这一拍里
-    ///   被同步销毁重建, 就是那 1 秒。现在隐藏页只记账, 代价挪到用户真正翻到那一页时。
+    /// 不要对所有注册视图同步 `view.Refresh()`: 页面全部常驻 PageLayer, 一次屏蔽要把
+    /// 首页四面墙、关注页、历史、稍后再看…全刷一遍 —— 非虚拟化卡片墙的几百个容器在这一拍里
+    /// 被同步销毁重建, 会卡约 1 秒。隐藏页只记账, 代价挪到真正翻到那一页时。
     /// </summary>
     private void RefreshAll()
     {

@@ -10,11 +10,11 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 直播弹幕协议(2026-11-13 新增)的纯逻辑测试: 组包/拆包/解压/业务消息解析。
+/// 直播弹幕协议的纯逻辑测试: 组包/拆包/解压/业务消息解析。
 ///
-/// ★ 为什么值得单独测: 这块的输入是**字节流**, 出问题时的表现只有"直播间里一条弹幕都没有",
-///   在真环境里几乎无法定位是大端写错、还是压缩解错、还是 cmd 带后缀没匹配上。
-///   这里不联网, 直接喂构造好的包, 把三类错误分开钉死。
+/// 为什么值得单独测: 这块的输入是字节流, 出问题时的表现只有"直播间里一条弹幕都没有",
+/// 在真环境里几乎无法定位是大端写错、还是压缩解错、还是 cmd 带后缀没匹配上。
+/// 这里不联网, 直接喂构造好的包, 把三类错误分开钉死。
 /// </summary>
 public class LiveDanmakuProtocolTests
 {
@@ -70,8 +70,8 @@ public class LiveDanmakuProtocolTests
 
         Assert.Equal(LiveDanmakuProtocol.OpAuth, BinaryPrimitives.ReadInt32BigEndian(packet.AsSpan(8, 4)));
 
-        // ★ 用 JSON 解析断言而不是字符串包含: 密钥里可能带引号/反斜杠,
-        //   System.Text.Json 会把它转义成 \u0022 之类的形式 —— 字符串比对会误判。
+        // 用 JSON 解析断言而不是字符串包含: 密钥里可能带引号/反斜杠,
+        // System.Text.Json 会把它转义成 \u0022 之类的形式 —— 字符串比对会误判。
         using var doc = System.Text.Json.JsonDocument.Parse(json);
         var root = doc.RootElement;
         Assert.Equal(545068, root.GetProperty("roomid").GetInt64());

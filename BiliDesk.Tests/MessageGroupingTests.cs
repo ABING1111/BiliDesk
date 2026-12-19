@@ -9,11 +9,11 @@ namespace BiliDesk.Tests;
 /// <summary>
 /// 微信式消息分组(ShowHeader)的规则测试。
 ///
-/// ★ 为什么值得单测: 它决定"哪一条显示头像", 而这个判断依赖**前后两条的关系** ——
-///   写错的表现不是崩溃, 而是"每个人发的每一句都带一次头像"(像一堆散开的卡片),
-///   或者反过来"整段对话只有最上面一个头像"。这类错误只能靠断言钉住。
-///   MarkGroups 是 private, 这里用反射调: 它没有副作用、只吃 Messages 集合,
-///   为此把 VM 拆出一个接口出来反而更绕。
+/// 为什么值得单测: 它决定"哪一条显示头像", 而这个判断依赖前后两条的关系 ——
+/// 写错的表现不是崩溃, 而是"每个人发的每一句都带一次头像"(像一堆散开的卡片),
+/// 或者反过来"整段对话只有最上面一个头像"。这类错误只能靠断言钉住。
+/// MarkGroups 是 private, 这里用反射调: 它没有副作用、只吃 Messages 集合,
+/// 为此把 VM 拆出一个接口出来反而更绕。
 /// </summary>
 public class MessageGroupingTests
 {
@@ -62,9 +62,9 @@ public class MessageGroupingTests
     [Fact]
     public void MineWithUnknownUid_StillGroupsTogether()
     {
-        // ★ 乐观追加的消息里 SenderUid 取不到时是 -1, 而服务端回来的真实 mid 是另一个数 ——
-        //   若按 SenderUid 分组, 自己连着发的两句之间会莫名其妙再冒一次头像。
-        //   分组键必须是"IsMine ? 0 : SenderUid"。
+        // 乐观追加的消息里 SenderUid 取不到时是 -1, 而服务端回来的真实 mid 是另一个数 ——
+        // 若按 SenderUid 分组, 自己连着发的两句之间会莫名其妙再冒一次头像。
+        // 分组键必须是"IsMine ? 0 : SenderUid"。
         var vm = NewVm();
         vm.Messages.Add(new MsgItem { SenderUid = 99, IsMine = true, Text = "服务端回来的" });
         vm.Messages.Add(new MsgItem { SenderUid = -1, IsMine = true, Text = "刚乐观追加的" });

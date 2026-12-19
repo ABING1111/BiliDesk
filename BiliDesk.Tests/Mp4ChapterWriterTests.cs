@@ -15,13 +15,11 @@ namespace BiliDesk.Tests;
 /// 后面的 mdat 整体后移, stco 里的块偏移必须同步加上增量。这里用最小 MP4
 /// 验证 chpl 存在且 stco 被修正, 避免"有章节但文件打不开"。
 ///
-/// ★ 2026-11-28 补了一整组回归: 原先只有"最小合成 MP4"(无 udta、单 mdat、
-///   stco 单条目)一个用例, 恰好把两个真 bug 挡在夹具之外 ——
-///   ① 写端从 0 解析 moov 子盒(而不是 8), udta 永远找不到, "替换已有 chpl"成死代码,
+/// 下面这组回归用例钉住两个易错点:
+///   ① 解析 moov 子盒时偏移要从 8 开始(跳过盒子头), 否则 udta 永远找不到, "替换已有 chpl"失效,
 ///      每次写入都追加一个新 udta ⇒ 应用读到旧章节、外部播放器读到新章节;
-///   ② stco/co64 的偏移**无条件**加 delta, 指向 moov 之前的数据(双 mdat 文件)
+///   ② stco/co64 的偏移不能无条件加 delta: 指向 moov 之前的数据(双 mdat 文件)
 ///      也被平移 ⇒ 那个 chunk 解出来是错位数据。
-///   两处都靠下面的用例钉住。
 /// </summary>
 public class Mp4ChapterWriterTests
 {
@@ -104,7 +102,7 @@ public class Mp4ChapterWriterTests
         }
     }
 
-    // ------------------------------------------------------------ 2026-11-28 回归
+    // ------------------------------------------------------------ 回归
 
     /// <summary>
     /// 已有 chpl 的文件再写一次: 必须在**原来的 udta 里替换**, 不能新建第二个 udta。
@@ -246,8 +244,8 @@ public class Mp4ChapterWriterTests
             var moov = Box("moov", Box("trak", Box("mdia", Box("minf", Box("stbl", co64)))));
             var mdat2Payload = ftyp.Length + mdat1.Length + moov.Length + 8;
             var co64Pos = IndexOf(moov, "co64");
-            // ★ IndexOf 返回的是**类型串**的位置(盒子头 +4): version/flags 在 +4、
-            //   count 在 +8、第 0 条在 +12、第 1 条在 +20。
+            // IndexOf 返回的是类型串的位置(盒子头 +4): version/flags 在 +4、
+            // count 在 +8、第 0 条在 +12、第 1 条在 +20。
             BinaryPrimitives.WriteUInt64BigEndian(moov.AsSpan(co64Pos + 12, 8), (ulong)mdat1Payload);
             BinaryPrimitives.WriteUInt64BigEndian(moov.AsSpan(co64Pos + 20, 8), (ulong)mdat2Payload);
             File.WriteAllBytes(path, ftyp.Concat(mdat1).Concat(moov).Concat(mdat2).ToArray());
@@ -284,7 +282,7 @@ public class Mp4ChapterWriterTests
             Assert.True(Mp4ChapterWriter.TryAdd(path, Chapters("SECOND_1", "SECOND_2"), out var e2), e2);
 
             var bytes = File.ReadAllBytes(path);
-            // ★ 写两次不许堆出两个 udta / 两个 chpl —— 那正是"应用与外部播放器两套章节"的根因。
+            // 写两次不许堆出两个 udta / 两个 chpl —— 那正是"应用与外部播放器两套章节"的根因。
             Assert.Single(MoovChildren(bytes), b => b.Type == "udta");
             Assert.Single(FindAll(bytes, 0, bytes.Length, "chpl"));
 

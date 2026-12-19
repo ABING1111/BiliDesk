@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace BiliDesk.Services.Playback;
 
 /// <summary>
-/// libmpv 软件渲染（<c>MPV_RENDER_API_TYPE_SW</c>）的最小封装（2026-12-19 阶段 D：卡片悬停预览重写）。
+/// libmpv 软件渲染（<c>MPV_RENDER_API_TYPE_SW</c>）的最小封装（卡片悬停预览用）。
 ///
 /// 生命周期与线程约定（见 mpv render.h）：
 ///   · <c>mpv_render_context_create</c> 必须在 <c>mpv_initialize</c> 之后、加载文件之前创建；
@@ -137,8 +137,8 @@ internal sealed class MpvRenderContext : IDisposable
             Marshal.WriteInt32(_sizePtr, 0, width);
             Marshal.WriteInt32(_sizePtr, 4, height);
             Marshal.WriteInt64(_stridePtr, 0, stride);
-            // ★ SW_POINTER 的 param.data 就是像素首地址（render.h: Type: void*）；
-            //   不能传"存放指针的变量地址" —— 那会让 mpv 往 8 字节变量里写整帧 → 堆破坏崩溃。
+            // SW_POINTER 的 param.data 就是像素首地址（render.h: Type: void*）；
+            // 不能传"存放指针的变量地址" —— 那会让 mpv 往 8 字节变量里写整帧 → 堆破坏崩溃。
             WriteParam(3, ParamSwPointer, buffer);
             return mpv_render_context_render(ctx, _renderParams);
         }

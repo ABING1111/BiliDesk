@@ -5,16 +5,15 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 封面补图区间 + 常驻上限(2026-11-07 第五次重做后的语义)。
+/// 封面补图区间 + 常驻上限。
 ///
-/// ★ 这里测两件事:
-///   ① **补图区间**: 视口内的卡一定要补(判错 ⇒ 边缘出现半张灰卡);
-///   ② **常驻上限**: 上限必须明显大于补图区间(判错 ⇒ 刚补上就被挤掉的抖动),
-///      也不能太大(判错 ⇒ 内存不回落, 就是用户报的"一直下滑内存不断涨")。
+/// 这里测两件事:
+///   ① 补图区间: 视口内的卡一定要补(判错 ⇒ 边缘出现半张灰卡);
+///   ② 常驻上限: 上限必须明显大于补图区间(判错 ⇒ 刚补上就被挤掉的抖动),
+///      也不能太大(判错 ⇒ 内存不回落, 下滑时内存不断涨)。
 ///
-/// ★ 为什么"释放判据"不在这里测: 它已经不是几何判断, 而是"最后被看到的时间戳"
-///   (见 CardWallPanel.ReleaseStalestCovers)。时间戳的排序逻辑由探针
-///   bd-probe-scroll-mem 端到端验证(6 页滚动、常驻张数、回顶出图速度)。
+/// 为什么"释放判据"不在这里测: 它已经不是几何判断, 而是"最后被看到的时间戳"
+/// (见 CardWallPanel.ReleaseStalestCovers)。
 /// </summary>
 public class CoverWindowTests
 {
@@ -64,8 +63,8 @@ public class CoverWindowTests
         Assert.True(CoverWindow.ShouldRestore(-400, -300, b));
         // 视口下方半屏内
         Assert.True(CoverWindow.ShouldRestore(1100, 1200, b));
-        // ★ 下方 1.5 屏内也要补: "加载更多"提前一屏多追加的新卡片落在这里,
-        //   必须提前发起下载, 用户滚到眼前时封面已就位(2026-11-14 修下滑顿挫)。
+        // 下方 1.5 屏内也要补: "加载更多"提前一屏多追加的新卡片落在这里,
+        // 必须提前发起下载, 用户滚到眼前时封面已就位。
         Assert.True(CoverWindow.ShouldRestore(2100, 2200, b));
     }
 
@@ -129,7 +128,7 @@ public class CoverWindowTests
     [Fact]
     public void 常驻上限必须明显大于补图区间_否则会抖动()
     {
-        // 补图区间 = 视口 + 上方半屏 + 下方 1.5 屏 = 3 屏(上下不对称, 2026-11-14)。
+        // 补图区间 = 视口 + 上方半屏 + 下方 1.5 屏 = 3 屏(上下不对称)。
         // 上限若 ≤ 3 屏, 就会出现"刚预取 → 名额不够 → 立刻被放掉 → 下一轮又补"的循环。
         // 这里钉住"至少留半屏的余量"。
         var bandScreens = 1 + CoverWindow.PrefetchScreens + CoverWindow.PrefetchScreensBelow;

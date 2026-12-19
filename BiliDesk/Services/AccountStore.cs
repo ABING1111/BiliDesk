@@ -12,18 +12,14 @@ namespace BiliDesk.Services;
 /// 多账号的磁盘存储: <c>accounts/&lt;mid&gt;.json</c>(每账号一份完整 Session)
 /// + <c>accounts.json</c>(索引: mid / 昵称 / 头像 / 最近使用时刻)。
 ///
-/// ★★★ 为什么 <c>session.json</c> 仍然保留: 它继续表示"**当前生效**的会话", 格式与语义
-///   完全不变。这样 <see cref="ApiClient"/>、<see cref="WebView2Service"/> 与全部
-///   <c>Session.Changed</c> 订阅者都不需要知道"多账号"这件事 —— 切号只是把另一份会话
-///   写进 session.json。否则就要改几十处读取点, 而每一处漏改都会变成"某个页面还是旧账号"。
+/// 为什么 <c>session.json</c> 仍然保留: 它继续表示"当前生效"的会话, 格式与语义完全不变。
+/// 这样 <see cref="ApiClient"/>、<see cref="WebView2Service"/> 与全部 <c>Session.Changed</c>
+/// 订阅者都不需要知道"多账号"这件事 —— 切号只是把另一份会话写进 session.json。
 ///
-/// ★ 账号文件与 session.json 同为明文(与现有行为一致)。要加密得引入
-///   System.Security.Cryptography.ProtectedData, 那是另一个决定, 不在本次范围。
-///
-/// ★ 所有写入都走 <see cref="AtomicFile"/>: 切号时半份 JSON = 账号失效。
-///
-/// ★ 做成"可指定根目录"的实例(而不是纯静态): 单测必须能指向临时目录,
-///   否则 <c>SaveIndex</c> 会覆盖用户真实的 accounts.json。
+/// 账号文件与 session.json 同为明文。
+/// 所有写入都走 <see cref="AtomicFile"/>: 切号时半份 JSON = 账号失效。
+/// 做成"可指定根目录"的实例(而不是纯静态): 单测必须能指向临时目录,
+/// 否则 <c>SaveIndex</c> 会覆盖用户真实的 accounts.json。
 /// </summary>
 public sealed class AccountStore
 {
@@ -50,8 +46,8 @@ public sealed class AccountStore
 
     /// <summary>
     /// 读索引。文件不存在 / 读不懂 / schema 不认识 ⇒ 返回空列表。
-    /// ★ 读不懂时**不删文件**: 它可能是用户唯一的账号列表, 留着还有人工抢救的余地;
-    ///   下一次写入会覆盖它(此时列表本来就是空的), 不会把程序卡死。
+    /// 读不懂时不删文件: 它可能是用户唯一的账号列表, 留着还有人工抢救的余地;
+    /// 下一次写入会覆盖它(此时列表本来就是空的), 不会把程序卡死。
     /// </summary>
     public List<AccountEntry> LoadIndex()
     {
@@ -118,7 +114,7 @@ public sealed class AccountStore
             if (!File.Exists(path)) return null;
             var s = JsonSerializer.Deserialize<Session>(File.ReadAllText(path), JsonOpts);
             if (s == null || string.IsNullOrEmpty(s.SessData)) return null;
-            // ★ 会话里的 DedeUserID 与文件名不一致 = 文件被手改坏了, 当作不存在
+            // 会话里的 DedeUserID 与文件名不一致 = 文件被手改坏了, 当作不存在
             if (!long.TryParse(s.DedeUserID, out var stored) || stored != mid) return null;
             return s;
         }

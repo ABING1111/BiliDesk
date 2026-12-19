@@ -12,46 +12,43 @@
     <SolidColorBrush x:Key="SideBarBackgroundBrush" Color="#8CF3F3F3" />
 
     <!--
-        播放器窗口的**页面底**(根网格 / 顶栏 / 右侧信息栏, 2026-12-16)。
-        ★ 为什么不直接用 AppBackgroundBrush: 那个键在 SurfaceKeys 里, 云母/亚克力下会被
-          ThemeService.ComputeSurfaceColors 换成"壁纸色调 + 半透明" —— 播放器窗口本身已经不申请
-          材质(FluentWindow.AllowBackdropMaterial ⇒ false), 若页面底还挂它, 播放器背景页看起来
-          仍然是材质色(用户报的"打开特殊材质后播放器背景页有概率是特殊材质")。
-        ★ 取值为**实色**, 且等于窗口实色底(WindowSolidLightBrush): 无材质时 AppBackgroundBrush
-          (#B3F3F3F3)叠在窗口实色上合成出来本来就是这个颜色 ⇒ 换成它观感零变化, 只是不再吃材质。
-        ★ 别把它加进 ThemeService.SurfaceKeys(会重新被材质染色), 也别加进 PlayerChromeKeys
-          (那是"强制播放器浅/深色"那套, 页面底跟的是**应用主题**, 不是播放器浮层配色)。
+        播放器窗口的页面底(根网格 / 顶栏 / 右侧信息栏)。
+        不直接用 AppBackgroundBrush: 那个键在 SurfaceKeys 里, 云母/亚克力下会被
+        ThemeService.ComputeSurfaceColors 换成"壁纸色调 + 半透明" —— 播放器窗口本身不申请
+        材质(FluentWindow.AllowBackdropMaterial ⇒ false), 页面底还挂它就会显出材质色。
+        取值为实色, 且等于窗口实色底(WindowSolidLightBrush): 无材质时 AppBackgroundBrush
+        (#B3F3F3F3)叠在窗口实色上合成出来就是这个颜色 ⇒ 观感零变化, 只是不再吃材质。
+        别把它加进 ThemeService.SurfaceKeys(会重新被材质染色), 也别加进 PlayerChromeKeys
+        (那是"强制播放器浅/深色"那套, 页面底跟的是应用主题, 不是播放器浮层配色)。
     -->
     <SolidColorBrush x:Key="PlayerPageBackgroundBrush" Color="#F3F3F3" />
 
     <!-- 卡片 -->
     <SolidColorBrush x:Key="CardBackgroundBrush" Color="#FFFFFF" />
     <!--
-        板块面板底色(设置页大卡片 / 消息页左栏 / UP 主页头 / 胶囊条这类**大面板**):
+        板块面板底色(设置页大卡片 / 消息页左栏 / UP 主页头 / 胶囊条这类大面板):
         普通/云母模式下取值与 CardBackgroundBrush 一致; 亚克力模式下由 ThemeService
-        覆盖成半透明, 让材质从大面板里透出来(2026-11-14 修"某些板块纯色背景很突兀")。
-        ★ 为什么必须与 CardBackgroundBrush 分开: 亚克力下两者透明度**不同档** ——
-          面板与页面底同档(更透), 卡片比面板更实一档(内容主体, 太透文字发飘)。
-          普通/云母下两者同值, 观感无差。大面板直接坐在页面底上, 底下透出的是材质
-          不是文字, 半透明不会糊 —— 与 OverlaySurfaceBrush 防的"浮层压文字"是两回事。 -->
+        覆盖成半透明, 让材质从大面板里透出来。
+        为什么必须与 CardBackgroundBrush 分开: 亚克力下两者透明度不同档 ——
+        面板与页面底同档(更透), 卡片比面板更实一档(内容主体, 太透文字发飘)。
+        大面板直接坐在页面底上, 底下透出的是材质不是文字, 半透明不会糊。 -->
     <SolidColorBrush x:Key="PanelBackgroundBrush" Color="#FFFFFF" />
     <!--
-        磨砂浮层底色(吸顶 Tab 胶囊 / 搜索页类别栏这类**浮在滚动内容上**的小面):
+        磨砂浮层底色(吸顶 Tab 胶囊 / 搜索页类别栏这类浮在滚动内容上的小面):
         普通/云母下与 PanelBackgroundBrush 同值(实色); 亚克力下由 ThemeService 覆盖成
-        **半透明但明显比面板实**的一档 —— 既要透出材质, 又要把底下的卡片封面压住,
+        半透明但明显比面板实的一档 —— 既要透出材质, 又要把底下的卡片封面压住,
         保证胶囊标签读得清。
-        ★ 为什么不用 PanelBackgroundBrush: 那一档与页面底同透明度(默认滑杆下合成仅约两成),
-          浮在封面上时图案整片透上来糊字(用户截图反馈"亚克力下过于透明")。
-        ★ 为什么不用 FlyoutBackgroundBrush: 那一档恒为全不透明, 亚克力下成了死白一块,
-          用户又要"半透明但不要全透明"。这一档正是两者之间的平衡(见 ComputeSurfaceColors)。
-        ★ 搜索页**展开的历史面板不用它**: 那里是词条正文, 半透明会糊字, 用恒不透明的
-          FlyoutBackgroundBrush(2026-11-14 用户要求改回实色)。 -->
+        不用 PanelBackgroundBrush: 那一档与页面底同透明度(默认滑杆下合成仅约两成),
+        浮在封面上时图案整片透上来糊字。
+        不用 FlyoutBackgroundBrush: 那一档恒为全不透明, 亚克力下成了死白一块;
+        这一档正是两者之间的平衡(见 ComputeSurfaceColors)。
+        搜索页展开的历史面板不用它: 那里是词条正文, 半透明会糊字, 用恒不透明的
+        FlyoutBackgroundBrush。 -->
     <SolidColorBrush x:Key="FrostedPanelBrush" Color="#FFFFFF" />
-    <!-- 悬停色。浅色主题下原来是纯白(= 和常态一样, 等于没有反馈), 压暗一点点才看得出来 -->
+    <!-- 悬停色。纯白在浅色主题下与常态一样, 压暗一点点才看得出反馈 -->
     <SolidColorBrush x:Key="CardBorderBrush" Color="#14000000" />
-    <!-- 吸顶胶囊 Tab 栏的描边(2026-12-10): CardBorderBrush 只有 8% 黑, 胶囊压在白底/亚克力上
-         几乎看不出边。用户要求给 tab 栏加一层描边 ⇒ 单独定义一档 20% 黑, 只给胶囊 Tab 用,
-         不动卡片 / 输入框这些本来就更轻的边框。 -->
+    <!-- 吸顶胶囊 Tab 栏的描边: CardBorderBrush 只有 8% 黑, 胶囊压在白底/亚克力上
+         几乎看不出边; 单独定义一档 20% 黑, 只给胶囊 Tab 用, 不动卡片 / 输入框这类更轻的边框。 -->
     <SolidColorBrush x:Key="TabCapsuleBorderBrush" Color="#33000000" />
     <!-- 悬停时的描边: 比常态深一档, 是"鼠标在手边"的主要视觉提示 -->
     <SolidColorBrush x:Key="DividerBrush" Color="#10000000" />
@@ -74,39 +71,36 @@
     <SolidColorBrush x:Key="ControlFillPressedBrush" Color="#1F000000" />
     <SolidColorBrush x:Key="NavItemHoverBrush" Color="#0A000000" />
 
-    <!-- 浮动工具列按钮的填充: **不透明版**的控制填充。
-         ⚠ 为什么必须另立一组: 上面那三个是带透明度的(#0A000000 = 4% 黑), 只适合"浮在纯色
-         页面背景上"; 而右下角工具列是浮在**卡片封面**上的, 半透明就等于露出底下的图片,
-         图标会糊进图案里看不清(用户截图反馈)。
-         ★ 常态色 2026-10-05 由纯白改为 #E8EAED: 用户反馈"右下角工具列按钮仍偏白"。
-            它们压在**彩色封面**上, 纯白在彩色背景旁边会被读成刺眼的"白块"; 压到 #E8EAED
+    <!-- 浮动工具列按钮的填充: 不透明版的控件填充。
+         为什么必须另立一组: 上面那三个是带透明度的(#0A000000 = 4% 黑), 只适合"浮在纯色
+         页面背景上"; 而右下角工具列是浮在卡片封面上的, 半透明就等于露出底下的图片,
+         图标会糊进图案里看不清。
+         常态色取 #E8EAED 而不是纯白:
+            它们压在彩色封面上, 纯白在彩色背景旁边会被读成刺眼的"白块"; 压到 #E8EAED
             后既不再扎眼, 又仍然比页面底(#F3F3F3)更"实", 图标可读性不受影响。
-            ★ 不能改成半透明: 半透明会露出封面图案, 图标会糊掉(见上面那条)。 -->
+            不能改成半透明: 半透明会露出封面图案, 图标会糊掉(见上面那条)。 -->
     <SolidColorBrush x:Key="FloatingFillBrush" Color="#E8EAED" />
     <SolidColorBrush x:Key="FloatingFillHoverBrush" Color="#DDE0E4" />
     <SolidColorBrush x:Key="FloatingFillPressedBrush" Color="#CFD3D8" />
 
     <!--
-        浮层面板底色(如播放器的合集面板): **恒为不透明**, 且**刻意不进** ThemeService 的
+        浮层面板底色(如播放器的合集面板): 恒为不透明, 且刻意不进 ThemeService 的
         ApplyAcrylicSurfaces 覆盖清单 —— 亚克力开关改不了它。
-        ★ 为什么必须与 FloatingFillBrush 分开: 那个键给"右下角工具列"用, 亚克力开启时会被
-          覆盖成 70% 半透明(工具列浮在卡片封面上, 透出壁纸才叫亚克力质感)。但浮层面板
-          底下是**内容**(简介/评论列表), 半透明会让底下文字整片透上来糊成一片。
-          两个用途的需求正好相反, 共用一个键必然有一处被牺牲 —— 2026-10-05 用户报的
-          "亚克力下合集页背景几乎透明"就是这么来的。
-        ★ 取值与 FloatingFillBrush 的常态色一致, 纯色模式下两者看不出差别;
-          亚克力模式下这个键仍是不透明, 合集面板不会跟着工具列一起变透。 -->
+        为什么必须与 FloatingFillBrush 分开: 那个键给右下角工具列用, 亚克力开启时会被
+        覆盖成 70% 半透明(工具列浮在卡片封面上, 透出壁纸才有亚克力质感)。但浮层面板
+        底下是内容(简介/评论列表), 半透明会让底下文字整片透上来糊成一片。
+        取值与 FloatingFillBrush 的常态色一致, 纯色模式下两者看不出差别;
+        亚克力模式下这个键仍是不透明。 -->
     <SolidColorBrush x:Key="OverlaySurfaceBrush" Color="#E8EAED" />
     <!--
-        OverlaySurfaceBrush 的**悬停 / 按下**两档(2026-11-05 新增)。
-        ★ 为什么不用现成的 FloatingFillHover/PressedBrush:
-          那三个键在 ThemeService.ApplyAcrylicSurfaces 的覆盖清单里 —— 亚克力开启时
-          会被改成 70% 半透明。返回评论列表按钮悬在**评论列表文字**上方,
-          半透明底会把底下的字透上来糊成一片(与合集面板踩过的坑同款),
-          而且"悬停"反而更透明, 交互反馈方向都是反的。
-        ★ 取值与 FloatingFillHover/PressedBrush 一致(常态色往深一档),
-          两组在同一屏上并排时看不出差别, 但这一组恒为不透明。
-        ★ 刻意**不进**亚克力覆盖清单。 -->
+        OverlaySurfaceBrush 的悬停 / 按下两档。
+        为什么不用现成的 FloatingFillHover/PressedBrush:
+        那几个键在 ThemeService.ApplyAcrylicSurfaces 的覆盖清单里 —— 亚克力开启时
+        会被改成 70% 半透明。返回评论列表按钮悬在评论列表文字上方,
+        半透明底会把底下的字透上来糊成一片(与合集面板踩过的坑同款),
+        而且"悬停"反而更透明, 交互反馈方向都是反的。
+        取值与 FloatingFillHover/PressedBrush 一致(常态色往深一档), 但恒为不透明,
+        刻意不进亚克力覆盖清单。 -->
     <SolidColorBrush x:Key="OverlaySurfaceHoverBrush" Color="#DDE0E4" />
     <SolidColorBrush x:Key="OverlaySurfacePressedBrush" Color="#CFD3D8" />
 
@@ -115,9 +109,8 @@
     <SolidColorBrush x:Key="InputBorderBrush" Color="#22000000" />
 
     <!-- 特殊 -->
-    <!-- 分集列表左上角的「集序号」胶囊底色(2026-11-28 起只剩它还用这个键:
-         视频卡片的播放量/时长角标已改成纯白文字 + CoverBottomScrimBrush)。
-         它不在封面底部、没有渐变衬托, 去掉底就压不住浅色画面。 -->
+    <!-- 分集列表左上角的「集序号」胶囊底色(视频卡片的播放量/时长角标已改成纯白文字 +
+         CoverBottomScrimBrush)。它不在封面底部、没有渐变衬托, 去掉底就压不住浅色画面。 -->
     <SolidColorBrush x:Key="DurationBadgeBackgroundBrush" Color="#A6000000" />
     <SolidColorBrush x:Key="ToastBackgroundBrush" Color="#F2FFFFFF" />
     <SolidColorBrush x:Key="ToastBorderBrush" Color="#26000000" />
@@ -127,16 +120,14 @@
     <SolidColorBrush x:Key="InfoBarBackgroundBrush" Color="#E6FFFFFF" />
     <SolidColorBrush x:Key="PlaceholderBrush" Color="#0D000000" />
 
-    <!-- ===== 骨架屏占位块(2026-12-13) =====
-         三档灰: Base(封面/普通块) / Strong(标题这类"更实一档"的块) / CardBackground(占位卡的外壳底)。
-         ★ 为什么不用 PlaceholderBrush 一个键: 骨架要同时画出"封面""标题行""卡片壳"三种层次,
-           共用一个键就全糊成一片灰, 看不出是版式占位。
-         ★ 为什么**不进** ThemeService 的亚克力覆盖表(与 PlaceholderBrush 同策略):
-           骨架只是加载期间的临时占位, 亚克力下让它保持"半透明灰"就够 —— 底下透出的是页面底,
-           不会像卡片正文那样需要"更实一档"才不糊字(骨架里根本没有字)。
-         ★ 键必须与 Colors.Dark.xaml **一一对应**, 少一个 = 深色下那块骨架彻底看不见,
-           而且 WPF 查不到 DynamicResource 是**静默回落**(不报错), 肉眼极难发现。
-           单测 SkeletonResourceContractTests 钉着这条对称性。 -->
+    <!-- ===== 骨架屏占位块 =====
+         三档灰: Base(封面/普通块) / Strong(标题这类更实一档的块) / CardBackground(占位卡的外壳底)。
+         不用 PlaceholderBrush 一个键: 骨架要同时画出"封面""标题行""卡片壳"三种层次,
+         共用一个键就全糊成一片灰, 看不出是版式占位。
+         不进 ThemeService 的亚克力覆盖表(与 PlaceholderBrush 同策略): 骨架只是加载期间的
+         临时占位, 保持"半透明灰"就够, 底下透出的是页面底, 骨架里也没有字。
+         键必须与 Colors.Dark.xaml 一一对应, 少一个 = 深色下那块骨架彻底看不见
+         (WPF 查不到 DynamicResource 会静默回落)。单测 SkeletonResourceContractTests 钉着这条对称性。 -->
     <SolidColorBrush x:Key="SkeletonBaseBrush" Color="#14000000" />
     <SolidColorBrush x:Key="SkeletonStrongBrush" Color="#1F000000" />
     <SolidColorBrush x:Key="SkeletonCardBackgroundBrush" Color="#66FFFFFF" />
@@ -157,9 +148,9 @@
     <SolidColorBrush x:Key="FlyoutBorderBrush" Color="#1A000000" />
     <SolidColorBrush x:Key="FlyoutItemHoverBrush" Color="#14000000" />
 
-    <!-- 滚动条(2026-11-19 重做): 平时半透明细条 → 悬停加深 → 按住拖动最深。
-         因为滚动条改成"鼠标进入页面才淡入"(见 Helpers/ScrollBarAutoHide),
-         常态这一档要比以前略实一点, 否则自动隐藏后不容易被注意到。 -->
+    <!-- 滚动条: 平时半透明细条 → 悬停加深 → 按住拖动最深。
+         滚动条"鼠标进入页面才淡入"(见 Helpers/ScrollBarAutoHide), 常态这一档要略实一点,
+         否则自动隐藏后不容易被注意到。 -->
     <SolidColorBrush x:Key="ScrollThumbBrush" Color="#3D000000" />
     <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#5C000000" />
     <!-- 按住拖动: 最深一档, 和"变粗到 10px"一起构成按压反馈 -->
@@ -176,15 +167,14 @@
     <SolidColorBrush x:Key="DangerTextBrush" Color="#C42B1C" />
     <SolidColorBrush x:Key="TextOnDangerBrush" Color="#FFFFFF" />
 
-    <!-- ============ 播放器浮层色板(2026-12-13) ============
+    <!-- ============ 播放器浮层色板 ============
          控制栏 / 弹层 / 进度与音量气泡 / 音量与倍速 OSD / 小窗栏这一整套压在视频画面上的
          控件, 颜色全部走这里的键。用途与"为什么必须放主题色板"见 Colors.Dark.xaml 的说明。
 
-         ★ 浅色下是**白底深字**: 面板 95% 不透明白, 比深色玻璃更能压住亮画面;
-           文字用 90% 黑, 在纯白与纯黑视频画面上都读得清(与深色下 95% 白同一档对比度)。
-         ★ 进度条反过来: 已播段用深色、未播段用 16% 黑 —— 白底上白线等于没画。
-         ★ 2026-12-16 只调了**视频区的填充底**(边带 / 聆听画布, 见下面那条注释),
-           控制栏与弹层保持原样 —— 用户明确要求"只改播放器填充背景, 其他不要动"。 -->
+         浅色下是白底深字: 面板 95% 不透明白, 比深色玻璃更能压住亮画面;
+         文字用 90% 黑, 在纯白与纯黑视频画面上都读得清(与深色下 95% 白同一档对比度)。
+         进度条反过来: 已播段用深色、未播段用 16% 黑 —— 白底上白线等于没画。
+         视频区的填充底(边带 / 聆听画布)不走浅色, 见下面那条注释。 -->
     <SolidColorBrush x:Key="PlayerChromePanelBrush" Color="#F2FFFFFF" />
     <SolidColorBrush x:Key="PlayerChromePanelBorderBrush" Color="#1A000000" />
     <SolidColorBrush x:Key="PlayerChromePopupBrush" Color="#FAFFFFFF" />
@@ -204,23 +194,23 @@
     <SolidColorBrush x:Key="PlayerChromeChipBrush" Color="#E6FFFFFF" />
     <SolidColorBrush x:Key="PlayerChromeChipBorderBrush" Color="#1F000000" />
     <SolidColorBrush x:Key="PlayerChromeInputBrush" Color="#0F000000" />
-    <!-- 视频上下/左右边带(letterbox)与聆听态画布：2026-12-19 起**不再做浅色背景模式** ——
+    <!-- 视频上下/左右边带(letterbox)与聆听态画布：不做浅色背景模式 ——
          浅色播放器主题只保留组件（控制栏/弹层/按钮/文字）浅色，视频边带、聆听画布、
          全屏底一律沿用深色档（与 Colors.Dark.xaml 同值）。
-         ★ 必须与深色色板逐字一致；原生 GDI 边带笔刷见 Helpers/VideoBackdropInterop（固定 #010101）。
-         ★ 别改回白色：白边带/白底在暗环境刺眼，且会与浅色组件的白面板混成一片。 -->
+         必须与深色色板逐字一致；原生 GDI 边带笔刷见 Helpers/VideoBackdropInterop（固定 #010101）。
+         别改回白色：白边带/白底在暗环境刺眼，且会与浅色组件的白面板混成一片。 -->
     <SolidColorBrush x:Key="PlayerChromeVideoBackdropBrush" Color="#010101" />
 
     <!-- 聆听态(「听视频」)画布底色：固定近黑音乐播放器底（浅色主题也不再变白）。 -->
     <SolidColorBrush x:Key="PlayerChromeListenSurfaceBrush" Color="#141418" />
 
-    <!-- ============ 图片查看器配色(2026-12-19 浅色模式) ============
+    <!-- ============ 图片查看器配色(浅色模式) ============
          查看器整窗整体浅色/深色: 画布底、顶栏文字、底部工具条胶囊、状态提示、图标一起变。
-         这套键跟随应用主题(浅色应用 → 浅色查看器), 用户在「通用 → 外观 → 图片查看器主题」
+         这套键跟随应用主题(浅色应用 → 浅色查看器), 在「通用 → 外观 → 图片查看器主题」
          或查看器顶栏太阳/月亮按钮显式选浅/深时, 由 ThemeService 的覆盖字典压过当前主题
          (键名登记在 ThemeService.ImageViewerKeys)。
-         ★ 必须与 Colors.Dark.xaml 逐键同名; 深色档的取值 = 新增浅色模式之前的硬编码色。
-         ★ 顶栏渐变是渐变笔刷, 不在这里(ThemeService.ReadPalette 只收纯色), 由查看器自己选。 -->
+         必须与 Colors.Dark.xaml 逐键同名; 深色档取值为硬编码色。
+         顶栏渐变是渐变笔刷, 不在这里(ThemeService.ReadPalette 只收纯色), 由查看器自己选。 -->
     <SolidColorBrush x:Key="ImageViewerCanvasBrush" Color="#F3F3F3" />
     <SolidColorBrush x:Key="ImageViewerTextPrimaryBrush" Color="#E61A1A1A" />
     <SolidColorBrush x:Key="ImageViewerTextSecondaryBrush" Color="#CC1A1A1A" />

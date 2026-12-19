@@ -38,19 +38,19 @@ public static class Svc
     /// <summary>评论输入框的表情面板数据(视频评论区与图文动态评论区共用一份缓存)</summary>
     public static CommentEmoteService CommentEmotes => CommentEmoteService.Instance;
     /// <summary>
-    /// UI 线程冻结看门狗(2026-11-28 新增)。用户报"窗口冻住 → 只能强杀"时,
-    /// 由它从后台线程发现冻结并把现场写进日志(见 UiFreezeWatchdog 的说明)。
-    /// ★ 可空: 探针/测试宿主不跑完整启动流程, 不会创建它。
+    /// UI 线程冻结看门狗: 窗口冻住时由它从后台线程发现冻结并把现场写进日志
+    /// (见 UiFreezeWatchdog 的说明)。
+    /// 可空: 测试宿主不跑完整启动流程, 不会创建它。
     /// </summary>
     public static UiFreezeWatchdog? FreezeWatchdog { get; set; }
 
     /// <summary>
-    /// UI 线程延迟的常驻监控(2026-12-05 新增)。
+    /// UI 线程延迟的常驻监控。
     ///
-    /// ★ 与 <see cref="FreezeWatchdog"/> 的分工: 那个抓"灾难级"冻结(>5s, 带现场快照);
-    ///   这个抓"日常手感"(几十毫秒的持续卡顿, 出 p50/p95/max 统计)。
-    ///   有了它, "这次优化到底有没有用"才有客观对比数据, 不再靠探针临时跑。
-    /// ★ 可空: 探针/测试宿主不跑完整启动流程, 不会创建它。
+    /// 与 <see cref="FreezeWatchdog"/> 的分工: 那个抓"灾难级"冻结(>5s, 带现场快照);
+    /// 这个抓"日常手感"(几十毫秒的持续卡顿, 出 p50/p95/max 统计),
+    /// 为"这次优化到底有没有用"提供客观对比数据。
+    /// 可空: 测试宿主不跑完整启动流程, 不会创建它。
     /// </summary>
     public static UiLatencyMonitor? UiLatency { get; set; }
 

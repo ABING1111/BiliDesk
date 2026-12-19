@@ -4,12 +4,12 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// WBI mixin key(2026-11-13 修复)。
+/// WBI mixin key。
 ///
-/// ★ 为什么单独钉一个测试: 这里曾经漏了"取前 32 位"的截断, 所有签名多带 32 个字符。
-///   由于多数 wbi 接口软校验 w_rid, 这个错误在正常功能里**完全看不出来**;
-///   直到直播弹幕的 getDanmuInfo 严格校验才暴露(-352)。
-///   用 B 站前端固定的一组 img/sub → mixin 向量, 以后任何人改这段算法都会立刻失败。
+/// 为什么单独钉一个测试: mixin key 必须截取前 32 位, 漏掉截断时签名会多带 32 个字符。
+/// 多数 wbi 接口软校验 w_rid, 这个错误在正常功能里完全看不出来, 直到直播弹幕的
+/// getDanmuInfo 严格校验才暴露(-352)。这里用 B 站前端固定的一组 img/sub → mixin 向量,
+/// 以后任何人改这段算法都会立刻失败。
 /// </summary>
 public class WbiTests
 {

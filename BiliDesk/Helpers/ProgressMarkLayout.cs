@@ -5,13 +5,13 @@ using BiliDesk.Models;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// 章节刻度在进度条上的**横向落点**(2026-12-19, 不依赖 WPF, 可直接单测)。
+/// 章节刻度在进度条上的横向落点(不依赖 WPF, 可直接单测)。
 ///
-/// ★ 为什么单独抽出来: 现在有两处要画章节刻度 ——
-///   控制栏进度条(带 11px 滑块行程, 用 TrackMetrics 的 offset/usable)和
-///   控制栏收起时的底部进度线(整宽, offset=0, usable=宽度)。
-///   两处必须守住同一条规则: 不画 0 点的第一章、挤在一起的刻度跳过,
-///   否则同一个视频在两处会显示成不同的节点数量。
+/// 为什么单独抽出来: 有两处要画章节刻度 ——
+/// 控制栏进度条(带 11px 滑块行程, 用 TrackMetrics 的 offset/usable)和
+/// 控制栏收起时的底部进度线(整宽, offset=0, usable=宽度)。
+/// 两处必须守住同一条规则: 不画 0 点的第一章、挤在一起的刻度跳过,
+/// 否则同一个视频在两处会显示成不同的节点数量。
 /// </summary>
 public static class ProgressMarkLayout
 {

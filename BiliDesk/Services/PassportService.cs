@@ -24,18 +24,18 @@ public enum QrLoginState
 }
 
 /// <summary>
-/// 登录用的扫码接口(passport)。**故意不放在 ApiClient 里**, 三个理由:
+/// 登录用的扫码接口(passport)。故意不放在 ApiClient 里, 三个理由:
 ///   1. 登录请求不能带现有会话的 Cookie —— 让 ApiClient 的管线(自动附加 Cookie/指纹)去做,
 ///      等于拿旧登录态去换新登录态, 语义混乱;
-///   2. 成功时的凭据在**响应头** `Set-Cookie` 里, 而 ApiClient 的管线只解析响应体 JSON,
+///   2. 成功时的凭据在响应头 `Set-Cookie` 里, 而 ApiClient 的管线只解析响应体 JSON,
 ///      响应头被丢掉了(拿不到凭据就只能去解析 data.url 的 query, 少一条路);
 ///   3. 只有这两个接口, 且都不需要 WBI 签名。
 ///
-/// ★ 为什么密码登录**不走这里**(2026-10-11 实测):
-///   `POST /x/passport-login/web/login` 无条件要求极验(geetest)人机验证:
-///   带/不带 buvid 指纹、带 captcha 接口换来的 token, 三种组合都只回 `-105 验证码错误`,
-///   连用户名都不校验。极验必须在浏览器里由官方页面的 JS 完成, 所以账号密码这条路由
-///   LoginWindow 交给官方登录页(见该窗口"密码登录"分支的说明), 这里不做半吊子实现。
+/// 密码登录不走这里:
+/// `POST /x/passport-login/web/login` 无条件要求极验(geetest)人机验证:
+/// 带/不带 buvid 指纹、带 captcha 接口换来的 token, 三种组合都只回 `-105 验证码错误`,
+/// 连用户名都不校验。极验必须在浏览器里由官方页面的 JS 完成, 所以账号密码这条路由
+/// LoginWindow 交给官方登录页(见该窗口"密码登录"分支的说明), 这里不做半吊子实现。
 /// </summary>
 public sealed class PassportService
 {

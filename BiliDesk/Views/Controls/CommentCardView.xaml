@@ -5,15 +5,15 @@
              xmlns:helpers="clr-namespace:BiliDesk.Helpers"
              Background="Transparent" Focusable="False">
     <!--
-        单条评论的「图文动态式」卡片内容(2026-12-04)。
+        单条评论的「图文动态式」卡片内容。
 
-        ★ 与 DynamicCard / DynamicDetailView 同一套版式语言: 头部(头像+昵称+
-          等级/UP/置顶+时间/属地) → 正文 → 大图网格 → "UP主觉得很赞" → 操作行
-          → 楼中楼预览。可直接绑 CommentItem, 图片由代码映射后塞进 ImageGrid。
+        与 DynamicCard / DynamicDetailView 同一套版式语言: 头部(头像+昵称+
+        等级/UP/置顶+时间/属地) → 正文 → 大图网格 → "UP主觉得很赞" → 操作行
+        → 楼中楼预览。可直接绑 CommentItem, 图片由代码映射后塞进 ImageGrid。
 
-        ★ 只做展示与事件转发: 赞/踩/回复/删除/看全部回复全部交给宿主
-          (ICommentCardHost), 网络与登录校验都不在这里 —— 避免与右栏评论区
-          再写一份而分叉。
+        只做展示与事件转发: 赞/踩/回复/删除/看全部回复全部交给宿主
+        (ICommentCardHost), 网络与登录校验都不在这里 —— 避免与右栏评论区
+        再写一份而分叉。
     -->
     <UserControl.Resources>
         <!-- 等级/UP/置顶三枚身份标: 与播放器评论区同款观感(色值写死, 不跟主题走)。 -->

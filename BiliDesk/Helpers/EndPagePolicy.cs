@@ -3,15 +3,15 @@ using System;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// 播完页「相关推荐」网格的**纯换算逻辑**(不依赖 WPF, 可直接单测)。
+/// 播完页「相关推荐」网格的纯换算逻辑(不依赖 WPF, 可直接单测)。
 ///
-/// ★ 为什么单独抽出来(与 <see cref="CardWall.ColumnsFor"/> 同款拆法):
+/// 为什么单独抽出来(与 <see cref="CardWall.ColumnsFor"/> 同款拆法):
 ///   "视频区多宽 → 几列 → 展示几条"一旦算错, 表现是"窄窗里卡片被压扁"或
 ///   "只有 3 条推荐却排出 4 列" —— 真机上一眼能看出来, 但很难定位是哪一层算错。
 ///   放进纯函数后, 边界(0 宽、超宽屏、推荐不足)可以穷举验证。
 ///
-/// ★ 与右栏「相关视频」的区别: 那边是**竖排单列**(400px 信息栏里横排会挤爆标题),
-///   这里是**铺满视频区的网格**, 所以按宽度分档取 2/3/4 列。两处共用同一份
+/// 与右栏「相关视频」的区别: 那边是竖排单列(400px 信息栏里横排会挤爆标题),
+///   这里是铺满视频区的网格, 所以按宽度分档取 2/3/4 列。两处共用同一份
 ///   <c>_relatedAll</c> 数据, 只是展示形态不同。
 /// </summary>
 public static class EndPagePolicy
@@ -19,7 +19,7 @@ public static class EndPagePolicy
     /// <summary>
     /// 播完页最多展示几条推荐。
     ///
-    /// ★ 8 = 4 列 × 2 行, 与参考图一致: 再多会需要滚动才看得到第二屏,
+    /// 8 = 4 列 × 2 行, 与参考图一致: 再多会需要滚动才看得到第二屏,
     ///   而播完页的首要任务是"让人一眼挑一条继续看", 不是把 40 条全铺开。
     /// </summary>
     public const int MaxItems = 8;
@@ -41,10 +41,9 @@ public static class EndPagePolicy
     /// <summary>
     /// 窄窗下的左右内边距。
     ///
-    /// ★ 为什么需要两档(2026-12-05 用户报"窗缩到最小时右侧被截断"): 旧版恒定 48+48=96,
-    ///   最小窗口视频区只有 320 DIP ⇒ 内容只剩 224, 头部那一行(头像+关注 / 动作栏)与
-    ///   连播卡片都放不下, 而 ScrollViewer 关掉了横向滚动 ⇒ **超出部分直接被裁掉**。
-    ///   窄窗把留白降到 16+16=32, 内容宽度直接多出 64 DIP。
+    /// 为什么需要两档: 恒定 48+48=96 时, 最小窗口视频区只有 320 DIP ⇒ 内容只剩 224,
+    ///   头部那一行(头像+关注 / 动作栏)与连播卡片都放不下, 而 ScrollViewer 关掉了横向滚动
+    ///   ⇒ 超出部分直接被裁掉。窄窗把留白降到 16+16=32, 内容宽度直接多出 64 DIP。
     /// </summary>
     public const double NarrowHorizontalPadding = 16;
 
@@ -53,7 +52,7 @@ public static class EndPagePolicy
 
     /// <summary>
     /// 按视频区宽度取左右内边距。
-    /// ★ 脏值(NaN/未布局)按窄窗算: 窄内边距在任何宽度下都不会把内容挤出去。
+    /// 脏值(NaN/未布局)按窄窗算: 窄内边距在任何宽度下都不会把内容挤出去。
     /// </summary>
     public static double HorizontalPaddingFor(double width)
         => double.IsNaN(width) || width < NarrowPaddingWidth
@@ -63,8 +62,8 @@ public static class EndPagePolicy
     /// <summary>
     /// 内容列的可用宽度: 视频区宽 − 左右内边距, 并且不超过 <see cref="MaxContentWidth"/>
     /// (内层 StackPanel 是居中的, 超宽屏上两侧各留一半空白)。
-    /// ★ 头部自适应与推荐列数都按这个值算 —— 用视频区宽度算会**高估**可用空间,
-    ///   正是"看起来算得下、实际被挤出去"的来源。
+    /// 头部自适应与推荐列数都按这个值算 —— 用视频区宽度算会高估可用空间,
+    /// 正是"看起来算得下、实际被挤出去"的来源。
     /// </summary>
     public static double ContentWidthFor(double width)
     {
@@ -74,9 +73,9 @@ public static class EndPagePolicy
     }
 
     /// <summary>
-    /// 按**内容可用宽度**算列数。
-    /// ★ width &lt;= 0(还没布局)时按 2 列: 2 列在任何宽度下都不会溢出,
-    ///   等真实宽度到了会由尺寸变化重新算一次。
+    /// 按内容可用宽度算列数。
+    /// width &lt;= 0(还没布局)时按 2 列: 2 列在任何宽度下都不会溢出,
+    /// 等真实宽度到了会由尺寸变化重新算一次。
     /// </summary>
     public static int ColumnsFor(double width)
     {
@@ -107,8 +106,8 @@ public static class EndPagePolicy
 
     /// <summary>
     /// 实际展示几条: 列数 × 行数, 但不能超过推荐总数, 也不能超过 <see cref="MaxItems"/>。
-    /// ★ available &lt;= 0(推荐还没回来/加载失败)返回 0 —— 调用方据此把整块收起,
-    ///   而不是留一个空标题。
+    /// available &lt;= 0(推荐还没回来/加载失败)返回 0 —— 调用方据此把整块收起,
+    /// 而不是留一个空标题。
     /// </summary>
     public static int ItemCount(int columns, int available, int rows = 2)
     {

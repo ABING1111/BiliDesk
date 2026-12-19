@@ -14,8 +14,7 @@ namespace BiliDesk.Services;
 
 /// <summary>
 /// 哔哩哔哩 API 客户端: 带浏览器 UA、Cookie、WBI 签名与风控降级逻辑。
-/// ★ 2026-11-07 由单文件拆成 17 个 partial 分片(纯移动、零逻辑改动),
-///   分片清单与动机见 ApiClient.Core.cs 头部说明。
+/// 分片清单与动机见 ApiClient.Core.cs 头部说明。
 /// </summary>
 public partial class ApiClient
 {
@@ -28,8 +27,8 @@ public partial class ApiClient
     /// 参数 `kid` 不是裸 id, 而是 `{业务类型}_{目标id}`:
     ///   · 视频 → `archive_{avid}`(稿件 avid, 不是 bvid)
     ///   · 直播 → `live_{房间号}`
-    /// ★ 前缀写错不会报错, 而是**静默不生效**(接口对未知 kid 也回 code=0, 实测),
-    ///   所以视频和直播必须各传对(2026-10-03 加直播历史时踩到这条)。
+    /// 前缀写错不会报错, 而是静默不生效(接口对未知 kid 也回 code=0),
+    /// 所以视频和直播必须各传对。
     /// </summary>
     public async Task<(bool ok, string? err)> DeleteHistoryAsync(long aid, ContentKind kind = ContentKind.Video)
     {
@@ -146,13 +145,12 @@ public partial class ApiClient
     /// 获取某个云端收藏夹内的视频(分页)。
     /// 接口: /x/v3/fav/resource/list —— 需要 wbi 签名, 未登录时会被风控。
     ///
-    /// ★ 2026-11-19 返回值新增 <c>total</c>(夹内条目总数, 取 <c>data.info.media_count</c>):
-    ///   收藏页改成了"页码分页", 必须知道总条数才能算出总页数。
-    ///   ★★ 这个数**只在真有数据时才可信**: 实测请求越界页(pn 超过末页)时, 接口仍然回
-    ///     <c>code=0</c>, 但 <c>medias</c> 为 null 且 <c>info.media_count</c> 变成 **0**。
-    ///     所以调用方不要把越界页的 total 当真(见 FavoritesViewModel.LoadPageAsync)。
-    ///   ★ media_count 把"已失效视频"也算在内, 它与 pn/ps 的分页边界是一致的(实测
-    ///     1783 条的夹子, pn=90 正好给 3 条且 has_more=false) —— 直接按它算页数是对的。
+    /// 返回值带 <c>total</c>(夹内条目总数, 取 <c>data.info.media_count</c>), 收藏页按页码分页
+    /// 必须知道总条数才能算出总页数。
+    /// 这个数只在真有数据时才可信: 请求越界页(pn 超过末页)时接口仍回 <c>code=0</c>,
+    /// 但 <c>medias</c> 为 null 且 <c>info.media_count</c> 变成 0。所以调用方不要把越界页的
+    /// total 当真(见 FavoritesViewModel.LoadPageAsync)。
+    /// media_count 把"已失效视频"也算在内, 它与 pn/ps 的分页边界是一致的 —— 直接按它算页数是对的。
     /// </summary>
     public async Task<(bool ok, string? err, List<VideoItem>? items, bool hasMore, int total)>
         GetFavResourcesAsync(long mediaId, int pn = 1, int ps = 20, string? keyword = null)
@@ -170,9 +168,8 @@ public partial class ApiClient
                     ["media_id"] = mediaId.ToString(),
                     ["pn"] = pn.ToString(),
                     ["ps"] = ps.ToString(),
-                    // 关键词搜索(2026-11-20): 传空串是"整个收藏夹"。★ 实测带 keyword 时,
-                    // 响应里的 info.media_count 是**命中数**而不是夹子总数, 所以收藏页的
-                    // 分页/总数逻辑不用改 —— 按它算出来的就是搜索结果的页数。
+                    // 关键词搜索: 传空串是"整个收藏夹"。带 keyword 时响应里的 info.media_count
+                    // 是命中数而不是夹子总数, 所以按它算出来的就是搜索结果的页数。
                     ["keyword"] = keyword ?? "",
                     ["order"] = "mtime",   // 按收藏时间倒序
                     ["type"] = "0",
@@ -331,7 +328,7 @@ public partial class ApiClient
             ps,
             referer: $"https://space.bilibili.com/{mid}/favlist");
 
-        // 11201/11202: "已经收藏过了 / 已经取消收藏了" —— 用户想要的状态本来就成立,
+        // 11201/11202: "已经收藏过了 / 已经取消收藏了" —— 目标状态本来就成立,
         // 属于幂等成功, 不该弹报错(重复点击时非常容易撞上这两个码)
         if (code is 0 or 11201 or 11202) return (true, null);
         return (false, msg);
@@ -433,8 +430,8 @@ public partial class ApiClient
     /// 60 秒内直接复用; 我们自己增删之后会立刻让缓存失效(见 InvalidateWatchLaterCache)。
     ///
     /// 返回 <c>ok=false</c> = **没查到**(未登录 / 请求失败) —— 调用方不要把 value 当成
-    /// "不在列表里", 否则界面会显示一个错误的状态。2026-10-01 由 <c>Task&lt;bool?&gt;</c>
-    /// 改为 (ok, err, value), 未登录/查询失败时 err 会说明是哪一种。
+    /// "不在列表里", 否则界面会显示一个错误的状态。返回 (ok, err, value),
+    /// 未登录/查询失败时 err 会说明是哪一种。
     /// </summary>
     public async Task<(bool ok, string? err, bool value)> IsInWatchLaterAsync(long aid)
     {

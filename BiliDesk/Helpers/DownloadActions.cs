@@ -15,8 +15,8 @@ namespace BiliDesk.Helpers;
 /// 而 cid 的来源各不相同(列表页没有、播放器手里有)。各写一遍必然出现
 /// "某个入口少了 cid 补查" 或 "某个入口忘了关窗" 这类不一致。
 ///
-/// ★ 2026-12-13: 下载窗支持多选分 P/剧集, 返回值改成"成功落盘的文件路径列表"。
-///   单条入口可以只取第一个(旧行为), 播放器按钮据此判断是否点绿。
+/// 下载窗支持多选分 P/剧集, 返回值是"成功落盘的文件路径列表"。
+/// 单条入口可以只取第一个, 播放器按钮据此判断是否点绿。
 /// </summary>
 public static class DownloadActions
 {
@@ -75,16 +75,16 @@ public static class DownloadActions
         var win = new DownloadWindow(bvid, cid, title, preferredQn, cover, episodes, currentCid);
         var host = owner ?? Application.Current?.MainWindow;
         if (host != null && !ReferenceEquals(host, win) && host.IsLoaded) win.Owner = host;
-        // ★ 必须在 ShowDialog 之前夹高度: CenterOwner 在 Show 那一刻按当时高度算位置,
-        //   之后再变高只会向下长(用户报的"底部按钮被裁掉"就是它)。
+        // 必须在 ShowDialog 之前夹高度: CenterOwner 在 Show 那一刻按当时高度算位置,
+        // 之后再变高只会向下长(底部按钮会被裁掉)。
         win.PrepareBeforeShow();
 
         win.ShowDialog();
         if (win.Requests == null || win.Requests.Count == 0) return new List<string>();
 
         // 3) 后台下载(不阻塞调用方), 结果通过 Toast/进度条/系统通知反馈。
-        //    ★ 这里必须 await: 播放器按钮要根据"是否成功"决定点绿, 而多选时窗口已关闭,
-        //      进度仍由 DownloadProgressService 在右上角显示, 不依赖调用方等待。
+        //    这里必须 await: 播放器按钮要根据"是否成功"决定点绿, 而多选时窗口已关闭,
+        //    进度仍由 DownloadProgressService 在右上角显示, 不依赖调用方等待。
         return await VideoDownloader.DownloadBatchAsync(win.Requests);
     }
 }

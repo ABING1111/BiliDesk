@@ -10,23 +10,18 @@ namespace BiliDesk.Views;
 
 public partial class PlayerWindow : FluentWindow
 {
-    // ------------------------------------------------------------ 直播断流自动重连(2026-12-03, issue #146)
-    //
-    // 现象: 看 CS2 赛事直播(259 直播间)时, 画面还在播、弹幕还在滚, 却弹出
-    //       「已播完 + 重播」遮罩。
+    // ------------------------------------------------------------ 直播断流自动重连(issue #146)
     //
     // 根因: B 站直播是一条长时间 FLV 长连接。断流 / CDN 节点轮换 / 转播切源
-    //       (赛事在两个比赛之间切换导播)都会让 libvlc 发一次 EndReached,
-    //       而这一场其实还在继续。旧代码把「直播 EOF」直接判成 Finished,
-    //       于是界面进了播完态 —— 也就是 issue 截图里的那一幕。
+    // 都会让 libvlc 发一次 EndReached, 而直播其实还在继续; 不能把直播 EOF 判成 Finished。
     //
     // 修法: 直播的 EndReached 一律先自动重连(重取播放地址 → 起新 input),
-    //       只有连续重连都失败(或取流接口明确说房间已下播)才落到失败重试态。
-    //       **直播永远不会显示「已播完 + 重播」**。
+    // 只有连续重连都失败(或取流接口明确说房间已下播)才落到失败重试态。
+    // 直播永远不会显示「已播完 + 重播」。
     //
-    // ★ 为什么不直接复用 LoadLiveAsync: 那条路会重新拉主播信息、重连弹幕 WS、
-    //   重置整块界面。断流时弹幕连接通常还活着, 重连弹幕反而丢消息; 这里只需要
-    //   "换一条视频流", 与「切换直播清晰度」的重建方式一致。
+    // 为什么不直接复用 LoadLiveAsync: 那条路会重新拉主播信息、重连弹幕 WS、
+    // 重置整块界面。断流时弹幕连接通常还活着, 重连弹幕反而丢消息; 这里只需要
+    // "换一条视频流", 与「切换直播清晰度」的重建方式一致。
 
     /// <summary>一次断流最多自动重连几次(超过就交给失败遮罩上的「重试」)。</summary>
     private const int LiveReconnectMaxAttempts = 3;
@@ -150,9 +145,9 @@ public partial class PlayerWindow : FluentWindow
         _liveReconnectInFlight = true;
         try
         {
-            // ★ 循环条件看**累计**次数, 不是本次调用内的局部计数: 一次断流救回来后
-            //   如果很快又断, 下一轮 ReconnectLiveAsync 必须接着上一轮的预算往下数,
-            //   否则"断-连-断-连"会变成永远重连不完的死循环。
+            // 循环条件看累计次数, 不是本次调用内的局部计数: 一次断流救回来后
+            // 如果很快又断, 下一轮 ReconnectLiveAsync 必须接着上一轮的预算往下数,
+            // 否则"断-连-断-连"会变成永远重连不完的死循环。
             while (_liveReconnectAttempts < LiveReconnectMaxAttempts)
             {
                 if (!IsCurrentLiveSession(roomId, gen)) return;
@@ -180,8 +175,8 @@ public partial class PlayerWindow : FluentWindow
                 }
                 else
                 {
-                    // ★ 2026-12-05: 断流重连优先**换一条线路**(host 与刚才那条不同)。
-                    //   以前每次都取 url_info[0], 线路劣化时会反复断在同一条上。
+                    // 断流重连优先换一条线路(host 与刚才那条不同):
+                    // 线路劣化时若总取 url_info[0], 会反复断在同一条上。
                     _liveUrlCandidates = urls;
                     var next = PickNextLiveUrl(urls) ?? url;
                     _lastPlayUrl = next;

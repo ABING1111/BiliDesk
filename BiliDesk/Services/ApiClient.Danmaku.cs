@@ -14,17 +14,15 @@ namespace BiliDesk.Services;
 
 /// <summary>
 /// 哔哩哔哩 API 客户端: 带浏览器 UA、Cookie、WBI 签名与风控降级逻辑。
-/// ★ 2026-11-07 由单文件拆成 17 个 partial 分片(纯移动、零逻辑改动),
-///   分片清单与动机见 ApiClient.Core.cs 头部说明。
+/// 由单文件拆成 17 个 partial 分片, 分片清单与动机见 ApiClient.Core.cs 头部说明。
 /// </summary>
 public partial class ApiClient
 {
     /// <summary>
     /// 获取视频弹幕(protobuf 段接口)。
     ///
-    /// 为什么换成这个接口: 旧实现走的 /x/v1/dm/list.so 早已被 B 站废弃,
-    /// 多数视频返回 404 或空 XML, 属于"代码在跑但永远没数据"。
-    /// 现行方案是 /x/v2/dm/web/seg.so —— 弹幕按 6 分钟一段(segment)存储,
+    /// 为什么用这个接口: /x/v1/dm/list.so 已被 B 站废弃, 多数视频返回 404 或空 XML。
+    /// /x/v2/dm/web/seg.so 把弹幕按 6 分钟一段(segment)存储,
     /// 每段独立返回一份 protobuf 二进制, 需要按段号依次拉取再合并。
     ///
     /// 拉取策略:
@@ -82,10 +80,9 @@ public partial class ApiClient
             try { await Task.WhenAll(tasks).ConfigureAwait(false); }
             catch { /* 个别段失败无所谓 */ }
 
-            // ★ 2026-12-05: 按段配额采样(原来是"合并后从前往后填满 max 就 break" ——
-            //   几小时的长视频弹幕上万, 于是后半段一条都没有)。
-            //   段内先排序(等间隔抽样才有意义), 每段按 DanmakuQuota.PerSegmentQuota 抽,
-            //   最后整体再按时间排一次。总数不会超过 max。
+            // 按段配额采样: 几小时的长视频弹幕上万, 若合并后从前往后填满 max 就停,
+            // 后半段会一条都没有。段内先排序(等间隔抽样才有意义), 每段按
+            // DanmakuQuota.PerSegmentQuota 抽, 最后整体再按时间排一次。总数不会超过 max。
             var nonEmpty = 0;
             foreach (var seg in segments)
                 if (seg is { Count: > 0 }) nonEmpty++;
@@ -111,19 +108,19 @@ public partial class ApiClient
     }
 
     /// <summary>
-    /// 发送一条点播视频弹幕(2026-12-12 新增)。
+    /// 发送一条点播视频弹幕。
     ///
     /// 接口: <c>POST https://api.bilibili.com/x/v2/dm/post</c>(表单编码)
     ///   · <c>type=1</c>(视频弹幕)、<c>oid=cid</c>、<c>bvid</c> 同时带上 —— web 端就是这么发的,
     ///     只给 bvid 或只给 cid 都可能被判参数不全;
-    ///   · <c>progress</c> 是弹幕在时间轴上的落点(**毫秒**, 不是秒);
+    ///   · <c>progress</c> 是弹幕在时间轴上的落点(毫秒, 不是秒);
     ///   · <c>mode</c> 1 = 滚动; 4/5 是底部/顶部, 基础版只用滚动;
     ///   · <c>pool=0</c> 是普通弹幕池(字幕弹幕是另一个池, 不要混);
     ///   · <c>csrf</c> 由 <see cref="PostFormCodeAsync"/> 自动加。
     ///
-    /// ★ 为什么不本地插一条假弹幕当作成功回显:
-    ///   服务端会正常入库, 但**不会**把这条推回客户端(视频弹幕没有直播 WS 那种回推通道)。
-    ///   所以"上屏"必须由播放器在成功后自己补一条 —— 见 PlayerWindow.PublishOwnDanmaku。
+    /// 为什么不本地插一条假弹幕当作成功回显:
+    /// 服务端会正常入库, 但不会把这条推回客户端(视频弹幕没有直播 WS 那种回推通道)。
+    /// 所以"上屏"必须由播放器在成功后自己补一条 —— 见 PlayerWindow.PublishOwnDanmaku。
     ///
     /// 失败不抛异常: 调用方只需要一句能看懂的提示。
     /// </summary>

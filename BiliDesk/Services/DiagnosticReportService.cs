@@ -11,28 +11,26 @@ using System.Text;
 namespace BiliDesk.Services;
 
 /// <summary>
-/// 一键导出诊断报告(2026-11-28 新增)。
+/// 一键导出诊断报告。
 ///
-/// ★ 要解决的现实问题: 用户报"卡死/崩溃", 但他手上只有一台电脑, 让他手动去
-///   %LocalAppData% 里翻 errors.txt、player-debug.txt、vlc-native.log, 再一个个上传 ——
-///   十有八九是做不到的, 于是问题永远停在"描述一下现象"这一步, 定位不到根因。
-///   ⇒ 这里把"该收的东西"一次收成一个 zip, 用户只要把这个文件发出来。
+/// 把排查卡死/崩溃所需的东西一次收成一个 zip, 免得让用户手动去 %LocalAppData% 里
+/// 翻 errors.txt、player-debug.txt、vlc-native.log 再逐个上传。
 ///
-/// ★ 收什么(按"能不能定位问题"排序):
-///   · <b>报告正文</b> —— 程序/系统/硬件/关键设置 + 冻结看门狗的现场 + 事件流水。
-///   · <b>errors.txt / errors.txt.old</b> —— .NET 托管异常(带调用栈)。
-///   · <b>player-debug.txt</b> —— 应用侧播放诊断(选流、首帧耗时、卡顿自愈…)。
-///   · <b>vlc-native.log</b> —— libvlc 原生日志(只有开了调试开关才有)。
-///   · <b>*.dmp</b> —— 崩溃转储(开了崩溃转储开关且崩过才有)。
-///   · <b>事件查看器里的崩溃记录</b> —— 应用程序错误/.NET Runtime/WER, 最近的若干条。
+/// 收什么(按"能不能定位问题"排序):
+///   · 报告正文 —— 程序/系统/硬件/关键设置 + 冻结看门狗的现场 + 事件流水。
+///   · errors.txt / errors.txt.old —— .NET 托管异常(带调用栈)。
+///   · player-debug.txt —— 应用侧播放诊断(选流、首帧耗时、卡顿自愈…)。
+///   · vlc-native.log —— libvlc 原生日志(只有开了调试开关才有)。
+///   · *.dmp —— 崩溃转储(开了崩溃转储开关且崩过才有)。
+///   · 事件查看器里的崩溃记录 —— 应用程序错误/.NET Runtime/WER, 最近的若干条。
 ///
-/// ★ ★ **绝不能收进去的东西**:
-///   · <c>session.json</c> —— 里面有 SESSDATA / bili_jct, 等于用户的登录凭据。
-///   · <c>settings.json</c> —— 本身不含密钥, 但里面可能有用户自定义的关键词/屏蔽列表,
+/// 绝不能收进去的东西:
+///   · <c>session.json</c> —— 里面有 SESSDATA / bili_jct, 等于登录凭据。
+///   · <c>settings.json</c> —— 本身不含密钥, 但里面可能有自定义的关键词/屏蔽列表,
 ///     属于隐私; 报告里只挑"与播放/渲染有关"的几个字段, 不整份打包。
-///   · 缓存目录(imgcache/vcache)—— 纯图片与视频, 动辄几百 MB, 也没诊断价值。
+///   · 缓存目录(imgcache/vcache) —— 纯图片与视频, 动辄几百 MB, 也没诊断价值。
 ///
-/// ★ 输出位置: 默认落在**下载目录**(用户找得到、能直接拖去发消息), 而不是数据目录
+/// 输出位置: 默认落在下载目录(用户找得到、能直接拖去发消息), 而不是数据目录
 ///   —— 数据目录是隐藏的, 用户根本不知道那在哪。
 /// </summary>
 public static class DiagnosticReportService
@@ -44,11 +42,11 @@ public static class DiagnosticReportService
     public const int EventLogEntryLimit = 40;
 
     /// <summary>
-    /// 事件日志最多**扫描**多少条(不管命中多少)。
+    /// 事件日志最多扫描多少条(不管命中多少)。
     ///
-    /// ★ 这是"导出按钮卡不卡"的关键: 系统 Application 日志里绝大部分是别的程序,
-    ///   只数"命中几条"的话, 一次导出可能要读完几万条(实测十几秒)。
-    ///   扫 3000 条足够覆盖到最近的崩溃, 再往前的翻它也没意义。
+    /// 这是"导出按钮卡不卡"的关键: 系统 Application 日志里绝大部分是别的程序,
+    /// 只数"命中几条"的话, 一次导出可能要读完几万条(实测十几秒)。
+    /// 扫 3000 条足够覆盖到最近的崩溃, 再往前的翻它也没意义。
     /// </summary>
     public const int EventLogScanLimit = 3_000;
 
@@ -103,15 +101,15 @@ public static class DiagnosticReportService
     }
 
     /// <summary>
-    /// 收日志文件。**只收白名单里的那几个** —— 数据目录里还有 session.json(登录凭据)、
+    /// 收日志文件。只收白名单里的那几个 —— 数据目录里还有 session.json(登录凭据)、
     /// 缓存目录、WebView2 数据, 一个都不能碰。
     /// </summary>
     private static void AddLogFiles(ZipArchive zip)
     {
-        // ★ 白名单**只放这几个**。数据目录里还有 session.json(登录凭据)、settings.json
-        //   (用户自定义的关键词/屏蔽列表)、缓存目录、WebView2 数据 —— 一个都不能碰。
-        // ★ 路径全部从 AppPaths 取(不要在本地重拼文件名): 轮转后的日志名曾经在这边
-        //   写成 "errors.old" 而实际是 "errors.txt.old", 结果上一份日志永远收不进来。
+        // 白名单只放这几个。数据目录里还有 session.json(登录凭据)、settings.json
+        // (用户自定义的关键词/屏蔽列表)、缓存目录、WebView2 数据 —— 一个都不能碰。
+        // 路径全部从 AppPaths 取(不要在本地重拼文件名): 轮转后的日志实际是 "errors.txt.old",
+        // 手写 "errors.old" 会让上一份日志永远收不进来。
         var whitelist = new[]
         {
             AppPaths.LogFile,                                  // errors.txt
@@ -144,8 +142,8 @@ public static class DiagnosticReportService
 
     /// <summary>
     /// 收崩溃笔记(异常码 + 出错地址)。
-    /// ★ 这是崩溃时唯一"人能直接读"的线索 —— 不用打开 WinDbg 就能看出
-    ///   是 0xC0000005 还是 0xC000041D、出错地址落在哪个区间。
+    /// 这是崩溃时唯一"人能直接读"的线索 —— 不用打开 WinDbg 就能看出
+    /// 是 0xC0000005 还是 0xC000041D、出错地址落在哪个区间。
     /// </summary>
     private static void AddCrashNotes(ZipArchive zip, string? dumpDirectory)
     {
@@ -224,8 +222,8 @@ public static class DiagnosticReportService
         sb.AppendLine("libvlc 原生日志: " + (Environment.GetEnvironmentVariable("BILIDESK_VLC_DEBUG") == "1" ? "开" : "关"));
         sb.AppendLine();
 
-        // ★ 冻结统计: 用户报"卡住"时, 这是最直接的证据 ——
-        //   发生过几次、最近一次是什么时候、当时卡在做什么。
+        // 冻结统计: 卡住时这是最直接的证据 ——
+        // 发生过几次、最近一次是什么时候、当时卡在做什么。
         var watchdog = Svc.FreezeWatchdog;
         sb.AppendLine("== UI 线程冻结统计 ==");
         if (watchdog == null)
@@ -234,9 +232,8 @@ public static class DiagnosticReportService
         }
         else
         {
-            // ★ 口径修正(2026-12-15): 原文只写"本次运行冻结次数"，而导出诊断报告本身是
-            //   **另一个独立进程**，它的看门狗刚启动、计数必然为 0 —— 用户明明刚卡死过，
-            //   报告上却写着 0 次，看起来像"从没冻结过"。真正的历史证据在 errors.txt 里。
+            // 导出诊断报告本身是另一个独立进程，它的看门狗刚启动、计数必然为 0 ——
+            // 主进程刚卡死过，这里却写着 0 次。真正的历史证据在 errors.txt 里。
             sb.AppendLine("本进程冻结次数: " + watchdog.FreezeCount +
                           "（只统计导出工具这个进程，不代表 BiliDesk 主进程，重启后会归零）");
             sb.AppendLine("最近一次: " + watchdog.LastFreezeSummary);
@@ -257,8 +254,8 @@ public static class DiagnosticReportService
                 try
                 {
                     var fi = new FileInfo(f);
-                    // ★ 用 ByteSize 而不是 "字节/1024/1024": 正常转储只有 300KB 左右,
-                    //   整除下来会显示成 "0 MB", 看着像"没写成功"。
+                    // 用 ByteSize 而不是 "字节/1024/1024": 正常转储只有 300KB 左右,
+                    // 整除下来会显示成 "0 MB", 看着像"没写成功"。
                     sb.AppendLine($"{Path.GetFileName(f)}  {Helpers.ByteSize.Format(fi.Length)}  " +
                                   $"{fi.LastWriteTime:yyyy-MM-dd HH:mm:ss}");
                 }
@@ -289,9 +286,8 @@ public static class DiagnosticReportService
 
     /// <summary>
     /// 从 errors.txt(含轮转的 .old)里数"冻结"记录条数。
-    /// ★ 为什么需要它: <see cref="UiFreezeWatchdog.FreezeCount"/> 属于**当前进程**，
-    ///   而导出诊断报告的是另一个独立进程 ⇒ 那个读数恒为 0，与用户"刚卡死过"的
-    ///   事实直接矛盾。日志才是跨进程、跨重启都还在的证据。
+    /// 为什么需要它: <see cref="UiFreezeWatchdog.FreezeCount"/> 属于当前进程，
+    /// 而导出诊断报告的是另一个独立进程 ⇒ 那个读数恒为 0。日志才是跨进程、跨重启都还在的证据。
     /// </summary>
     private static int CountLoggedFreezes()
     {
@@ -315,14 +311,12 @@ public static class DiagnosticReportService
     }
 
     /// <summary>
-    /// 把路径里的**用户名**换成占位符。
+    /// 把路径里的用户名换成占位符。
     ///
-    /// ★★★ 为什么要做(2026-11-28 审查时补的):
-    ///   报告抬头写着"不含登录凭据与个人信息", 但可执行文件路径常常是
-    ///   <c>C:\Users\张三\Desktop\BiliDesk\</c> —— **用户名就在里面**。
-    ///   这种"说明与实际不符"的承诺比不写更糟: 用户以为没事, 结果把名字发出去了。
-    ///   ⇒ 把 <c>C:\Users\&lt;某人&gt;</c> 这一段替换成 <c>%USERPROFILE%</c>。
-    ///   (只处理这个最常见的位置; 用户自定义到别处的目录名本身不含身份信息。)
+    /// 报告声明"不含登录凭据与个人信息", 但可执行文件路径常常是
+    /// <c>C:\Users\张三\Desktop\BiliDesk\</c> —— 用户名就在里面。
+    /// 所以把 <c>C:\Users\&lt;某人&gt;</c> 这一段替换成 <c>%USERPROFILE%</c>。
+    /// (只处理这个最常见的位置; 自定义到别处的目录名本身不含身份信息。)
     /// </summary>
     private static string RedactUserProfile(string path)
     {
@@ -389,20 +383,17 @@ public static class DiagnosticReportService
     /// <summary>
     /// 显卡型号。
     ///
-    /// ★ 为什么显卡型号重要: 用户报的"卡死"高度怀疑与显卡驱动/覆盖层有关
-    ///   (NVIDIA overlay 会把本程序当成游戏注入, 见 VlcCore 的诊断笔记)。
+    /// 为什么显卡型号重要: 卡死高度怀疑与显卡驱动/覆盖层有关
+    /// (NVIDIA overlay 会把本程序当成游戏注入, 见 VlcCore 的诊断笔记)。
     ///
-    /// ★★★ 为什么读**注册表**而不是 WMI(2026-11-28 审查时推翻的上一版):
-    ///   上一版用 COM late binding 调 <c>WbemScripting.SWbemLocator</c>, 探针一测
-    ///   永远是"(未取到)" —— 因为拿到的对象是 <c>System.__ComObject</c>,
-    ///   它上面**没有**反射元数据, <c>GetProperty("_NewEnum")</c> 一律返回 null,
-    ///   整条链路在第一句就断了(还看不出来: catch 把它吞成了"未取到")。
-    ///   要修就得全程 <c>InvokeMember</c>, 又啰嗦又要管 COM 引用释放。
-    ///   ⇒ 改成**读注册表**: 显示适配器在
-    ///     <c>HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}</c>
-    ///     下面, 每个 <c>0000</c>/<c>0001</c>… 子键有 <c>DriverDesc</c> 与
-    ///     <c>DriverVersion</c>。同步、无依赖、无 COM 生命周期问题。
-    ///   ★ 只读 HKLM, 不需要管理员权限。
+    /// 为什么读注册表而不是 WMI: COM late binding 调 <c>WbemScripting.SWbemLocator</c>
+    /// 拿到的对象是 <c>System.__ComObject</c>, 没有反射元数据,
+    /// <c>GetProperty("_NewEnum")</c> 一律返回 null; 全程 <c>InvokeMember</c> 又啰嗦
+    /// 还要管 COM 引用释放。读注册表同步、无依赖、无 COM 生命周期问题:
+    /// 显示适配器在
+    /// <c>HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}</c>
+    /// 下面, 每个 <c>0000</c>/<c>0001</c>… 子键有 <c>DriverDesc</c> 与
+    /// <c>DriverVersion</c>。只读 HKLM, 不需要管理员权限。
     /// </summary>
     private static string? GpuDescription()
     {
@@ -446,19 +437,18 @@ public static class DiagnosticReportService
     }
 
     /// <summary>
-    /// 从事件查看器里捞**本程序**最近的崩溃记录。
+    /// 从事件查看器里捞本程序最近的崩溃记录。
     ///
-    /// ★ 用 <c>System.Diagnostics.Eventing.Reader</c>(.NET 内置, 不用加包):
-    ///   它是 <c>EventLogReader</c> 的新版实现, 直接读 .evtx, 不依赖 EventLog 服务。
-    /// ★ 读不到(权限不足/日志被清)就写一行说明, 不让整个报告失败 ——
-    ///   报告里少一段远好过整份导不出来。
+    /// 用 <c>System.Diagnostics.Eventing.Reader</c>(.NET 内置, 不用加包):
+    /// 它是 <c>EventLogReader</c> 的新版实现, 直接读 .evtx, 不依赖 EventLog 服务。
+    /// 读不到(权限不足/日志被清)就写一行说明, 不让整个报告失败 ——
+    /// 报告里少一段远好过整份导不出来。
     ///
-    /// ★★★ 必须做两件事(2026-11-28 审查时补的, 两个都是实测踩出来的):
-    ///   ① **只留本程序的记录**。系统 Application 日志里混着这台机器上**所有**程序的崩溃;
-    ///      不筛的话用户发来的报告里全是 msedgewebview2、别的游戏、安装程序……
-    ///      真正的 BiliDesk 崩溃被埋在一堆噪音里, 反而更难找。
-    ///   ② **限制总读取条数**(不只是命中条数)。上一版只数"命中了几条",
-    ///      如果前几千条都不匹配就会一路读到日志末尾 —— 用户机器上那可能有几万条,
+    /// 必须做两件事:
+    ///   ① 只留本程序的记录。系统 Application 日志里混着这台机器上所有程序的崩溃;
+    ///      不筛的话报告里全是 msedgewebview2、别的游戏、安装程序……
+    ///   ② 限制总读取条数(不只是命中条数)。只数"命中了几条"的话,
+    ///      如果前几千条都不匹配就会一路读到日志末尾(可能有几万条),
     ///      导出按钮会卡十几秒(而它在后台线程, 用户只看到"点了没反应")。
     /// </summary>
     private static string EventLogExcerpt()
@@ -500,7 +490,7 @@ public static class DiagnosticReportService
                     try { desc = ev.FormatDescription(); }
                     catch { desc = "(这条记录的消息正文无法解析)"; }
 
-                    // ★ 只留**本程序真的崩了**的那几条。
+                    // 只留本程序真的崩了的那几条。
                     if (!IsCrashOfThisApp(desc, exeName)) continue;
 
                     sb.AppendLine($"[{ev.TimeCreated?.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)}] " +
@@ -535,22 +525,19 @@ public static class DiagnosticReportService
     }
 
     /// <summary>
-    /// 这条事件记录是不是**本程序**的崩溃。
+    /// 这条事件记录是不是本程序的崩溃。
     ///
-    /// ★ 为什么需要它(2026-11-28 审查时实测出来的):
-    ///   Windows 的 Application 日志里混着这台机器上**所有**程序的崩溃。不筛的话
-    ///   用户发来的报告里全是 msedgewebview2、别的游戏、安装脚本……
-    ///   真正的崩溃被埋在一堆噪音里, 反而更难找。
+    /// Windows 的 Application 日志里混着这台机器上所有程序的崩溃, 不筛的话报告里
+    /// 全是 msedgewebview2、别的游戏、安装脚本……
     ///
-    /// ★★★ 为什么不能只判 "消息里含 BiliDesk":
-    ///   崩溃消息里常带**源码路径**(<c>C:\...\BiliDesk-main\...</c>), 于是任何从那个
-    ///   目录启动的进程(比如探针用 dotnet.exe 跑)都会被误认成 BiliDesk 崩溃 ——
-    ///   探针实测时报告里就混进了一堆 dotnet.exe 的记录。
-    ///   ⇒ 必须按 Windows 自己写的**那一段**匹配:
+    /// 为什么不能只判 "消息里含 BiliDesk":
+    ///   崩溃消息里常带源码路径(<c>C:\...\BiliDesk-main\...</c>), 于是任何从那个
+    ///   目录启动的进程(比如 dotnet.exe)都会被误认成 BiliDesk 崩溃。
+    ///   所以必须按 Windows 自己写的那一段匹配:
     ///     · .NET Runtime(1026) / WER: <c>Application: BiliDesk.exe</c>
     ///     · Application Error(1000): <c>Faulting application name: BiliDesk.exe</c>
     ///
-    /// ★ 抽成纯函数是为了能单测(见 DiagnosticReportTests)。
+    /// 抽成纯函数是为了能单测(见 DiagnosticReportTests)。
     /// </summary>
     public static bool IsCrashOfThisApp(string message, string exeName)
     {

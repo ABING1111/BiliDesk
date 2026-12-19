@@ -54,8 +54,8 @@ public static class VideoDownloader
             return null;
         }
 
-        // ★ 多选时只有"当前这一集"带地址, 其它集在下载前按同一 qn/编码/音质重新解析。
-        //   CDN 直链有时效, 下载前现取也能避免排队久了地址过期。
+        // 多选时只有"当前这一集"带地址, 其它集在下载前按同一 qn/编码/音质重新解析。
+        // CDN 直链有时效, 下载前现取也能避免排队久了地址过期。
         if (req.NeedsResolve || (!req.UseMuxed && (req.VideoUrls.Count == 0 || req.AudioUrls.Count == 0)))
         {
             var resolved = await ResolveRequestAsync(req);
@@ -67,16 +67,16 @@ public static class VideoDownloader
         var taskId = DownloadQueueStore.BuildId(req);
         var existingRecord = DownloadQueueStore.Instance.TryGet(taskId);
 
-        // ★ 文件名带清晰度与分 P: 同一视频下多个清晰度/多个分 P 必须落到不同文件, 否则互相覆盖
-        // ★ 续传时**复用记录里的目标路径**: 否则重试/重启后 UniquePath 会多出一个 (1),
-        //   断点文件与正式文件对不上, 等于每次重下。
+        // 文件名带清晰度与分 P: 同一视频下多个清晰度/多个分 P 必须落到不同文件, 否则互相覆盖
+        // 续传时复用记录里的目标路径: 否则重试/重启后 UniquePath 会多出一个 (1),
+        // 断点文件与正式文件对不上, 等于每次重下。
         var path = !string.IsNullOrEmpty(existingRecord?.TargetPath) &&
                    !File.Exists(existingRecord!.TargetPath)
             ? existingRecord.TargetPath
             : BuildTargetPath(name, req.QualityLabel);
-        // ★ 临时名带唯一后缀: 同一个视频同时下多档时, .part 也会撞名。
-        //   ★ 2026-12-13: 断点续传要求临时名**稳定**, 所以不再每次随机 —— 改用任务 id,
-        //     同一条任务重试/重启后仍能找到上次的 .part。
+        // 临时名带唯一后缀: 同一个视频同时下多档时, .part 也会撞名。
+        // 断点续传要求临时名稳定, 所以用任务 id 而不是每次随机 ——
+        // 同一条任务重试/重启后仍能找到上次的 .part。
         var part = PartialPath(path, taskId);
 
         var record = existingRecord ?? new DownloadTaskRecord
@@ -156,8 +156,8 @@ public static class VideoDownloader
                 var vPart = Path.Combine(dir, stem + ".v.part");
                 var aPart = Path.Combine(dir, stem + ".a.part");
 
-                // ★ 暂停/失败时**不能删**这两条断点, 否则「继续」等于重下。
-                //   只有成功合流/分轨落定后才清理; 取消与失败都保留(索引记 paused/failed)。
+                // 暂停/失败时不能删这两条断点, 否则「继续」等于重下。
+                // 只有成功合流/分轨落定后才清理; 取消与失败都保留(索引记 paused/failed)。
                 var merged = false;
                 try
                 {
@@ -198,8 +198,8 @@ public static class VideoDownloader
                     var aOffset = req.EstimatedVideoBytes > 0
                         ? req.EstimatedVideoBytes
                         : new FileInfo(vPart).Length;
-                    // ★ 音频断点单独记(record.AudioBytes): 视频下完后 record.Bytes 已经含视频,
-                    //   拿它当音频起点会把已完成的音频字节算两遍。
+                    // 音频断点单独记(record.AudioBytes): 视频下完后 record.Bytes 已经含视频,
+                    // 拿它当音频起点会把已完成的音频字节算两遍。
                     var aCheckpoint = new ResumableTransfer.Checkpoint
                     {
                         Bytes = record.AudioBytes,
@@ -212,7 +212,7 @@ public static class VideoDownloader
                         etag => PersistCheckpoint(record, video: false, etag));
                     if (aResult.Cancelled)
                     {
-                        // ★ 先算视频段(总字节 - 音频断点), 再写新的音频断点, 顺序不能反
+                        // 先算视频段(总字节 - 音频断点), 再写新的音频断点, 顺序不能反
                         record.Bytes = Math.Max(0, record.Bytes - aCheckpoint.Bytes) + aResult.Bytes;
                         record.AudioBytes = aResult.Bytes;
                         PersistCheckpoint(record, video: false, aResult.ETag);
@@ -250,7 +250,7 @@ public static class VideoDownloader
                         App.ReportError(new InvalidOperationException(
                             $"下载合流失败 bvid={req.Bvid} qn={req.Qn}: {err}"));
 
-                        // ★ 兜底: 片源结构不认识时不要直接失败, 改下 durl 单流(音视频已合并, 上限 720P)
+                        // 兜底: 片源结构不认识时不要直接失败, 改下 durl 单流(音视频已合并, 上限 720P)
                         job.SetPhase(DownloadPhase.Downloading);
                         if (!await TryMuxedFallbackAsync(req, part, job, ct))
                         {
@@ -278,7 +278,7 @@ public static class VideoDownloader
             ct.ThrowIfCancellationRequested();
             job.SetPhase(DownloadPhase.Finalizing);
 
-            // ★ 兜底拿到的其实是单流(≤720P): 文件名如实反映, 别让"标题 (1080P).mp4"里装着 360P 的内容。
+            // 兜底拿到的其实是单流(≤720P): 文件名如实反映, 别让"标题 (1080P).mp4"里装着 360P 的内容。
             if (usedFallback) path = BuildTargetPath(name, "单流兜底");
 
             // 全部写完才改成正式名字(保证"看得见的文件一定是完整的")
@@ -298,7 +298,7 @@ public static class VideoDownloader
             }
             else
             {
-                // 中断: 与旧行为一致 —— 删半截产物并撤掉队列记录(用户说的是"中断并删除")
+                // 中断: 删半截产物并撤掉队列记录(中断即删除, 不保留断点)
                 CleanupPartials(part);
                 DownloadQueueStore.Instance.Remove(taskId);
                 Svc.Toast.Show("已取消下载 " + name);
@@ -484,8 +484,8 @@ public static class VideoDownloader
         DownloadTaskRecord record, string path, VideoDownloadRequest req,
         DownloadProgressService.Job job, string name, bool usedFallback, string? audioPath = null)
     {
-        // ★ 先注销任务再写记录: 文件已经落定, 此刻再点「中断下载」已经没有意义,
-        //   留着按钮只会让用户以为"点了能撤", 实际却会拿到一个已完成的任务。
+        // 先注销任务再写记录: 文件已经落定, 此刻再点「中断下载」已经没有意义,
+        // 留着按钮只会让用户以为"点了能撤", 实际却会拿到一个已完成的任务。
         job.Dispose();
 
         record.State = DownloadTaskState.Completed;
@@ -494,7 +494,7 @@ public static class VideoDownloader
         record.Error = "";
         DownloadQueueStore.Instance.Upsert(record);
 
-        // ★ 记录必须带分轨音轨路径, 否则离线播放找不到音轨(只能播画面)。
+        // 记录必须带分轨音轨路径, 否则离线播放找不到音轨(只能播画面)。
         Svc.DownloadedVideos.Record(path, req, audioPath);
 
         Svc.Toast.Show("已保存 " + Path.GetFileName(path));
@@ -509,8 +509,8 @@ public static class VideoDownloader
 
     /// <summary>
     /// 写附属文件(弹幕/字幕/封面); 失败只提示警告。
-    /// ★ 写完要**再记一次**下载记录: <see cref="DownloadedVideoStore.Record"/> 会扫描同名
-    ///   sidecar 并写进记录, 而它已经在 FinishSuccess 里跑过一次(那时附属文件还不存在)。
+    /// 写完要再记一次下载记录: <see cref="DownloadedVideoStore.Record"/> 会扫描同名
+    /// sidecar 并写进记录, 而它已经在 FinishSuccess 里跑过一次(那时附属文件还不存在)。
     /// </summary>
     private static async Task WriteSidecarsAsync(string videoPath, VideoDownloadRequest req)
     {
@@ -627,8 +627,8 @@ public static class VideoDownloader
     /// <summary>
     /// 下载完成后把 B 站章节写进 MP4 的 `moov/udta/chpl`。
     ///
-    /// ★ 章节只是增强: 接口失败/视频本来没有章节/写入失败都不影响下载结果,
-    ///   所以这里不抛异常, 只把失败原因写进 errors.txt(App.ReportError)。
+    /// 章节只是增强: 接口失败/视频本来没有章节/写入失败都不影响下载结果,
+    /// 所以这里不抛异常, 只把失败原因写进 errors.txt(App.ReportError)。
     /// </summary>
     private static async Task TryAttachChaptersAsync(VideoDownloadRequest req, string path)
     {
@@ -659,10 +659,10 @@ public static class VideoDownloader
     /// <summary>
     /// DASH 合流失败后的兜底: 改下 durl 单流。
     ///
-    /// ★ 为什么要有这一步: <see cref="DashRemuxer"/> 只认"一个 moof 一个 traf"这种结构,
-    ///   片源换了封装就会失败。这时用户已经等了半天, 直接报"合成失败"等于白等 ——
-    ///   换一条**一定能播**的单流(上限 720P)更符合预期。
-    /// ★ 单流地址要重新请求: CDN 直链带时效签名, 不能拿下载选项里那份(可能已过期)。
+    /// 为什么要有这一步: <see cref="DashRemuxer"/> 只认"一个 moof 一个 traf"这种结构,
+    /// 片源换了封装就会失败。这时用户已经等了半天, 直接报"合成失败"等于白等 ——
+    /// 换一条一定能播的单流(上限 720P)更符合预期。
+    /// 单流地址要重新请求: CDN 直链带时效签名, 不能拿下载选项里那份(可能已过期)。
     /// </summary>
     private static async Task<bool> TryMuxedFallbackAsync(
         VideoDownloadRequest req, string part, DownloadProgressService.Job job,
@@ -700,8 +700,8 @@ public static class VideoDownloader
     /// <summary>
     /// 生成不重名的目标路径(标题里的非法字符由 FileNameUtil 清理)。
     ///
-    /// ★ 文件名带清晰度标签("标题 (1080P 高码率 HEVC).mp4"): 同一视频下多个清晰度要能并存,
-    ///   否则后一次下载会覆盖前一次(实测: 下了 4 档只剩最后一档)。
+    /// 文件名带清晰度标签("标题 (1080P 高码率 HEVC).mp4"): 同一视频下多个清晰度要能并存,
+    /// 否则后一次下载会覆盖前一次。
     /// </summary>
     private static string BuildTargetPath(string title, string qualityLabel = "")
     {

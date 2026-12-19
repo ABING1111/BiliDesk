@@ -7,9 +7,9 @@ namespace BiliDesk.Helpers;
 /// <summary>
 /// 窗口宽度档位。
 ///
-/// ★ **枚举名必须与 XAML 里 VisualState 的 `x:Name` 逐字一致** —— 代码是拿 `ToString()` 当状态名
-///   传给 `VisualStateManager.GoToElementState` 的。少一个字母不会报错，只会静默地什么都不做
-///   (GoToElementState 找不到状态就返回 false)，所以探针里有专门一条断言把这三个名字钉住。
+/// 枚举名必须与 XAML 里 VisualState 的 `x:Name` 逐字一致 —— 代码是拿 `ToString()` 当状态名
+/// 传给 `VisualStateManager.GoToElementState` 的。少一个字母不会报错，只会静默地什么都不做
+/// (GoToElementState 找不到状态就返回 false)。
 /// </summary>
 public enum WidthClass { Compact, Medium, Wide }
 
@@ -18,14 +18,14 @@ public enum WidthClass { Compact, Medium, Wide }
 ///
 /// ## 为什么不用"每个元素自己听 SizeChanged 再改属性"
 /// 那样写有两个致命问题：
-///   1. **反馈回路**：导航栏在窄屏收窄 → 内容区反而变宽 → 内容区里的元素又判定"我不窄了" → 来回抖。
-///   2. **重绘风暴**：拖动窗口时 SizeChanged 每帧都发，每次都改一批属性 = 整个界面逐帧重排。
+///   1. 反馈回路：导航栏在窄屏收窄 → 内容区反而变宽 → 内容区里的元素又判定"我不窄了" → 来回抖。
+///   2. 重绘风暴：拖动窗口时 SizeChanged 每帧都发，每次都改一批属性 = 整个界面逐帧重排。
 ///
-/// 这里的做法是把"档位"变成**唯一真相源**，且只按**窗口**宽度算：
-///   - 只有一处（主窗口根元素）算档，结果写进一个 **Inherits 的附加属性**，整棵可视树自动读到同一份值；
+/// 这里的做法是把"档位"变成唯一真相源，且只按窗口宽度算：
+///   - 只有一处（主窗口根元素）算档，结果写进一个 Inherits 的附加属性，整棵可视树自动读到同一份值；
 ///   - 内部布局怎么变都不影响档位 ⇒ 没有反馈回路；
-///   - 带**迟滞**（进/出用不同阈值，20px 死区）⇒ 指针停在断点上不会左右横跳；
-///   - 只在**真的跨档**时才通知 ⇒ 拖动一整趟下来通常只动作 1~2 次，不是几百次。
+///   - 带迟滞（进/出用不同阈值，20px 死区）⇒ 指针停在断点上不会左右横跳；
+///   - 只在真的跨档时才通知 ⇒ 拖动一整趟下来通常只动作 1~2 次，不是几百次。
 ///
 /// ## 用法
 /// 主窗口根元素（唯一真相源）：
@@ -41,26 +41,26 @@ public static class Responsive
 {
     // ------------------------------------------------------------ 断点
     //
-    // 全部按**窗口宽度**(DIP)算。窗口 MinWidth 是 840(2026-11-03 从 1060 降下来,
-    // 为了适配 1080×1920@125% 的竖屏副屏)，所以 Compact 这一档在最小宽度附近是真实可达的。
+    // 全部按窗口宽度(DIP)算。窗口 MinWidth 是 840(为了适配 1080×1920@125% 的竖屏副屏),
+    // 所以 Compact 这一档在最小宽度附近是真实可达的。
     //
-    // ★ 每组"进/出"两个阈值相差 20px —— 这就是迟滞死区。取 20 的理由：拖动窗口时指针不可能停得
-    //   比 20px 还稳，而死区再大手感就变成"该变的时候没变"。
+    // 每组"进/出"两个阈值相差 20px —— 这就是迟滞死区。取 20 的理由：拖动窗口时指针不可能停得
+    // 比 20px 还稳，而死区再大手感就变成"该变的时候没变"。
 
-    /// <summary>Compact → Medium 的**进入**阈值（宽度涨到这儿才升档）</summary>
+    /// <summary>Compact → Medium 的进入阈值（宽度涨到这儿才升档）</summary>
     public const double CompactEnter = 1200;
 
-    /// <summary>Medium → Compact 的**退出**阈值（宽度缩到这儿以下才降档）</summary>
+    /// <summary>Medium → Compact 的退出阈值（宽度缩到这儿以下才降档）</summary>
     public const double CompactExit = 1180;
 
-    /// <summary>Medium → Wide 的**进入**阈值</summary>
+    /// <summary>Medium → Wide 的进入阈值</summary>
     public const double WideEnter = 1540;
 
-    /// <summary>Wide → Medium 的**退出**阈值</summary>
+    /// <summary>Wide → Medium 的退出阈值</summary>
     public const double WideExit = 1520;
 
     /// <summary>
-    /// 按宽度和当前档位算下一档。**纯函数** —— 可以在离屏探针里把整条拖动路径跑一遍验证不抖。
+    /// 按宽度和当前档位算下一档。纯函数 —— 可以单测整条拖动路径验证不抖。
     ///
     /// 注意允许一次跨两档（例如从最小宽度直接最大化），所以向上判断是"先看够不够 Wide"而不是逐档+1。
     /// </summary>
@@ -83,8 +83,8 @@ public static class Responsive
     // ------------------------------------------------------------ 附加属性
 
     /// <summary>
-    /// 标记"这一处是档位的**真相源**"：按自己的宽度算档并写进 <see cref="ClassProperty"/>。
-    /// **全应用只应有一处**（主窗口根元素）—— 挂两处就是两个真相源互相覆盖。
+    /// 标记"这一处是档位的真相源"：按自己的宽度算档并写进 <see cref="ClassProperty"/>。
+    /// 全应用只应有一处（主窗口根元素）—— 挂两处就是两个真相源互相覆盖。
     /// </summary>
     public static readonly DependencyProperty SourceProperty =
         DependencyProperty.RegisterAttached(
@@ -107,7 +107,7 @@ public static class Responsive
     public static void SetEnable(DependencyObject d, bool value) => d.SetValue(EnableProperty, value);
 
     /// <summary>
-    /// 当前档位。**Inherits = true** —— 真相源写在窗口根上，整棵可视树（含各页面）自动读到同一份值。
+    /// 当前档位。Inherits = true —— 真相源写在窗口根上，整棵可视树（含各页面）自动读到同一份值。
     /// 这是"单一真相源"能成立的关键，也是没有反馈回路的原因。
     /// </summary>
     public static readonly DependencyProperty ClassProperty =
@@ -145,9 +145,9 @@ public static class Responsive
     /// <summary>
     /// 重新判档并（仅在真跨档时）写回。
     ///
-    /// ★ **"只在跨档时写"是抗重绘的全部要点**：拖动窗口期间 SizeChanged 每帧都发，但 99% 的调用
-    ///   都算回原档，直接 return；真正通知下游的可能一次都没有。别改成"每次都写" —— 那样
-    ///   继承属性每帧变一次，全树的 GoToElementState 会跟着每帧跑一遍。
+    /// "只在跨档时写"是抗重绘的全部要点：拖动窗口期间 SizeChanged 每帧都发，但 99% 的调用
+    /// 都算回原档，直接 return；真正通知下游的可能一次都没有。别改成"每次都写" —— 那样
+    /// 继承属性每帧变一次，全树的 GoToElementState 会跟着每帧跑一遍。
     /// </summary>
     private static void UpdateClass(FrameworkElement el)
     {
@@ -185,19 +185,18 @@ public static class Responsive
         if (sender is not FrameworkElement el) return;
         Subscribe(el);
 
-        // ★ 每次重新挂载都要**不带动画**同步一次当前档位（2026-11-07 修）：
-        //   页面被切走时会 Unsubscribe，期间窗口若跨了档，这份元素的状态就停在旧档；
-        //   切回来如果不补 Apply，会一直保留旧的 VisualState —— 症状就是"搜索页在窄窗口下
-        //   标签栏仍然显示、搜索框继续压着标签"。
-        //   animate:false 是必须的：用户并没有在拖窗口，切页回来时看到元素自己从旧档滑到
-        //   新档，很像故障（这也是原来那段注释要规避的东西）。
+        // 每次重新挂载都要不带动画同步一次当前档位：
+        // 页面被切走时会 Unsubscribe，期间窗口若跨了档，这份元素的状态就停在旧档；
+        // 切回来如果不补 Apply，会一直保留旧的 VisualState。
+        // animate:false 是必须的：并没有在拖窗口，切页回来时看到元素自己从旧档滑到
+        // 新档，很像故障。
         el.SetValue(FirstAppliedProperty, true);
         Apply(el, animate: false);
     }
 
     private static void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        // 摘出可视树就退订：依赖属性描述符的 AddValueChanged 会**强引用宿主**，
+        // 摘出可视树就退订：依赖属性描述符的 AddValueChanged 会强引用宿主，
         // 不退订的话每个短命元素（例如列表里被回收的卡片）都会在描述符的全局表里留一条。
         if (sender is FrameworkElement el) Unsubscribe(el);
     }

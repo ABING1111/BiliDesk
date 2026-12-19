@@ -43,9 +43,9 @@ public sealed class DynamicImage
 /// <summary>
 /// 专栏动态的正文(文字 + 全部图片)。
 ///
-/// ★ 为什么专栏要单独拉: 动态接口的 `major.article` 只给 1 张封面,
-///   正文里的几十张图在 `x/article/view` 的 `data.opus.content.paragraphs` 里 ——
-///   不额外请求就只能显示封面, 用户看到的就是"图文动态图片显示不全"。
+/// 为什么专栏要单独拉: 动态接口的 `major.article` 只给 1 张封面,
+/// 正文里的几十张图在 `x/article/view` 的 `data.opus.content.paragraphs` 里 ——
+/// 不额外请求就只能显示封面。
 /// </summary>
 public sealed class DynamicArticle
 {
@@ -72,12 +72,12 @@ public sealed class DynamicRepostItem
 /// <summary>
 /// 动态流里的一条综合动态(视频 / 图文 / 纯文字 / 专栏 / 转发)。
 ///
-/// ★ 与 VideoItem 的关系:
+/// 与 VideoItem 的关系:
 ///   · 动态卡绑这个模型 —— 它有正文、图片、转发原文、动态统计(转发/评论/点赞);
 ///   · 卡片墙仍然只要视频, 通过 <see cref="AsVideoItem"/> 转成现有 VideoItem 复用 VideoCard;
 ///   · 空间投稿列表(VideoItem)需要套成动态卡时用 <see cref="FromVideo"/>。
-///     ★ 2026-11-21 起动态页的单 UP 视图不再用它 —— 那条路已改成 feed/space
-///       (该 UP 的全部动态类型), 见 FollowViewModel 类头注释。
+///     动态页的单 UP 视图改走 feed/space(该 UP 的全部动态类型), 不再用它,
+///     见 FollowViewModel 类头注释。
 /// </summary>
 public class DynamicItem : INotifyPropertyChanged
 {
@@ -94,9 +94,9 @@ public class DynamicItem : INotifyPropertyChanged
 
     /// <summary>
     /// 专栏 id(article.id / basic.rid_str)。只有专栏动态才有。
-    /// ★ 详情窗要靠它去 `x/article/view` 补全正文图片 —— 动态接口本身只给 1 张封面。
-    /// ★ 详情接口会把 major 从 `MAJOR_TYPE_ARTICLE` 换成 `MAJOR_TYPE_OPUS`,
-    ///   所以 `ArticleId` 不能只看 major, 还要从 `basic.comment_type == 12` 的 rid_str 取。
+    /// 详情窗要靠它去 `x/article/view` 补全正文图片 —— 动态接口本身只给 1 张封面。
+    /// 详情接口会把 major 从 `MAJOR_TYPE_ARTICLE` 换成 `MAJOR_TYPE_OPUS`,
+    /// 所以 `ArticleId` 不能只看 major, 还要从 `basic.comment_type == 12` 的 rid_str 取。
     /// </summary>
     public string ArticleId { get; set; } = "";
 
@@ -111,8 +111,8 @@ public class DynamicItem : INotifyPropertyChanged
     /// <summary>
     /// 接口给的「当前账号是否关注了这条动态的作者」(module_author.following)。
     /// <c>null</c> = 接口没给 / 是自己的动态(自己的动态该字段为 null) —— 这两种都照常展示。
-    /// ★ 关注时间线里会插播 feed/all 的推荐动态(作者未关注), 靠它滤掉;
-    ///   单 UP 空间动态、详情等场景不能拿它过滤(用户本来就没关注那些人)。
+    /// 关注时间线里会插播 feed/all 的推荐动态(作者未关注), 靠它滤掉;
+    /// 单 UP 空间动态、详情等场景不能拿它过滤(用户本来就没关注那些人)。
     /// </summary>
     public bool? AuthorFollowing { get; set; }
 
@@ -121,8 +121,8 @@ public class DynamicItem : INotifyPropertyChanged
 
     /// <summary>
     /// 视频自身的发布时间(archive.pubdate), 与动态发布时间分开。
-    /// ★ 2026-11-23 实测: 现有 feed/all 的 archive **不返回**这个字段(130 条视频全为 0),
-    ///   这里只作为接口日后补字段时的优先值; 真正的兜底见 <see cref="AsVideoItem"/>。
+    /// 实测 feed/all 的 archive 不返回这个字段(130 条视频全为 0),
+    /// 这里只作为接口日后补字段时的优先值; 真正的兜底见 <see cref="AsVideoItem"/>。
     /// </summary>
     public long VideoPubdate { get; set; }
 
@@ -178,12 +178,11 @@ public class DynamicItem : INotifyPropertyChanged
     /// <summary>
     /// 正文里出现的表情: 短代码(`[脱单doge]`) → 图片地址。
     ///
-    /// ★ 2026-11-28 修"图文动态正文不显示表情": B 站动态的正文是**纯文本**,
-    ///   表情只在同级的 `rich_text_nodes` 里带 `emoji.icon_url`(见 DynamicParser.ReadEmotes)。
-    ///   之前只取 `text`, 于是界面把 `[脱单doge]` 原样当文字画出来。
-    /// ★ 复用 <see cref="MsgEmote"/> 而不是另造模型: 与私信表情的结构完全一致
-    ///   (短代码 / 图片地址 / 大小), 还能直接吃 <see cref="Helpers.MsgContentParser.Split"/>
-    ///   那套已经验证过的切分规则。
+    /// B 站动态的正文是纯文本, 表情只在同级的 `rich_text_nodes` 里带 `emoji.icon_url`
+    /// (见 DynamicParser.ReadEmotes), 所以要从那里单独收集。
+    /// 复用 <see cref="MsgEmote"/> 而不是另造模型: 与私信表情的结构完全一致
+    /// (短代码 / 图片地址 / 大小), 还能直接吃 <see cref="Helpers.MsgContentParser.Split"/>
+    /// 那套已经验证过的切分规则。
     /// </summary>
     public Dictionary<string, MsgEmote> Emotes { get; } = new();
 
@@ -355,7 +354,7 @@ public class DynamicItem : INotifyPropertyChanged
             Duration = src.Duration,
             ViewCount = src.ViewCount,
             DanmakuCount = src.DanmakuCount,
-            // ★ 视频自己的发布时间(2026-11-23 真机核对):
+            // 视频自己的发布时间:
             //   · archive.pubdate 现在并不返回, 有就用;
             //   · 原投稿: 本条动态的 pub_ts 与视频发布时间只差几秒;
             //   · 转发: 外层 pub_ts 是转发时间, 原动态(Orig)的 pub_ts 才是视频发布时间。
@@ -371,7 +370,7 @@ public class DynamicItem : INotifyPropertyChanged
         return _videoItem;
     }
 
-    /// <summary>空间投稿列表(只有 VideoItem)套成动态卡。★ 动态页单 UP 视图已改走 feed/space, 不再用它。</summary>
+    /// <summary>空间投稿列表(只有 VideoItem)套成动态卡。动态页单 UP 视图已改走 feed/space, 不再用它。</summary>
     public static DynamicItem FromVideo(VideoItem v)
     {
         return new DynamicItem

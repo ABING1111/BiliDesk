@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace BiliDesk.Models;
 
-// ★ 2026-11-07 由 Models.cs 拆分而来(纯移动、零逻辑改动)。本文件: 用户: 登录态(nav)与 UP 主空间信息
+// 本文件: 用户: 登录态(nav)与 UP 主空间信息
 
 /// <summary>登录用户信息</summary>
 public class UserState
@@ -47,9 +47,9 @@ public class SpaceInfo
 }
 
 /// <summary>
-/// 搜索 / 历史的"看哪一类"标签(2026-10-03 新增)。
+/// 搜索 / 历史的"看哪一类"标签。
 ///
-/// 视频与直播间走的是**完全不同的接口和字段**, 但界面上是同一套卡片墙 ——
+/// 视频与直播间走的是完全不同的接口和字段, 但界面上是同一套卡片墙 ——
 /// 所以用同一个枚举把"当前这一类"在页面/VM/接口之间传下去, 而不是各传一个 bool。
-/// ★ <see cref="User"/> 只有搜索页会用到; 历史页永远只可能是 Video / Live。
+/// <see cref="User"/> 只有搜索页会用到; 历史页永远只可能是 Video / Live。
 /// </summary>

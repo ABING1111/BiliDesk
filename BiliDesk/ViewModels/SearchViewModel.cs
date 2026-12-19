@@ -35,11 +35,11 @@ public class SearchViewModel : ObservableObject
 
     public ObservableCollection<VideoItem> Results { get; } = new();
 
-    /// <summary>番剧结果(2026-10-11 新增)。与 <see cref="Results"/> 互斥, 见 <see cref="ContentKind.Bangumi"/>。</summary>
+    /// <summary>番剧结果。与 <see cref="Results"/> 互斥, 见 <see cref="ContentKind.Bangumi"/>。</summary>
     public ObservableCollection<BangumiItem> BangumiResults { get; } = new();
 
     /// <summary>
-    /// 用户 / UP 主结果(2026-11-06 新增, issue #47)。
+    /// 用户 / UP 主结果(issue #47)。
     /// 与 <see cref="Results"/> / <see cref="BangumiResults"/> 三者互斥, 见 <see cref="ContentKind.User"/>。
     /// </summary>
     public ObservableCollection<SearchUserItem> UserResults { get; } = new();
@@ -65,19 +65,19 @@ public class SearchViewModel : ObservableObject
         private set
         {
             if (!SetProperty(ref _searching, value)) return;
-            // 骨架屏(2026-12-13): ShowSkeleton 是 Searching × 结果为空 的投影, 见下面的说明
+            // 骨架屏: ShowSkeleton 是 Searching × 结果为空 的投影, 见下面的说明
             OnPropertyChanged(nameof(ShowSkeleton));
         }
     }
 
     /// <summary>
-    /// 首屏骨架(2026-12-13): 正在搜、而且一条结果都没有。
+    /// 首屏骨架: 正在搜、而且一条结果都没有。
     ///
-    /// ★ "结果为空"这一项不能省: 换类别(视频↔番剧↔UP主)会先清空再重搜, 那时 Searching 会置位;
-    ///   但用户"加载更多"时 Searching 也可能是 true —— 那时列表里有几十张卡,
-    ///   骨架一出来就把它们整块遮成灰, 看着像结果被清空了。
-    /// ★ 三类结果合起来判: 同一时刻只有一类列表是可见的(IsVideoSearch / IsBangumiSearch /
-    ///   IsUserSearch 三个互斥投影), 所以这里取三者之和即可, 不需要按类别分开。
+    /// "结果为空"这一项不能省: 换类别(视频↔番剧↔UP主)会先清空再重搜, 那时 Searching 会置位;
+    /// 但"加载更多"时 Searching 也可能是 true —— 那时列表里有几十张卡,
+    /// 骨架一出来就把它们整块遮成灰, 看着像结果被清空了。
+    /// 三类结果合起来判: 同一时刻只有一类列表是可见的(IsVideoSearch / IsBangumiSearch /
+    /// IsUserSearch 三个互斥投影), 所以这里取三者之和即可, 不需要按类别分开。
     /// </summary>
     public bool ShowSkeleton => SkeletonPolicy.ShouldShow(
         Searching, Results.Count + BangumiResults.Count + UserResults.Count);
@@ -88,8 +88,8 @@ public class SearchViewModel : ObservableObject
     public bool Blocked { get => _blocked; private set => SetProperty(ref _blocked, value); }
     public bool HasMore { get => _hasMore; private set => SetProperty(ref _hasMore, value); }
     public string Error { get => _error; private set => SetProperty(ref _error, value); }
-    // ★ ResultCount 的定义在下面"搜索类别"一节里(它要按类别取不同的集合),
-    //   这里**不要**再写一个只看 Results 的版本, 否则会把它遮住。
+    // ResultCount 的定义在下面"搜索类别"一节里(它要按类别取不同的集合),
+    // 这里不要再写一个只看 Results 的版本, 否则会把它遮住。
 
     // ---------------- 搜索类别(视频 / 直播间 / 番剧 / UP主) ----------------
 
@@ -105,21 +105,20 @@ public class SearchViewModel : ObservableObject
         set
         {
             if (!SetProperty(ref _kind, value)) return;
-            // ★ 记住用户停在哪个类别(2026-11-12 用户报"番剧依然无法被搜索"):
-            //   首页搜索框跳过来时用的是默认类别(视频), 用户每次都得手动切一次「番剧」。
-            //   落盘之后, 切过一次就一直是那个类别。
+            // 记住用户停在哪个类别: 首页搜索框跳过来时用的是默认类别(视频),
+            // 落盘之后切过一次就一直是那个类别。
             Svc.Settings.SetSearchKind(value);
             OnPropertyChanged(nameof(IsVideoKind));
             OnPropertyChanged(nameof(IsLiveKind));
             OnPropertyChanged(nameof(IsBangumiKind));
             OnPropertyChanged(nameof(IsUserKind));
             OnPropertyChanged(nameof(IsArticleKind));
-            // ★★★ IsBangumiSearch / IsUserSearch / IsVideoSearch **必须**一起通知
-            //   (2026-11-12 用户截图报"番剧 tab 选中但结果一片空白"的真根因):
-            //   三个结果列表的 Visibility 分别绑这三个只读投影, setter 里漏通知就永远是
-            //   构造时那个值 ⇒ 列表恒 Collapsed / 恒 Visible 但绑的是空集合, 界面就是
-            //   "tab 选中、啥也没有"。★ tab 的高亮绑的是 IsXxxKind(那些已经逐条通知),
-            //   所以看起来更像是"只有结果没出来"。
+            // IsBangumiSearch / IsUserSearch / IsVideoSearch 必须一起通知
+            // (否则会出现"番剧 tab 选中但结果一片空白"):
+            // 三个结果列表的 Visibility 分别绑这三个只读投影, setter 里漏通知就永远是
+            // 构造时那个值 ⇒ 列表恒 Collapsed / 恒 Visible 但绑的是空集合, 界面就是
+            // "tab 选中、啥也没有"。tab 的高亮绑的是 IsXxxKind(那些已经逐条通知),
+            // 所以看起来更像是"只有结果没出来"。
             OnPropertyChanged(nameof(IsBangumiSearch));
             OnPropertyChanged(nameof(IsUserSearch));
             OnPropertyChanged(nameof(IsVideoSearch));
@@ -129,14 +128,14 @@ public class SearchViewModel : ObservableObject
             // 换类别 = 换一套结果: 清空旧结果并重搜(没搜过关键词就只是清一下)
             _generation++;          // 让在途请求的结果作废, 免得旧类别的响应灌进新列表
             Results.Clear();
-            BangumiResults.Clear(); // ★ 番剧也要清 —— 否则切回视频/直播时海报还挂在那儿
-            UserResults.Clear();    // ★ 用户同样要清 —— 否则切回视频时上一批头像还挂在列表里
+            BangumiResults.Clear(); // 番剧也要清 —— 否则切回视频/直播时海报还挂在那儿
+            UserResults.Clear();    // 用户同样要清 —— 否则切回视频时上一批头像还挂在列表里
             Error = "";
             Blocked = false;
             HasMore = false;
             OnPropertyChanged(nameof(ResultCount));
-            // ★ 换类别同样算"换了一批内容": 结果区要滚回顶部, 否则偏移停在上一次的位置,
-            //   新一类结果更短就被夹到底部 ⇒ 自动补页被反复触发(见 ScrollToTopRequested 的说明)。
+            // 换类别同样算"换了一批内容": 结果区要滚回顶部, 否则偏移停在上一次的位置,
+            // 新一类结果更短就被夹到底部 ⇒ 自动补页被反复触发(见 ScrollToTopRequested 的说明)。
             ScrollToTopRequested?.Invoke();
             if (_lastKeyword != null) _ = SearchAsync();
             else OnPropertyChanged(nameof(IsIdle));
@@ -156,21 +155,21 @@ public class SearchViewModel : ObservableObject
         set { if (value) Kind = ContentKind.Live; }
     }
 
-    /// <summary>番剧类别(2026-10-11 新增)</summary>
+    /// <summary>番剧类别</summary>
     public bool IsBangumiKind
     {
         get => _kind == ContentKind.Bangumi;
         set { if (value) Kind = ContentKind.Bangumi; }
     }
 
-    /// <summary>用户 / UP 主类别(2026-11-06 新增, issue #47)</summary>
+    /// <summary>用户 / UP 主类别(issue #47)</summary>
     public bool IsUserKind
     {
         get => _kind == ContentKind.User;
         set { if (value) Kind = ContentKind.User; }
     }
 
-    /// <summary>专栏类别(2026-12-12)。结果复用 VideoItem(带 ArticleId), 走视频卡模板。</summary>
+    /// <summary>专栏类别。结果复用 VideoItem(带 ArticleId), 走视频卡模板。</summary>
     public bool IsArticleKind
     {
         get => _kind == ContentKind.Article;
@@ -185,8 +184,7 @@ public class SearchViewModel : ObservableObject
 
     /// <summary>
     /// 视频/直播间共用同一个结果列表(两者都是 VideoItem)。
-    /// ★ 不能再像以前那样拿 IsBangumiSearch 取反来判断: 新增用户类别后,
-    ///   取反会让「UP主」tab 下面也露出一个空的视频列表。
+    /// 不能拿 IsBangumiSearch 取反来判断: 那样「UP主」tab 下面也会露出一个空的视频列表。
     /// </summary>
     public bool IsVideoSearch => _kind is ContentKind.Video or ContentKind.Live or ContentKind.Article;
 
@@ -212,10 +210,10 @@ public class SearchViewModel : ObservableObject
         OnPropertyChanged(nameof(IsComprehensiveSort));
         OnPropertyChanged(nameof(IsLatestSort));
 
-        // ★ 重搜当前结果的关键词, 搜索框里尚未提交的文字仍留给用户编辑。
+        // 重搜当前结果的关键词, 搜索框里尚未提交的文字仍留给用户编辑。
         // 沿用搜索代次与回顶逻辑, 让上一种排序的在途翻页结果作废。
-        // ★ recordHistory: false —— 排序切换不是"新搜了一个词", 不该把关键词重新挪到
-        //   搜索历史最前(那会白白触发一次落盘与历史条刷新, 还会打乱用户的历史顺序)。
+        // recordHistory: false —— 排序切换不是"新搜了一个词", 不该把关键词重新挪到
+        // 搜索历史最前(那会白白触发一次落盘与历史条刷新, 还会打乱用户的历史顺序)。
         if (ShowVideoSort && _lastKeyword is { } keyword) _ = SearchAsync(keyword, recordHistory: false);
     }
 
@@ -237,9 +235,9 @@ public class SearchViewModel : ObservableObject
     /// <summary>
     /// 番剧结果去重追加。
     ///
-    /// ★ 不能直接用 <c>VideoList.AppendDistinct</c> —— 那个是按 <c>Bvid</c> 去重的,
-    ///   而番剧**没有 bvid**(它按 season_id 寻址), 拿 Bvid 去比会把每一条都当成"新的",
-    ///   等于完全没去重。所以这里按 season_id 自己写一份。
+    /// 不能直接用 <c>VideoList.AppendDistinct</c> —— 那个是按 <c>Bvid</c> 去重的,
+    /// 而番剧没有 bvid(它按 season_id 寻址), 拿 Bvid 去比会把每一条都当成"新的",
+    /// 等于完全没去重。所以这里按 season_id 自己写一份。
     /// </summary>
     private static void AppendBangumiDistinct(
         ObservableCollection<BangumiItem> target, System.Collections.Generic.IEnumerable<BangumiItem> items)
@@ -257,8 +255,8 @@ public class SearchViewModel : ObservableObject
 
     /// <summary>
     /// 用户结果去重追加。
-    /// ★ 用 mid 而不是 Bvid/season_id: 用户的唯一键就是 mid; 搜索排序在翻页之间可能变,
-    ///   同一个账号偶尔会重复出现(与视频/番剧同款问题)。
+    /// 用 mid 而不是 Bvid/season_id: 用户的唯一键就是 mid; 搜索排序在翻页之间可能变,
+    /// 同一个账号偶尔会重复出现(与视频/番剧同款问题)。
     /// </summary>
     private static void AppendUserDistinct(
         ObservableCollection<SearchUserItem> target, System.Collections.Generic.IEnumerable<SearchUserItem> items)
@@ -293,9 +291,9 @@ public class SearchViewModel : ObservableObject
     /// <summary>
     /// 内容框里有没有搜索历史可显示(决定"搜索历史"那一段是否露出来)。
     ///
-    /// ★ 2026-10-03 加: 内容框里现在还有"视频 / 直播间"类别标签, 所以**不能**再靠
-    ///   "历史为空就不展开卡片"来省这块地方 —— 历史为空时应当只藏掉历史那一段,
-    ///   类别标签照常露出来。见 SearchPage.OpenCard 的说明。
+    /// 内容框里还有"视频 / 直播间"类别标签, 所以不能再靠"历史为空就不展开卡片"
+    /// 来省这块地方 —— 历史为空时应当只藏掉历史那一段, 类别标签照常露出来。
+    /// 见 SearchPage.OpenCard 的说明。
     /// </summary>
     public bool HasHistory => Svc.SearchHistory.Items.Count > 0;
 
@@ -325,21 +323,20 @@ public class SearchViewModel : ObservableObject
     /// <summary>
     /// "结果被整批换掉了, 请把结果区滚回顶部"。
     ///
-    /// ★★★ 2026-11-28(用户报"再次点击搜索后会不断触发下拉刷新视频"):
-    ///   新一次搜索 / 换类别之后, 用户可能还停在上一次的滚动位置。新结果往往更短,
-    ///   ScrollViewer 会把越界偏移**夹回底部** —— 那一拍正好命中"离底很近",
-    ///   自动补页于是被反复触发, 看起来就是页面自己在不停加载。
-    ///   滚回顶部是"换了一批内容"语义下唯一确定的落点(与首页刷新同款做法)。
-    /// ★ 滚动位置是视图的事, 所以这里只发信号, 由 SearchPage 去滚(与 FavoritesViewModel 同一分工)。
+    /// 再次点击搜索后可能不断触发下拉刷新视频: 新一次搜索 / 换类别之后,
+    /// 用户可能还停在上一次的滚动位置。新结果往往更短, ScrollViewer 会把越界偏移
+    /// 夹回底部 —— 那一拍正好命中"离底很近", 自动补页于是被反复触发, 看起来就是页面自己在不停加载。
+    /// 滚回顶部是"换了一批内容"语义下唯一确定的落点(与首页刷新同款做法)。
+    /// 滚动位置是视图的事, 所以这里只发信号, 由 SearchPage 去滚(与 FavoritesViewModel 同一分工)。
     /// </summary>
     public event Action? ScrollToTopRequested;
 
     public SearchViewModel()
     {
-        // ★ 初始类别来自设置(上次停在哪个 tab), 所以要把四个投影属性各通知一次 ——
-        //   否则 RadioButton 组的 IsChecked 全绑到 false, 界面表现为"四个 tab 一个都没选"。
-        //   (XAML 里四个按钮都没写 IsChecked="True", 选中态完全靠这些绑定。)
-        // ★ 三个列表的显隐投影也必须通知, 见 Kind setter 里的说明。
+        // 初始类别来自设置(上次停在哪个 tab), 所以要把投影属性各通知一次 ——
+        // 否则 RadioButton 组的 IsChecked 全绑到 false, 界面表现为"四个 tab 一个都没选"。
+        // (XAML 里按钮都没写 IsChecked="True", 选中态完全靠这些绑定。)
+        // 三个列表的显隐投影也必须通知, 见 Kind setter 里的说明。
         OnPropertyChanged(nameof(IsVideoKind));
         OnPropertyChanged(nameof(IsLiveKind));
         OnPropertyChanged(nameof(IsBangumiKind));
@@ -352,9 +349,9 @@ public class SearchViewModel : ObservableObject
         OnPropertyChanged(nameof(IdleHint));
         OnPropertyChanged(nameof(ResultCount));
 
-        // 骨架屏(2026-12-13): 三个结果列表的增删都要重算 ShowSkeleton。
-        // ★ 挂集合而不是逐个"清空/追加之后手动通知": 结果写入分散在搜索、加载更多、
-        //   类别切换三处, 逐点补必漏。
+        // 骨架屏: 三个结果列表的增删都要重算 ShowSkeleton。
+        // 挂集合而不是逐个"清空/追加之后手动通知": 结果写入分散在搜索、加载更多、
+        // 类别切换三处, 逐点补必漏。
         Results.CollectionChanged += OnSkeletonResultsChanged;
         BangumiResults.CollectionChanged += OnSkeletonResultsChanged;
         UserResults.CollectionChanged += OnSkeletonResultsChanged;
@@ -399,16 +396,16 @@ public class SearchViewModel : ObservableObject
     /// <summary>
     /// 搜索卡重新展开时补一次联想词。
     ///
-    /// ★ 选中词条后列表会被清空(见 UseTerm), 而关键词还留在输入框里; 只靠 Keyword setter
-    ///   不会再触发(值没变), 卡片再打开就会误显示"暂无联想词"。展开时按当前词补一次。
+    /// 选中词条后列表会被清空(见 UseTerm), 而关键词还留在输入框里; 只靠 Keyword setter
+    /// 不会再触发(值没变), 卡片再打开就会误显示"暂无联想词"。展开时按当前词补一次。
     /// </summary>
     public void RefreshSuggestions() => Svc.SearchSuggestions.Update(_keyword);
 
     /// <summary>
     /// 用给定词搜索(历史标签 / 联想词共用)。
     ///
-    /// ★ 选中后立刻清空联想词: Keyword setter 会把这个选中词当成新输入再问一次联想,
-    ///   而卡片马上要收起, 那次请求没有意义。Clear 会连同在途防抖一起取消。
+    /// 选中后立刻清空联想词: Keyword setter 会把这个选中词当成新输入再问一次联想,
+    /// 而卡片马上要收起, 那次请求没有意义。Clear 会连同在途防抖一起取消。
     /// </summary>
     private void UseTerm(string? term)
     {
@@ -433,12 +430,11 @@ public class SearchViewModel : ObservableObject
         HasMore = false;
         LoadingMore = false;
         _lastKeyword = kw;
-        // ★★★ 2026-11-28(用户报"再次点击搜索后会不断触发下拉刷新视频"):
-        //   旧结果必须在**发起请求之前**就清掉, 不能等响应回来再清 ——
-        //   否则请求在飞的这段时间里, 旧内容还撑着 ScrollableHeight, 而滚动偏移仍停在上一次
-        //   的位置; 响应回来一换批、内容变短, 偏移被夹回底部, 那一拍的 ScrollChanged
-        //   就命中"离底很近" ⇒ 自动补页被反复触发(页面自己不停加载)。
-        //   先清空 + 通知视图滚回顶部, 这个中间态就不存在了。
+        // 旧结果必须在发起请求之前就清掉, 不能等响应回来再清 ——
+        // 否则请求在飞的这段时间里, 旧内容还撑着 ScrollableHeight, 而滚动偏移仍停在上一次
+        // 的位置; 响应回来一换批、内容变短, 偏移被夹回底部, 那一拍的 ScrollChanged
+        // 就命中"离底很近" ⇒ 自动补页被反复触发(页面自己不停加载)。
+        // 先清空 + 通知视图滚回顶部, 这个中间态就不存在了。
         Results.Clear();
         BangumiResults.Clear();
         UserResults.Clear();
@@ -448,7 +444,7 @@ public class SearchViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowVideoSort));
         // 记进搜索历史(去重后挪到最前)。放在发起请求之前 ——
         // 被风控拦下的搜索也算"我搜过", 用户往往正是要照着重试一次。
-        // ★ 排序切换走 recordHistory: false(见 SetVideoSort): 关键词本来就已在历史里。
+        // 排序切换走 recordHistory: false(见 SetVideoSort): 关键词本来就已在历史里。
         if (recordHistory) Svc.SearchHistory.Add(kw);
 
         try
@@ -458,10 +454,10 @@ public class SearchViewModel : ObservableObject
             {
                 if (gen != _generation) return;   // 已经有更新的一次搜索接管了, 这份结果作废
                 Searching = false;
-                // ★ 列表在 SearchAsync 开头就已经清空了(见那段说明), 这里不再重复 Clear ——
-                //   清两次只会多触发一轮集合通知/布局。
-                // ★ 三套集合按类别分流: 番剧在 data.BangumiItems、用户在 data.UserItems,
-                //   都不在 data.Items 里。灌错集合的后果是"界面一片空白 / 点开走错路"。
+                // 列表在 SearchAsync 开头就已经清空了(见那段说明), 这里不再重复 Clear ——
+                // 清两次只会多触发一轮集合通知/布局。
+                // 三套集合按类别分流: 番剧在 data.BangumiItems、用户在 data.UserItems,
+                // 都不在 data.Items 里。灌错集合的后果是"界面一片空白 / 点开走错路"。
                 if (IsBangumiSearch) AppendBangumiDistinct(BangumiResults, data.BangumiItems);
                 else if (IsUserSearch) AppendUserDistinct(UserResults, data.UserItems);
                 else
@@ -499,7 +495,7 @@ public class SearchViewModel : ObservableObject
         if (LoadingMore || Searching || !HasMore || Blocked || _lastKeyword == null) return;
 
         var gen = _generation;
-        var next = _page + 1;      // ★ 页码**成功之后**才推进: 失败/异常时留在原页, 下次重试的是同一页
+        var next = _page + 1;      // 页码成功之后才推进: 失败/异常时留在原页, 下次重试的是同一页
         LoadingMore = true;
         try
         {
@@ -510,18 +506,18 @@ public class SearchViewModel : ObservableObject
                 LoadingMore = false;
                 if (data.Blocked || !string.IsNullOrEmpty(data.Error))
                 {
-                    // 失败要说出来: 以前这里只更新 HasMore, 风控/报错完全是静默的
+                    // 失败要说出来, 不能只更新 HasMore 让风控/报错静默
                     Blocked = data.Blocked;
                     Error = data.Error ?? "加载更多失败";
                     return;
                 }
                 _page = next;
-                // ★ 同样按类别分流(见 SearchAsync 里那条注释): 翻页追加的也是各自那个集合。
+                // 同样按类别分流(见 SearchAsync 里那条注释): 翻页追加的也是各自那个集合。
                 if (IsBangumiSearch) AppendBangumiDistinct(BangumiResults, data.BangumiItems);
                 else if (IsUserSearch) AppendUserDistinct(UserResults, data.UserItems);
                 else
                 {
-                    VideoList.AppendDistinct(Results, data.Items);   // ★ 去重: 搜索排序会变, 同一稿件可能又给一遍
+                    VideoList.AppendDistinct(Results, data.Items);   // 去重: 搜索排序会变, 同一稿件可能又给一遍
                     MarkFollowedAuthorsAsync(data.Items, gen).Forget();
                 }
                 HasMore = data.HasMore;
@@ -537,7 +533,7 @@ public class SearchViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 结果展示后, 异步给卡片补「已关注」标签(2026-11-14)。
+    /// 结果展示后, 异步给卡片补「已关注」标签。
     ///
     /// 搜索接口(search/type)不下发 `is_followed`, 只能拿本页作者的 mid 去
     /// `/x/relation/relations` 批量问一次。由此有两个约束:

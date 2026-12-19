@@ -69,10 +69,10 @@ public sealed class DownloadEpisode
 /// <summary>
 /// 一个可下载的清晰度档位(下载选择窗里的一行)。
 ///
-/// ★ 与播放用的 <see cref="QualityPreference"/> 分开:
-///   那边是"开始播放前可预选的档位表"(固定几档, 不含 8K/杜比视界/HDR);
-///   这里是**接口这次真实返回了什么**, 所以可能包含 127(8K)/126(杜比视界)/125(HDR),
-///   也可能一个都没有(只能回退 durl 单流)。菜单只列真实存在的档, 不列"点了必然降级"的假项。
+/// 与播放用的 <see cref="QualityPreference"/> 分开:
+/// 那边是"开始播放前可预选的档位表"(固定几档, 不含 8K/杜比视界/HDR);
+/// 这里是接口这次真实返回了什么, 所以可能包含 127(8K)/126(杜比视界)/125(HDR),
+/// 也可能一个都没有(只能回退 durl 单流)。菜单只列真实存在的档, 不列"点了必然降级"的假项。
 /// </summary>
 public sealed class DownloadQualityOption
 {
@@ -110,9 +110,9 @@ public sealed class DownloadQualityOption
 /// <summary>
 /// 一次"读取下载选项"的结果: 可选的清晰度 + 音轨 + 时长。
 ///
-/// ★ 音轨只有一份(不随清晰度变化): 下载走 DASH 双流合流, 音轨取当前账号能拿到的最高档,
-///   与播放器里"音质"按钮的选择无关 —— 下载是"拿走一份成品", 不该因为当时播放用 64K
-///   就只下 64K 的声音。
+/// 音轨只有一份(不随清晰度变化): 下载走 DASH 双流合流, 音轨取当前账号能拿到的最高档,
+/// 与播放器里"音质"按钮的选择无关 —— 下载是"拿走一份成品", 不该因为当时播放用 64K
+/// 就只下 64K 的声音。
 /// </summary>
 public sealed class DownloadOptions
 {
@@ -169,13 +169,13 @@ public sealed class VideoDownloadRequest
 
     /// <summary>
     /// 这一档的显示名(如 "1080P 高码率 HEVC"), 用来拼文件名。
-    /// ★ 文件名里必须带清晰度: 否则同一视频下多个清晰度会**写进同一个文件**互相覆盖,
-    ///   用户下完 4 档只留下最后一档(实测就是这样"四个清晰度都是最低档")。
+    /// 文件名里必须带清晰度: 否则同一视频下多个清晰度会写进同一个文件互相覆盖,
+    /// 下完 4 档只留下最后一档(实测就是这样"四个清晰度都是最低档")。
     /// </summary>
     public string QualityLabel { get; init; } = "";
 
     /// <summary>
-    /// 封面地址(2026-12-04 新增)。下载成功后写进 downloads.json,
+    /// 封面地址。下载成功后写进 downloads.json,
     /// 离线缓存页据此给这一条显示封面; 空串 = 没有封面, 界面显示占位图。
     /// </summary>
     public string Cover { get; init; } = "";
@@ -205,7 +205,7 @@ public sealed class VideoDownloadRequest
     /// <summary>完成后在资源管理器里定位到文件</summary>
     public bool OpenFolderWhenDone { get; init; }
 
-    // ---------------------------------------------------------------- 2026-12-13 增强字段
+    // ---------------------------------------------------------------- 增强字段
 
     /// <summary>这一条对应的分 P/剧集序号(1 起; 单 P 视频为 1)。文件名与记录用它区分多条。</summary>
     public int EpisodeIndex { get; init; } = 1;

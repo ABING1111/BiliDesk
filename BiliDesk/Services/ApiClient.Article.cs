@@ -10,8 +10,8 @@ namespace BiliDesk.Services;
 /// <summary>
 /// 哔哩哔哩 API 客户端: 专栏阅读/统计/收藏/历史/文集。
 ///
-/// ★ 与动态详情里的 <c>GetArticleContentAsync</c> 共用同一份解析器;
-///   那个方法只取"文字 + 图片"投影, 这里是完整阅读数据。
+/// 与动态详情里的 <c>GetArticleContentAsync</c> 共用同一份解析器;
+/// 那个方法只取"文字 + 图片"投影, 这里是完整阅读数据。
 /// </summary>
 public partial class ApiClient
 {
@@ -37,10 +37,10 @@ public partial class ApiClient
         try
         {
             await EnsureBuvidAsync();
-            // ★ 2026-12-12 实测(与 curl 对照):
-            //   同一个 id, 裸请求(不带 WBI 签名)返回 code=0, 而带签名请求反而稳定 -352。
-            //   /x/article/view 的风控口径与 search/type 不同 —— 它对签名参数更敏感。
-            //   所以这里先走裸请求; 真被限流(-352/-509)再退避后用签名重试一次。
+            // 实测(与 curl 对照):
+            // 同一个 id, 裸请求(不带 WBI 签名)返回 code=0, 而带签名请求反而稳定 -352。
+            // /x/article/view 的风控口径与 search/type 不同 —— 它对签名参数更敏感。
+            // 所以这里先走裸请求; 真被限流(-352/-509)再退避后用签名重试一次。
             var (code, msg, data) = await RequestArticleAsync(articleId, sign: false);
 
             if (code is -352 or -509)

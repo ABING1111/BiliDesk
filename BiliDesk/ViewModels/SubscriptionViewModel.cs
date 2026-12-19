@@ -20,24 +20,24 @@ public enum SubscriptionTab
 }
 
 /// <summary>
-/// 「我的订阅」ViewModel(2026-11-27 新增)。
+/// 「我的订阅」ViewModel。
 ///
-/// 三个 Tab 的**页面顺序**: 合集 / 追番 / 追剧(合集排第一, 用户 2026-11-27 要求;
-/// 也是初始选中的 Tab)。枚举值本身与顺序无关, 只影响代码里的可读性。
+/// 三个 Tab 的页面顺序: 合集 / 追番 / 追剧(合集排第一, 也是初始选中的 Tab)。
+/// 枚举值本身与顺序无关, 只影响代码里的可读性。
 ///
 /// 数据源:
 ///   追番 / 追剧 = /x/space/bangumi/follow/list (type 1/2, 带 total, 页码分页)
 ///   订阅的合集   = /x/v3/fav/folder/collected/list (type=21, 只按 has_more 无限滚动)
 ///
-/// ★★ 两类数据的分页方式**必须分开**:
-///   追番/追剧有接口给的 total, 用页码栏(IPagedViewModel, PagerBar);
-///   合集列表的 count 混着「收藏的收藏夹」(type=11), 没有“只要合集”的服务端筛选,
-///   拿 count 算总页数会把页码栏算错 —— 所以合集 tab 只按 has_more 一页页追加。
+/// 两类数据的分页方式必须分开:
+/// 追番/追剧有接口给的 total, 用页码栏(IPagedViewModel, PagerBar);
+/// 合集列表的 count 混着「收藏的收藏夹」(type=11), 没有"只要合集"的服务端筛选,
+/// 拿 count 算总页数会把页码栏算错 —— 所以合集 tab 只按 has_more 一页页追加。
 ///
-/// ★ 三个坑(项目里已经踩过, 别重犯):
-///   ① 加载状态一律 finally 收口, 否则一次异常就把页永久卡在“加载中”;
-///   ② 世代号丢弃过期响应(快速切 tab / 连点页码时旧响应不能盖新内容);
-///   ③ “到底”判据用接口权威值: 追番/追剧用 total, 合集用 has_more。
+/// 三个不变量:
+/// ① 加载状态一律 finally 收口, 否则一次异常就把页永久卡在"加载中";
+/// ② 世代号丢弃过期响应(快速切 tab / 连点页码时旧响应不能盖新内容);
+/// ③ "到底"判据用接口权威值: 追番/追剧用 total, 合集用 has_more。
 /// </summary>
 public class SubscriptionViewModel : ObservableObject, IPagedViewModel
 {

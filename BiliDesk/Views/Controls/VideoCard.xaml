@@ -9,39 +9,36 @@
              MouseEnter="OnMouseEnter" MouseLeave="OnMouseLeave" MouseMove="OnHoverMove">
     <StackPanel x:Name="Root">
         <!-- ===== 封面卡片(卡片本体) =====
-             用户要求: 卡片只保留封面, 标题等文字挪到封面**下方**; 封面四角圆角。
-             悬停放大保留(作用在封面上), 同时封面角标淡出 —— 见 CoverBadgeFadeStyle。
+             卡片只保留封面, 标题等文字在封面下方; 封面四角圆角。
+             悬停放大作用在封面上, 同时封面角标淡出 —— 见 CoverBadgeFadeStyle。
 
-             ★ 封面的宽高都不写死: 宽度继承自卡片墙(CardWall.ItemWidth), 高度由它按 16:9 算好
-             (CardWall.CoverHeight)。两者都有设计值兜底(236 / 132), 所以没挂卡片墙的列表(收藏页的
-             收藏夹卡片等)行为与从前一致。写死 132 的话, 卡片被卡片墙放大后封面会被拉扁。 -->
+             封面的宽高都不写死: 宽度继承自卡片墙(CardWall.ItemWidth), 高度由它按 16:9 算好
+             (CardWall.CoverHeight)。两者都有设计值兜底(236 / 132), 所以没挂卡片墙的列表
+             (收藏页的收藏夹卡片等)行为不变。写死 132 的话, 卡片被卡片墙放大后封面会被拉扁。 -->
         <Border x:Name="CoverCard" CornerRadius="8" ClipToBounds="True"
                 Height="{Binding (behaviors:CardWall.CoverHeight),
                                  RelativeSource={RelativeSource AncestorType=UserControl}}"
                 Background="{DynamicResource PlaceholderBrush}"
                 Cursor="Hand" MouseLeftButtonUp="OnClick">
             <Grid>
-                <!-- 封面图: **圆角必须写在它自己身上**。外层的 CoverCard 虽然也有 CornerRadius,
-                     但 Border 的圆角只裁它自己的背景/边框, **不裁子元素** —— 图走的是 Cover 附加属性
-                     设在 Background 上, 子元素不圆角就会把四个角顶成直角(用户实测反馈)。 -->
+                <!-- 封面图: 圆角必须写在它自己身上。外层的 CoverCard 虽然也有 CornerRadius,
+                     但 Border 的圆角只裁它自己的背景/边框, 不裁子元素 —— 图走的是 Cover 附加属性
+                     设在 Background 上, 子元素不圆角就会把四个角顶成直角。 -->
                 <Border x:Name="CoverBox" CornerRadius="8" behaviors:Cover.Source="{Binding Cover}" />
 
-                <!-- ===== 悬停预览层(2026-12-01) =====
-                     鼠标在卡片上停留一会儿后, 这里贴一块**软渲染**出来的视频帧(LibVLC vmem → WriteableBitmap),
-                     就是 B 站网页/客户端那种"悬停自动预览"。它是一张普通 WPF 位图, 不是 HwndHost,
+                <!-- ===== 悬停预览层 =====
+                     鼠标在卡片上停留一会儿后, 这里贴一块软渲染出来的视频帧(LibVLC vmem → WriteableBitmap),
+                     即 B 站网页/客户端那种"悬停自动预览"。它是一张普通 WPF 位图, 不是 HwndHost,
                      所以能跟着圆角裁剪、跟着列表滚动、被别的浮层正常盖住(原因见 VideoPreviewService 的注释)。
-                     ★ 为什么用 Border+ImageBrush 而不是 Image: Image 没有圆角, 而父级 Border 的
-                       CornerRadius **只裁它自己的背景/边框, 不裁子元素**(见上面 CoverBox 的说明) ——
-                       直接用 Image 会露出方角, 盖在圆角封面上非常突兀(用户实测反馈)。
-                       把位图放进 Border 的 **Background(ImageBrush)** 里, 就会跟着 Border 的圆角一起裁,
-                       与封面图(CoverBox)同一种做法。
-                     ★ 默认 Collapsed + IsHitTestVisible=False: 不参与命中测试, 点/拖/悬停都与"没有它"完全一致;
-                       真正显示/隐藏由 VideoCard 实现 IVideoPreviewTarget 的 OnPreviewStarted/Ended 控制。
-                     ★ 放在 CoverBox **之后**、角标/阴影**之前**: 盖住封面, 又不会把"稍后再看"按钮、
-                       底部阴影盖掉。
-                     ★ 2026-12-12 修"竖屏视频预览被拉成横屏": 预览帧现在按源宽高比生成,
-                       这里必须用 Stretch=Uniform 等比显示 —— 用 Fill 会把竖屏帧重新拉回 16:9。
-                       等比缩放后两侧(竖屏)或上下(超宽)留空, 由外面这层近黑底兜住。 -->
+                     为什么用 Border+ImageBrush 而不是 Image: Image 没有圆角, 而父级 Border 的
+                     CornerRadius 只裁它自己的背景/边框, 不裁子元素(见上面 CoverBox 的说明) ——
+                     直接用 Image 会露出方角。把位图放进 Border 的 Background(ImageBrush) 里,
+                     就会跟着 Border 的圆角一起裁, 与封面图(CoverBox)同一种做法。
+                     默认 Collapsed + IsHitTestVisible=False: 不参与命中测试, 点/拖/悬停都与"没有它"一致;
+                     真正显示/隐藏由 VideoCard 实现 IVideoPreviewTarget 的 OnPreviewStarted/Ended 控制。
+                     放在 CoverBox 之后、角标/阴影之前: 盖住封面, 又不会把"稍后再看"按钮、底部阴影盖掉。
+                     预览帧按源宽高比生成, 这里必须用 Stretch=Uniform 等比显示 —— 用 Fill 会把竖屏帧
+                     重新拉回 16:9。等比缩放后两侧(竖屏)或上下(超宽)留空, 由外面这层近黑底兜住。 -->
                 <Border x:Name="PreviewBox" CornerRadius="8"
                         Background="#010101"
                         IsHitTestVisible="False" Visibility="Collapsed"
@@ -58,22 +55,21 @@
                     </Border>
                 </Border>
 
-                <!-- 底部阴影(2026-11-28): 角标改成 B 站式纯白文字/图标后不再各自带黑底,
-                     读不读得清全看这一层。透明 → 60% 黑的渐变只在底部, 不压整张画面。
-                     ★ 不参与悬停淡出(角标淡出是因为放大的画面被挡住, 阴影本身就是画面的一部分)。
-                     ★ CornerRadius 必须与封面一致(0,0,8,8): 它盖在封面上, 不圆角就会在
-                       封面下沿把两个圆角顶成直角。 -->
+                <!-- 底部阴影: 角标是 B 站式纯白文字/图标, 不再各自带黑底, 读不读得清全看这一层。
+                     透明 → 60% 黑的渐变只在底部, 不压整张画面。
+                     不参与悬停淡出(角标淡出是因为放大的画面被挡住, 阴影本身就是画面的一部分)。
+                     CornerRadius 必须与封面一致(0,0,8,8): 它盖在封面上, 不圆角就会在
+                     封面下沿把两个圆角顶成直角。 -->
                 <Border VerticalAlignment="Bottom" Height="56" IsHitTestVisible="False"
                         CornerRadius="0,0,8,8"
                         Background="{StaticResource CoverBottomScrimBrush}" />
 
-                <!-- 左下: 播放量 + 弹幕数(2026-11-28 按用户给的目标图改成 B 站式:
-                     圆角屏幕外框图标 + 纯白数字, 不带黑色胶囊)。
-                     ★ 播放量拿不到(空串)时整组隐藏; 历史条目**不填**播放量
-                       (见 ApiClient.GetCloudHistoryAsync), 弹幕数按同一口径隐藏(DanmakuBadgeText)——
-                       历史卡片上只剩时长与进度。
-                     ★ 图标是矢量几何(VideoPlayStatIconGeometry / VideoDanmakuStatIconGeometry),
-                       不用 Segoe 字形: 字形里没有"圆角屏幕 + 播放三角"这种 B 站角标图案。 -->
+                <!-- 左下: 播放量 + 弹幕数(B 站式: 圆角屏幕外框图标 + 纯白数字, 不带黑色胶囊)。
+                     播放量拿不到(空串)时整组隐藏; 历史条目不填播放量
+                     (见 ApiClient.GetCloudHistoryAsync), 弹幕数按同一口径隐藏(DanmakuBadgeText)——
+                     历史卡片上只剩时长与进度。
+                     图标是矢量几何(VideoPlayStatIconGeometry / VideoDanmakuStatIconGeometry),
+                     不用 Segoe 字形: 字形里没有"圆角屏幕 + 播放三角"这种 B 站角标图案。 -->
                 <StackPanel x:Name="StatsBadge" Orientation="Horizontal"
                             HorizontalAlignment="Left" VerticalAlignment="Bottom"
                             Margin="8,0,0,8"
@@ -96,9 +92,8 @@
                 </StackPanel>
 
                 <!-- 右下: 时长。历史卡片会变成"已看 / 总长"("1:20 / 1:21", 见 VideoItem.DurationBadgeText);
-                     其它页面没有进度数据, 取到的就是原总时长, 一个字都不变。
-                     ★ 黑色胶囊已去掉(2026-11-28): 纯白文字 + 上面的底部阴影。Border 只为承载
-                       淡出样式和可见性绑定, 没有任何底色。 -->
+                     其它页面没有进度数据, 取到的就是原总时长。
+                     纯白文字 + 上面的底部阴影, 不带黑色胶囊。Border 只为承载淡出样式和可见性绑定, 没有底色。 -->
                 <Border x:Name="DurationBadge" HorizontalAlignment="Right" VerticalAlignment="Bottom"
                         Margin="0,0,8,8"
                         Style="{StaticResource CoverBadgeFadeStyle}"
@@ -106,14 +101,14 @@
                     <TextBlock Text="{Binding DurationBadgeText}" Style="{StaticResource CoverStatTextStyle}" />
                 </Border>
 
-                <!-- 底部: 观看进度条(2026-11-28 用户要求, 参考 B 站历史卡片)。
-                     ★ 只有历史条目有 ProgressSec(云端历史的 progress/duration), 其它页面 ShowProgressBar
-                       恒为 false, 这一块整个 Collapsed —— 首页/搜索/收藏的卡片版式完全没动。
-                     ★ 内缩 2px + 圆角 1.5: 封面四角是 8 的圆角, 进度条贴到最边上会把这四个角顶成直角。
-                     ★ 悬停**不淡出**(与上面两枚角标不同): 进度是"这条看到哪了"的核心信息,
-                       鼠标一放上去就消失反而没法确认。IsHitTestVisible=False 不抢点击。
-                     ★ 填充条用 RenderTransform 的 ScaleX 缩放(比例直接绑 ProgressRatio),
-                       不参与布局, 也就不需要"比例 → 宽度"的转换器。 -->
+                <!-- 底部: 观看进度条(参考 B 站历史卡片)。
+                     只有历史条目有 ProgressSec(云端历史的 progress/duration), 其它页面 ShowProgressBar
+                     恒为 false, 这一块整个 Collapsed —— 首页/搜索/收藏的卡片版式不受影响。
+                     内缩 2px + 圆角 1.5: 封面四角是 8 的圆角, 进度条贴到最边上会把这四个角顶成直角。
+                     悬停不淡出(与上面两枚角标不同): 进度是"这条看到哪了"的核心信息。
+                     IsHitTestVisible=False 不抢点击。
+                     填充条用 RenderTransform 的 ScaleX 缩放(比例直接绑 ProgressRatio),
+                     不参与布局, 也就不需要"比例 → 宽度"的转换器。 -->
                 <Grid VerticalAlignment="Bottom" Height="3" Margin="2,0,2,2"
                       IsHitTestVisible="False"
                       Visibility="{Binding ShowProgressBar, Converter={StaticResource BoolToVis}}">
@@ -147,7 +142,7 @@
                 </Border>
 
                 <!--
-                    右上: 「稍后再看」悬浮按钮(2026-11-12 用户要求, 参考 B 站客户端)。
+                    右上: 「稍后再看」悬浮按钮(参考 B 站客户端)。
                     · 只在鼠标悬停封面时出现(见 OnMouseEnter/OnMouseLeave), 默认 Opacity=0
                       且 IsHitTestVisible=False, 不参与命中, 不影响正常点击播放;
                     · 鼠标悬停按钮本身时, 右边展开「稍后再看」文字标签;
@@ -156,8 +151,8 @@
                 <StackPanel x:Name="LaterBar" Orientation="Vertical"
                             HorizontalAlignment="Right" VerticalAlignment="Top"
                             Margin="0,8,8,0" Opacity="0" IsHitTestVisible="False">
-                    <!-- ★ HorizontalAlignment=Right: 标签文字在"稍后再看"和"从稍后再看移除"之间变长时,
-                         StackPanel 宽度会跟着变; 按钮若不靠右, 中心位置会左移, 用户再点就点到封面了(实测踩到)。 -->
+                    <!-- HorizontalAlignment=Right: 标签文字在"稍后再看"和"从稍后再看移除"之间变长时,
+                         StackPanel 宽度会跟着变; 按钮若不靠右, 中心位置会左移, 再点就点到封面了。 -->
                     <Border x:Name="LaterButton" Width="28" Height="28" CornerRadius="14"
                             HorizontalAlignment="Right"
                             Background="#B3000000" Cursor="Hand"
@@ -178,16 +173,16 @@
 
         <!-- ===== 封面下方文字区(无卡片底, 直接衬在页面背景上) =====
              两块: 标题(可点播放) / UP 主名(可点进主页) · 日期。
-             (UP 徽章、点赞数都按用户要求已从卡片上撤掉; 数据仍在, 需要时再挂。) -->
+             (卡片上不显示 UP 徽章、点赞数; 数据仍在, 需要时再挂。) -->
         <StackPanel Margin="2,8,2,0">
             <TextBlock x:Name="TitleText" Text="{Binding Title}"
                        Style="{StaticResource CardTitleStyle}"
                        Cursor="Hand" MouseLeftButtonUp="OnTitleClick"
                        ToolTip="{Binding Title, Mode=OneWay}" />
-            <!-- 第二行: 左边是"已关注 · UP 名 · 分区 · 日期", 右端是**观看时间**(历史页才有)。
-                 ★ 用两列 Grid 而不是一根横排 StackPanel: 观看时间要贴卡片右下角(用户 2026-11-28 要求),
-                   横排里它只能跟在日期后面, 位置随作者名长短漂移。
-                 ★ 非历史卡片的 HasViewTime 恒为 false, 右列 Auto 宽度收到 0 —— 版式与改前完全一致。 -->
+            <!-- 第二行: 左边是"已关注 · UP 名 · 分区 · 日期", 右端是观看时间(历史页才有)。
+                 用两列 Grid 而不是一根横排 StackPanel: 观看时间要贴卡片右下角,
+                 横排里它只能跟在日期后面, 位置随作者名长短漂移。
+                 非历史卡片的 HasViewTime 恒为 false, 右列 Auto 宽度收到 0 —— 版式不变。 -->
             <Grid Margin="0,6,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -197,10 +192,10 @@
                 <!-- ClipToBounds: 卡片被压到最窄(220)且观看时间又长(跨年那串)时, 作者名那头
                      宁可被裁掉一点, 也不能画到右边的时间上(StackPanel 默认不裁子元素)。 -->
                 <StackPanel Grid.Column="0" Orientation="Horizontal" ClipToBounds="True">
-                    <!-- 「已关注」标签(2026-11-08): 放在第二行**行首**, 即 UP 主名左边 ——
-                         与 B 站网页版/用户给的参考图一致(「[已关注] 差评君 · 10-24」)。
+                    <!-- 「已关注」标签: 放在第二行行首, 即 UP 主名左边 ——
+                         与 B 站网页版一致(「[已关注] 差评君 · 10-24」)。
                          首页推荐流由接口的 is_followed 直接给出; 搜索页由 SearchViewModel
-                         在结果展示后批量查 /x/relation/relations 回填(2026-11-14)。
+                         在结果展示后批量查 /x/relation/relations 回填。
                          其它列表恒为 false, 标签自动隐藏。 -->
                     <Border Style="{StaticResource FollowedBadgeStyle}"
                             Visibility="{Binding IsAuthorFollowed, Converter={StaticResource BoolToVis}}">
@@ -212,7 +207,7 @@
                                Cursor="Hand" MouseLeftButtonUp="OnAuthorClick"
                                TextTrimming="CharacterEllipsis" MaxWidth="100"
                                ToolTip="{Binding Author, Mode=OneWay}" />
-                    <!-- 直播卡片: 「UP 名 · 分区名」(2026-11-08)。
+                    <!-- 直播卡片: 「UP 名 · 分区名」。
                          视频稿件的 AreaName 为空, 这里的点与文字都自动隐藏。 -->
                     <TextBlock Text="·" Style="{StaticResource MetaTextStyle}" Margin="4,0"
                                VerticalAlignment="Center"
@@ -223,8 +218,8 @@
                                ToolTip="{Binding AreaName, Mode=OneWay}"
                                Visibility="{Binding AreaName, Converter={StaticResource StrToVis}}" />
                     <!-- 发布日期(部分接口没给, 空着即可): 前面那个点只在有日期时显示。
-                         ★ 绑 CardDateText 而不是 PubDateShort: 历史条目已经用观看时间顶掉这一格
-                           (历史里 Pubdate 就是观看时间, 再显示一次 "11-28" 是同一句话两遍)。 -->
+                         绑 CardDateText 而不是 PubDateShort: 历史条目已经用观看时间顶掉这一格
+                         (历史里 Pubdate 就是观看时间, 再显示一次 "11-28" 是同一句话两遍)。 -->
                     <TextBlock Text="·" Style="{StaticResource MetaTextStyle}" Margin="4,0"
                                VerticalAlignment="Center"
                                Visibility="{Binding CardDateText, Converter={StaticResource StrToVis}}" />
@@ -233,9 +228,9 @@
                 </StackPanel>
 
                 <!-- 右端: 观看时间("今天 14:30" / "昨天 21:05" / "11月20日 18:40")。
-                     ★ 文案由 VideoItem.FormatViewTime 在解析历史时算好(ViewTimeText), 卡片只负责摆位置。
-                     ★ TextTrimming 不用: 时间被截成"11月20…"比不显示更糟 —— 作者名那边本来就有
-                       MaxWidth 限着, 最小卡片宽(220)下这一行放得下。 -->
+                     文案由 VideoItem.FormatViewTime 在解析历史时算好(ViewTimeText), 卡片只负责摆位置。
+                     不用 TextTrimming: 时间被截成"11月20…"比不显示更糟 —— 作者名那边本来就有
+                     MaxWidth 限着, 最小卡片宽(220)下这一行放得下。 -->
                 <TextBlock Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center"
                            Text="{Binding ViewTimeText}"
                            Style="{StaticResource MetaTextStyle}"

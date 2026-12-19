@@ -22,53 +22,40 @@ public enum BufferMediaKind
 }
 
 /// <summary>
-/// 网络缓冲(:network-caching)的统一决策点(2026-11-01 新增)。
+/// 网络缓冲(:network-caching)的统一决策点。
 ///
-/// ★ 为什么要有它: 之前缓冲值散在三处、各写各的 ——
-///   · 点播: <c>BuildMedia</c> 加媒体级 <c>:network-caching=用户设置</c>;
-///   · 直播: <c>PlayLive</c> 硬编码 2000(与设置页完全脱钩);
-///   · 全局: <c>VlcCore</c> 用用户设置兜底(没有媒体选项的路径)。
-///   三处迟早漂移, 而且都没有"按网络状况挑值"的能力。现在只留这一个出口。
-///
+/// 缓冲值曾散在点播、直播、全局三处各写各的, 容易漂移, 现在只留这一个出口。
 /// 两条规则(与设置页「缓冲策略」对应):
-///   · **手动**: 恒用用户设置的 NetworkCachingMs —— 与 2026-10-30 之前的旧行为一致,
-///     用户特意调过缓冲的切到手动即可完全回到旧行为。直播仍保底 1000
-///     (持续流被过早判定"卡住/结束"的代价远大于多等 0.7 秒缓冲)。
-///   · **自动**(默认): 按播放源类型给固定档(直播/听视频各一档, 点播 1000ms),
+///   · 手动: 恒用设置的 NetworkCachingMs; 直播仍保底 1000
+///     (持续流被过早判定"卡住/结束"的代价远大于多等缓冲)。
+///   · 自动(默认): 按播放源类型给固定档(直播/听视频各一档, 点播 1000ms),
 ///     再叠加"同一线路反复卡顿就加深"的动态补偿。
-///     ★ 2026-11-21: 自动档**不再按 CDN 实测吞吐挑档** —— 测速策略已整条删除
-///       (见 CdnService 顶注), 那个吞吐值不再产生, 依赖它只会让分支永远走 0 兜底。
+///     自动档不按 CDN 实测吞吐挑档(测速策略已删除, 见 CdnService 顶注)。
 ///
-/// 取值范围与设置页的夹取范围一致(300~3000, 见 SettingsStore.NetworkCachingMin/Max),
-/// 自动档只是在这个范围内"挑点", 不会越界。
-///
-/// ★ 为什么默认开自动: 实测(探针 bd-probe-startcfix)缓冲值对**起播**几乎无影响
-///   (缓存按网速灌), 真正影响的是**播放中的抗抖动余量** —— 这恰恰是"按带宽挑值"
-///   最有价值的地方。风险面: 最坏情况也就是回到手动档的某个固定值。
+/// 取值范围与设置页的夹取范围一致(300~3000, 见 SettingsStore.NetworkCachingMin/Max)。
+/// 缓冲值对起播几乎无影响(缓存按网速灌), 真正影响的是播放中的抗抖动余量。
 /// </summary>
 public static class BufferPolicy
 {
-    /// <summary>点播的自动档预读(与 2026-10-30 之前的默认值一致)</summary>
+    /// <summary>点播的自动档预读</summary>
     private const int VodAutoMs = 1000;
 
     /// <summary>"极短片"的自动档预读封顶。短片预读太深没有意义(还没缓冲满就播完了),
     /// 由调用方按 ≤60s(ApiClient.ShortVideoRemuxThresholdMs)判出 shortVideo 后传进来。</summary>
     private const int ShortVideoCapMs = 1000;
 
-    /// <summary>直播的自动档值。与 PlayLive 旧硬编码一致(2020ms 那套的抗抖动余量)</summary>
+    /// <summary>直播的自动档值(抗抖动余量)</summary>
     private const int LiveAutoMs = 2000;
 
     /// <summary>手动模式下直播的保底: 低于它的手动值对持续流太激进</summary>
     private const int LiveManualFloorMs = 1000;
 
     /// <summary>
-    /// 「听视频」音轨单流的自动档预读(2026-11-14, issue #81)。
+    /// 「听视频」音轨单流的自动档预读(issue #81)。
     ///
-    /// ★ 为什么单独给一档: 音轨被当成 VodSingle 时会走"实测吞吐 / 2Mbps"那套比值 ——
-    ///   而音频只有 0.1~0.2Mbps, 比值轻松 ≥10, 自动档于是给它 500ms。
-    ///   500ms 在"挂着听几个小时"的场景里就是一碰到 CDN 抖动立刻 underrun
-    ///   (用户报的正是"听视频模式更容易卡")。音频的 2 秒缓存只有几十 KB,
-    ///   拿这点内存换稳定完全不亏, 所以直接给 2000ms, 不参与带宽比值。
+    /// 为什么单独给一档: 音轨按 VodSingle 的带宽比值会被算得很小(音频只有 0.1~0.2Mbps),
+    /// 在"挂着听几个小时"的场景里一碰到 CDN 抖动就 underrun, 听视频模式更容易卡。
+    /// 音频的 2 秒缓存只有几十 KB, 拿这点内存换稳定不亏, 所以直接给 2000ms。
     /// </summary>
     private const int ListenAudioAutoMs = 2000;
 
@@ -104,10 +91,8 @@ public static class BufferPolicy
             return Math.Clamp(ListenAudioAutoMs + StallBoostMs(mediaUrl),
                 SettingsStore.NetworkCachingMinMs, SettingsStore.NetworkCachingMaxMs);
 
-        // 自动点播档: 固定 1000ms(与旧默认一致), 再叠加"同线路反复卡顿"的加深补偿。
-        // ★ 2026-11-21: 这里原来是"实测吞吐 / 假设码率"分四档。CDN 测速策略删除后
-        //   那个吞吐值恒为 0, 四档只会永远落到同一个分支 —— 与其留一段假装在自适应的
-        //   死代码, 不如把结论写实: 点播就 1000ms, 靠 StallBoostMs 应对真实抖动。
+        // 自动点播档: 固定 1000ms, 再叠加"同线路反复卡顿"的加深补偿。
+        // CDN 测速策略删除后, 按实测吞吐分档已无意义; 点播就 1000ms, 靠 StallBoostMs 应对真实抖动。
         var baseMs = VodAutoMs;
 
         // 极短片: 预读超过 1 秒大概率白等(还没缓冲满就播完了)
@@ -119,9 +104,9 @@ public static class BufferPolicy
 
     // ------------------------------------------------------------ 卡顿自愈
     //
-    // 同一条 CDN 线路短时间内反复卡顿 ⇒ 它此刻的抖动比测速时严重 ⇒ 给**后续**媒体
-    // 自动加深 1000ms 预读。只影响下一条视频/下一次重建 Media, **绝不换当前在播的源**
-    // —— 换源曾经踩过"跳转花屏 + 音画不同步"的坑(见 ShortVideoCache 顶注), 不再碰。
+    // 同一条 CDN 线路短时间内反复卡顿 ⇒ 给后续媒体自动加深 1000ms 预读。
+    // 只影响下一条视频/下一次重建 Media, 绝不换当前在播的源
+    // —— 换源会触发"跳转花屏 + 音画不同步"(见 ShortVideoCache 顶注)。
 
     private static readonly object StallGate = new();
     private static readonly Dictionary<string, List<long>> StallTimes = new(StringComparer.Ordinal);
@@ -168,15 +153,13 @@ public static class BufferPolicy
         }
     }
 
-    // ------------------------------------------------------------ 直播缓冲(2026-12-05)
+    // ------------------------------------------------------------ 直播缓冲
     //
-    // ★ 为什么直播要单独一档: `:live-caching` 原来与 `:network-caching` 同值(自动档 2000ms),
-    //   而直播**不进卡顿检测**(见 ReportStall 的说明) ⇒ StallBoostMs 恒为 0,
-    //   也就是直播的缓冲永远不会自适应。VLC 自己的 live-caching 默认是 10000ms,
-    //   2000ms 对"长连接 + CDN 节点轮换"的直播流偏激进。
-    //
-    // ★ 记账口径也不同: 点播看"卡顿", 直播看"断流重连"(直播没有"卡一下"这个可观测信号,
-    //   真卡住时 libvlc 直接给 EndReached)。所以这里单独记一份, 不复用 StallTimes。
+    // 为什么直播要单独一档: 直播不进卡顿检测(见 ReportStall 的说明) ⇒ StallBoostMs 恒为 0,
+    // 与 :network-caching 同值时缓冲永远不会自适应。VLC 自己的 live-caching 默认是 10000ms,
+    // 2000ms 对"长连接 + CDN 节点轮换"的直播流偏激进。
+    // 记账口径也不同: 点播看"卡顿", 直播看"断流重连"(真卡住时 libvlc 直接给 EndReached),
+    // 所以这里单独记一份, 不复用 StallTimes。
 
     /// <summary>直播 <c>:live-caching</c> 的自动档(比 network-caching 那一档更深)。</summary>
     private const int LiveCachingAutoMs = 3_000;
@@ -186,10 +169,9 @@ public static class BufferPolicy
 
     /// <summary>
     /// <c>:live-caching</c> 自己的夹取范围。
-    /// ★ 故意**不**复用设置页那对 300~3000(<c>NetworkCachingMinMs/MaxMs</c>):
-    ///   那是给 <c>:network-caching</c> 的用户档位, 而 <c>:live-caching</c> 是另一颗旋钮
-    ///   (VLC 自己的默认值是 10000ms)。套用 3000 的上限会让"断流后加深 1000ms"直接被夹掉,
-    ///   等于自适应白做。
+    /// 故意不复用设置页那对 300~3000(<c>NetworkCachingMinMs/MaxMs</c>):
+    /// 那是给 <c>:network-caching</c> 的用户档位, 而 <c>:live-caching</c> 是另一颗旋钮
+    /// (VLC 自己的默认值是 10000ms)。套用 3000 的上限会让"断流后加深 1000ms"直接被夹掉。
     /// </summary>
     private const int LiveCachingMinMs = 1_000;
 
@@ -275,7 +257,7 @@ public static class BufferPolicy
     /// mpv 的逐文件缓存选项（键为 mpv 选项名，由 <c>MpvPlayerEngine.Load</c> 经
     /// <c>options/&lt;name&gt;</c> 写入；每次 Load 都写全，覆盖粘性值）。
     ///
-    /// 映射口径（2026-12-19, 阶段 D）：
+    /// 映射口径（阶段 D）：
     ///   · 点播/聆听：<see cref="Resolve"/> 的毫秒值；直播：<see cref="ResolveLiveCaching"/>（含断流加深）；
     ///   · <c>demuxer-readahead-secs</c> = 预读毫秒 / 1000（秒，最多 3 位小数）；
     ///   · <c>demuxer-max-bytes</c> = 预读毫秒 × 16 MiB/s（夹在 [5 MiB, 160 MiB]），
@@ -300,8 +282,8 @@ public static class BufferPolicy
 
     /// <summary>
     /// 当前被记账的 host 数(诊断/单测用)。
-    /// ★ 为什么要盯它: 这两张表是**进程级 static**, key 是 CDN host, 原来只写不删 ——
-    ///   长时间运行 + 线路频繁轮换时条目会一路涨(每个 host 最多 8 条时间戳, 但 host 种类无上限)。
+    /// 为什么要盯它: 这两张表是进程级 static, key 是 CDN host,
+    /// 长时间运行 + 线路频繁轮换时条目会一路涨(每个 host 最多 8 条时间戳, 但 host 种类无上限)。
     /// </summary>
     public static int TrackedHostCount
     {

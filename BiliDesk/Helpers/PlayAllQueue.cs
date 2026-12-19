@@ -6,8 +6,8 @@ namespace BiliDesk.Helpers;
 /// <summary>
 /// 「播放顺序」面板用的一条展示项(纯数据, 不依赖 WPF)。
 ///
-/// ★ 面板要显示"第几条 / 封面 / 标题 / 时长", 而 <see cref="VideoItem"/> 缺"序号"这个
-///   展示字段, 且播放器里需要一份**稳定不可变**的快照(清单在会话期间不重建)。
+/// 面板要显示"第几条 / 封面 / 标题 / 时长", 而 <see cref="VideoItem"/> 缺"序号"这个
+///   展示字段, 且播放器里需要一份稳定不可变的快照(清单在会话期间不重建)。
 ///   单独抽一个小模型, 顺带让 <see cref="PlayAllQueue.BuildItems"/> 可以脱离 WPF 单测。
 /// </summary>
 public sealed class PlayAllItem
@@ -30,7 +30,7 @@ public sealed class PlayAllItem
 ///   · 没有 bvid 的条目播不了(失效视频等) —— 排除;
 ///   · 其余保持**传入顺序**(稍后再看=服务端顺序, 收藏夹=收藏时间倒序)。
 ///
-/// ★ 不做去重: 列表里同一条视频出现多次就播多次。历史/收藏重复条目的取舍属于
+/// 不做去重: 列表里同一条视频出现多次就播多次。历史/收藏重复条目的取舍属于
 ///   产品语义, 这里不擅自替调用方决定。
 /// </summary>
 public static class PlayAllQueue

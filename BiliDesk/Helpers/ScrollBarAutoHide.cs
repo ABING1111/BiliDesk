@@ -9,32 +9,23 @@ using System.Windows.Threading;
 namespace BiliDesk.Helpers;
 
 /// <summary>
-/// 滚动条自动隐藏(2026-11-19 新增): 默认整个滚动条透明, 鼠标进入它所属的滚动区才淡入,
-/// 离开 1 秒后淡出。挂载方式见 <see cref="EnabledProperty"/> —— 由 Themes/Styles.xaml 的
-/// 全局隐式 ScrollBar 样式统一打开, 不需要任何页面单独写。
+/// 滚动条自动隐藏: 默认整个滚动条透明, 鼠标进入它所属的滚动区才淡入, 离开 1 秒后淡出。
+/// 挂载方式见 <see cref="EnabledProperty"/> —— 由 Themes/Styles.xaml 的全局隐式 ScrollBar 样式统一打开。
 ///
-/// ## 为什么用"页面级悬停"而不是"滚动条自己悬停"
-/// 滚动条只有 12px 宽、又贴在窗口右缘, 让用户先去"精确指到"它才显示等于没显示。
-/// 这里监听的是**最近的那个 ScrollViewer** 的 MouseEnter/MouseLeave —— 鼠标在页面任意位置
-/// 都算"在页面里", 滚动条随页面一起亮起来, 与 Windows 11 / Edge 的悬浮滚动条一致。
+/// 悬停按"最近的 ScrollViewer"判定而非滚动条自身: 滚动条只有 12px 宽又贴右缘,
+/// 要精确指到它才显示等于没显示; 监听页面级 MouseEnter/MouseLeave 与 Windows 11 / Edge 一致。
 ///
-/// ## 为什么用 Opacity 而不是 Visibility / Width
-/// ★★★ 滚动条在 ScrollViewer 的模板里**占布局宽度**(12px + 6px 右边距)。把它 Collapsed 或
-///   把宽度改成 0 会让内容区宽度跳变 —— 卡片墙(CardWall/CardWallPanel)会因此重排列数,
-///   正好落进项目里 2026-10-xx 那批"滚动条出现/消失导致整墙抖动"的坑。
-///   淡出只改渲染层, 布局一动不动, 出现/隐藏全程零重排。
+/// 用 Opacity 而非 Visibility/Width: 滚动条在 ScrollViewer 模板里占布局宽度(12px + 6px 右边距),
+/// Collapsed 或宽度归零会让内容区宽度跳变, 卡片墙(CardWall/CardWallPanel)随之重排列数而抖动。
+/// 淡出只改渲染层, 全程零重排。
 ///
-/// ## 为什么**不**在隐藏时关掉 IsHitTestVisible
-/// 关掉之后, 鼠标移到那条 12px 的空档上就不再"落在 ScrollViewer 里" ——
-/// ScrollViewer.IsMouseOver 变 false, 触发 MouseLeave, 反而把刚想抓的滚动条淡出掉。
-/// 保持命中测试一直开着(它本来就是透明轨道), 鼠标压上去立刻淡入, 想点也来得及看见;
-/// 唯一的代价是"看不见却可点"的窗口只剩指针移过去的那 160ms, 实际不可能误触。
+/// 隐藏时不关 IsHitTestVisible: 关掉后鼠标移到那条 12px 空档上就不再"落在 ScrollViewer 里",
+/// IsMouseOver 变 false 触发 MouseLeave, 反而把刚想抓的滚动条淡出掉。
 ///
-/// ## 其它取舍
-///   · 拖动保护: 松手前鼠标移出窗口(Thumb 持有捕获)时不隐藏, 否则滚动条会在拖动中途消失。
-///   · 嵌套滚动区(直播看板、表情面板、TextBox 内部、播放器信息栏)各自独立 ——
-///     每个 ScrollBar 找的是**离自己最近**的 ScrollViewer, 互不牵连。
-///   · 没有 ScrollViewer 祖先的 ScrollBar(理论上不存在)保持常显, 不参与本行为。
+/// 其它取舍:
+///   · 拖动保护: 松手前鼠标移出窗口(Thumb 持有捕获)时不隐藏, 否则滚动条会在拖动中途消失;
+///   · 嵌套滚动区(直播看板、表情面板、TextBox 内部、播放器信息栏)各自独立, 找离自己最近的 ScrollViewer;
+///   · 没有 ScrollViewer 祖先的 ScrollBar 保持常显。
 /// </summary>
 public static class ScrollBarAutoHide
 {

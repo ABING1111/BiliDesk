@@ -12,19 +12,17 @@ using BiliDesk.Services.Playback;
 namespace BiliDesk.Views;
 
 /// <summary>
-/// 进度条悬停/拖动的**画面预览**(2026-11-29)。
+/// 进度条悬停/拖动的画面预览。
 ///
 /// 数据源是 B 站 <c>x/player/videoshot</c> 的雪碧图(见 <see cref="Services.ApiClient.GetVideoShotAsync"/>)。
 /// 交互与「目标时间气泡」严格同步: 指针指到哪, 就取那个时间点之后最近的一帧裁出来显示。
 ///
-/// ★ 状态为什么收进一个引用类型对象 <see cref="ThumbnailPreviewState"/>:
-///   PlayerWindow 有一个 DEBUG 自检(<c>VerifyResetCoverage</c>), 会点名"新增了基础类型字段
-///   却没登记换片重置"的情况。把 Info/RequestToken/Sheet/Col/Row 都塞进引用类型里,
-///   换片时只需 <c>_thumbPreview.Reset()</c> 一处, 既不会漏登记, 也不会留下上一片的残留帧。
-/// ★ 稳定性: 换片用 <c>_loadGen</c> 代次丢弃旧响应; 悬停快速移动用 <see cref="ThumbnailPreviewState.RequestToken"/>
-///   只让"最新一次请求"上屏, 慢回来的旧请求直接丢弃, 不会出现"指针在 A, 图却是 B"。
-/// ★ 性能: 雪碧图统一走 <see cref="CoverLoader"/>(内存 LRU + 磁盘缓存 + 在途去重),
-///   同一张图不会重复下载; 同一帧不会重复裁剪。
+/// 状态收进引用类型 <see cref="ThumbnailPreviewState"/>: PlayerWindow 有一个 DEBUG 自检
+/// (<c>VerifyResetCoverage</c>), 会点名"新增了基础类型字段却没登记换片重置"的情况;
+/// 把 Info/RequestToken/Sheet/Col/Row 都塞进引用类型里, 换片时只需 <c>_thumbPreview.Reset()</c> 一处。
+/// 稳定性: 换片用 <c>_loadGen</c> 代次丢弃旧响应; 悬停快速移动用 <see cref="ThumbnailPreviewState.RequestToken"/>
+/// 只让最新一次请求上屏, 慢回来的旧请求直接丢弃。
+/// 性能: 雪碧图统一走 <see cref="CoverLoader"/>(内存 LRU + 磁盘缓存 + 在途去重), 同一张图不会重复下载。
 /// </summary>
 public partial class PlayerWindow
 {
@@ -43,9 +41,8 @@ public partial class PlayerWindow
 
         /// <summary>
         /// 正在为哪一代次(_loadGen)拉快照; 0 = 没有在拉。
-        /// ★ 用代次而不是 bool: 换片时旧代次的请求晚回来, 既不能把新一代"正在拉"的标志误清掉,
-        ///   也不能因为旧请求在飞就把新一代的请求挡在门外(后者会让 InfoLoading 永久为真,
-        ///   预览直到重进才恢复 —— 正是"缩略图偶尔没了、退出重进又好了"的坑)。
+        /// 用代次而不是 bool: 换片时旧代次的请求晚回来, 既不能把新一代"正在拉"的标志误清掉,
+        /// 也不能因为旧请求在飞就把新一代的请求挡在门外(后者会让 InfoLoading 永久为真, 预览直到重进才恢复)。
         /// </summary>
         public int InfoLoadingGen;
 
@@ -76,8 +73,8 @@ public partial class PlayerWindow
 
     /// <summary>
     /// 解析当前视频用于快照查询的 aid。
-    /// ★ 普通投稿直接用详情里的 <see cref="_aid"/>; 番剧/PGC 若详情没给 aid(为 0),
-    ///   从选集表按 cid 找到对应 <see cref="BangumiEpisode.Aid"/> 兜底。
+    /// 普通投稿直接用详情里的 <see cref="_aid"/>; 番剧/PGC 若详情没给 aid(为 0),
+    /// 从选集表按 cid 找到对应 <see cref="BangumiEpisode.Aid"/> 兜底。
     /// </summary>
     private long ResolveShotAid()
     {
@@ -87,17 +84,17 @@ public partial class PlayerWindow
     }
 
     /// <summary>
-    /// 后台拉取当前视频的快照信息(与取流并行, **不挡起播**)。
-    /// ★ 失败静默: 没有预览而已, 不能影响播放, 也不能弹提示。
-    /// ★ <paramref name="gen"/> 与 <c>_loadGen</c> 比对: 用户连点两个视频时, 慢回来的旧响应
-    ///   不能把上一条视频的缩略图信息挂到新片上。
+    /// 后台拉取当前视频的快照信息(与取流并行, 不挡起播)。
+    /// 失败静默: 没有预览而已, 不能影响播放, 也不能弹提示。
+    /// <paramref name="gen"/> 与 <c>_loadGen</c> 比对: 连点两个视频时, 慢回来的旧响应
+    /// 不能把上一条视频的缩略图信息挂到新片上。
     /// </summary>
     private async Task LoadVideoShotAsync(int gen, long aid, long cid)
     {
         if (_closing || _isLive || _isLocalPlayback) return;
         if (aid <= 0 || cid <= 0) return;
         // 本代次已在拉取就不再叠加(初始拉取与悬停补拉共用本方法)。
-        // ★ 只挡"同代次"的在途请求: 旧代次还没回来时, 新代次仍要能发起(否则会永久卡住)。
+        // 只挡"同代次"的在途请求: 旧代次还没回来时, 新代次仍要能发起(否则会永久卡住)。
         if (_thumbPreview.InfoLoadingGen == gen) return;
 
         _thumbPreview.InfoLoadingGen = gen;
@@ -116,9 +113,8 @@ public partial class PlayerWindow
             _thumbPreview.Sheet = -1;
             _thumbPreview.Col = -1;
             _thumbPreview.Row = -1;
-            // ★ 关键: 快照是后台异步拉的。若用户在它返回前就把指针停在了进度条上,
-            //   气泡已显示(只是没有图), 但之后不会再收到 MouseMove。这里主动补画,
-            //   否则"换到新视频后缩略图有时不生效, 要动一下鼠标才出来"。
+            // 快照是后台异步拉的。若在它返回前指针已停在进度条上, 气泡已显示(只是没有图),
+            // 之后不会再收到 MouseMove, 这里主动补画, 否则要动一下鼠标才出来。
             RefreshThumbnailIfVisible();
         }
         finally
@@ -157,15 +153,15 @@ public partial class PlayerWindow
     }
 
     /// <summary>
-    /// 切换气泡的「带图 / 只有时间」两种形态(2026-12-04)。
+    /// 切换气泡的「带图 / 只有时间」两种形态。
     ///
-    /// ★ 时间读数有两个宿主: 有预览时是压在画面底部居中的深色胶囊
-    ///   (<c>ProgressHintTimeChip</c>, 里面是 <c>ProgressHintTimeOverlay</c>),
-    ///   没有预览(直播/本地/无快照)时退回图框下方那个胶囊
-    ///   (<c>ProgressHintTextChip</c>, 里面是 <c>ProgressHintText</c>)。
-    ///   两者必须**一起**切 —— 否则图框收起后时间也跟着消失, 气泡就成了空壳。
-    /// ★ 切的是**胶囊**而不是里面的 TextBlock: 气泡底板在 2026-12-04 改成透明后,
-    ///   胶囊本身是有底/有描边的可视元素, 只把文字 Collapsed 会留下一个空胶囊。
+    /// 时间读数有两个宿主: 有预览时是压在画面底部居中的深色胶囊
+    /// (<c>ProgressHintTimeChip</c>, 里面是 <c>ProgressHintTimeOverlay</c>),
+    /// 没有预览(直播/本地/无快照)时退回图框下方那个胶囊
+    /// (<c>ProgressHintTextChip</c>, 里面是 <c>ProgressHintText</c>)。
+    /// 两者必须一起切 —— 否则图框收起后时间也跟着消失, 气泡就成了空壳。
+    /// 切的是胶囊而不是里面的 TextBlock: 气泡底板是透明的, 胶囊本身是有底/有描边的可视元素,
+    /// 只把文字 Collapsed 会留下一个空胶囊。
     /// </summary>
     private void SetThumbFrameVisible(bool on)
     {
@@ -189,8 +185,8 @@ public partial class PlayerWindow
         if (info == null || !info.IsUsable || _isLive || _isLocalPlayback)
         {
             // 没有预览能力(直播/本地/无快照): 收起图片层, 气泡只剩时间与章节名。
-            // ★ 只清"这一次显示", 绝不能 _thumbPreview.Reset() —— 那会把 InfoLoadAttempts /
-            //   InfoLoadingGen / LastHintValue 一起清掉: 悬停补拉的计数永远归零(退化成无限重试)。
+            // 只清"这一次显示", 绝不能 _thumbPreview.Reset() —— 那会把 InfoLoadAttempts /
+            // InfoLoadingGen / LastHintValue 一起清掉: 悬停补拉的计数永远归零(退化成无限重试)。
             SetThumbFrameVisible(false);
             ProgressHintImage.Source = null;
             _thumbPreview.RequestToken = null;

@@ -21,33 +21,31 @@ namespace BiliDesk.Helpers;
 ///   · 到边界: 不再产生距离, 事件交回引擎, 与原生边界行为一致。
 ///   距离仍由设置页「交互 → 滚轮速度」控制(100% = 与引擎原生一格的距离相同)。
 ///
-/// ★★ 为什么按帧驱动 + 解析解, 而不是 DoubleAnimation:
-///   "每个事件重启一段动画"会顿挫(每格都冲顶再刹住); 纯离散的"每帧乘系数"又会让手感
-///   依赖刷新率。这里在 CompositionTarget.Rendering 上与渲染同拍, 用真实 dt 求弹簧微分
-///   方程的**解析解**(见 WheelScrollPhysics.Step) —— 60Hz / 144Hz / 掉帧轨迹一致,
-///   起步速度为 0、不会越过目标。这个模式与项目中键自动滚动(见 MiddleClickAutoscroll)一致。
+/// 为什么按帧驱动 + 解析解, 而不是 DoubleAnimation:
+/// "每个事件重启一段动画"会顿挫(每格都冲顶再刹住); 纯离散的"每帧乘系数"又会让手感
+/// 依赖刷新率。这里在 CompositionTarget.Rendering 上与渲染同拍, 用真实 dt 求弹簧微分
+/// 方程的解析解(见 WheelScrollPhysics.Step) —— 60Hz / 144Hz / 掉帧轨迹一致,
+/// 起步速度为 0、不会越过目标。这个模式与项目中键自动滚动(见 MiddleClickAutoscroll)一致。
 ///
 /// 挂载: App 启动时调一次 <see cref="Install"/>。注册的是 ScrollContentPresenter /
-/// ScrollViewer 的**类处理器**, 全应用(含动态创建的滚动区)自动生效。
+/// ScrollViewer 的类处理器, 全应用(含动态创建的滚动区)自动生效。
 ///
-/// ★ 为什么挂在**冒泡**的 MouseWheelEvent, 而不是 Preview:
-///   滚轮是一对事件(Preview 隧道 + MouseWheel 冒泡)。在 Preview 里抢先把事件吃掉,
-///   会把"本该由控件自己处理的滚轮"一起拦下 —— 典型是 ComboBox: 它注册的类处理器
-///   带 handledEventsToo=true, 我们就算置了 Handled 它照跑, 结果是页面和下拉一起动。
-///   冒泡到 ScrollContentPresenter 时, 内容里的控件(ComboBox/TextBox…)已经先挑过了,
-///   被置 Handled 的事件我们根本收不到(注册时 handledEventsToo=false) —— 判定点与引擎一致。
-///   ScrollViewer 上的那一份只补"滚轮压在滚动条/模板空隙上"的情况: 那里不在内容宿主的
-///   子树里。两条路径不会重复 —— 内容宿主先处理的话, ScrollViewer 那份收到的已是 Handled。
+/// 挂在冒泡的 MouseWheelEvent, 而不是 Preview:
+/// 滚轮是一对事件(Preview 隧道 + MouseWheel 冒泡)。在 Preview 里抢先吃掉会把本该由控件
+/// 自己处理的滚轮一起拦下 —— 典型是 ComboBox: 它注册的类处理器带 handledEventsToo=true,
+/// 我们置了 Handled 它照跑, 结果是页面和下拉一起动。冒泡到 ScrollContentPresenter 时,
+/// 内容里的控件已经先挑过了, 被置 Handled 的事件我们收不到(注册时 handledEventsToo=false)。
+/// ScrollViewer 上的那一份只补"滚轮压在滚动条/模板空隙上"的情况; 内容宿主先处理的话,
+/// ScrollViewer 那份收到的已是 Handled, 两条路径不会重复。
 ///
-/// ★ 嵌套滚动区: 从 e.OriginalSource 往上找**第一个能纵向滚的** ScrollViewer,
-///   而不是要求"最近的那个就是 sender"。鼠标压在一个内容不满一屏的嵌套小列表
-///   (MaxHeight 的直播看板、弹层里的规则列表、播放器分P列表…)上时, 它自己滚不动,
-///   事件应该继续交给外层页面 —— 否则里层和外层都不处理, 滚轮像坏了。
+/// 嵌套滚动区: 从 e.OriginalSource 往上找第一个能纵向滚的 ScrollViewer, 而不是要求
+/// "最近的那个就是 sender"。鼠标压在内容不满一屏的嵌套小列表上时它自己滚不动,
+/// 事件应该继续交给外层页面 —— 否则里层和外层都不处理, 滚轮像坏了。
 ///
-/// ★ 条目滚动的虚拟化列表(会话列表、播放器分P列表等)保持引擎原生: 一格 3 条,
-///   再按像素弹簧会一笔跳过好几张整卡。动态页**左右两栏都是例外**: 动态卡与左栏 UP 列表
-///   都显式设了 ScrollUnit=Pixel(见 FollowPage.xaml 的 FeedListStyle / FollowUserListStyle),
-///   偏移是像素, 所以同样平滑。识别逻辑见 <see cref="IsItemScrolling"/>。
+/// 条目滚动的虚拟化列表(会话列表、播放器分P列表等)保持引擎原生: 一格 3 条,
+/// 再按像素弹簧会一笔跳过好几张整卡。动态页左右两栏都是例外: 动态卡与左栏 UP 列表
+/// 都显式设了 ScrollUnit=Pixel(见 FollowPage.xaml 的 FeedListStyle / FollowUserListStyle)。
+/// 识别逻辑见 <see cref="IsItemScrolling"/>。
 /// </summary>
 public static class WheelScroll
 {
@@ -58,8 +56,8 @@ public static class WheelScroll
     public const int MaxPercent = 500;
 
     /// <summary>
-    /// 默认 250%: 用户 2026-11-07 反馈原生 48px/格偏慢, 定在约 120px/格。
-    /// ★ 只用在本类与设置项默认值上, 设置页滑杆的上下限也引用这里的常量。
+    /// 默认 250%: 原生 48px/格偏慢, 定在约 120px/格。
+    /// 只用在本类与设置项默认值上, 设置页滑杆的上下限也引用这里的常量。
     /// </summary>
     public const int DefaultPercent = 250;
 
@@ -221,8 +219,8 @@ public static class WheelScroll
         // 已经到头(或幅度小到看不清): 不动, 也不吃掉事件 —— 交回引擎, 边界行为与原生一致。
         if (Math.Abs(newTarget - current) < 0.5) return;
 
-        // ★ 这里**不**直接写偏移: 任何"输入事件里先跳一段"的做法都会被看成瞬移。
-        //   只更新目标/速度, 让渲染帧里的弹簧从当前位置柔和地加速过去。
+        // 这里不直接写偏移: 任何"输入事件里先跳一段"的做法都会被看成瞬移。
+        // 只更新目标/速度, 让渲染帧里的弹簧从当前位置柔和地加速过去。
         SetCurrentOffset(sv, current);
         SetTargetOffset(sv, newTarget);
         SetVelocity(sv, newVelocity);
@@ -235,25 +233,23 @@ public static class WheelScroll
     }
 
     /// <summary>
-    /// 这个滚动区能不能被滚轮驱动: 有可滚距离, 且纵向滚动**没有被禁用**。
+    /// 这个滚动区能不能被滚轮驱动: 有可滚距离, 且纵向滚动没有被禁用。
     ///
-    /// ★★ 与"鼠标压在简介上滚轮完全不动"同批加的限制。
-    ///   简介是 RichTextBox(LinkText), 折叠时外层 MaxHeight(108) 把控件压住,
-    ///   它内部模板里的 ScrollViewer 于是报出 ScrollableHeight>0(实测 extent 304.8 /
-    ///   viewport 108), 但那个滚动条是 <see cref="ScrollBarVisibility.Disabled"/> ——
-    ///   按设计它不该滚(高度由内容撑开, 折叠交给外部的 MaxHeight)。
-    ///   事件本身由 <see cref="RichTextWheel"/> 在预览阶段改交给外层, 这里再收紧判据:
-    ///   万一有别的路径把未处理的滚轮送到我们手上, 也绝不能选中一个"滚不动"的里层,
-    ///   否则它会把事件吃掉、页面却一动不动。
-    ///   同款结构还有评论区 CommentText / 私信正文 MessageText, 一并受益。
+    /// 简介是 RichTextBox(LinkText), 折叠时外层 MaxHeight(108) 把控件压住,
+    /// 它内部模板里的 ScrollViewer 仍会报出 ScrollableHeight&gt;0(实测 extent 304.8 / viewport 108),
+    /// 但那个滚动条是 <see cref="ScrollBarVisibility.Disabled"/> —— 按设计它不该滚
+    /// (高度由内容撑开, 折叠交给外部的 MaxHeight)。事件本身由 <see cref="RichTextWheel"/>
+    /// 在预览阶段改交给外层, 这里再收紧判据: 别的路径把未处理的滚轮送到这里时, 也绝不能选中
+    /// 一个"滚不动"的里层, 否则它会把事件吃掉、页面却一动不动。
+    /// 同款结构还有评论区 CommentText / 私信正文 MessageText, 一并受益。
     /// </summary>
     private static bool IsWheelScrollable(ScrollViewer sv) =>
         sv.ScrollableHeight > 0 && sv.VerticalScrollBarVisibility != ScrollBarVisibility.Disabled;
 
     /// <summary>
     /// 把偏移写到 ScrollViewer 上, 同时更新"我们自己推动到哪儿"的记账。
-    /// ★ 写入期间 <see cref="PushingProperty"/> 置位, 让 <see cref="OnScrollChanged"/>
-    ///   忽略调用栈内同步冒出来的 ScrollChanged(见该属性的说明)。
+    /// 写入期间 <see cref="PushingProperty"/> 置位, 让 <see cref="OnScrollChanged"/>
+    /// 忽略调用栈内同步冒出来的 ScrollChanged(见该属性的说明)。
     /// </summary>
     private static void PushOffset(ScrollViewer sv, double offset)
     {
@@ -364,8 +360,8 @@ public static class WheelScroll
         var current = GetCurrentOffset(sv);
         var target = GetTargetOffset(sv);
 
-        // ★ 拖滚动条: 用户直接控制滑块, 无论如何立刻让位(包括同向拖动)。
-        //   必须放在"自己推的"容差判断之前: 用户可能正好拖回上一帧的偏移值。
+        // 拖滚动条: 用户直接控制滑块, 无论如何立刻让位(包括同向拖动)。
+        // 必须放在"自己推的"容差判断之前: 用户可能正好拖回上一帧的偏移值。
         if (Mouse.LeftButton == MouseButtonState.Pressed &&
             (Mouse.Captured is Thumb || Mouse.Captured is ScrollBar))
         {
@@ -380,9 +376,9 @@ public static class WheelScroll
 
         var pending = target - current;
 
-        // ★ 延迟落位: ScrollToVerticalOffset 偶尔要等下一次布局才反映到 VerticalOffset,
-        //   这时读回值会落在"当前 → 目标"之间。它是我们自己推的进度, 不是外部滚动 ——
-        //   旧逻辑只要差 >1.5px 就停掉动画, 快速滚动时会被自己的事件反复掐停(不跟手的来源)。
+        // 延迟落位: ScrollToVerticalOffset 偶尔要等下一次布局才反映到 VerticalOffset,
+        // 这时读回值会落在"当前 → 目标"之间。它是我们自己推的进度, 不是外部滚动 ——
+        // 若只要差 >1.5px 就停掉动画, 快速滚动时会被自己的事件反复掐停(不跟手的来源)。
         if (pending != 0 && (actual - current) * pending > 0)
         {
             if ((actual - target) * pending >= 0)
@@ -398,8 +394,8 @@ public static class WheelScroll
             return;
         }
 
-        // ★ 布局变化(内容长高/变矮、卡片墙补锚点)把偏移推走了: 目标一起平移,
-        //   保留还没走完的轮距。直接取消的话, 自动加载/锚点补偿会让滚动半路"定住"。
+        // 布局变化(内容长高/变矮、卡片墙补锚点)把偏移推走了: 目标一起平移,
+        // 保留还没走完的轮距。直接取消的话, 自动加载/锚点补偿会让滚动半路"定住"。
         if (e.ExtentHeightChange != 0 || e.ViewportHeightChange != 0)
         {
             var shift = actual - current;
@@ -426,16 +422,16 @@ public static class WheelScroll
     // ------------------------------------------------------------ 条目滚动识别
 
     /// <summary>
-    /// 这个 ScrollViewer 是不是**条目滚动**(滚动单位 = 条, 不是像素)。
+    /// 这个 ScrollViewer 是不是条目滚动(滚动单位 = 条, 不是像素)。
     ///
     /// CanContentScroll=false ⇒ 一定是像素滚;
     /// =true 时看内容主轴上的第一个面板: 它挂 IScrollInfo(虚拟化列表的
     /// VirtualizingStackPanel 就是)才是条目滚动 —— 普通 StackPanel 仍然走
     /// ScrollContentPresenter 的像素滚动。
     /// (ScrollViewer.ScrollInfo 是 internal, 只能这样从内容反推。)
-    /// ★ 例外: 虚拟化列表明示了 ScrollUnit=Pixel(动态页动态卡与左栏 UP 列表就是) —— 那种偏移
-    ///   仍是像素, 可以动画。这个附加属性挂在 **ItemsControl** 上、由面板去读,
-    ///   所以必须按面板的 ItemsOwner 读, 读面板自身永远是默认的 Item。
+    /// 例外: 虚拟化列表明示了 ScrollUnit=Pixel(动态页动态卡与左栏 UP 列表就是) —— 那种偏移
+    /// 仍是像素, 可以动画。这个附加属性挂在 ItemsControl 上、由面板去读,
+    /// 所以必须按面板的 ItemsOwner 读, 读面板自身永远是默认的 Item。
     /// </summary>
     private static bool IsItemScrolling(ScrollViewer sv)
     {

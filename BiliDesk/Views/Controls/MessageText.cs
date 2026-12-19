@@ -13,20 +13,18 @@ using BiliDesk.Models;
 namespace BiliDesk.Views.Controls;
 
 /// <summary>
-/// 私信气泡里的正文, 支持**内联 B 站表情**与**拖选复制**。
+/// 私信气泡里的正文, 支持内联 B 站表情与拖选复制。
 ///
-/// ★ 用 RichTextBox 而不是 TextBlock(用户 2026-11-15 要求"加上自由复制的能力"):
-///   TextBlock 不能选中, 只能整条右键复制; 用户要的是像微信那样"选中一段复制"。
-///   评论区的 <see cref="CommentText"/> 就是同一套做法, 复制能力已经验证过。
+/// 用 RichTextBox 而不是 TextBlock: 需要像聊天软件那样"选中一段复制", 而 TextBlock 不能选中,
+/// 只能整条右键复制。评论区的 <see cref="CommentText"/> 就是同一套做法。
 ///
-/// ★ 气泡贴着文字收缩的处理: RichTextBox 默认会撑满父容器给的宽度, 短消息会变成
-///   一个占满整行的大方块。这里在 XAML 侧把气泡放进一个宽度自适应的容器,
-///   控件本身 HorizontalAlignment=Left/Right + 父容器不给拉伸宽度即可。
+/// 气泡贴着文字收缩: RichTextBox 默认会撑满父容器给的宽度, 短消息会变成一个占满整行的大方块。
+/// XAML 侧把气泡放进宽度自适应的容器, 控件本身 HorizontalAlignment=Left/Right 且父容器不给拉伸宽度。
 ///
-/// ★ PagePadding 必须钉成 0(评论区同一教训): 文档视图会在排版阶段把它改回 5,
-///   正文整体右缩 5px, 与昵称错位。见 CommentText 构造函数里的那段说明。
+/// PagePadding 固定为 <see cref="CommentText.DocumentPagePadding"/> 且绝不在排版阶段改它,
+/// 否则触发 WPF 文本引擎 "Line length is out of sync" FailFast(见 CommentText 构造函数的说明)。
 ///
-/// ★ emoji 字体回退的崩溃问题走 RichTextBuilder(与评论区同一份修复)。
+/// emoji 字体回退的崩溃问题走 RichTextBuilder(与评论区同一份修复)。
 /// </summary>
 public class MessageText : RichTextBox
 {
@@ -36,8 +34,8 @@ public class MessageText : RichTextBox
 
     /// <summary>
     /// 正文。
-    /// ★ 不能叫 Text —— RichTextBox 自己已经有 Text 依赖属性(.NET Core 3.0+),
-    ///   再注册一个同名 DP 会直接抛异常。
+    /// 不能叫 Text —— RichTextBox 自己已经有 Text 依赖属性(.NET Core 3.0+),
+    /// 再注册一个同名 DP 会直接抛异常。
     /// </summary>
     public string Content
     {
@@ -83,34 +81,32 @@ public class MessageText : RichTextBox
         IsDocumentEnabled = true;
         Document = new FlowDocument
         {
-            // ★★ 一开始就写成文档视图排版时用的值(5,0,5,0), 绝不在排版阶段再改它 ——
-            //   否则触发 WPF 文本引擎 "Line length is out of sync" FailFast,
-            //   详见 CommentText.DocumentPagePadding 的崩溃说明(#155/#157/#158)。
+            // 一开始就写成文档视图排版时用的值(5,0,5,0), 绝不在排版阶段再改它 ——
+            // 否则触发 WPF 文本引擎 "Line length is out of sync" FailFast,
+            // 详见 CommentText.DocumentPagePadding 的崩溃说明(#155/#157/#158)。
             PagePadding = CommentText.DocumentPagePadding,
             ColumnWidth = double.PositiveInfinity
         };
 
-        // ★ 只读富文本框不该自己滚(滚动条是 Disabled), 见 RichTextWheel。
+        // 只读富文本框不该自己滚(滚动条是 Disabled), 见 RichTextWheel。
         RichTextWheel.ForwardToParent(this);
 
-        // ★★ PagePadding 不再挂运行时监听: 旧版"变回 5 就拨回 0"会在排版过程中改文档宽度,
-        //   触发 TextParaClient 的 "Line length is out of sync" FailFast。
-        //   排版阶段零变更; 代价是正文左/右各多 5px 内边距(可接受, 控件宽度已把这 10px 算进去)。
+        // PagePadding 不挂运行时监听: 在排版过程中改文档宽度会触发 TextParaClient 的
+        // "Line length is out of sync" FailFast。排版阶段零变更; 代价是正文左/右各多 5px 内边距
+        // (可接受, 控件宽度已把这 10px 算进去)。
 
-        // ★★★ 宽度贴合内容(短消息就是个小气泡, 不能被拉伸成一整行):
-        //   RichTextBox 是"控件级"的, 布局时默认吃满父容器给的宽度 —— 探针实测
-        //   "短"字和一句 20 字的话气泡同宽。做法: Rebuild 后按分段真实宽度反设 Width
-        //   (见 UpdateIdealWidth); 超过气泡上限时保持 NaN 交给折行。
-        //   必须在 Loaded 与 Content/Emotes 变化后各排一次。
+        // 宽度贴合内容(短消息就是个小气泡, 不能被拉伸成一整行):
+        // RichTextBox 是"控件级"的, 布局时默认吃满父容器给的宽度 —— "短"字和一句 20 字的话同宽。
+        // 做法: Rebuild 后按分段真实宽度反设 Width(见 UpdateIdealWidth); 超过气泡上限时保持 NaN
+        // 交给折行。必须在 Loaded 与 Content/Emotes 变化后各排一次。
         Loaded += (_, _) => UpdateIdealWidth();
         IsVisibleChanged += (_, _) => { if (IsVisible) UpdateIdealWidth(); };
 
-        // ★★ 监听数据源的"表情表补全"(2026-11-28 修"切页面回来表情变文字"的最后一公里):
-        //   MsgItem.Emotes 是 get-only 的**可变字典**, 补内容不会触发依赖属性变更 ⇒ 必须
-        //   靠 MsgItem 主动发 PropertyChanged(见 MsgItem.RaiseEmotesChanged)。
-        //   这里收到就重建排版(同时重算宽度)。
-        // ★ 订阅跟着 Loaded/Unloaded 走: 容器被回收(离屏)时摘掉, 回来时重新挂 ——
-        //   不然一次切页之后这个气泡就永远收不到补全通知了。
+        // 监听数据源的"表情表补全": MsgItem.Emotes 是 get-only 的可变字典, 补内容不会触发
+        // 依赖属性变更 ⇒ 必须靠 MsgItem 主动发 PropertyChanged(见 MsgItem.RaiseEmotesChanged),
+        // 这里收到就重建排版(同时重算宽度)。
+        // 订阅跟着 Loaded/Unloaded 走: 容器被回收(离屏)时摘掉, 回来时重新挂 ——
+        // 不然一次切页之后这个气泡就永远收不到补全通知了。
         Loaded += (_, _) => SyncItemSubscription();
         Unloaded += (_, _) => SyncItemSubscription(subscribe: false);
         DataContextChanged += (_, _) => SyncItemSubscription();
@@ -127,9 +123,8 @@ public class MessageText : RichTextBox
         menu.Items.Add(copy);
         ContextMenu = menu;
 
-        // ★ 行距(2026-12-05 修"设置页切换行距没变化"): RichTextBox 没有 LineHeight,
-        //   必须设在 Document 上, 再靠 Block.LineHeight 的 Inherits 传给每个段落。
-        //   详见 UiTextScale.BindRichTextLineHeight 的说明。
+        // 行距: RichTextBox 没有 LineHeight, 必须设在 Document 上,
+        // 再靠 Block.LineHeight 的 Inherits 传给每个段落。详见 UiTextScale.BindRichTextLineHeight 的说明。
         SyncLineHeight();
     }
 
@@ -155,18 +150,14 @@ public class MessageText : RichTextBox
     /// <summary>
     /// 让控件宽度贴合正文内容(短消息就是个小气泡, 不能被拉伸成一整行)。
     ///
-    /// ★★★ 2026-11-28 重写: 原来用一个隐藏 TextBlock 量**原始正文**, 而正文里表情是
-    ///   **短代码字面量**(`[嘘声]`、`[大会员粉豆人_宝贝]`) —— 字面量宽度与渲染成图片后的
-    ///   宽度差得很远, 于是气泡被撑得比内容宽, 右侧留一截空白。探针实测(真控件):
-    ///     「你好」              控件 27.00 / 内容 25.00 / 空白 2.00px
-    ///     「你好[嘘声]」        控件 60.97 / 内容 44.00 / 空白 **16.97px**
-    ///     「你好[大会员粉豆人_宝贝]」控件 143.16 / 内容 54.00 / 空白 **89.16px**
-    ///   ⇒ 空白 = (短代码字面量宽 − 图片宽) 之和, 短代码越长空白越大。
-    ///   现在改成按**分段后的真实宽度**求和: 文字段量文字宽, 表情段按图片边长算
-    ///   (尺寸与 <see cref="BuildEmote"/> 共用 <see cref="MsgContentParser.EmoteSide"/>)。
+    /// 不能用一个隐藏 TextBlock 量原始正文: 正文里表情是短代码字面量(`[嘘声]`、`[大会员粉豆人_宝贝]`),
+    /// 字面量宽度与渲染成图片后的宽度差得很远, 气泡会被撑得比内容宽、右侧留一截空白
+    /// (空白 = 短代码字面量宽 − 图片宽 之和, 短代码越长空白越大)。
+    /// 所以按分段后的真实宽度求和: 文字段量文字宽, 表情段按图片边长算
+    /// (尺寸与 <see cref="BuildEmote"/> 共用 <see cref="MsgContentParser.EmoteSide"/>)。
     ///
-    /// ★ 为什么不用 Document.ExtentWidth: 控件还没排过版时它是 0, 排版时机又和布局循环打架。
-    ///   分段求和是纯计算, 没有这个死结。
+    /// 为什么不用 Document.ExtentWidth: 控件还没排过版时它是 0, 排版时机又和布局循环打架。
+    /// 分段求和是纯计算, 没有这个死结。
     /// </summary>
     private void UpdateIdealWidth()
     {
@@ -195,8 +186,8 @@ public class MessageText : RichTextBox
                 width += ft.WidthIncludingTrailingWhitespace;
             }
 
-            // ★ PagePadding 现在固定为 5,0,5,0(见 CommentText.DocumentPagePadding),
-            //   控件宽度必须把这 10px 左右内边距算进去, 否则气泡里的文字会被挤到换行。
+            // PagePadding 固定为 5,0,5,0(见 CommentText.DocumentPagePadding),
+            // 控件宽度必须把这 10px 左右内边距算进去, 否则气泡里的文字会被挤到换行。
             var padX = CommentText.DocumentPagePadding.Left + CommentText.DocumentPagePadding.Right;
             const double bubbleFrame = 440 - 22; // 气泡 Border MaxWidth(440) - 左右 Padding(11×2)
             var bubbleMax = bubbleFrame - padX;
@@ -237,9 +228,9 @@ public class MessageText : RichTextBox
     /// <summary>
     /// 正文的分段结果。表情图优先用服务端 e_infos(气泡自带的那张表), 缺的用本地表情面板补。
     ///
-    /// ★ 这里再兜一层(2026-11-28): 历史消息的表情本应由 VM 在加载时补全(见 AttachEmotes),
-    ///   但乐观追加、翻页、以及"面板晚于历史到位"这几种时序下都可能漏。
-    ///   渲染时再查一次面板是最省心的兜底 —— 表是常驻的, 查一次只是字典命中。
+    /// 这里再兜一层: 历史消息的表情本应由 VM 在加载时补全(见 AttachEmotes),
+    /// 但乐观追加、翻页、以及"面板晚于历史到位"这几种时序下都可能漏。
+    /// 渲染时再查一次面板是最省心的兜底 —— 表是常驻的, 查一次只是字典命中。
     /// </summary>
     private List<MsgTextSegment> Segments()
         => MsgContentParser.SplitMany(Content ?? "", EmoteTables());
@@ -280,10 +271,10 @@ public class MessageText : RichTextBox
 
     /// <summary>
     /// 把 PropertyChanged 订阅对齐到当前 DataContext。
-    /// ★ 用"记住挂了谁"而不是每次先摘 e.OldValue: 容器回收时 DataContext 可能已经变了,
-    ///   靠事件参数猜旧值迟早漏摘(漏摘的后果是离屏的旧气泡还在被通知、每补一次就重建一次)。
-    /// ★ 退订与"可能变旧"必须成对: 退订期间收到的补全通知会丢, 所以挂回来时要重建一次,
-    ///   否则"离屏期间面板到货"这条路上气泡会永远停在短代码。
+    /// 用"记住挂了谁"而不是每次先摘 e.OldValue: 容器回收时 DataContext 可能已经变了,
+    /// 靠事件参数猜旧值迟早漏摘(漏摘的后果是离屏的旧气泡还在被通知、每补一次就重建一次)。
+    /// 退订与"可能变旧"必须成对: 退订期间收到的补全通知会丢, 所以挂回来时要重建一次,
+    /// 否则"离屏期间面板到货"这条路上气泡会永远停在短代码。
     /// </summary>
     private void SyncItemSubscription(bool subscribe = true)
     {
@@ -309,9 +300,9 @@ public class MessageText : RichTextBox
 
     /// <summary>
     /// 离屏时清掉正文(只清文档, 不动布局)。
-    /// ★ 与 CommentText.ReleaseContent 同款: 私信列表是**非虚拟化**的,
-    ///   容器一直在, 所以离屏时能省的只有正文那棵富文本树。
-    /// ★ 高度由调用方冻结(见 MessageWindow.FrozenHeight), 这里不动布局。
+    /// 与 CommentText.ReleaseContent 同款: 私信列表是非虚拟化的,
+    /// 容器一直在, 所以离屏时能省的只有正文那棵富文本树。
+    /// 高度由调用方冻结(见 MessageWindow.FrozenHeight), 这里不动布局。
     /// </summary>
     public void ReleaseContent()
     {
@@ -342,9 +333,9 @@ public class MessageText : RichTextBox
         var text = Content ?? "";
         if (text.Length == 0)
         {
-            // ★ 空正文也必须把宽度复位: 容器复用来显示一条空消息时, 残留的 Width 会把气泡撑成
-            //   一条"什么都没有的横杠"(旧代码在 Content 变化时走 UpdateIdealWidth 会复位,
-            //   但表情表补全触发的 Rebuild 不走那条路 —— 统一在这里收口)。
+            // 空正文也必须把宽度复位: 容器复用来显示一条空消息时, 残留的 Width 会把气泡撑成
+            // 一条"什么都没有的横杠"(Content 变化时 UpdateIdealWidth 会复位,
+            // 但表情表补全触发的 Rebuild 不走那条路 —— 统一在这里收口)。
             Width = double.NaN;
             return;
         }
@@ -370,8 +361,8 @@ public class MessageText : RichTextBox
     /// <summary>把一个表情做成内联图片(尺寸跟着字号走)</summary>
     private InlineUIContainer BuildEmote(MsgEmote emote)
     {
-        // ★ 尺寸必须与 UpdateIdealWidth 的预估**同源**(共用 MsgContentParser.EmoteSide),
-        //   否则气泡宽度与图片实际宽度对不上 —— 右边多一截空白或末字被挤折行。
+        // 尺寸必须与 UpdateIdealWidth 的预估同源(共用 MsgContentParser.EmoteSide),
+        // 否则气泡宽度与图片实际宽度对不上 —— 右边多一截空白或末字被挤折行。
         var side = MsgContentParser.EmoteSide(FontSize, emote.Size);
 
         var image = new Image
@@ -382,10 +373,10 @@ public class MessageText : RichTextBox
             VerticalAlignment = VerticalAlignment.Center
         };
 
-        // ★ 表情源图通常只有 20~40px, 按 40 解码就够 —— 走 CoverLoader 的量化档位,
-        //   一张十几 KB。**不要**用 Cover.ImageSource(它按 512 解码, 一张表情就 1MB)。
-        // ★ 记下"造这张图时的表情表": 气泡被复用去显示另一条消息时表会换,
-        //   用它判断这次异步结果还要不要贴(见 LoadEmoteAsync)。
+        // 表情源图通常只有 20~40px, 按 40 解码就够 —— 走 CoverLoader 的量化档位,
+        // 一张十几 KB。不要用 Cover.ImageSource(它按 512 解码, 一张表情就 1MB)。
+        // 记下"造这张图时的表情表": 气泡被复用去显示另一条消息时表会换,
+        // 用它判断这次异步结果还要不要贴(见 LoadEmoteAsync)。
         var owner = Emotes;
         var url = emote.Url;
         _ = LoadEmoteAsync(image, url, owner);
@@ -399,8 +390,8 @@ public class MessageText : RichTextBox
         var bmp = await CoverLoader.LoadAsync(url, 40);
         if (bmp == null) return;
         // 控件可能已经被复用(气泡回收)到另一条消息上 —— 那就丢弃这次结果。
-        // ★ 判据用"表情表还是不是造图时那一份", 不能用 IsLoaded:
-        //   异步回来时控件可能还没进可视树, 那会把正常结果也丢掉(表情永远不显示)。
+        // 判据用"表情表还是不是造图时那一份", 不能用 IsLoaded:
+        // 异步回来时控件可能还没进可视树, 那会把正常结果也丢掉(表情永远不显示)。
         if (!ReferenceEquals(Emotes, owner)) return;
         image.Source = bmp;
     }

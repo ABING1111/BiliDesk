@@ -8,11 +8,11 @@ namespace BiliDesk.Helpers;
 /// <summary>
 /// 解析私信里的「分享卡片」(issue #148: 转发到私信的视频只剩标题、点不了)。
 ///
-/// ★ 为什么单独抽成纯函数: 分享卡片的 content 结构服务端写得很松(字段可缺、类型可能是
-///   数字也可能是字符串、个别客户端还会再包一层 {"content":"{...}"}), 宽容解析最容易写错;
-///   抽出来不碰网络、不碰 WPF, 就能拿真实响应喂给单测断言"缺字段也别整页空白"。
+/// 为什么单独抽成纯函数: 分享卡片的 content 结构服务端写得很松(字段可缺、类型可能是
+/// 数字也可能是字符串、个别客户端还会再包一层 {"content":"{...}"}), 宽容解析最容易写错;
+/// 抽出来不碰网络、不碰 WPF, 就能拿真实响应喂给单测断言"缺字段也别整页空白"。
 ///
-/// ★ 两类来源:
+/// 两类来源:
 ///   · <c>msg_type=7</c> 分享消息 —— source 标明分享内容类型:
 ///     5=视频 6=专栏 7/16/17=番剧 8=音乐 9=国产动画 10=图片 11=动态 2=相册 3=纯文字;
 ///     视频(source=5)通常带 bvid, 结构形如
@@ -30,8 +30,8 @@ public static class MsgShareParser
 
         if (!TryParseObject(contentJson, out var root)) return null;
 
-        // ★ 个别客户端把整个对象再包一层 {"content":"{...}"}: 内层才是真正的分享 JSON。
-        //   仅当外层不是分享形状时才解这一层 —— 文字消息也有 content 字段, 不能抢先解。
+        // 个别客户端把整个对象再包一层 {"content":"{...}"}: 内层才是真正的分享 JSON。
+        // 仅当外层不是分享形状时才解这一层 —— 文字消息也有 content 字段, 不能抢先解。
         if (!LooksLikeShare(root) &&
             root.TryGetProperty("content", out var inner) &&
             inner.ValueKind == JsonValueKind.String &&
@@ -109,7 +109,7 @@ public static class MsgShareParser
             var rid = GetLong(root, "rid");
             if (rid > 0) share.Bvid = UrlParser.AvToBv(rid);
         }
-        // ★ attach_msg 里是"UP 主签名", 不是作者名 —— 不拿来当 Author, 免得把签名当人名显示。
+        // attach_msg 里是"UP 主签名", 不是作者名 —— 不拿来当 Author, 免得把签名当人名显示。
         if (share.Bvid.Length > 0) share.Url = "https://www.bilibili.com/video/" + share.Bvid;
         share.KindText = "视频";
         share.IsVideo = true;
@@ -159,7 +159,7 @@ public static class MsgShareParser
             ? v.ToString() : "";
 
     /// <summary>
-    /// 取整数: 服务端偶尔把 source/id/rid 下发成**字符串**(如 "5"), 也会下发 1.0 这种小数。
+    /// 取整数: 服务端偶尔把 source/id/rid 下发成字符串(如 "5"), 也会下发 1.0 这种小数。
     /// 两种都认, 认不出才返回 0 —— 别让一个类型漂移把整张卡片打成 null。
     /// </summary>
     private static long GetLong(JsonElement e, string name)

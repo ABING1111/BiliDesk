@@ -7,7 +7,7 @@ using BiliDesk.ViewModels;
 namespace BiliDesk.Views.Pages;
 
 /// <summary>
-/// 「稍后再看」页(2026-09-28 新增): 卡片墙 + 编辑模式(批量移出/清空)。
+/// 「稍后再看」页: 卡片墙 + 编辑模式(批量移出/清空)。
 /// 页面实例被 MainWindow 缓存, 每次切进来 Loaded 都重拉一次 —— 清单会被别的端改,
 /// 而且本页只有一次请求, 重拉没有成本压力。
 /// </summary>
@@ -29,7 +29,7 @@ public partial class WatchLaterPage : UserControl
     private int _localFillTracking;
 
     /// <summary>
-    /// 卡片墙分帧填充器(2026-11-29): 首屏 / 每页 60 条都按每帧小批生成容器,
+    /// 卡片墙分帧填充器: 首屏 / 每页 60 条都按每帧小批生成容器,
     /// 不再一次性同步生成整页卡片。只建一次、永驻(与首页/分区页同一套)。
     /// </summary>
     private DeferredFill? _fill;
@@ -76,11 +76,10 @@ public partial class WatchLaterPage : UserControl
     /// <summary>
     /// 连续自动补页的闸门(见 <see cref="AutoFillGuard"/>)。
     ///
-    /// ★★★ 2026-11-28: 原来这里是 `_autoFillCount++ / finally { _autoFillCount--; }` ——
-    ///   await 一结束就减回去, 计数器只等于"在飞请求数", **永远到不了上限 5**,
-    ///   连续补页没有刹车。改成只增不减, 由用户滚动 / 刷新来重置。
+    /// 计数只增不减(由用户滚动 / 刷新来重置): 若 await 一结束就减回去, 计数器只等于
+    ///   "在飞请求数", 永远到不了上限 5, 连续补页就没有刹车。
     ///
-    /// ★ 补页进行中必须暂停判定: 每补一批内容都在长, 这时"内容不够一屏"是假象 ——
+    /// 补页进行中必须暂停判定: 每补一批内容都在长, 这时"内容不够一屏"是假象 ——
     ///   不挡住的话几次 ScrollChanged 就把剩下所有页一口气全铺出来, 分页等于白做
     ///   (与首页分帧填充时踩的是同一个坑)。这道判断在 <see cref="MaybeAutoLoad"/> 里。
     /// </summary>
@@ -94,7 +93,7 @@ public partial class WatchLaterPage : UserControl
         if (sender is not ScrollViewer sv) return;
         // 工具列顶部 = 刷新, 下滑 = 回到顶部
         BtnTopRefresh.UpdateForOffset(sv);
-        // ★ 先把布局变化那一类挡掉: 卡片墙补锚点的程序化滚动也带 VerticalChange,
+        // 先把布局变化那一类挡掉: 卡片墙补锚点的程序化滚动也带 VerticalChange,
         //   不能拿它给连续补页"充值"(见 AutoFillGuard)。
         if (_autoLoadThrottle.ShouldSkipLayoutChange(e, () => MaybeAutoLoad(sv))) return;
         if (Math.Abs(e.VerticalChange) > 0.5) _autoFillGuard.Reset();
@@ -106,9 +105,9 @@ public partial class WatchLaterPage : UserControl
     {
         if (sv == null) return;
         if (Vm is not { HasMore: true } vm) return;
-        // ★ 分帧填充进行中: 每补一批内容高度都在长, 此时"内容不够一屏"是假象 —— 暂停自动补页。
+        // 分帧填充进行中: 每补一批内容高度都在长, 此时"内容不够一屏"是假象 —— 暂停自动补页。
         if (_fill is { IsActive: true }) return;
-        // ★ 连续补页上限(见 AutoFillGuard): 补了还是不满一屏时不能无限自补。
+        // 连续补页上限(见 AutoFillGuard): 补了还是不满一屏时不能无限自补。
         if (!_autoFillGuard.CanFill) return;
 
         var nearBottom = sv.ScrollableHeight - sv.VerticalOffset < 400;
@@ -117,7 +116,7 @@ public partial class WatchLaterPage : UserControl
 
         if (!_autoLoadThrottle.TryEnter()) return;
 
-        // ★ 只累加、不在"加载完"时回退 —— 回退就等于没有上限。
+        // 只累加、不在"加载完"时回退 —— 回退就等于没有上限。
         _autoFillGuard.OnFilled();
         vm.ShowNextPage();
         // ShowNextPage 是纯本地同步分页: 只等 DeferredFill 把新卡片铺完, 不伪造网络等待。
@@ -149,7 +148,7 @@ public partial class WatchLaterPage : UserControl
     private void OnFilterApplied()
     {
         if (!IsLoaded || !IsVisible) return;
-        // ★ 屏蔽刚筛掉一批内容: 这是"内容变短"的新前提, 连续补页额度重开一次。
+        // 屏蔽刚筛掉一批内容: 这是"内容变短"的新前提, 连续补页额度重开一次。
         _autoFillGuard.Reset();
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
@@ -166,7 +165,7 @@ public partial class WatchLaterPage : UserControl
             return;
         }
 
-        // ★ 刷新 = 整批换内容: 连续补页额度重开。
+        // 刷新 = 整批换内容: 连续补页额度重开。
         _autoFillGuard.Reset();
         if (Vm?.ReloadCommand.CanExecute(null) == true) Vm.ReloadCommand.Execute(null);
     }
@@ -174,7 +173,7 @@ public partial class WatchLaterPage : UserControl
     /// <summary>
     /// 返回"上一级"(入口在「我的」页): 目标与鼠标侧键 / Esc 一致 —— 有来源页回来源页,
     /// 没有才回「我的」, 见 MainViewModel.ResolveBackTarget。
-    /// ★ 走 GoBackFromChild 而不是 Navigate: 这样刚离开的本页会进前进栈, 侧键前进能回来。
+    /// 走 GoBackFromChild 而不是 Navigate: 这样刚离开的本页会进前进栈, 侧键前进能回来。
     /// </summary>
     private void OnBackToMineClick(object sender, RoutedEventArgs e)
         => App.MainVm.GoBackFromChild(PageKey.WatchLater);

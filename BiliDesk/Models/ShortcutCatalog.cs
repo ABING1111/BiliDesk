@@ -7,9 +7,9 @@ namespace BiliDesk.Models;
 /// <summary>
 /// 可自定义快捷键的操作。
 ///
-/// ★ 用枚举而不是散落的字符串常量: 播放器/主界面的分发 switch 需要编译期穷举,
-///   以后新增动作漏接一个分支很难被发现。存储用的 id 在 <see cref="ShortcutDefinition.Id"/> 里,
-///   与枚举名解耦 —— 以后改枚举名不会影响用户已经保存的 settings.json。
+/// 用枚举而不是散落的字符串常量: 播放器/主界面的分发 switch 需要编译期穷举,
+/// 以后新增动作漏接一个分支很难被发现。存储用的 id 在 <see cref="ShortcutDefinition.Id"/> 里,
+/// 与枚举名解耦 —— 以后改枚举名不会影响已经保存的 settings.json。
 /// </summary>
 public enum ShortcutAction
 {
@@ -33,7 +33,7 @@ public enum ShortcutAction
 
 /// <summary>
 /// 一个可配置操作的完整定义(设置页的行 + 默认键 + 分发时的语义)。
-/// ★ 默认键字符串同时是"展示/存储/匹配"的单一来源, 不要在别处再写一遍。
+/// 默认键字符串同时是"展示/存储/匹配"的单一来源, 不要在别处再写一遍。
 /// </summary>
 public sealed class ShortcutDefinition
 {
@@ -73,8 +73,8 @@ public sealed class ShortcutDefinition
 /// <summary>
 /// 快捷键目录: 设置页显示什么、默认值是什么、按什么顺序分组, 全部在这一处。
 ///
-/// ★ 顺序就是"匹配优先级": 手改配置造成两条绑定冲突时, 目录里靠前的生效
-///   (见 ShortcutMap.Build 的说明)。UI 正常改绑走 TryAssign, 冲突会直接被拦掉。
+/// 顺序就是"匹配优先级": 手改配置造成两条绑定冲突时, 目录里靠前的生效
+/// (见 ShortcutMap.Build 的说明)。UI 正常改绑走 TryAssign, 冲突会直接被拦掉。
 /// </summary>
 public static class ShortcutCatalog
 {
