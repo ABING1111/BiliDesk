@@ -1325,6 +1325,7 @@
         <Setter Property="Margin" Value="0,0,24,0" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="helpers:TabPressFeedback.Enabled" Value="True" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Template">
             <Setter.Value>
@@ -1334,7 +1335,16 @@
                                           HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                           VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                           Margin="{TemplateBinding Padding}"
-                                          TextElement.Foreground="{TemplateBinding Foreground}" />
+                                          TextElement.Foreground="{TemplateBinding Foreground}">
+                            <!-- 挡住全局隐式 TextBlock 样式的 Foreground, 否则选中/悬停的强调色文字不会生效 -->
+                            <ContentPresenter.Resources>
+                                <Style TargetType="TextBlock" BasedOn="{x:Null}">
+                                    <Setter Property="Foreground"
+                                            Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                                    <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
+                                </Style>
+                            </ContentPresenter.Resources>
+                        </ContentPresenter>
                         <Border x:Name="Underline" Height="2" VerticalAlignment="Bottom"
                                 Background="Transparent" Margin="0,0,0,-1" />
                     </Grid>
@@ -1428,6 +1438,7 @@
         <Setter Property="Padding" Value="18,8" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="helpers:TabPressFeedback.Enabled" Value="True" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Template">
@@ -1444,10 +1455,18 @@
                         <Border x:Name="Pill" CornerRadius="15" Opacity="0"
                                 Background="{DynamicResource AccentBrush}" />
                         <Border CornerRadius="15" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter
+                            <ContentPresenter x:Name="Cp"
                                 HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                 VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                TextElement.Foreground="{TemplateBinding Foreground}" />
+                                TextElement.Foreground="{TemplateBinding Foreground}">
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock" BasedOn="{x:Null}">
+                                        <Setter Property="Foreground"
+                                                Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                                        <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
                         </Border>
                     </Grid>
                     <ControlTemplate.Triggers>
@@ -1530,6 +1549,7 @@
         <Setter Property="Padding" Value="12,6,12,14" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="helpers:TabPressFeedback.Enabled" Value="True" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Template">
@@ -1884,7 +1904,7 @@
                             <!-- ContentPresenter.Resources 里必须挡一下全局隐式 TextBlock 样式:
                                  它带 Foreground setter, 优先级高于继承, 会吃掉这里下去的前景色 ——
                                  表现就是"选中后文字颜色不变"(与 UnderlineTabStyle 同一个成因)。 -->
-                            <ContentPresenter
+                            <ContentPresenter x:Name="Cp"
                                 HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                 VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                 TextElement.Foreground="{TemplateBinding Foreground}">

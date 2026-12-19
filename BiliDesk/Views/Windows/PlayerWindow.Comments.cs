@@ -160,19 +160,6 @@ public partial class PlayerWindow : FluentWindow
     private const double ContentTabEnterOffsetY = 6;
 
     /// <summary>
-    /// 点中「简介 / 评论」tab 时的按压回弹(1 → 0.9 → 1)。
-    ///
-    /// 只缩模板里的 ContentPresenter(Cp), 不碰 RadioButton 本体:
-    /// 底部共享横条靠 tab 的布局坐标/ActualWidth 定位(见 UpdateContentTabIndicator),
-    /// 缩 tab 会让 TranslatePoint 在动画中途量到偏移的 X, 横条会落歪或留在错位。
-    /// </summary>
-    private void OnContentTabClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is not RadioButton tab || !tab.IsLoaded) return;
-        TabPressFeedback.Play(tab.Template?.FindName("Cp", tab) as FrameworkElement);
-    }
-
-    /// <summary>
     /// 切到「简介 / 评论」时让新出现的面板淡入 + 上浮(与页面级 Claude 过渡同语言)。
     ///
     /// 用 FillBehavior.Stop 并把基础值先写回终态(1 / 0): 动画结束后依赖属性自然落回终态,

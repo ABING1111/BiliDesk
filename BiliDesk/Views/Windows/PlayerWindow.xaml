@@ -1105,8 +1105,18 @@
                                           VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                           Margin="{TemplateBinding Padding}"
                                           RenderTransformOrigin="0.5,0.5"
-                                          TextElement.Foreground="{TemplateBinding Foreground}" />
-                        <!-- 点击时的按压缩放由 OnContentTabClick 给 Cp 挂独立的 ScaleTransform:
+                                          TextElement.Foreground="{TemplateBinding Foreground}">
+                            <!-- 挡全局隐式 TextBlock 的 Foreground: 「简介」是纯字符串内容,
+                                 不挡的话选中/悬停时文字不会跟着变成强调色(「评论」里的 TextBlock 自己绑了 Foreground 所以正常)。 -->
+                            <ContentPresenter.Resources>
+                                <Style TargetType="TextBlock" BasedOn="{x:Null}">
+                                    <Setter Property="Foreground"
+                                            Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                                    <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
+                                </Style>
+                            </ContentPresenter.Resources>
+                        </ContentPresenter>
+                        <!-- 点击时的按压缩放由 TabPressFeedback 挂到 Cp 的独立 ScaleTransform:
                              模板里写死的 Freezable 会被冻结, BeginAnimation 直接抛异常。 -->
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -3279,13 +3289,13 @@
                                 <RadioButton x:Name="TabIntro" Grid.Column="0" GroupName="ContentTab"
                                              Style="{StaticResource PlayerContentTabStyle}" Content="简介"
                                              Padding="0,12,0,10" Margin="0,0,24,0"
-                                             Checked="TabIntro_Checked" Click="OnContentTabClick" />
+                                             Checked="TabIntro_Checked" />
                                 <!-- 评论数改成紧跟在标签后的次要色文字(对齐参考图), 不再用灰底胶囊;
                                      仍保留 CommentCountBadge 这个名字, 代码只切它的 Visibility 与文字。 -->
                                 <RadioButton x:Name="TabComments" Grid.Column="1" GroupName="ContentTab"
                                              Style="{StaticResource PlayerContentTabStyle}"
                                              Padding="0,12,0,10" Margin="0"
-                                             Checked="TabComments_Checked" Click="OnContentTabClick">
+                                             Checked="TabComments_Checked">
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock x:Name="TabCommentsText" Text="评论" FontSize="{DynamicResource Fs150}"
                                                    VerticalAlignment="Center"
