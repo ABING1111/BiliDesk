@@ -63,6 +63,9 @@ public sealed class MpvPlayerEngine : IDisposable
     /// <summary>起播或 seek / 解除暂停后恢复播放（PLAYBACK_RESTART）。</summary>
     public event Action? PlaybackRestart;
 
+    /// <summary>视频输出重新配置（VIDEO_RECONFIG：分辨率/像素格式/滤镜变化或 vout 重建）。</summary>
+    public event Action? VideoReconfig;
+
     /// <summary>mpv 日志（仅在 <see cref="MpvEngineConfig.LogLevel"/> 非 no 时有输出）。</summary>
     public event Action<string>? LogLine;
 
@@ -130,8 +133,18 @@ public sealed class MpvPlayerEngine : IDisposable
 
     // ---------------------------------------------------------------- 控制
 
-    /// <summary>加载媒体并开始播放；<paramref name="startSeconds"/> &gt; 0 时作为 mpv 文件级 start 选项生效。</summary>
-    public int Load(MpvMediaSource source, double startSeconds = 0)
+    /// <summary>
+    /// 加载媒体并开始播放；<paramref name="startSeconds"/> &gt; 0 时作为 mpv 文件级 start 选项生效。
+    ///
+    /// <paramref name="referrer"/>：本次文件的 HTTP Referer（null = 默认 https://www.bilibili.com/；
+    /// 直播需要 https://live.bilibili.com/{roomId}）。每次 Load 都显式写回，不依赖粘性值。
+    ///
+    /// <paramref name="extraOptions"/>：逐文件选项（键为 mpv 选项名，值按 mpv 语法）。
+    /// ★ 同样经 <c>options/&lt;name&gt;</c> 属性写入（与 audio-files/start 同一机制），调用方
+    ///   需要每次给全该组键（如 hwdec / vd-lavc-threads），否则上一次的粘性值会继续生效。
+    /// </summary>
+    public int Load(MpvMediaSource source, double startSeconds = 0, string? referrer = null,
+        IReadOnlyDictionary<string, string>? extraOptions = null)
     {
         if (source is null) throw new ArgumentNullException(nameof(source));
         var ctx = RequireContext();
@@ -160,6 +173,24 @@ public sealed class MpvPlayerEngine : IDisposable
         if (rcStart < 0)
         {
             lock (_gate) _optionFailures.Add($"options/start: {MpvNative.ErrorString(rcStart)}");
+        }
+        var referrerArg = string.IsNullOrWhiteSpace(referrer) ? MpvOptionsBuilder.DefaultReferrer : referrer!;
+        var rcRef = MpvNative.SetPropertyString(ctx, "referrer", referrerArg);
+        if (rcRef < 0)
+        {
+            lock (_gate) _optionFailures.Add($"referrer: {MpvNative.ErrorString(rcRef)}");
+        }
+        if (extraOptions != null)
+        {
+            foreach (var kv in extraOptions)
+            {
+                if (string.IsNullOrWhiteSpace(kv.Key)) continue;
+                var rcOpt = MpvNative.SetPropertyString(ctx, "options/" + kv.Key, kv.Value ?? "");
+                if (rcOpt < 0)
+                {
+                    lock (_gate) _optionFailures.Add($"options/{kv.Key}: {MpvNative.ErrorString(rcOpt)}");
+                }
+            }
         }
         return MpvNative.Command(ctx, "loadfile", source.VideoUrl);
     }
@@ -213,6 +244,37 @@ public sealed class MpvPlayerEngine : IDisposable
     {
         if (!IsUsable) return null;
         return MpvNative.GetPropertyFlag(_ctx, name, MpvFormat.Flag, out var v) >= 0 ? v != 0 : null;
+    }
+
+    /// <summary>
+    /// 读取当前文件的轨道列表（mpv 的 <c>track-list</c>，经子路径属性逐项读取，按文件内顺序返回）。
+    /// 拿不到（未加载文件/正在拆解）返回空列表。仅给上层做音轨自愈/诊断，低频调用。
+    /// </summary>
+    public IReadOnlyList<MpvTrackInfo> GetTracks()
+    {
+        var ctx = _ctx;
+        if (!IsUsable || ctx == IntPtr.Zero) return Array.Empty<MpvTrackInfo>();
+        if (MpvNative.GetPropertyInt64(ctx, "track-list/count", MpvFormat.Int64, out var count) < 0 || count <= 0)
+            return Array.Empty<MpvTrackInfo>();
+        var list = new List<MpvTrackInfo>((int)Math.Min(count, 16));
+        for (long i = 0; i < count; i++)
+        {
+            var prefix = "track-list/" + i.ToString(CultureInfo.InvariantCulture);
+            var type = GetPropertyStringFor(ctx, prefix + "/type");
+            if (string.IsNullOrEmpty(type)) continue;
+            MpvNative.GetPropertyInt64(ctx, prefix + "/id", MpvFormat.Int64, out var id);
+            MpvNative.GetPropertyFlag(ctx, prefix + "/selected", MpvFormat.Flag, out var selected);
+            var selectedBool = selected != 0;
+            list.Add(new MpvTrackInfo((int)id, type!, GetPropertyStringFor(ctx, prefix + "/title"),
+                GetPropertyStringFor(ctx, prefix + "/lang"), selectedBool));
+        }
+        return list;
+    }
+
+    private static string? GetPropertyStringFor(IntPtr ctx, string name)
+    {
+        try { return MpvNative.GetPropertyString(ctx, name); }
+        catch { return null; }
     }
 
     // ---------------------------------------------------------------- 事件线程
@@ -285,6 +347,10 @@ public sealed class MpvPlayerEngine : IDisposable
 
                 case MpvEventId.PlaybackRestart:
                     RaiseStateChanged(() => PlaybackRestart?.Invoke());
+                    break;
+
+                case MpvEventId.VideoReconfig:
+                    RaiseStateChanged(() => VideoReconfig?.Invoke());
                     break;
 
                 case MpvEventId.PropertyChange:

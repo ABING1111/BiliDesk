@@ -20,9 +20,8 @@ using System.Windows.Threading;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
 using BiliDesk.Services;
-using LibVLCSharp.Shared;
-using LibVLCSharp.WPF;
-using MediaPlayer = LibVLCSharp.Shared.MediaPlayer;
+using BiliDesk.Services.Playback;
+using BiliDesk.Views.Controls;
 
 namespace BiliDesk.Views;
 
@@ -46,7 +45,7 @@ public partial class PlayerWindow : FluentWindow
         get
         {
             if (_closing) return false;
-            try { return _mp?.IsPlaying == true; }
+            try { return EngineIsPlaying; }
             catch { return false; }   // 拆解途中原生对象可能已失效
         }
     }
@@ -109,7 +108,7 @@ public partial class PlayerWindow : FluentWindow
     {
         if (_closing || string.IsNullOrEmpty(bvid)) return;
         // 同一条视频正在播: 不必重载, 直接定位(否则会把正在看的位置冲掉)
-        if (bvid == _currentBvid && _mp.IsPlaying)
+        if (bvid == _currentBvid && EngineIsPlaying)
         {
             _pendingFocusRpid = commentRpid;
             _pendingFocusRootRpid = rootRpid;
@@ -134,7 +133,7 @@ public partial class PlayerWindow : FluentWindow
         long focusRpid, long focusRootRpid, int page = 0)
     {
         if (_closing || string.IsNullOrEmpty(bvid)) return;
-        if (bvid == _currentBvid && _mp.IsPlaying)
+        if (bvid == _currentBvid && EngineIsPlaying)
         {
             // 同一条视频已经在播: 带 ?p=N 且目标 P 与当前不同才换段, 否则什么都不用做
             // (重载会把正在看的位置冲掉)。
@@ -156,7 +155,7 @@ public partial class PlayerWindow : FluentWindow
         // 普通换片: 丢弃可能残留的「播放全部」待装配队列, 并结束上一次播放全部会话(2026-12-06)。
         ResetAutoPlaySession();
         EndPlayOrderSessionUi();
-        try { _mp.Stop(); } catch { }
+        try { EngineStop(); } catch { }
         _currentBvid = bvid;
         _isLocalPlayback = false;
         _isLive = false;
@@ -738,8 +737,8 @@ public partial class PlayerWindow : FluentWindow
     public void PlayLive(long roomId, string? roomTitle = null)
     {
         if (_closing || roomId <= 0) return;
-        if (_isLive && roomId == _liveRoomId && _mp.IsPlaying) return;
-        try { _mp.Stop(); } catch { }
+        if (_isLive && roomId == _liveRoomId && EngineIsPlaying) return;
+        try { EngineStop(); } catch { }
         _currentBvid = "";
         _isLocalPlayback = true;   // 没有在线上下文: 不打接口、不互动、不上报
         _isLive = true;
@@ -862,26 +861,16 @@ public partial class PlayerWindow : FluentWindow
     {
         var liveCaching = BufferPolicy.Resolve(BufferMediaKind.Live, url, shortVideo: false,
             Svc.Settings.NetworkCachingMs, Svc.Settings.AutoBufferPolicy);
-        // ★ 2026-12-05: :live-caching 单独决策 —— 原来与 network-caching 同值,
-        //   直播又不进卡顿检测, 所以缓冲永远不会自适应; 现在按"断流重连次数"加深。
         var liveStreamCaching = BufferPolicy.ResolveLiveCaching(url,
             Svc.Settings.NetworkCachingMs, Svc.Settings.AutoBufferPolicy);
-        var liveOptions = new List<string>
-        {
-            ":no-video-title-show",
-            ":http-referrer=https://live.bilibili.com/" + roomId,
-            ":http-user-agent=" + PlayerUserAgent,
-            // 直播同样是长连接: 断了以后自己重连(同 BuildMedia 里那条说明)
-            ":http-reconnect",
-            // 直播是持续流: 加大缓存, 别让 LibVLC 因为"看起来卡住"就早早判定结束
-            ":network-caching=" + liveCaching,
-            ":live-caching=" + liveStreamCaching
-        };
-
-        var media = new Media(_libVLC, new Uri(url), liveOptions.ToArray());
+        // mpv 没有 VLC 的 network-caching/live-caching 选项（缓存由 demuxer-max-bytes 等控制，
+        // 阶段 D 统一接 BufferPolicy）；这里保留策略计算与诊断日志。
+        WriteLibVLCDebug($"[BufferPolicy] kind=Live nc={liveCaching}ms live={liveStreamCaching}ms\n");
         // 直播是持续流, 没有可 seek 的时间轴; 标成"可靠源"让看门狗别去重建它
         _isReliableSeekSource = true;
-        return PlayMedia(media);
+        return PlayMedia(new MpvPlaybackRequest(
+            MpvMediaSource.Live(url, roomId),
+            Referrer: "https://live.bilibili.com/" + roomId.ToString(CultureInfo.InvariantCulture)));
     }
 
     /// <summary>
@@ -916,7 +905,7 @@ public partial class PlayerWindow : FluentWindow
     public void PlayLocalFile(string path)
     {
         if (_closing || string.IsNullOrEmpty(path) || !File.Exists(path)) return;
-        try { _mp.Stop(); } catch { }
+        try { EngineStop(); } catch { }
         _currentBvid = "";
         _isLocalPlayback = true;
         _isLive = false;
@@ -946,7 +935,7 @@ public partial class PlayerWindow : FluentWindow
         }
 
         if (_closing || string.IsNullOrEmpty(path) || !File.Exists(path)) return;
-        try { _mp.Stop(); } catch { }
+        try { EngineStop(); } catch { }
         _currentBvid = "";
         _isLocalPlayback = true;
         _isLive = false;
@@ -1254,7 +1243,7 @@ public partial class PlayerWindow : FluentWindow
         StopActivationClickCompensation();
         _activationClickStartTick = 0;
         // 复位"该恢复到几倍速"的记录: 它只描述**本片**那次长按, 不该带到下一片
-        // (下一片起播速率由 _mp.Rate 自己决定, 这里只是清掉上一个手势的账)。
+        // (下一片起播速率由 EngineRate 自己决定, 这里只是清掉上一个手势的账)。
         _rateBeforeFastForward = 1.0f;
         RestoreVolumeAfterSeek();   // 上一片若停在 seek 静音中, 别把静音带进新片
         // 心跳间隔也要还原: 上一片可能停在了"跳转等待期"的 100ms 上没来得及还原
@@ -1629,7 +1618,11 @@ public partial class PlayerWindow : FluentWindow
         // 清了就等于"换个视频弹幕又变回默认的描边"。
         nameof(_danmakuTextEffect),
         nameof(_teardownDone),       // 拆解只做一次
-        nameof(_playerRegistered),   // 注册计数, 生命周期是窗口而非片源
+        nameof(_runtimeRegistered),  // 注册计数, 生命周期是窗口而非片源
+        // libmpv 引擎的窗口级状态(见 PlayerWindow.Mpv.cs): 创建标记/事件节流游标都是窗口生命周期,
+        // 每次 PlayMedia 会显式复位节流游标, 不随换片清单清。
+        nameof(_mpvCreationFailed), nameof(_mpvPauseObserved),
+        nameof(_mpvLastTimeDispatchTick), nameof(_mpvLastDispatchedMs), nameof(_mpvLastDurationMs),
         // 倍速弹层/窗口几何记忆(2026-11-03 未提交改动, 位置 2026-11-07)的窗口级状态
         nameof(_fillingSpeedMenu),   // 填充倍速列表时抑制 SelectionChanged, 纯 UI 瞬时闸
         nameof(_hasNormalPlacement), nameof(_placementSettling), nameof(_hasPlacementSettleSample), // 常规几何快照与稳定期(2026-11-14 重做)
@@ -1699,7 +1692,7 @@ public partial class PlayerWindow : FluentWindow
         //   真按住不放时换片本来就是不可能的操作, 清了也没有可观察差异。
         nameof(_videoGestureActive), nameof(_rightGestureActive),
         nameof(_danmakuClockAttached),
-        // 弹幕时钟的三个量: 靠 _mp.TimeChanged(约 4Hz)自动校准 —— 换片后新片一开播,
+        // 弹幕时钟的三个量: 靠 OnMpvTimeChanged(约 4Hz)自动校准 —— 换片后新片一开播,
         //   下一次 TimeChanged 就把 _dmClockMedia 推到新片时间, 260ms 内自然收敛。
         //   ★ 特意**不**在 ResetForNewMedia 里清: 那会与 CalibrateDanmakuClock 抢写,
         //     而后者才是权威来源(2026-11-11 为修"暂停回跳"刚把权威收敛到它)。
@@ -1884,18 +1877,8 @@ public partial class PlayerWindow : FluentWindow
             var audioPath = !string.IsNullOrEmpty(entry?.AudioPath) && File.Exists(entry!.AudioPath)
                 ? entry.AudioPath
                 : VideoTrackPaths.FindSiblingAudio(path);
-            var media = new Media(_libVLC, path, FromType.FromPath);
-            if (_closing) { media.Dispose(); return; }
-            if (!string.IsNullOrEmpty(audioPath))
-            {
-                media.AddOption(":input-slave=" + new Uri(audioPath).AbsoluteUri);
-                _isReliableSeekSource = false;
-            }
-            else
-            {
-                // 本地文件是单文件源, seek 一次到位(与 durl 合流单流同性质)
-                _isReliableSeekSource = true;
-            }
+            if (_closing) return;
+            _isReliableSeekSource = string.IsNullOrEmpty(audioPath);
             _lastPlayUrl = path;
             // 本地缓存可能由下载器写入了 chpl 章节: 直接读文件, 不请求接口。
             // 老缓存没有章节时返回 false, _chapters 保持空, 行为与以前一致。
@@ -1903,7 +1886,7 @@ public partial class PlayerWindow : FluentWindow
             //   读完再回 UI 线程落地, 用 _localChapterGen 作废"用户已经换片"的结果。
             var chapterGen = ++_localChapterGen;
             _ = LoadLocalChaptersAsync(path, chapterGen);
-            PlayMedia(media);
+            PlayMedia(new MpvPlaybackRequest(MpvMediaSource.LocalFile(path, audioPath)));
 
             // 随包弹幕/字幕(2026-12-13): 下载时保存的 sidecar, 直接读文件, 不请求接口。
             LoadLocalSidecars(entry, path);
@@ -2110,6 +2093,8 @@ public partial class PlayerWindow : FluentWindow
             // ★ 2026-12-13: 先按当前配色把边带定色(浅色模式要填白), 再刷宿主窗口。
             ApplyVideoBackdropTint();
         }));
+        // 宿主 HWND 此时已建好：创建 libmpv 引擎并兑现加载前挂起的起播请求（见 PlayerWindow.Mpv.cs）。
+        InitMpvOnLoaded();
         // ★ 不重复启动: 新窗口第一次打开时 PlayerService 已经先调过 PlayVideo(→LoadVideoAsync),
         //   Loaded 事件随后才到。没有这个闸门就会跑两遍详情/取流/测速, 甚至
         //   "先远端起播、下完再切本地"二次重启(2026-10-30 起播慢的隐藏原因之一)。
@@ -2434,83 +2419,86 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
-    /// 播一个 Media, 并**立刻释放我们自己那一份引用**。
+    /// 起播一次 libmpv 加载（替代旧 `_mp.Play(Media)`）。
     ///
-    /// ★ 为什么必须释放: `MediaPlayer.Play(media)` 内部会 `set_media` —— 播放器**自己**已经
-    ///   retain 了一份, 所以 Play 之后我们这份就可以放掉, 播放不受任何影响
-    ///   (LibVLCSharp 官方示例就是 `using (var media = ...) mp.Play(media)`)。
-    ///
-    /// 反过来, 如果我们不释放, 这个 `libvlc_media_t` 就**永远**留着 —— 它握着解复用解析出来的
-    /// 东西(本地 MP4 的样本表、网络流的 track / metadata), 而且全是**原生内存**,
-    /// .NET 的 GC 一点都管不到。表现就是: 每看一个视频涨一块、关掉也不回落
-    /// (2026-09-27 用户报的内存问题里就有这一份)。
-    ///
-    /// 之前 6 个播放点全都是 `_mp.Play(new Media(...))` 直接把 Media 丢掉, 一个都没释放。
+    /// · 宿主窗口尚未建好（Show 后、Loaded 前）时请求先挂起，由 <see cref="InitMpvOnLoaded"/> 兑现；
+    /// · 每次起播先换代次（旧 input 迟到的 PlaybackRestart/EndFile 靠它丢弃）；
+    /// · 逐文件选项（hwdec / vd-lavc-threads）每次都写全：options/&lt;name&gt; 是粘性的，
+    ///   不能只在"要软解"那次写，否则之后恢复硬解仍会沿用软解。
     /// </summary>
-    private bool PlayMedia(Media media)
+    private bool PlayMedia(MpvPlaybackRequest request)
     {
+        if (request is null) return false;
         try
         {
-            // ★ 2026-11-22(issue #119): 所有新 input 都从这里走, 软解开关只在这一处加。
-            //   用**媒体级**选项而不是进程级 `--avcodec-hw`: ① 不需要重启应用;
-            //   ② 画面冻结自愈可以在运行中把后续 Media 切成软解, 不必重建 LibVLC 实例。
-            //   ★ aout 选项不能走媒体级(见 VlcCore.PrepareForNewPlayer), 但解码器是 input
-            //     的子对象, 会继承 Media 上的选项 —— 这条路径与 `:demux` / `:network-caching`
-            //     同类; 交付前需用探针复核原生日志确实从 D3D11VA 切到软件解码。
-            // ★★★ 2026-12-16(issue #185): 软解还必须给 FFmpeg 的**帧级解码线程**封顶。
-            //   只关硬解不封线程时, FFmpeg 会按核数开满 worker(16 逻辑核实测 10 个),
-            //   每个 worker 都握着待输出帧, 叠加 HEVC 的 DPB 占用会瞬间吃光 LibVLC 固定
-            //   大小的 picture_pool → 全部卡在 vout_GetPicture → 画面冻结且 input 线程永不退出
-            //   (详见 SoftwareDecodePolicy)。上限取 2~4 条, 与真实占满画面池的 10 条相比仍有余量。
-            if (PlaybackCompatibility.ShouldDisableHardwareDecoding)
+            if (_closing) return false;
+            var engine = EnsureMpvEngine();
+            WriteLibVLCDebug($"[mpv] PlayMedia kind={request.Source.Kind} engine={engine != null} host=0x{(VideoView is MpvVideoView mvh ? mvh.HostHandle.ToInt64() : 0):X}\n");
+            if (engine == null)
             {
-                foreach (var opt in SoftwareDecodePolicy.MediaOptions(true, Environment.ProcessorCount))
-                {
-                    try { media.AddOption(opt); } catch { /* 选项加不上就按原样播 */ }
-                }
+                if (_mpvCreationFailed) return false;
+                _pendingPlay = request;
+                return true;
             }
-            // ★ 2026-11-19(issue #88): 每次起一条新 input 都换代次。
-            //   旧 input 排队中的 Playing/EndReached/TimeChanged 会因为这个比对失败被丢弃,
-            //   不会再把"上一条播完了/上一条的时间"写到新片身上。
+            // ★ 每次起一条新 input 都换代次：旧 input 排队中的事件不会写到新片身上。
             _mediaEpoch++;
-            // 首帧计时只用于诊断日志: 每次起播(含切清晰度/重播/直播)都会重置。
             // 新 input 起来后, 上一轮还在静默期里排队的 seek 目标已经过时(2026-12-15)。
             _queuedSeekMs = -1;
             _queuedSeekQuietUntil = 0;
+            ResetMpvTimeTrackingForLoad();
             _playWatch = Stopwatch.StartNew();
-            var ok = _mp.Play(media);
-            if (!ok) _playWatch = null;   // 没播起来就别留一个永远等不到 Playing 的计时器
-            return ok;
+            var rc = engine.Load(request.Source, request.StartSeconds,
+                request.Referrer ?? MpvOptionsBuilder.DefaultReferrer, BuildPerFileMpvOptions());
+            if (rc < 0)
+            {
+                _playWatch = null;
+                WriteLibVLCDebug($"[Play] mpv loadfile 失败 rc={rc} kind={request.Source.Kind}\n");
+                return false;
+            }
+            return true;
         }
-        finally
+        catch (Exception ex)
         {
-            try { media.Dispose(); } catch { /* 播放器持有它自己那份引用, 这里失败不影响播放 */ }
+            _playWatch = null;
+            WriteLibVLCDebug($"[Play] PlayMedia 异常: {ex}\n");
+            return false;
         }
     }
 
     /// <summary>
-    /// 喂给 LibVLC 的 UA。B 站 CDN 会校验, 用浏览器 UA 最稳;
-    /// 点播/直播/重播都必须带上同一份, 所以提出来共用。
+    /// 逐文件 mpv 选项（每次 Load 写全）：硬件解码开关 + 软件解码的帧级线程上限。
+    /// 对应旧 <see cref="SoftwareDecodePolicy.MediaOptions"/>（LibVLC 的 :avcodec-hw/:avcodec-threads）。
     /// </summary>
-    private const string PlayerUserAgent = HttpDefaults.UserAgent;
+    private static Dictionary<string, string> BuildPerFileMpvOptions()
+    {
+        var software = PlaybackCompatibility.ShouldDisableHardwareDecoding;
+        return new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["hwdec"] = software ? "no" : MpvOptionsBuilder.DefaultHwdec,
+            ["vd-lavc-threads"] = software
+                ? SoftwareDecodePolicy.ThreadCount(Environment.ProcessorCount).ToString(CultureInfo.InvariantCulture)
+                : "0",
+        };
+    }
 
     /// <summary>
-    /// 构造带 CDN 头的 Media。url 既可能是在线地址(DASH 视频流 / durl 单流), 也可能是
-    /// 本地文件(离线缓存、或短视频的本地合流缓存)。
-    /// DASH 流音视频分离, 用 input-slave 挂音轨; 单文件源(durl 合流 / 本地文件)传 null。
+    /// 构造媒体源（取代 LibVLC 的 `new Media` + 一串 `:xxx` 选项）。
     ///
-    /// ★★ 这里顺带决定两件事(2026-10-17 播放器手术):
-    ///   ① demuxer —— **走 BuildMedia 的源统一用 avformat**(见下方 2026-11-05 的尾部修复);
-    ///   ② <see cref="_isReliableSeekSource"/> —— 有没有挂 input-slave 就是判据。
-    /// 两条都只在这里设置一次, 别处不要再改(漏一处就会让看门狗按错的类型兜底)。
+    /// · 远端 DASH 双流 / 聆听音轨单流 → <see cref="MpvMediaSource.Progressive"/>（音轨单流）或
+    ///   <see cref="MpvMediaSource.VodDash"/>（视频 + 独立音轨，引擎翻译成 audio-files）；
+    /// · 合流单流 → <see cref="MpvMediaSource.Progressive"/>；
+    /// · 本地路径 → <see cref="MpvMediaSource.LocalFile"/>（分轨时带 audioPath）；
+    /// · 直播走 <see cref="PlayLiveStream"/>（<see cref="MpvMediaSource.Live"/>），不经过本方法。
     ///
-    /// 本地路径必须走 FromPath: `new Uri("C:\...\x.mp4")` 会把盘符当成协议名, 抛 UriFormatException。
+    /// ★ 仍保留 <see cref="_isReliableSeekSource"/> 判定（单文件源 = true，其余 false），
+    ///   看门狗与重建策略按它分流。
+    /// ★ 缓冲/重采样等 VLC 专属选项不再存在：UA/referrer 由引擎统一给（默认
+    ///   <see cref="MpvOptionsBuilder.DefaultReferrer"/>，直播单独覆盖），demuxer 固定为 mpv 的
+    ///   FFmpeg 解复用（不再有 `:demux=avformat` 开关）。
     /// </summary>
-    private Media BuildMedia(string url, string? audioUrl, long startMs = 0)
+    private MpvPlaybackRequest BuildMedia(string url, string? audioUrl, long startMs = 0)
     {
         // ★ issue #67: 远端流的 URL 换成"本地回放缓存代理"(本地文件/直播不经过这里)。
-        //   代理把 libVLC 拉过的字节 tee 到磁盘, 回退到已看过位置时直接命中本地, 不再回源。
-        //   本地文件走 FromPath, 不能也不必经过代理; 直播走 PlayLive, 不经过本方法。
         var mediaUrl = url;
         var mediaAudio = audioUrl;
         if (url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
@@ -2521,85 +2509,24 @@ public partial class PlayerWindow : FluentWindow
                 mediaAudio = TryRegisterPlayCacheUrl(audioUrl) ?? audioUrl;
         }
 
-        // B站 CDN 校验 Referer 和 User-Agent
-        var options = new List<string>
-        {
-            ":http-referrer=https://www.bilibili.com/",
-            ":http-user-agent=" + PlayerUserAgent,
-            // ★★★ 2026-11-14(issue #81): 长连接被 CDN 静默掐断后自己重连。
-            //   VLC 3 的 http access **默认不重连**(libhttp_plugin 里这个选项默认关),
-            //   连接一断读线程就永久阻塞 —— 表现就是"正在缓冲"卡死, 而且因为 access 没
-            //   报错, EncounteredError 也不会来, 上层连失败提示都拿不到。
-            //   ★ 对 DASH 同样有效: `:demux=avformat` 解析到的是 VLC 的 avcodec 模块
-            //     (shortcut=avformat, 已用 libvlc 3.0.24 原生日志实测确认), 它的 AVIO
-            //     桥仍然走 VLC 的 access, 不是 ffmpeg 自己的 http。
-            //   ★ 它只是"第一道保险": 真正静默(没有 RST)的断流它也无能为力,
-            //     兜底由 UpdateStallDetector 的卡顿自愈负责。
-            ":http-reconnect"
-        };
-
-        // ★★ 2026-11-05: 重建 Media 追 seek 目标时, 用 **:start-time** 让解复用器
-        //   在 open 阶段直接定位。相比"起播后再设一次 Time", 它不会撞上 "input 还没稳定
-        //   就二次 seek" 的窗口 —— 实测(探针 bd-probe-seekmode)起播即落在目标附近且继续推进。
-        //   只对网络流加; 本地文件的重建走原来的 Playing 后设 Time。
-        if (startMs > 0 && url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
-            options.Add(":start-time=" +
-                        (startMs / 1000.0).ToString("0.###", CultureInfo.InvariantCulture));
-
-        // ★★★ 2026-10-17 播放器手术第 3 步: 统一 demuxer(2026-11-05 起所有源都用 avformat)。
-        //
-        //   【无音轨 ⇒ 单文件源】: 加 :demux=avformat。
-        //     实测(探针 bd-probe-muxed2): 合流单流配 avformat, 来回 7 跳全部准确
-        //     (偏差 0.9~2.2s)且画面持续推进; 不加则落点准但**跳完冻住**(推进 0ms)。
-        //
-        //   【DASH 双流 / 聆听音轨】: ★★★ 2026-11-05 起**也加** `:demux=avformat`。
-        //     这是"播到片尾最后几秒没声音"的真正修复:
-        //       · libvlc 自带的 mp4 demux 对 B 站这种 fMP4 有 bug —— **最后一整个分片
-        //         (sidx 的最后一段, 约 1.5~2.4s)根本读不出来**, 到分片边界就 EndReached。
-        //         实测 42s 的短片在 39.6s 结束、22 分钟的长片在 1315.5s 结束, 结尾
-        //         恰好是最后一段的长度; 而且 seek 进最后一段也一样结束(不是网络问题)。
-        //       · 换 avformat 后同一片源播到 1317.2s/1317.4s(只差 0.2s 的解码尾),
-        //         音轨与画面对齐, 片尾不再静音、进度条也能正常走满。
-        //     历史注释里"带 input-slave 加 avformat 会 seek 后 Ended"是 3.0.20 + 同进程
-        //     连开多个 LibVLC 的污染结论(bd-probe-muxed5 已平反)。当前 3.0.24 实测:
-        //     双流 + avformat 连续 6 次远跳(90/10/55/5/80/30%)全部存活、落点 1~2s,
-        //     43s/22min 的 H.264 与 HEVC 都验过。故不再区分, 统一走 avformat。
-        //
-        //   ★ 判据 `isListenAudio` 仍保留: 它只用于决定"这条 url 是音轨单流",
-        //     不参与 demuxer 选择; 保留它可读性更好, 也方便以后单独调聆听态。
         var isListenAudio = _isListenMode &&
                             string.Equals(url, _listenAudioUrl, StringComparison.Ordinal);
-        options.Add(":demux=avformat");
         if (string.IsNullOrEmpty(audioUrl) && !isListenAudio)
         {
-            // 单文件源: 没有 slave, seek 一发即准
+            // 单文件源: 没有独立音轨, seek 一次到位
             _isReliableSeekSource = true;
         }
         else
         {
-            // DASH 双流 / 聆听音轨单流: 远端分片 fMP4, 仍按"不可靠"处理
-            // (保留看门狗 + 重建兜底; avformat 只是把落点从"掉回开头"改善到 1~2s)
+            // DASH 双流 / 聆听音轨单流: 仍按"不可靠"处理(保留看门狗 + 重建兜底)
             _isReliableSeekSource = false;
-            if (!string.IsNullOrEmpty(audioUrl))
-                options.Add(":input-slave=" + mediaAudio);
         }
 
         if (!url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
-        {
-            var local = new Media(_libVLC, url, FromType.FromPath);
-            foreach (var o in options) local.AddOption(o);
-            return local;
-        }
+            return new MpvPlaybackRequest(MpvMediaSource.LocalFile(url, mediaAudio));
 
-        // 起播缓冲(2026-10-30 新增, 设置页「起播缓冲」): 只加给网络流。
-        // ★ 用**媒体级**选项而不是重建 LibVLC: 全局实例是进程单例, 改它等于要重启内核;
-        //   媒体级选项下一条视频就生效, 且能各走各的(直播也一样)。
-        // ★ 2026-11-01: 值不再直接取用户设置 —— 统一走 BufferPolicy(自动/手动两档),
-        //   直播/自动档的规则见 Services/BufferPolicy.cs。
+        // 起播缓冲策略仍按原口径计算并记日志（诊断用；mpv 缓存选项映射阶段 D 接入）。
         var isShortVideo = _totalMs > 0 && _totalMs <= 60_000;
-        // ★ 2026-11-14(issue #81): 「听视频」单独一档 —— 以前它因为 audioUrl==null 被
-        //   当成 VodSingle, 自动档在带宽富余时只给 500ms 预读, 挂着听几小时时一碰抖动
-        //   就 underrun(用户的报告正是"听视频时更容易卡")。音频的 2 秒缓存只有几十 KB。
         var kind = isListenAudio ? BufferMediaKind.ListenAudio
                  : string.IsNullOrEmpty(audioUrl) ? BufferMediaKind.VodSingle
                  : BufferMediaKind.VodDash;
@@ -2607,8 +2534,13 @@ public partial class PlayerWindow : FluentWindow
             Svc.Settings.NetworkCachingMs, Svc.Settings.AutoBufferPolicy);
         WriteLibVLCDebug($"[BufferPolicy] kind={kind} short={isShortVideo} nc={cachingMs}ms " +
                          $"auto={Svc.Settings.AutoBufferPolicy}\n");
-        options.Add(":network-caching=" + cachingMs);
-        return new Media(_libVLC, new Uri(mediaUrl), options.ToArray());
+
+        MpvMediaSource source = !string.IsNullOrEmpty(audioUrl)
+            ? MpvMediaSource.VodDash(mediaUrl, mediaAudio!)
+            : MpvMediaSource.Progressive(mediaUrl);
+        // ★ 起播即定位(旧 :start-time)：只对远端流生效；本地文件由起播后的 EngineTimeMs 定位。
+        var startSeconds = startMs > 0 ? startMs / 1000.0 : 0;
+        return new MpvPlaybackRequest(source, startSeconds);
     }
 
     /// <summary>

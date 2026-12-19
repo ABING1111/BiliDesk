@@ -19,9 +19,7 @@ using System.Windows.Threading;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
 using BiliDesk.Services;
-using LibVLCSharp.Shared;
-using LibVLCSharp.WPF;
-using MediaPlayer = LibVLCSharp.Shared.MediaPlayer;
+using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 
@@ -226,265 +224,8 @@ public partial class PlayerWindow : FluentWindow
         UpdateSubtitleDelayText();
         UpdateSubtitleButton();
 
-        // LibVLC 走进程级共享单例(见 VlcCore): 初始化全进程只做一次, 且永不在这里释放。
-        // 反复 new/Dispose 原生库会引发 Windows 级访问违例弹窗:
-        //   "Exception Processing Message 0xc0000005 - Unexpected parameters"
-        // 窗口只负责挂载属于自己的 MediaPlayer, 开关窗口不再触碰原生库生命周期。
-        // ★ 2026-11-22: 唯一的例外 —— 端点/设置变了且当前没有任何播放器窗口时,
-        //   PrepareForNewPlayer 会在这里重建一次共享实例(音频重采样模块是进程级的,
-        //   媒体级选项对 aout 无效, 见 VlcCore.PrepareForNewPlayer 的实测说明)。
-        VlcCore.PrepareForNewPlayer();
-        try
-        {
-            _libVLC = VlcCore.Get();
-        }
-        catch (Exception ex)
-        {
-            WriteLibVLCDebug(
-                $"\n\n--- VlcCore.Get() failed ---\n{ex}\n");
-            throw;
-        }
-
-        // 诊断: 把环境状态写到我们自己的 debug 文件, 万一 libvlc_new 失败也能看清
-        WriteLibVLCDebug(
-            $"AppContext.BaseDirectory = {AppContext.BaseDirectory}\n" +
-            $"LIBVLC_PATH = {Environment.GetEnvironmentVariable("LIBVLC_PATH")}\n" +
-            $"VLC_PLUGIN_PATH = {Environment.GetEnvironmentVariable("VLC_PLUGIN_PATH")}\n" +
-            $"libvlc dir = {VlcCore.LibVlcDirectory} exists = {Directory.Exists(VlcCore.LibVlcDirectory)}\n" +
-            $"plugins dir = {VlcCore.PluginsDirectory} exists = {Directory.Exists(VlcCore.PluginsDirectory)}\n"
-        );
-
-        _mp = new MediaPlayer(_libVLC);
-        // 登记窗口级 MediaPlayer: 进程退出时 VlcCore 据此判断能否安全释放共享原生库
-        _playerRegistered = true;
-        VlcCore.RegisterPlayer();
-        VideoView.MediaPlayer = _mp;
-
-        _mp.TimeChanged += OnTimeChanged;
-        _mp.LengthChanged += OnLengthChanged;
-        _mp.EndReached += OnEndReached;
-        // Playing 事件触发时隐藏加载遮罩; 若刚切完清晰度则恢复进度
-        // 注意: LibVLC 事件都在其内部线程触发, 必须用 BeginInvoke 异步派发到 UI 线程。
-        // 若用同步 Invoke, UI 线程可能正阻塞在 _mp 属性调用等 LibVLC 内部锁, 双方互相等待 => 死锁
-        // 另外每个派发体都要先判 _closing: 窗口已开始关闭时回调可能仍在队列里, 必须丢弃。
-        // ★ 2026-11-19(issue #88): 把事件触发时的 Media 代次一并派发到 UI 线程再比对。
-        //   旧 input 的 Playing 若排在新片之后执行, 会把新片的续播/遮罩状态整个搞乱。
-        _mp.Playing += (_, _) => Dispatcher.BeginInvoke(new Action<int>(epoch =>
-        {
-            if (_closing || epoch != _mediaEpoch) return;
-            // 2026-12-15(issue #171): 起播/恢复成功 —— 清掉长暂停计时与在途标记。
-            _pausedAtTick = 0;
-            _longPauseResumeInFlight = false;
-            // 首帧耗时(从 PlayMedia 算起): 与 [Timing] 那行对齐, 用来验证起播优化有没有效果
-            if (_playWatch != null)
-            {
-                WriteLibVLCDebug($"[Timing] first-frame={_playWatch.ElapsedMilliseconds}ms\n");
-                _playWatch = null;
-            }
-            // aout(音频输出)就绪后把应用侧记住的音量补写回去:
-            // 无 aout 时 libvlc_audio_set_volume 是静默丢弃的(反编译 3.8.0 确认 setter 不看返回值),
-            // 长视频远端 DASH 在起播/缓冲/换清晰度期间常出现"用户滚轮调了音量但 aout 还没建好"的窗口,
-            // 不补写的话 aout 就绪后音量会回到原生侧的旧值 —— 表现就是"滚轮调音量没反应"。
-            // 放在函数最前: 后面 _resumeAfterSwitchMs 的 MarkSeekIssued 可能立刻进入 seek 静音,
-            // 顺序反了会把静音状态顶掉(声音先于画面出来)。
-            try { _mp.Volume = _volumeCache; } catch { }
-            // ★★★ 2026-12-03(修"debug 版 BiliDesk 每次都被系统静音"): LibVLC 的 Mute 是
-            //   共享实例级状态, 卡片视频预览曾用 `Mute = true` 把主播放器一起静音, 而且 Windows
-            //   还会记住应用级静音。这里在 aout 已就绪(Playing)时显式解除 —— 探针实测此时可生效;
-            //   aout 未就绪时置 false 才会"改不动"(见 Lifetime.cs 的旧结论)。用户真要静音走 Volume=0。
-            try { _mp.Mute = false; } catch { }
-            // ★ 2026-12-05(issue #150): Playing 时 aout 已就绪, 明确告知音频掉线看门狗"本片有音频"。
-            //   兜住"音频只响了不到一个 1s 采样周期就掉了"的极端时序(否则可能一次都没采样到 Volume>=0)。
-            // ★★ 2026-12-16: 必须以原生音量读回 >=0 为准 —— 实测 Playing 时 aout 经常还没就绪
-            //   (日志里 [Audio] 原生音量=-1 很常见)。无条件 NoteAoutReady 会把"还没建好"记成
-            //   "曾经有过音频", 之后 aout 慢两三秒就会被 AudioOutagePolicy 误判成掉线并自动重建。
-            //   后续每秒的 Volume 采样仍会在真正读到 >=0 时置 _sawAout(见 AudioOutagePolicy.Tick)。
-            var aoutReady = false;
-            try { aoutReady = _mp.Volume >= 0; } catch { }
-            if (aoutReady) _audioOutagePolicy.NoteAoutReady();
-            LogAudioStateOnce();
-            // ★★★ 2026-11-19(issue #88 / #93): 续播位置先按**真实流长**校验/夹取, 再决定要不要 seek。
-            //   旧代码直接 `_mp.Time = resume`: 目标落在片尾/超过流长时会立刻触发假 EOF,
-            //   用户看到的就是"打开长视频直接已播完""拖动进度条又已播完"。
-            var resumeTarget = _resumeAfterSwitchMs;
-            var resumeByStartTime = _resumeByStartTime;
-            var resumeIsSeekTarget = _resumeIsSeekTarget;
-            _resumeAfterSwitchMs = 0;
-            _resumeByStartTime = false;
-            _resumeIsSeekTarget = false;
-            var effectiveLength = 0L;
-            try { effectiveLength = _mp.Length; } catch { /* 原生对象可能已失效 */ }
-            if (effectiveLength <= 0) effectiveLength = _totalMs;
-
-            if (resumeTarget > 0 && effectiveLength <= 0)
-            {
-                // 连总时长都不知道: 无法判断目标是否越界, 宁可从头播也不要 seek 到未知区域
-                // (那里一旦是流尾, 就会立刻假 EOF, 正好复现"一打开就提示已播完")。
-                WriteLibVLCDebug($"[Resume] 时长未知, 跳过续播 pos={resumeTarget}ms\n");
-                resumeTarget = 0;
-            }
-            else if (resumeTarget > 0 && resumeIsSeekTarget &&
-                     resumeTarget > Math.Max(0, effectiveLength - ResumePolicy.TailGuardMs))
-            {
-                // ★★★ 2026-11-29: **用户明确的跳转目标**落在片尾静默区(或超过 98%) ——
-                //   绝不能像"续播"那样改成从头播(那正是"拖到后面又回到初始位置")。
-                //   只夹到离结尾 500ms 的安全上界(与 SeekTo 的上界一致), 让用户看到他要去的位置。
-                var seekUpper = Math.Max(0, effectiveLength - 500);
-                var clampedSeek = Math.Min(resumeTarget, seekUpper);
-                WriteLibVLCDebug(
-                    $"[Seek] 跳转目标在片尾附近 {resumeTarget}→{clampedSeek}ms " +
-                    $"length={effectiveLength}ms → 只夹取, 不从头播\n");
-                resumeTarget = clampedSeek;
-            }
-            else if (resumeTarget > 0 && !ResumePolicy.IsResumable(resumeTarget, effectiveLength))
-            {
-                // 已经到片尾/越界: 当作看完, 从头播。绝不 seek 进尾部 —— 那正是假 EOF 的来源。
-                WriteLibVLCDebug(
-                    $"[Resume] 跳过续播 pos={resumeTarget}ms length={effectiveLength}ms (片尾/越界)\n");
-                if (!_isLive && !_isLocalPlayback)
-                    Svc.PlaybackProgress.MarkCompleted(_currentBvid, _currentCid);
-                resumeTarget = 0;
-            }
-            else if (resumeTarget > 0)
-            {
-                var clamped = ResumePolicy.ClampResumeMs(resumeTarget, effectiveLength);
-                if (clamped != resumeTarget)
-                {
-                    WriteLibVLCDebug(
-                        $"[Resume] 夹取续播位置 {resumeTarget}→{clamped}ms length={effectiveLength}ms\n");
-                    resumeTarget = clamped;
-                }
-            }
-
-            // ★ 2026-11-05: 这次起播后面还要"恢复进度"时不收遮罩 —— 否则遮罩淡出、
-            //   下一秒 seek 等待又淡入, 就是用户看到的"闪一下"。让它一直盖到 seek 到位
-            //   (由 ClearSeekWatchdog 统一收), 期间文案换成"正在缓冲…"。
-            var willResumeSeek = resumeTarget > 0;
-            if (!willResumeSeek) HideLoading();
-            // 把 EOF 时切黑的手势层还原成近透明(见 OnEndReached 里切黑的原因):
-            // 新 input 的 vout 已经起来, 后面要能看见画面。
-            // ★ 2026-11-03: 只处理 EOF 那一层; 改窗口大小/最大化/全屏不再压黑布。
-            RestoreVideoAreaBackground();
-            WriteLibVLCDebug(
-                $"\n[Playing] eofBlack={_eofBlackActive} ended={_ended} " +
-                $"bg={DescribeVideoAreaBg()} time={SafeReadTime()} state={_mp.State}\n");
-            // ★ 视频没填满时的白色边带(2026-10-17): 起播后要把那块原生窗口底色刷成近黑。
-            //   ★★ 不能只调一次就完事: 实测 `Playing` 触发时 libvlc 的 `Static` 子窗口
-            //      **还没建出来**(那一刻拿到的句柄是 0, 修复静默跳过), vout 建好之后才有。
-            //      所以这里起一个**有限次重试**的定时器, 命中即停。
-            //   ★ 用定时器而不是单个 BeginInvoke: vout 建立耗时随片源/网速变化(实测 200ms~1s),
-            //     排一拍常常还是太早。重试上限 10 次 × 120ms ≈ 1.2s, 足够覆盖;
-            //     命中后立刻停, 不常驻。
-            StartVideoBackdropFix();
-            UpdatePlayButton();
-            // ★ 直播弹幕时钟(2026-11-17): 起播这一刻就把墙钟立起来, 不等 500ms 的进度心跳。
-            //   直播弹幕的上屏条件含 _dmClockRunning(见 OnLiveDanmakuPumpTick), 不在这里
-            //   立起来的话, 起播后头几百毫秒收到的弹幕只进右侧列表、不上屏 ——
-            //   用户看到的就是"进直播间要等一会才出现弹幕"。
-            if (_isLive) StartLiveDanmakuClock();
-            // 直播断流自动重连(issue #146): 起播成功就是一次"真的播起来了" ——
-            // 若距上一次起播已稳定超过阈值, 清空重连预算(防连上就断的死循环)。
-            if (_isLive) NoteLivePlaying();
-            StartControlsHideCountdown();   // 播放中才开始倒计时自动隐藏
-            // 聆听态: 起播后把文案里的秒数对齐到真实位置(切流前后 _mp.Time 会有几十毫秒偏差),
-            // 并确保声波律动已经在跑(切清晰度/换片都会重建 Media, 但定时器是窗口级的, 不会断)。
-            if (_isListenMode)
-            {
-                UpdateListenLabel();
-                StartListenWave();
-            }
-            if (resumeTarget > 0)
-            {
-                // ★★★ 2026-11-05: 重建路径用 Media 的 :start-time 定位时, **不要再设一次
-                //   Time** —— 那会在解复用器刚打开的窗口里二次打断 input, 实测正是
-                //   "重建后补跳又落回开头"的来源(用户报的"最后回到开头 8 秒")。
-                //   其余路径(切清晰度/本地文件/聆听退出)保持原样。
-                if (!resumeByStartTime) { try { _mp.Time = resumeTarget; } catch { } }
-
-                // 遮罩不在这里收: 换成"正在缓冲…"继续盖着, 由看门狗确认到位后统一收。
-                ShowLoading(BufferingText);
-
-                // 走一次 MarkSeekIssued: 钉住进度条/时间显示, 并启动 seek 看门狗,
-                // 否则恢复进度那一下也可能被回写顶回 0(表现是"切完清晰度从头播")。
-                // ★ 不再叠"补跳"定时器(2026-10-17 手术删): 补跳那一套(反复重设 Time
-                //   + 要求连续 3 次稳住)实测会把位置冲过头, 而且主路已换成 seek 一次
-                //   就准的合流单流。万一这一次没接住, 交给下面的看门狗重建一次即可。
-                MarkSeekIssued(resumeTarget);
-            }
-            // _resumeAfterSwitchMs / _resumeByStartTime 已在上面取出并清零。
-        }), _mediaEpoch);
-        // 暂停/停止时同步按钮图标(否则起播后图标停留在初始状态, 看起来像"反了")
-        _mp.Paused += (_, _) => Dispatcher.BeginInvoke(new Action(() =>
-        {
-            if (_closing) return;
-            // 2026-12-15(issue #171): 记下这次暂停的起点 —— 超过 PauseResumeReloadPolicy 的阈值后,
-            // 再点播放不再信 libvlc 的 Play(), 改为重建一条新 input(见 ResumeAfterLongPauseAsync)。
-            _pausedAtTick = Environment.TickCount64;
-            // ★ 弹幕时钟跟着视频冻结/解冻(用户要求"视频暂停时弹幕不动")。
-            //   ★ LibVLCSharp 的 `Paused` 事件签名是 **EventHandler<EventArgs>**(参数里没有
-            //     "新的暂停态"), 而 `MediaPlayer` 也**没有** `IsPaused` 属性 —— 只有 `IsPlaying`。
-            //     播完(EndReached)时 IsPlaying 同样为 false, 顺带把弹幕也停了, 正合需要。
-            //     这里的一次原生调用没问题 —— 暂停是低频事件, 与逐帧路径(必须零原生调用)
-            //     不在一条路上。
-            try { SetDanmakuClockRunning(_mp.IsPlaying); } catch { /* 原生对象可能已失效 */ }
-            UpdatePlayButton();
-            // ★ 播完页可见时不唤出控制栏: EndReached 之后也会走 Paused, 控制栏一旦弹出来
-            //   就会一直压在结束页底部(ShouldHideControls 在"没在播放"时恒为 false)。
-            if (!_endPageVisible) ShowControls();   // 暂停时控制栏常显(没有"遮挡内容"的问题, 且用户多半要操作)
-        }));
-        // 旧 input 的错误同样可能在换片后才派发到 UI, 不能让它给新片弹失败遮罩。
-        _mp.EncounteredError += (_, _) => Dispatcher.BeginInvoke(new Action<int>(epoch =>
-        {
-            if (_closing || epoch != _mediaEpoch) return;
-            // 诊断: 把出错时正在播的 URL 也写进 debug 文件
-            WriteLibVLCDebug(
-                $"\n[EncounteredError] bvid={_currentBvid} cid={_currentCid} lastUrl={_lastPlayUrl}\n");
-            // ★ 诊断: 播放出错也记进事件流水 —— 冻结现场里"刚才出过什么错"很关键
-            //   (原生崩溃前的最后一个错误常常就是元凶)。
-            DiagnosticsState.Note($"播放出错 bvid={_currentBvid}");
-            // ★ 2026-11-14(issue #81): 地址过期导致的重连 403 —— 手里有新地址就先自救一次,
-            //   救不了(或与过期无关)再弹失败遮罩, 不打断几个小时的连续播放。
-            if (TryAutoRecoverFromError()) return;
-            HideLoading();
-            FailOverlay.Visibility = Visibility.Visible;
-            FailText.Text = "视频播放出错, 请检查网络或尝试其他清晰度";
-        }), _mediaEpoch);
-
-        // ★★★ vout 建立/重建的那一刻就把原生窗口底色处理掉(2026-10-17, 修"最大化/还原后白块")。
-        //   为什么必须要这个事件、不能只靠定时器: libvlc 的 `Static` 子窗口是**新建**出来的,
-        //   它第一次上屏时就已经是白的了 —— 定时器最快也要 120ms 之后才轮到, 那 120ms
-        //   在浅色主题下就是用户看到的那一下"白块"。何况最大化/还原/换清晰度都会重建它。
-        //   ⇒ 挂在这里: vout 一出现就立刻刷成近黑 + 起一轮短时守护。
-        // ★★ 这里**故意同步执行、不走 Dispatcher**(与别的事件处理器不同):
-        //   `Vout` 在 libvlc 的 vout 线程上触发, 而"改类背景刷"是纯 Win32 调用,
-        //   不碰任何 WPF 对象 —— 走 Dispatcher 会把动作推迟到下一轮消息循环, 就晚了。
-        //   原生回调里抛异常会直接终结进程, 所以整段包在 try 里。
-        // ★ 参数 `Count` = 当前 vout 个数; 为 0 表示 vout 被销毁, 不必处理。
-        _mp.Vout += (_, e) =>
-        {
-            if (_closing || e.Count <= 0) return;
-            try
-            {
-                var hwnd = FindVideoStaticWindow();
-                if (hwnd != IntPtr.Zero) VideoBackdropInterop.PaintClassBackgroundLetterbox(hwnd);
-            }
-            catch { /* 原生回调里绝不能抛 */ }
-
-            // UI 线程上再起一轮短时守护(兜住"vout 稍后才建好"与"稍后又被重绘"）
-            try
-            {
-                Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    if (_closing) return;
-                    // vout 重建 ⇒ EOF 那层黑一定可以撤了(新画面已经在出帧)。
-                    // ★ 2026-11-03: 这里只揭 EOF 黑层; resize/最大化/全屏不再有黑布。
-                    RestoreVideoAreaBackground();
-                    StartVideoBackdropFix();
-                }));
-            }
-            catch { /* 窗口正在销毁 */ }
-        };
-
+        // 播放引擎（libmpv）改为宿主 HWND 就绪后惰性创建，见 PlayerWindow.Mpv.cs
+        // （EnsureMpvEngine / InitMpvOnLoaded；事件映射也在那里）。
         _currentBvid = bvid;
         // ★ 这条构造函数路径(直接带 bvid new 出窗口)**不走 ResetForNewMedia**
         //   —— 而 _currentQn 的字段初值是"内置默认档"而不是用户设置。
@@ -517,13 +258,17 @@ public partial class PlayerWindow : FluentWindow
         // ★ 也**不能**只依赖"复用同一个窗口时不重置": PlayerService 关窗重开时
         //   构造路径同样会跑到这里, 那时读的仍是设置, 所以两条路都对。
         _volumeCache = Svc.Settings.PlayerVolume;
-        try { _mp.Volume = _volumeCache; } catch { }
+        if (_mpv != null) EngineVolume = _volumeCache;
         // ★★★ 滑块的 Value 也必须一起给(2026-11-12 用户报"进入下一个视频时音量条仍是 80%"):
         //   XAML 里写死 `Value="80"`, 而上面只改了 _volumeCache 与原生音量, **没碰滑块** ——
         //   于是声音确实是继承的那个值, 滑块却停在 80, 用户看到的就是"没继承"。
         //   ★ 必须放在 _mp 就绪之后: 滑块此时已在可视树里, 赋 Value 会触发 OnVolumeChanged,
         //     那条路会再写一次 _volumeCache/原生音量(同值回写, 无副作用), 正好对齐。
         if (VolumeSlider != null) VolumeSlider.Value = _volumeCache;
+
+        // 播放器存活登记（内存回收避让用；对应旧 VlcCore.RegisterPlayer）。
+        Services.Playback.PlayerRuntime.RegisterPlayer();
+        _runtimeRegistered = true;
 
         // 换片重置覆盖度自检: 新增了状态字段却忘了归类, 会在 errors.txt 里被点出来(仅 DEBUG)
         VerifyResetCoverage();

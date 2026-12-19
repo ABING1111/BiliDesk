@@ -9,6 +9,7 @@ using System.Windows.Threading;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
 using BiliDesk.Services;
+using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 

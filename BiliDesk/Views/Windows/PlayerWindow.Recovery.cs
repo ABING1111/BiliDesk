@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Windows;
 using BiliDesk.Services;
+using BiliDesk.Services.Playback;
 using BiliDesk.Utils;
-using LibVLCSharp.Shared;
 
 namespace BiliDesk.Views;
 
@@ -34,10 +34,10 @@ public partial class PlayerWindow : FluentWindow
     //     ④ 仍失败给出「重试」入口, 不再无限转圈。
 
     /// <summary>读播放器状态: 原生对象可能已失效(窗口正在关闭), 这里统一兜住。</summary>
-    private VLCState SafePlayerState()
+    private PlayerEngineState SafePlayerState()
     {
-        try { return _mp.State; }
-        catch { return VLCState.Error; }
+        try { return EngineState; }
+        catch { return PlayerEngineState.Error; }
     }
 
     /// <summary>
@@ -91,7 +91,7 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private async Task RecoverFromStallAsync()
     {
-        if (_closing || _mp == null || _stallRecoveryInFlight
+        if (_closing || _mpv == null || _stallRecoveryInFlight
             || _voutRecoveryInFlight || _audioRecoveryInFlight) return;
 
         var gen = _loadGen;

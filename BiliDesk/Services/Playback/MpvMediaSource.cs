@@ -70,10 +70,12 @@ public sealed class MpvMediaSource
         return new MpvMediaSource(MpvMediaKind.Live, flvUrl, null, roomId);
     }
 
-    public static MpvMediaSource LocalFile(string path)
+    /// <summary>本地文件；<paramref name="audioPath"/> 非空时表示视频/音频分轨（离线缓存的分轨文件）。</summary>
+    public static MpvMediaSource LocalFile(string path, string? audioPath = null)
     {
         RequireNonEmpty(path, nameof(path));
-        return new MpvMediaSource(MpvMediaKind.LocalFile, path, null, 0);
+        return new MpvMediaSource(MpvMediaKind.LocalFile, path,
+            string.IsNullOrWhiteSpace(audioPath) ? null : audioPath, 0);
     }
 
     private static void RequireNonEmpty(string? value, string paramName)
@@ -102,6 +104,9 @@ public static class MpvEndReason
         _ => "unknown",
     };
 }
+
+/// <summary>mpv track-list 里的一条轨道（<see cref="MpvPlayerEngine.GetTracks"/>）。</summary>
+public sealed record MpvTrackInfo(int Id, string Type, string? Title, string? Lang, bool Selected);
 
 /// <summary>一次文件结束（含错误码）的事件载荷。</summary>
 public sealed record MpvEndFileInfo(int Reason, int Error, string ReasonText, string? ErrorText)

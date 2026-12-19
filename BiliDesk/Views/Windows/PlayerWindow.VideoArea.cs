@@ -19,9 +19,8 @@ using System.Windows.Threading;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
 using BiliDesk.Services;
-using LibVLCSharp.Shared;
-using LibVLCSharp.WPF;
-using MediaPlayer = LibVLCSharp.Shared.MediaPlayer;
+using BiliDesk.Services.Playback;
+using BiliDesk.Views.Controls;
 
 namespace BiliDesk.Views;
 
@@ -492,9 +491,7 @@ public partial class PlayerWindow : FluentWindow
         if (_closing) return;
         try
         {
-            var prop = typeof(VideoView).GetProperty("ForegroundWindow",
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-            if (prop?.GetValue(VideoView) is not Window fw) return;
+            if (VideoView.ForegroundWindow is not Window fw) return;
             if (ReferenceEquals(fw, _overlayKeyboardWindow)) return;
             _overlayKeyboardWindow = fw;
             IntegrateVideoOverlayIntoWindow(fw);
@@ -812,21 +809,7 @@ public partial class PlayerWindow : FluentWindow
     {
         try
         {
-            var vv = VideoView;
-            if (vv == null) return IntPtr.Zero;
-
-            var hostField = vv.GetType().GetField("_videoHwndHost",
-                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            if (hostField?.GetValue(vv) is not System.Windows.Interop.HwndHost host) return IntPtr.Zero;
-
-            var hwndField = typeof(System.Windows.Interop.HwndHost).GetField("_hwnd",
-                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            return hwndField?.GetValue(host) switch
-            {
-                HandleRef hr => hr.Handle,
-                IntPtr ip => ip,
-                _ => IntPtr.Zero
-            };
+            return VideoView is MpvVideoView mv ? mv.HostHandle : IntPtr.Zero;
         }
         catch { return IntPtr.Zero; }
     }
@@ -865,7 +848,7 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private void OnOverlayActivated(object? sender, EventArgs e)
     {
-        if (_closing || _mp == null) return;
+        if (_closing || _mpv == null) return;
         // ★★ 刚点过弹幕里的空降时间点(2026-12-12): 这一下点击已经被"跳转"消费掉了,
         //   绝不能再补一次播放/暂停(探针实测: 不挡的话视频跳过去又立刻暂停)。
         if (JustHandledDanmakuSeek()) return;

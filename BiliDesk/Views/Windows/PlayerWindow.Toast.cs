@@ -3,6 +3,8 @@ using System.Windows;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
+using BiliDesk.Services.Playback;
+
 namespace BiliDesk.Views;
 
 public partial class PlayerWindow : FluentWindow

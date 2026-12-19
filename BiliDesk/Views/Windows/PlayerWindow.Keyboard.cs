@@ -19,9 +19,7 @@ using System.Windows.Threading;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
 using BiliDesk.Services;
-using LibVLCSharp.Shared;
-using LibVLCSharp.WPF;
-using MediaPlayer = LibVLCSharp.Shared.MediaPlayer;
+using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 
@@ -90,7 +88,7 @@ public partial class PlayerWindow : FluentWindow
                 return true;
 
             // 音量: ↑↓ 走统一入口(顺带弹音量提示), M 在静音与 80 之间切换
-            // 基数用 _volumeCache: aout 未就绪时 _mp.Volume 原生读回是 -1/旧值(见 _volumeCache 的说明)
+            // 基数用 _volumeCache: aout 未就绪时 EngineVolume 原生读回是 -1/旧值(见 _volumeCache 的说明)
             // ★ 2026-11-21: 长按倍速期间 ↑↓ 改为"切换 1.5x / 2x / 3x", 不再调音量 ——
             //   这是用户明确要求处理的快捷键争用。判据是 _isFastForwarding(手势态),
             //   不是"OSD 可见": 淡出动画期间 OSD 还亮着, 那时按 ↑↓ 必须已经回到音量。
@@ -289,7 +287,7 @@ public partial class PlayerWindow : FluentWindow
     private void OnForwardKeyLongPressTick(object? sender, EventArgs e)
     {
         _forwardKeyTimer?.Stop();
-        if (_closing || _mp == null || _isLive || _ended) return;
+        if (_closing || _mpv == null || _isLive || _ended) return;
         if (_isFastForwarding) return;   // 鼠标长按快进中, 不叠加
 
         _forwardKeyFast = true;
@@ -369,14 +367,14 @@ public partial class PlayerWindow : FluentWindow
 
     private void SeekRelative(double seconds)
     {
-        if (_mp.Length <= 0) return;
+        if (EngineLengthMs <= 0) return;
         // ★ 走统一入口(连发合并 / 频繁跳转重建), 见 SeekTo 的说明。
         // ★★ 2026-12-15(issue #171 第 3 条): 基准必须是**最新请求的目标** —— pending / 排队中的
-        //   目标还在等 libvlc 落地时 `_mp.Time` 只是上一次的回执(不会跟着连按累加)。
+        //   目标还在等 libvlc 落地时 `EngineTimeMs` 只是上一次的回执(不会跟着连按累加)。
         //   不看这两个字段的话, 连按 5 下会全部算成同一个 +5s, 用户会觉得快进键"吞了"。
         var baseMs = _queuedSeekMs >= 0
             ? _queuedSeekMs
-            : (_pendingSeekMs >= 0 ? _pendingSeekMs : _mp.Time);
+            : (_pendingSeekMs >= 0 ? _pendingSeekMs : EngineTimeMs);
         SeekTo((long)(baseMs + seconds * 1000));
     }
 

@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using BiliDesk.Helpers;
 using BiliDesk.Services;
+using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 
@@ -136,7 +137,7 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private async Task ReconnectLiveAsync()
     {
-        if (_closing || !_isLive || _mp == null || _liveReconnectInFlight || _switchingQuality) return;
+        if (_closing || !_isLive || _mpv == null || _liveReconnectInFlight || _switchingQuality) return;
 
         var roomId = _liveRoomId;
         if (roomId <= 0)
@@ -195,7 +196,7 @@ public partial class PlayerWindow : FluentWindow
                     ResetLiveDanmakuLayer();
 
                     // LibVLC 3 里已有 input 时 play() 会被忽略, 必须先 Stop。
-                    try { _mp.Stop(); } catch { /* 旧 input 可能已经拆解 */ }
+                    try { EngineStop(); } catch { /* 旧 input 可能已经拆解 */ }
 
                     // 直播缓冲自适应: 记一次断流, 之后同一条线路的 :live-caching 会加深。
                     BufferPolicy.ReportLiveReconnect(next);
