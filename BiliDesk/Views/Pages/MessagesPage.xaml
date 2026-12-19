@@ -561,6 +561,159 @@
                                                             </StackPanel>
                                                         </Grid>
                                                     </Border>
+
+                                                    <!-- ===== 官方通知卡片(msg_type=10: 创作助手 / 社区中心等) =====
+                                                         对齐网页版 message.bilibili.com 的 MsgNotify:
+                                                         可选发送者行 / 标题 + 正文 / modules 两列信息行 / 132×74 封面 /
+                                                         底部跳转按钮。点击逻辑见 MessagesPage.xaml.cs 的 OnMessageNotify*。 -->
+                                                    <Border x:Name="PeerNotify" MaxWidth="480"
+                                                            Margin="0,2,0,0" HorizontalAlignment="Left"
+                                                            CornerRadius="12" ClipToBounds="True"
+                                                            Background="{DynamicResource CardBackgroundBrush}"
+                                                            BorderBrush="{DynamicResource CardBorderBrush}"
+                                                            BorderThickness="1"
+                                                            Visibility="{Binding IsNotify, Converter={StaticResource BoolToVis}}">
+                                                        <StackPanel>
+                                                            <!-- 发送者(notifier): 头像 + 昵称, 可点击进主页 -->
+                                                            <Border Padding="14,10"
+                                                                    BorderBrush="{DynamicResource DividerBrush}"
+                                                                    BorderThickness="0,0,0,1"
+                                                                    Background="Transparent" Cursor="Hand"
+                                                                    MouseLeftButtonUp="OnMessageNotifyNotifierClick"
+                                                                    Visibility="{Binding Notify.HasNotifier,
+                                                                        Converter={StaticResource BoolToVis}}">
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <Border Width="24" Height="24" CornerRadius="12"
+                                                                            ClipToBounds="True"
+                                                                            Background="{DynamicResource AccentSoftFillBrush}">
+                                                                        <Border behaviors:Cover.Source="{Binding Notify.NotifierAvatarUrl}" />
+                                                                    </Border>
+                                                                    <TextBlock Text="{Binding Notify.NotifierName}"
+                                                                               FontSize="{DynamicResource Fs140}"
+                                                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                               VerticalAlignment="Center" Margin="8,0,0,0"
+                                                                               TextTrimming="CharacterEllipsis" MaxWidth="360" />
+                                                                </StackPanel>
+                                                            </Border>
+
+                                                            <!-- 标题 + 正文(text 保留换行) -->
+                                                            <StackPanel Margin="15,14,15,0">
+                                                                <TextBlock Text="{Binding Notify.Title}"
+                                                                           FontSize="{DynamicResource Fs170}"
+                                                                           FontWeight="SemiBold"
+                                                                           TextWrapping="Wrap"
+                                                                           LineHeight="{DynamicResource Lh230}"
+                                                                           LineStackingStrategy="BlockLineHeight"
+                                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                           Visibility="{Binding Notify.HasTitle,
+                                                                               Converter={StaticResource BoolToVis}}" />
+                                                                <TextBlock Text="{Binding Notify.Text}"
+                                                                           FontSize="{DynamicResource Fs140}"
+                                                                           TextWrapping="Wrap"
+                                                                           LineHeight="{DynamicResource Lh200}"
+                                                                           LineStackingStrategy="BlockLineHeight"
+                                                                           Margin="0,10,0,0"
+                                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                           Visibility="{Binding Notify.HasText,
+                                                                               Converter={StaticResource BoolToVis}}" />
+                                                            </StackPanel>
+
+                                                            <!-- 信息行 + 右侧封面图 -->
+                                                            <Grid Margin="15,14,15,14"
+                                                                  Visibility="{Binding Notify.HasBody,
+                                                                      Converter={StaticResource BoolToVis}}">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <ItemsControl Grid.Column="0"
+                                                                              ItemsSource="{Binding Notify.Modules}"
+                                                                              Visibility="{Binding Notify.HasModules,
+                                                                                  Converter={StaticResource BoolToVis}}">
+                                                                    <ItemsControl.ItemTemplate>
+                                                                        <DataTemplate>
+                                                                            <Grid Margin="0,0,0,8">
+                                                                                <Grid.ColumnDefinitions>
+                                                                                    <ColumnDefinition Width="Auto" />
+                                                                                    <ColumnDefinition Width="*" />
+                                                                                </Grid.ColumnDefinitions>
+                                                                                <TextBlock Grid.Column="0"
+                                                                                           Text="{Binding Title}"
+                                                                                           FontSize="{DynamicResource Fs130}"
+                                                                                           Foreground="{DynamicResource TextTertiaryBrush}"
+                                                                                           Margin="0,0,12,0"
+                                                                                           VerticalAlignment="Top"
+                                                                                           Visibility="{Binding HasTitle,
+                                                                                               Converter={StaticResource BoolToVis}}" />
+                                                                                <TextBlock Grid.Column="1"
+                                                                                           Text="{Binding Detail}"
+                                                                                           FontSize="{DynamicResource Fs130}"
+                                                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                                           TextWrapping="Wrap"
+                                                                                           LineHeight="{DynamicResource Lh200}"
+                                                                                           LineStackingStrategy="BlockLineHeight"
+                                                                                           Visibility="{Binding HasDetail,
+                                                                                               Converter={StaticResource BoolToVis}}" />
+                                                                            </Grid>
+                                                                        </DataTemplate>
+                                                                    </ItemsControl.ItemTemplate>
+                                                                </ItemsControl>
+                                                                <Border Grid.Column="1" Width="132" Height="74"
+                                                                        Margin="15,0,0,0" CornerRadius="4"
+                                                                        ClipToBounds="True"
+                                                                        Background="{DynamicResource PlaceholderBrush}"
+                                                                        Cursor="Hand"
+                                                                        MouseLeftButtonUp="OnMessageNotifyCoverClick"
+                                                                        Visibility="{Binding Notify.HasCover,
+                                                                            Converter={StaticResource BoolToVis}}">
+                                                                    <Border behaviors:Cover.Source="{Binding Notify.CoverUrl}" />
+                                                                </Border>
+                                                            </Grid>
+
+                                                            <!-- 底部跳转按钮(1~3 个) -->
+                                                            <ItemsControl ItemsSource="{Binding Notify.Buttons}"
+                                                                          Visibility="{Binding Notify.HasButtons,
+                                                                              Converter={StaticResource BoolToVis}}">
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <Border BorderBrush="{DynamicResource DividerBrush}"
+                                                                                BorderThickness="0,1,0,0"
+                                                                                Padding="15,12" Cursor="Hand"
+                                                                                MouseLeftButtonUp="OnMessageNotifyButtonClick">
+                                                                            <Border.Style>
+                                                                                <Style TargetType="Border">
+                                                                                    <Setter Property="Background" Value="Transparent" />
+                                                                                    <Style.Triggers>
+                                                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                                                            <Setter Property="Background"
+                                                                                                    Value="{DynamicResource ControlFillHoverBrush}" />
+                                                                                        </Trigger>
+                                                                                    </Style.Triggers>
+                                                                                </Style>
+                                                                            </Border.Style>
+                                                                            <Grid>
+                                                                                <Grid.ColumnDefinitions>
+                                                                                    <ColumnDefinition Width="*" />
+                                                                                    <ColumnDefinition Width="Auto" />
+                                                                                </Grid.ColumnDefinitions>
+                                                                                <TextBlock Text="{Binding Text}"
+                                                                                           FontSize="{DynamicResource Fs140}"
+                                                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                                           VerticalAlignment="Center"
+                                                                                           TextTrimming="CharacterEllipsis" />
+                                                                                <TextBlock Grid.Column="1" Text="&#xE76C;"
+                                                                                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                                                           FontSize="12"
+                                                                                           Foreground="{DynamicResource TextTertiaryBrush}"
+                                                                                           VerticalAlignment="Center"
+                                                                                           Margin="10,0,0,0" />
+                                                                            </Grid>
+                                                                        </Border>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </StackPanel>
+                                                    </Border>
                                                 </StackPanel>
 
                                                 <!-- 自己头像(靠右, 只在组首显示) -->

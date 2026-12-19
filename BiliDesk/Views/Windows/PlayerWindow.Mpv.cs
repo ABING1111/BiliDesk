@@ -148,56 +148,36 @@ public partial class PlayerWindow
     /// <summary>
     /// 音轨数（兼容旧 LibVLC 口径：有真实音轨时 = 真实音轨数 + 1 个 Disable 项，纯视频为 0）。
     /// AudioOutagePolicy 的 "trackCount &gt; 1 且未选中" 判据按这个口径写的，别改成纯真实数。
+    /// 只读事件线程缓存的快照，不调 mpv_get_property —— 加载期调原生接口会等核心锁、卡住 UI。
     /// </summary>
     private int EngineAudioTrackCount
     {
         get
         {
-            var n = EngineAudioTracks().Count;
+            var n = EngineSnapshot?.AudioTrackIds.Count ?? 0;
             return n <= 0 ? 0 : n + 1;
         }
     }
 
-    /// <summary>当前选中的音频 track id（未选/禁用返回 -1）。直接读 mpv 的 aid，写入后能立刻核对。</summary>
+    /// <summary>当前选中的音频 track id（未选/禁用返回 -1）。读观察到的 aid 快照，不碰原生接口。</summary>
     private int EngineAudioTrack
     {
         get
         {
-            var e = _mpv;
-            if (e == null) return -1;
-            try
-            {
-                var aid = e.GetPropertyString("aid");
-                if (string.IsNullOrWhiteSpace(aid) || string.Equals(aid, "no", StringComparison.OrdinalIgnoreCase))
-                    return -1;
-                return int.TryParse(aid!.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) && id >= 0
-                    ? id : -1;
-            }
-            catch { return -1; }
+            var aid = EngineSnapshot?.AudioTrackId;
+            if (string.IsNullOrWhiteSpace(aid) || string.Equals(aid, "no", StringComparison.OrdinalIgnoreCase))
+                return -1;
+            return int.TryParse(aid!.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) && id >= 0
+                ? id : -1;
         }
-    }
-
-    private List<MpvTrackInfo> EngineAudioTracks()
-    {
-        var result = new List<MpvTrackInfo>();
-        var e = _mpv;
-        if (e == null) return result;
-        try
-        {
-            foreach (var t in e.GetTracks())
-            {
-                if (string.Equals(t.Type, "audio", StringComparison.OrdinalIgnoreCase)) result.Add(t);
-            }
-        }
-        catch { }
-        return result;
     }
 
     /// <summary>可恢复音轨 ID 列表（含 -1 Disable 哨兵，供 AudioTrackSelection.Pick 使用）。</summary>
     private List<int> EngineAudioTrackIds()
     {
         var ids = new List<int> { AudioTrackSelection.DisableTrackId };
-        foreach (var t in EngineAudioTracks()) ids.Add(t.Id);
+        if (EngineSnapshot?.AudioTrackIds is { } tracks)
+            foreach (var id in tracks) ids.Add(id);
         return ids;
     }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace BiliDesk.Services.Playback;
 
@@ -130,6 +131,8 @@ public sealed record MpvPlaybackSnapshot
     public bool Mute { get; init; }
     public long EstimatedFrameNumber { get; init; } = -1;
     public long TrackCount { get; init; } = -1;
+    /// <summary>真实音轨 ID 列表（不含 Disable 哨兵；由事件线程缓存，UI 读取零原生开销）。</summary>
+    public IReadOnlyList<int> AudioTrackIds { get; init; } = Array.Empty<int>();
     public double ContainerFps { get; init; } = double.NaN;
     public double EstimatedVfFps { get; init; } = double.NaN;
     public double DisplayFps { get; init; } = double.NaN;

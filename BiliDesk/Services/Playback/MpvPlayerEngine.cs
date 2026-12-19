@@ -45,6 +45,13 @@ public sealed class MpvPlayerEngine : IDisposable
     private int _endError;
     private string? _lastError;
 
+    /// <summary>
+    /// 缓存的真实音轨 ID 列表（不含 Disable 哨兵）。
+    /// 由事件线程在 FILE_LOADED / track-list/count 变化时读取并缓存 ——
+    /// UI 线程读快照即可，绝不能在加载期同步调 mpv_get_property（会等 mpv 核心锁，卡住界面）。
+    /// </summary>
+    private int[] _audioTrackIds = Array.Empty<int>();
+
     /// <summary>初始化时被 mpv 拒绝的选项（诊断用；正常情况下为空）。</summary>
     public IReadOnlyList<string> OptionFailures
     {
@@ -115,23 +122,28 @@ public sealed class MpvPlayerEngine : IDisposable
     /// <summary>底层 mpv_handle（仅程序集内使用：如 <see cref="MpvRenderContext"/> 在加载前挂渲染上下文）。</summary>
     internal IntPtr NativeHandle => _ctx;
 
-    /// <summary>当前播放状态快照（线程安全，返回副本）。</summary>
+    /// <summary>当前播放状态快照（线程安全，返回副本）。只读内存缓存，不调原生接口 —— 可在 UI 线程任意调用。</summary>
     public MpvPlaybackSnapshot Snapshot
     {
         get
         {
             MpvPlaybackSnapshot snap;
             lock (_gate) snap = BuildSnapshotLocked();
-            // estimated-frame-number 实测不触发属性变更通知（observe 了也收不到）⇒ 只在读取侧补一次直读。
-            //   事件线程推给 SnapshotChanged 的快照不含这次直读（保留观察值），需要精确帧号的调用方请自己读 Snapshot。
-            var ctx = _ctx;
-            if (!_disposed && ctx != IntPtr.Zero
-                && MpvNative.GetPropertyInt64(ctx, "estimated-frame-number", MpvFormat.Int64, out var frames) >= 0)
-            {
-                snap = snap with { EstimatedFrameNumber = frames };
-            }
             return snap;
         }
+    }
+
+    /// <summary>
+    /// 直接读 mpv 的 estimated-frame-number（不会通过属性观察推送，只能直读）。
+    /// 原生 get_property 在 mpv 核心忙（加载/打开文件）时会等待核心锁 ⇒ 绝不要在 UI 线程
+    /// 的常规心跳/快照路径上调用；只给已在播放态的冻结检测等低频诊断用。
+    /// </summary>
+    public long ReadEstimatedFrameNumber()
+    {
+        var ctx = _ctx;
+        if (_disposed || ctx == IntPtr.Zero) return -1;
+        return MpvNative.GetPropertyInt64(ctx, "estimated-frame-number", MpvFormat.Int64, out var frames) >= 0
+            ? frames : -1;
     }
 
     // ---------------------------------------------------------------- 控制
@@ -274,6 +286,35 @@ public sealed class MpvPlayerEngine : IDisposable
         return list;
     }
 
+    /// <summary>在事件线程上刷新音轨 ID 缓存（不占 UI 线程；读不到时保留空表）。</summary>
+    private void RefreshAudioTracks()
+    {
+        try
+        {
+            var ids = new List<int>();
+            foreach (var t in GetTracks())
+            {
+                if (!string.Equals(t.Type, "audio", StringComparison.OrdinalIgnoreCase)) continue;
+                if (t.Id >= 0) ids.Add(t.Id);
+            }
+            var next = ids.ToArray();
+            lock (_gate) _audioTrackIds = next;
+        }
+        catch { /* 过渡期读不到轨道时留给下一次属性变更 */ }
+    }
+
+    /// <summary>
+    /// 在事件线程上把 estimated-frame-number 读进快照缓存。
+    /// 该属性不会触发 observe 通知，只能由事件线程在 time-pos 推进时顺带直读；
+    /// 这样 UI 线程读 Snapshot 永远是纯内存操作，不会因加载/缓冲时的核心锁而卡住。
+    /// </summary>
+    private void RefreshFrameNumber()
+    {
+        var frames = ReadEstimatedFrameNumber();
+        if (frames < 0) return;
+        lock (_gate) _props["estimated-frame-number"] = frames;
+    }
+
     private static string? GetPropertyStringFor(IntPtr ctx, string name)
     {
         try { return MpvNative.GetPropertyString(ctx, name); }
@@ -323,12 +364,14 @@ public sealed class MpvPlayerEngine : IDisposable
                         _endReason = -1;
                         _endError = 0;
                         _lastError = null;
+                        _audioTrackIds = Array.Empty<int>();
                         foreach (var key in PerFileProps) _props.Remove(key);
                     }
                     break;
 
                 case MpvEventId.FileLoaded:
                     lock (_gate) { _fileLoaded = true; }
+                    RefreshAudioTracks();
                     RaiseStateChanged(() => FileLoaded?.Invoke());
                     break;
 
@@ -349,6 +392,8 @@ public sealed class MpvPlayerEngine : IDisposable
                 }
 
                 case MpvEventId.PlaybackRestart:
+                    // 起播/恢复时轨道已齐: 再刷一次音轨缓存, 保证首次 Playing 的音频健康采样读到真实音轨数。
+                    RefreshAudioTracks();
                     RaiseStateChanged(() => PlaybackRestart?.Invoke());
                     break;
 
@@ -359,6 +404,14 @@ public sealed class MpvPlayerEngine : IDisposable
                 case MpvEventId.PropertyChange:
                     if (HandleProperty(ev.Data, out var changed))
                     {
+                        if (changed == "track-list/count" || changed == "aid")
+                            RefreshAudioTracks();
+                        if (changed == "time-pos")
+                        {
+                            bool loaded;
+                            lock (_gate) loaded = _fileLoaded;
+                            if (loaded) RefreshFrameNumber();
+                        }
                         var handler = SnapshotChanged;
                         if (handler != null)
                         {
@@ -433,6 +486,7 @@ public sealed class MpvPlayerEngine : IDisposable
         Mute = GetValueLocked("mute", false),
         EstimatedFrameNumber = GetValueLocked("estimated-frame-number", -1L),
         TrackCount = GetValueLocked("track-list/count", -1L),
+        AudioTrackIds = _audioTrackIds,
         ContainerFps = GetValueLocked("container-fps", double.NaN),
         EstimatedVfFps = GetValueLocked("estimated-vf-fps", double.NaN),
         DisplayFps = GetValueLocked("display-fps", double.NaN),

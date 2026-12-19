@@ -73,12 +73,22 @@ public partial class MessagesPage : UserControl, IRefreshable
             // Tab 默认停在"聊天列表", 但 RadioButton 的初始 IsChecked 要在载入后才生效,
             // 这里显式同步一次, 免得 VM 与界面对不上。
             SyncTabFromVm(vm);
+            _messageRevealPending = vm.ThreadLoading;
+            SetMessageListOpacity(vm.ThreadLoading ? 0 : 1);
         }
     }
+
+    /// <summary>线程加载期间消息列表被压透明, 加载完成后由一次"滚到底 + 恢复显示"揭开。</summary>
+    private bool _messageRevealPending;
 
     /// <summary>VM 上 Tab 变了 → 跑一次切换副作用(翻页闸门 / 滚动)</summary>
     private void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(MessagesViewModel.ThreadLoading))
+        {
+            OnThreadLoadingChanged(Vm?.ThreadLoading == true);
+            return;
+        }
         if (e.PropertyName != nameof(MessagesViewModel.Tab)) return;
         if (Vm != null) OnTabSwitched(Vm.Tab);
         // 切走聊天 Tab ⇒ 整个消息列表不可见, 但它的 RichTextBox 仍然常驻。
@@ -86,6 +96,50 @@ public partial class MessagesPage : UserControl, IRefreshable
         // 切回来时排一次扫描补回来。
         if (Vm is { IsChatTab: false }) ReleaseAllMessageContent();
         else QueueMessageWindowUpdate();
+    }
+
+    /// <summary>
+    /// 会话线程开始加载 =&gt; 先把列表压透明并保持到整批消息入列完成;
+    /// 加载结束 =&gt; 排一次布局后的滚动到底, 再把透明度恢复成 1。
+    ///
+    /// 为什么不能边分批 Add 边滚: 每批之间都让出一帧, 界面会看到第一帧排在顶部、
+    /// 下一批又把你滚到底、再下一批再滚一次 —— 长会话就是"从最上方不断瞬移下来"。
+    /// 骨架在 ThreadLoading 全程保持显形, 透明列表 + 最后一次性定位到末尾,
+    /// 用户看到的只有最终底部那一屏。
+    /// </summary>
+    private void OnThreadLoadingChanged(bool loading)
+    {
+        if (loading)
+        {
+            SetMessageListOpacity(0);
+            _messageRevealPending = true;
+            return;
+        }
+        if (!_messageRevealPending) return;
+        _messageRevealPending = false;
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            try
+            {
+                if (MsgScroll != null)
+                {
+                    // 先结清本轮布局, 确保 ExtentHeight/ViewportHeight 都是新消息流的高度。
+                    MsgScroll.UpdateLayout();
+                    MsgScroll.ScrollToEnd();
+                }
+            }
+            catch { /* 页面已卸载 */ }
+            finally
+            {
+                SetMessageListOpacity(1);
+            }
+        }));
+    }
+
+    private void SetMessageListOpacity(double opacity)
+    {
+        if (MsgList != null) MsgList.Opacity = opacity;
+        if (LoadMoreBtn != null) LoadMoreBtn.Opacity = opacity;
     }
 
     /// <summary>把 VM 的 Tab 反映到四个 RadioButton 上(程序化切换时用)</summary>
@@ -470,6 +524,9 @@ public partial class MessagesPage : UserControl, IRefreshable
         // 列表被整体换掉(切会话 => Messages.Clear())时, 把冻结的高度与占位模板就地解除,
         // 再丢掉缓存 —— 否则容器被复用时会带着上一条会话的冻结高度/占位模板。
         if (e.Action == NotifyCollectionChangedAction.Reset) ResetMessageParts();
+        // 整段会话加载期间不逐批滚到底: 每批之间都让出一帧, 每次都滚会让长会话
+        // 从顶部一批批瞬移下来。加载完成后由 OnThreadLoadingChanged 一次性定位到末尾。
+        if (Vm?.ThreadLoading == true) return;
         // 只有"追加"才滚到底; 往上翻历史(Insert 到头部)时绝不能滚, 否则用户刚翻到的位置会跳走
         if (e.Action == NotifyCollectionChangedAction.Add && e.NewStartingIndex >= 0)
         {
@@ -763,6 +820,54 @@ public partial class MessagesPage : UserControl, IRefreshable
         }
 
         Svc.Toast.Show("这个分享没有可跳转的地址");
+    }
+
+    /// <summary>官方通知卡片: 点右侧封面 → 打开 jump_uri(没有则退回第一个按钮地址)。</summary>
+    private void OnMessageNotifyCoverClick(object sender, MouseButtonEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is MsgItem m && m.Notify is { } notify)
+        {
+            OpenNotifyUrl(notify.CoverLinkUrl);
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>官方通知卡片: 点发送者行 → 打开 notifier.jump_url。</summary>
+    private void OnMessageNotifyNotifierClick(object sender, MouseButtonEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is MsgItem m && m.Notify is { } notify)
+        {
+            OpenNotifyUrl(notify.NotifierUrl);
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>官方通知卡片: 点底部跳转按钮。</summary>
+    private void OnMessageNotifyButtonClick(object sender, MouseButtonEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is MsgNotifyButton button)
+        {
+            OpenNotifyUrl(button.Url);
+            e.Handled = true;
+        }
+    }
+
+    private void OpenNotifyUrl(string? rawUrl)
+    {
+        var url = MsgNotifyParser.ResolveUrl(rawUrl);
+        if (url.Length == 0) return;
+        if (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+            url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            Services.LinkLauncher.OpenInBrowser(url, Window.GetWindow(this));
+            return;
+        }
+        if (url.StartsWith("bilibili://", StringComparison.OrdinalIgnoreCase))
+        {
+            Services.LinkLauncher.OpenInSystemBrowser(url);
+            return;
+        }
+        Svc.Toast.Show("暂不支持打开此链接");
     }
 
     private async void OnLoadOlderClick(object sender, RoutedEventArgs e)

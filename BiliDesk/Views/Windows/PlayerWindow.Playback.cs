@@ -1227,11 +1227,13 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private int ReadDisplayedPictures()
     {
-        var s = EngineSnapshot;
-        if (s == null) return -1;
-        var f = s.EstimatedFrameNumber;
-        if (f < 0) return -1;
-        return f > int.MaxValue ? int.MaxValue : (int)f;
+        try
+        {
+            var f = _mpv?.ReadEstimatedFrameNumber() ?? -1;
+            if (f < 0) return -1;
+            return f > int.MaxValue ? int.MaxValue : (int)f;
+        }
+        catch { return -1; }
     }
 
     /// <summary>
@@ -1388,7 +1390,7 @@ public partial class PlayerWindow : FluentWindow
         // 原生音量与权威值漂移校正(每拍核对一次):
         // 只要音频输出存在(EngineVolume >= 0)、没有 seek 静音在途、用户不是故意静音(权威值 >0),
         // 就把 mpv 音量拉回权威值并读回确认; 写入仍失败就下一拍继续。
-        if (nativeVolume >= 0 && _volumeCache > 0 && _seekMuteSavedVolume < 0
+        if (nativeVolume >= 0 && playing && _volumeCache > 0 && _seekMuteSavedVolume < 0
             && !_isSeeking && _pendingSeekMs < 0 && !inSeekGrace)
         {
             if (nativeVolume != _volumeCache)

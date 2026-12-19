@@ -66,9 +66,38 @@ public partial class ApiClient
                     if (talker <= 0) continue; // 系统会话可能没有 talker_id, 跳过
 
                     var atTime = GetLong(s, "at_time");
+                    // 官方会话(创作助手/社区中心/系统通知等)不一定能从用户名片接口拿到资料:
+                    // 服务端在会话对象里直接给了 account_info.name / pic_url(粉丝团则是 group_name/cover)。
+                    // 不读这一层就会退化成 "UID <talker_id>"。
+                    var name = "";
+                    var face = "";
+                    if (s.TryGetProperty("account_info", out var accountInfo) &&
+                        accountInfo.ValueKind == JsonValueKind.Object)
+                    {
+                        name = GetStr(accountInfo, "name");
+                        face = UrlUtil.Normalize(GetStr(accountInfo, "pic_url"));
+                    }
+                    if (name.Length == 0) name = GetStr(s, "group_name");
+                    if (face.Length == 0) face = UrlUtil.Normalize(GetStr(s, "group_cover"));
+                    if (name.Length == 0)
+                    {
+                        // 极少数系统会话连 account_info 都没有: 至少别显示成 UID。
+                        name = GetInt(s, "system_msg_type") switch
+                        {
+                            1 => "主播小助手",
+                            5 => "系统通知",
+                            7 => "UP主小助手",
+                            8 => "客服消息",
+                            9 => "支付小助手",
+                            _ => ""
+                        };
+                    }
+
                     list.Add(new MsgSession
                     {
                         TalkerId = talker,
+                        Name = name,
+                        Face = face,
                         UnreadCount = GetInt(s, "unread_count"),
                         AckSeqno = GetLong(s, "ack_seqno"),
                         MaxSeqno = GetLong(s, "max_seqno"),
@@ -97,7 +126,12 @@ public partial class ApiClient
     /// </summary>
     private async Task FillSessionProfilesAsync(List<MsgSession> sessions)
     {
-        var ids = sessions.Select(s => s.TalkerId).Distinct().ToList();
+        // 已有 account_info 昵称/头像的官方会话不用再查名片, 也不允许名片结果覆盖掉它。
+        var ids = sessions
+            .Where(s => string.IsNullOrEmpty(s.Name) || string.IsNullOrEmpty(s.Face))
+            .Select(s => s.TalkerId)
+            .Distinct()
+            .ToList();
         for (var i = 0; i < ids.Count; i += 50)
         {
             var batch = ids.Skip(i).Take(50).ToList();
@@ -121,8 +155,8 @@ public partial class ApiClient
                 foreach (var s in sessions)
                     if (cards.TryGetValue(s.TalkerId, out var v))
                     {
-                        s.Name = v.name;
-                        s.Face = v.face;
+                        if (string.IsNullOrEmpty(s.Name) && v.name.Length > 0) s.Name = v.name;
+                        if (string.IsNullOrEmpty(s.Face) && v.face.Length > 0) s.Face = v.face;
                     }
             }
             catch { /* 单批失败不影响其它批次 */ }
@@ -239,6 +273,17 @@ public partial class ApiClient
 
                             case 18:  // 系统提示(仅自己可见, 如"对方回复前最多发 1 条")
                                 item.Text = ExtractSystemTip(content);
+                                break;
+
+                            // 官方通知消息(创作助手 / 社区中心 / 系统通知等):
+                            // content 里是 title/text/modules/封面/跳转按钮, 渲染成与网页版一致的通知卡片。
+                            case 10:
+                                item.Notify = MsgNotifyParser.Parse(content);
+                                if (item.Notify == null)
+                                {
+                                    item.Text = DecodeMsgContent(content);
+                                    if (item.Text.Length == 0) item.Text = "[通知]";
+                                }
                                 break;
 
                             // issue #148: 转发到私信的视频/番剧/专栏等走这两类。
@@ -549,6 +594,17 @@ public partial class ApiClient
         {
             var share = MsgShareParser.Parse(GetStr(lastMsg, "content"), msgType);
             return share?.PreviewText ?? "[分享]";
+        }
+        // 官方通知: 网页版会话列表显示通知标题(没有标题时退回正文)
+        if (msgType == 10)
+        {
+            var notify = MsgNotifyParser.Parse(GetStr(lastMsg, "content"));
+            if (notify != null)
+            {
+                if (notify.Title.Length > 0) return notify.Title;
+                if (notify.Text.Length > 0) return MsgContentParser.ToPreview(notify.Text);
+                return "[通知]";
+            }
         }
         var text = DecodeMsgContent(GetStr(lastMsg, "content"));
         if (text.Length > 0) return text;

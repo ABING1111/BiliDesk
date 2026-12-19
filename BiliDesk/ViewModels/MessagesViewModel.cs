@@ -252,8 +252,14 @@ public class MessagesViewModel : ObservableObject
         }
     }
 
-    /// <summary>右栏消息流骨架: 正在拉这个会话的消息、而且一条都还没有。</summary>
-    public bool ShowThreadSkeleton => SkeletonPolicy.ShouldShow(ThreadLoading, Messages.Count);
+    /// <summary>
+    /// 右栏消息流骨架: 正在拉这个会话的消息(整段拉取期间都盖着, 含分批入列阶段)。
+    /// 只判 ThreadLoading 而不是"消息数为 0": 分批入列时第一条进集合就会让
+    /// Messages.Count &gt; 0, 骨架提前收起、界面露出从顶部开始排的消息 —— 正是
+    /// "点进长消息后从最上方不断瞬移下来"的观感来源。拉取完成前骨架一直盖着,
+    /// 页面侧同时把消息列表压透明, 完成后一次滚到底再显示。
+    /// </summary>
+    public bool ShowThreadSkeleton => ThreadLoading;
     public string ThreadError { get => _threadError; private set => SetProperty(ref _threadError, value); }
 
     /// <summary>输入框内容(空/全空白时发送按钮会自己变灰)</summary>

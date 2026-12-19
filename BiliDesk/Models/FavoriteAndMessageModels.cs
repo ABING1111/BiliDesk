@@ -194,6 +194,59 @@ public sealed class MsgShare
     }
 }
 
+/// <summary>
+/// 通知消息(msg_type=10)里的一个信息行: 左列标题 + 右列内容。
+/// 创作助手/社区中心这类官方通知常用它列"稿件标题 / 审核结果 / 处理时间"等。
+/// </summary>
+public sealed class MsgNotifyModule
+{
+    public string Title { get; set; } = "";
+    public string Detail { get; set; } = "";
+    public bool HasTitle => Title.Length > 0;
+    public bool HasDetail => Detail.Length > 0;
+}
+
+/// <summary>通知消息底部的一个跳转按钮(最多 3 个, 与网页版一致)。</summary>
+public sealed class MsgNotifyButton
+{
+    public string Text { get; set; } = "";
+    public string Url { get; set; } = "";
+}
+
+/// <summary>
+/// 官方通知消息(msg_type=10)解析后的卡片数据。
+///
+/// 结构对齐网页版 message.bilibili.com 的 MsgNotify 卡片:
+///   · 可选发送者(notifier: 头像 + 昵称);
+///   · 标题 + 正文(text, 保留换行);
+///   · modules 信息行(左标题右内容, 可多行);
+///   · biz_content 封面图(132×74, 点击跳 jump_uri);
+///   · 底部 1~3 个跳转按钮(jump_text/jump_uri 及其 _2/_3 与 *_config)。
+/// 全部只读数据, 渲染在 MessagesPage.xaml 的 PeerNotify 模板里。
+/// </summary>
+public sealed class MsgNotify
+{
+    public string Title { get; set; } = "";
+    public string Text { get; set; } = "";
+    public string CoverUrl { get; set; } = "";
+    public string CoverLinkUrl { get; set; } = "";
+
+    public string NotifierName { get; set; } = "";
+    public string NotifierAvatarUrl { get; set; } = "";
+    public string NotifierUrl { get; set; } = "";
+
+    public List<MsgNotifyModule> Modules { get; } = new();
+    public List<MsgNotifyButton> Buttons { get; } = new();
+
+    public bool HasTitle => Title.Length > 0;
+    public bool HasText => Text.Length > 0;
+    public bool HasCover => CoverUrl.Length > 0;
+    public bool HasModules => Modules.Count > 0;
+    public bool HasBody => HasModules || HasCover;
+    public bool HasButtons => Buttons.Count > 0;
+    public bool HasNotifier => NotifierName.Length > 0 || NotifierAvatarUrl.Length > 0;
+}
+
 /// <summary>一条私信</summary>
 public class MsgItem : System.ComponentModel.INotifyPropertyChanged
 {
@@ -208,7 +261,7 @@ public class MsgItem : System.ComponentModel.INotifyPropertyChanged
     public string ImageUrl { get; set; } = "";
     public string TimeText { get; set; } = "";
 
-    /// <summary>消息类型(msg_type)。1=文字 2=图片 6=自定义表情 7=分享 11=视频推送 18=系统提示 …</summary>
+    /// <summary>消息类型(msg_type)。1=文字 2=图片 6=自定义表情 7=分享 10=通知 11=视频推送 18=系统提示 …</summary>
     public int MsgType { get; set; } = 1;
 
     /// <summary>
@@ -220,6 +273,15 @@ public class MsgItem : System.ComponentModel.INotifyPropertyChanged
 
     /// <summary>是否为分享卡片消息</summary>
     public bool IsShare => Share != null;
+
+    /// <summary>
+    /// 官方通知(msg_type=10, 创作助手/社区中心/系统通知)解析后的卡片数据。普通消息为 null。
+    /// 与 Share 同理: 文本保持空串, 界面渲染成通知卡片而不是文字气泡。
+    /// </summary>
+    public MsgNotify? Notify { get; set; }
+
+    /// <summary>是否为官方通知卡片消息</summary>
+    public bool IsNotify => Notify != null;
 
     /// <summary>秒级时间戳(排序/分组用; 0 = 接口没给)</summary>
     public long Timestamp { get; set; }
@@ -285,7 +347,7 @@ public class MsgItem : System.ComponentModel.INotifyPropertyChanged
     public bool IsText => ImageUrl.Length == 0;
     public bool IsSystem => MsgType == 18;
 
-    /// <summary>纯文字气泡(不含图片/表情), 决定要不要画气泡底</summary>
-    public bool IsBubbleText => IsText && Text.Length > 0 && !IsSystem;
+    /// <summary>纯文字气泡(不含图片/表情/通知卡片), 决定要不要画气泡底</summary>
+    public bool IsBubbleText => IsText && Text.Length > 0 && !IsSystem && !IsNotify;
 }
 
