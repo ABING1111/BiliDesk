@@ -112,6 +112,9 @@ public sealed class MpvPlayerEngine : IDisposable
         }
     }
 
+    /// <summary>底层 mpv_handle（仅程序集内使用：如 <see cref="MpvRenderContext"/> 在加载前挂渲染上下文）。</summary>
+    internal IntPtr NativeHandle => _ctx;
+
     /// <summary>当前播放状态快照（线程安全，返回副本）。</summary>
     public MpvPlaybackSnapshot Snapshot
     {

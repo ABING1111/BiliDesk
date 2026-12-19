@@ -62,13 +62,35 @@
   `VideoColumnHost` 底色 `#FF010101`；`ListenOverlay` 底色 `#FF141418`、局部文字 `#F2FFFFFF`；`LoadingOverlay` 底色 `#FF010101`、局部文字 `#99FFFFFF`；全屏底 `#FF000000`。
 - 全量测试 **2112 通过 / 0 失败**；构建 0 警告 0 错误。
 
+
+### 5. 卡片悬停预览重写（libmpv SW render API，2026-12-19）
+
+- 新增 `Services/Playback/MpvRenderContext.cs`（internal）：封装 `MPV_RENDER_API_TYPE_SW` 的最小 render API
+  （`mpv_render_context_create/update/render/free`、更新回调、64 字节对齐的 BGR0 目标缓冲参数）；`MpvPlayerEngine` 新增
+  `internal IntPtr NativeHandle` 供加载前挂上下文。
+  ★ 实测踩坑：`MPV_RENDER_PARAM_SW_POINTER` 的 `param.data` **直接就是像素首地址**（render.h：Type: void*），
+  传"存放指针的变量地址"会让 mpv 往 8 字节变量里写整帧 → 堆破坏 / 进程 Segmentation fault（rc=139）。
+- `Services/VideoPreviewService.cs` 重写为 libmpv 版（保留 `IVideoPreviewTarget` / `Hover/Leave/Shutdown` /
+  URL 缓存与 `VideoPreviewPolicy` 全套判据）：
+  - 每个预览会话一个无窗 `MpvPlayerEngine`：无窗口（`WindowHandle=0`）、`Vo="libmpv"`、`Ao="null"`、软解（`HardwareDecoding=false`）、
+    `ExtraOptions={"aid":"no"}`（不选音轨，不动系统 Mute/音量）；
+  - `MpvRenderContext` 在 `Load` 前创建；mpv 更新回调只做 `Dispatcher.BeginInvoke(PumpFrame)`；
+  - UI 线程 `PumpFrame`：`HasFrame()` → 按 `video-params/dw|dh`（含 rotate）用 `VideoPreviewPolicy.FitFrame` 算目标尺寸 →
+    `bgr0` 渲染到 64 字节对齐非托管缓冲 → `WriteableBitmap(PixelFormats.Bgr32)` `WritePixels`，首帧/尺寸变化才
+    `Target.OnPreviewStarted`；`OnLoopTick` 用快照 `TimePos` 判断 15s 循环并 `Engine.Seek(0, exact:true)`；
+  - 收尾：`EndActive` 在 UI 线程置 `_disposed` 并 `OnPreviewEnded`，后台线程按 `MpvRenderContext.Dispose → Engine.Stop →
+    Engine.Dispose` 顺序拆解（先免费渲染上下文，再释放 mpv core；含 `PlayerRuntime.Register/Unregister`）。
+- 验证：`playerprobe preview BV1pB15zkET9` **ALL_PASS**：3.5s 出首帧 `480x270`、帧缓冲非全黑
+  （518400 字节中 384200 非零、像素摘要变化确认持续刷新）、`Leave` 后 `OnPreviewEnded` 触发并安全拆解。
+
 ## 阶段 D 剩余（下一轮）
 
-1. **卡片悬停预览重写**：`VideoPreviewService` 仍为停用空 no-op；用 libmpv render API（`MPV_RENDER_API_TYPE_SW` + 独立无窗 `MpvPlayerEngine` 实例）写回 `IVideoPreviewTarget` 帧推送，旧 LibVLC vmem 实现备份在 `C:\Agent\Bilidesk-work\.libmpv\VideoPreviewService.vlc.cs.txt`。
-2. **策略清理/重标定**：
-   - `AudioHealthPolicy` 第 1 层依赖 LibVLC MediaStats（`AudioHealthPolicy.cs` 仍保留但 `ReadAudioStats()` 恒 null → 只会 `OnCannotSample`）；可删除该策略及其 `ExecuteAudioHealthAction`/字段，或改接 mpv 的 `audio-params`/`current-ao` 信号；
-   - `AudioOutagePolicy`/`StallRecoveryPolicy`/`VoutFreezePolicy`/`PlaybackEndPolicy` 已按阶段 C 的 mpv 快照信号工作（探针覆盖起播/暂停/恢复/seek/EOF/换片/直播/软解切换），阈值保持旧值，后续按真机长时间播放数据再标定；
-   - `SoftwareDecodeFallbackPolicy`/`SeekStabilityPolicy` 保留现有阈值（seek 已从 LibVLC 6–10s 降到 mpv ~1s）。
-3. **HDR / 杜比视界档位**：仍被账号权限卡住（当前账号取流被降级 actualQn=80）；需有 4K/HDR/Dolby 权限账号后按 `QualityPreference` 125/126/127 逐档验证再解锁。
-4. **真实桌面完整交互回归**：全屏/小窗/置顶/多屏 DPI/键盘鼠标/弹幕/字幕/聆听/连播/离线缓存页/设置页滚动等；以及发布脚本与许可声明复核（libmpv GPLv2+/FFmpeg GPL 已记录在阶段 B 文档，打包脚本需确认 `libmpv-2.dll` 随安装器/便携包分发）。
-5. **注释与旧文档清理**：源码仍有少量历史注释提到 VlcCore/LibVLC/libvlc（仅注释，无代码依赖）；`docs/mpv-migration-stage-a/b/c.md` 保留为迁移记录。
+1. **AudioHealthPolicy 清理**：mpv 无 LibVLC MediaStats，第 1 层实际已退场（`ReadAudioStats()` 恒 null → 只会
+   `OnCannotSample`）；可删除该策略及其 `ExecuteAudioHealthAction`/字段/单测，或改接 mpv `audio-params`/`current-ao` 信号；
+   其余策略（AudioOutage/Stall/Vout/PlaybackEnd/SoftwareDecodeFallback/SeekStability/BufferPolicy）已按 mpv 快照工作。
+2. **HDR / 杜比视界档位**：仍被账号权限卡住（当前账号取流被降级 actualQn=80）；需有 4K/HDR/Dolby 权限账号后按
+   `QualityPreference` 125/126/127 逐档验证再解锁。
+3. **真实桌面完整交互回归**：全屏/小窗/置顶/多屏 DPI/键盘鼠标/弹幕/字幕/聆听/连播/离线缓存页/设置页滚动等；以及发布脚本与
+   libmpv 许可声明复核（`libmpv-2.dll` 随安装器/便携包分发，保留 mpv/FFmpeg GPL 许可与源码获取方式）。
+4. **注释/旧文档清理**：源码仍有少量历史注释提到 VlcCore/LibVLC/libvlc（仅注释，无代码依赖）；`docs/mpv-migration-stage-a/b/c.md`
+   保留为迁移记录。
