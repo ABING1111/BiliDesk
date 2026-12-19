@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Shapes;
+using BiliDesk.Helpers;
 using BiliDesk.Models;
 
 namespace BiliDesk.Views;
@@ -47,21 +47,24 @@ public partial class PlayerWindow : FluentWindow
     private const double ChapterCompactWidth = 820;
 
     /// <summary>
-    /// 章节刻度笔刷(建一次复用: 每次重绘都要用, 别每次 new)。
-    /// ★ 2026-12-13 起跟着 PlayerChrome 走(原来是写死的白): 浅色控制栏上白刻度等于没画。
-    ///   配色变化时由 OnPlayerChromeChanged 置空, 下次重绘重新取 —— 不能缓存死一个颜色。
+    /// 章节刻度尺寸(2026-12-19 加粗为双色分割条):
+    /// 原来的 1.5×9 单色竖线太细, 而且取"主题文字色"—— 深色主题下与已播放白轨撞色,
+    /// 浅色主题下与已播放黑轨撞色, 一半时间几乎看不见。现在改成
+    /// 外层 5×12 深色底衬 + 内层 3×12 强调色芯: 无论轨道/面板是深是浅、已播未播,
+    /// 至少有一层能形成对比。两处刻度(控制栏 + 底部进度线)共用这组尺寸。
     /// </summary>
-    private Brush? _chapterTickBrush;
+    private const double ChapterMarkWidth = 5;
+    private const double ChapterMarkHeight = 12;
+    private const double ChapterMarkCoreWidth = 3;
+    /// <summary>相邻刻度中心的最小间距: 外沿占 5px, 留 1px 缝, 不会叠在一起。</summary>
+    private const double ChapterMarkMinGap = 6;
 
-    private Brush ChapterTickBrush => _chapterTickBrush ??= CreateChapterTickBrush();
-
-    private Brush CreateChapterTickBrush()
-    {
-        // 0xB3 不透明度与原来的白色刻度一致: 刻度要看得见, 但不能比进度条本身更抢眼。
-        if (TryFindResource("PlayerChromeTextPrimaryBrush") is SolidColorBrush src)
-            return new SolidColorBrush(Color.FromArgb(0xB3, src.Color.R, src.Color.G, src.Color.B));
-        return new SolidColorBrush(Color.FromArgb(0xB3, 0xFF, 0xFF, 0xFF));
-    }
+    /// <summary>
+    /// 刻度底衬: 固定高对比深色, 不跟播放器主题走 —— 它的职责就是在白轨/白面板上也能把刻度"抠"出来。
+    /// (0xB8 ≈ 72% 黑; 用静态冻结笔刷, 每次重绘不再 new。)
+    /// </summary>
+    private static readonly Brush ChapterMarkHaloBrush =
+        (Brush)new SolidColorBrush(Color.FromArgb(0xB8, 0, 0, 0)).GetAsFrozen();
 
     /// <summary>够不够撑起章节功能(≥ 2 章)。</summary>
     private bool HasChapters => _chapters.Count >= 2;
@@ -99,6 +102,7 @@ public partial class PlayerWindow : FluentWindow
         _chapters.Clear();
         _fillingChapterMenu = false;
         if (ChapterMarks != null) ChapterMarks.Children.Clear();
+        if (MiniChapterMarks != null) MiniChapterMarks.Children.Clear();
         if (ChapterList != null)
         {
             ChapterList.ItemsSource = null;
@@ -166,16 +170,19 @@ public partial class PlayerWindow : FluentWindow
     // ------------------------------------------------------------ 进度条刻度
 
     /// <summary>
-    /// 把章节起点画成进度条上的刻度线。
+    /// 把章节起点画成进度条上的双色刻度线, 并顺带刷新底部进度线上的同一组节点。
     ///
-    /// 画法与进度条拖动时那条时刻气泡完全同源(同一套 TrackMetrics 换算), 区别在于:
-    ///   · 刻度是 1.5×9 的**竖线**, 比 3px 轨道上下各探出一点 —— 它要同时压住"未播 3px /
-    ///     已播 3px / 悬停 5px"三态还看得见;
+    /// 画法与进度条拖动时那条时刻气泡同源(同一套 TrackMetrics 换算 + ProgressMarkLayout),
+    /// 区别在于:
+    ///   · 每条刻度是"5×12 深色底衬 + 3×12 强调色芯"的双层竖条, 跨满 12px 进度行 ——
+    ///     压在未播/已播/悬停三态和赞助色块上都看得见;
     ///   · 不画第 1 章的起点(0 处画一条线没有信息量);
-    ///   · 相邻刻度距离 < 3px 就不画 —— 几十个章节堆在一起会糊成一片, 反而看不出分段。
+    ///   · 相邻刻度距离 < 6px 就不画(见 ProgressMarkLayout)。
     /// </summary>
     private void RenderChapterMarks()
     {
+        // 底部进度线的刻度与这里同源: 每次重绘(换章/改时长/缩放/换配色)一起刷新。
+        RenderMiniChapterMarks();
         if (ChapterMarks == null) return;
         ChapterMarks.Children.Clear();
         if (!HasChapters) return;
@@ -186,33 +193,70 @@ public partial class PlayerWindow : FluentWindow
         var (offset, usable) = TrackMetrics();
         if (usable <= 1) return;
 
-        const double markWidth = 1.5;
-        const double markHeight = 9;
+        var xs = ProgressMarkLayout.Compute(_chapters, total, offset, usable, ChapterMarkMinGap);
         var canvasHeight = ChapterMarks.ActualHeight;
-        if (canvasHeight <= 0) canvasHeight = 14;
-        var top = (canvasHeight - markHeight) / 2;
+        if (canvasHeight <= 0) canvasHeight = ChapterMarkHeight;
+        var top = Math.Max(0, (canvasHeight - ChapterMarkHeight) / 2);
 
-        var lastX = double.NegativeInfinity;
-        foreach (var c in _chapters)
+        foreach (var x in xs) AddChapterMark(ChapterMarks, x, top);
+    }
+
+    /// <summary>
+    /// 底部进度线(控制栏收起时)上的章节刻度。
+    /// 那条线是整宽、没有滑块半宽让位, 所以 offset=0 / usable=宽度; 其余规则与进度条完全相同。
+    /// </summary>
+    private void RenderMiniChapterMarks()
+    {
+        if (MiniChapterMarks == null) return;
+        MiniChapterMarks.Children.Clear();
+        if (!HasChapters) return;
+
+        var total = _totalMs > 0 ? _totalMs : (_mp?.Length ?? 0);
+        if (total <= 0) return;
+
+        var width = MiniProgressWidth();
+        if (width <= 1) return;
+
+        var xs = ProgressMarkLayout.Compute(_chapters, total, 0, width, ChapterMarkMinGap);
+        foreach (var x in xs) AddChapterMark(MiniChapterMarks, x, 0);
+    }
+
+    /// <summary>
+    /// 往 Canvas 上放一条双色刻度(控制栏与底部进度线共用)。
+    /// 芯用 AccentBrush 的**动态资源引用**: 换品牌色时自动跟上, 不必缓存颜色再手动失效。
+    /// </summary>
+    private static void AddChapterMark(Canvas canvas, double centerX, double top)
+    {
+        var mark = new Grid
         {
-            if (c.FromMs <= 0) continue;                  // 第 1 章的起点(0)不画
-            var ratio = Math.Clamp(c.FromMs / (double)total, 0, 1);
-            var x = offset + usable * ratio;
-            if (x - lastX < 3) continue;                  // 挤在一起就不画, 免得糊成一片
-            lastX = x;
+            Width = ChapterMarkWidth,
+            Height = ChapterMarkHeight,
+            IsHitTestVisible = false
+        };
 
-            var rect = new Rectangle
-            {
-                Width = markWidth,
-                Height = markHeight,
-                RadiusX = markWidth / 2,
-                RadiusY = markWidth / 2,
-                Fill = ChapterTickBrush
-            };
-            Canvas.SetLeft(rect, x - markWidth / 2);
-            Canvas.SetTop(rect, top);
-            ChapterMarks.Children.Add(rect);
-        }
+        mark.Children.Add(new Border
+        {
+            Width = ChapterMarkWidth,
+            Height = ChapterMarkHeight,
+            CornerRadius = new CornerRadius(ChapterMarkWidth / 2),
+            Background = ChapterMarkHaloBrush,
+            IsHitTestVisible = false
+        });
+
+        var core = new Border
+        {
+            Width = ChapterMarkCoreWidth,
+            Height = ChapterMarkHeight,
+            CornerRadius = new CornerRadius(ChapterMarkCoreWidth / 2),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            IsHitTestVisible = false
+        };
+        core.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
+        mark.Children.Add(core);
+
+        Canvas.SetLeft(mark, centerX - ChapterMarkWidth / 2);
+        Canvas.SetTop(mark, top);
+        canvas.Children.Add(mark);
     }
 
     // ------------------------------------------------------------ 入口与弹层

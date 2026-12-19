@@ -840,6 +840,9 @@ public partial class PlayerWindow : FluentWindow
             { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop };
             ControlBarShift.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, down);
         }
+
+        // 底部进度线: 控制栏淡出下沉的同时淡入(2026-12-19)。播完页/聆听态由状态判据挡住。
+        RefreshMiniProgressVisibility(animate: true);
     }
 
     private void ShowControls()
@@ -852,6 +855,8 @@ public partial class PlayerWindow : FluentWindow
             if (ControlBar.Opacity < 1) { ControlBar.BeginAnimation(OpacityProperty, null); ControlBar.Opacity = 1; }
             ControlBar.IsHitTestVisible = true;
             VideoAreaRoot.Cursor = System.Windows.Input.Cursors.Arrow;
+            // 没在隐藏态也收一下底部进度(例如刚退出聆听、或被别的路径直接调到这里)。
+            RefreshMiniProgressVisibility(animate: true);
             return;
         }
         _controlsHidden = false;
@@ -874,6 +879,9 @@ public partial class PlayerWindow : FluentWindow
             };
             ControlBarShift.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, up);
         }
+
+        // 控制栏回来, 底部进度线让位(2026-12-19): 淡出后 Collapsed。
+        RefreshMiniProgressVisibility(animate: true);
     }
 
     // ------------------------------------------------------------ 缓存当前视频

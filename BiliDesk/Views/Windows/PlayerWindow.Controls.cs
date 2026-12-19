@@ -1489,12 +1489,12 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 播放器浮层配色变了(设置里切了「跟随主题 / 深色 / 浅色」)。
     /// ★ XAML 那边靠 DynamicResource 自动刷新; 这里只补**代码取色**的那几处。
-    /// ★ 章节刻度笔刷是缓存的, 必须置空让它下次重绘重新取色。
+    /// ★ 章节刻度已改成"固定深色底衬 + AccentBrush 动态资源芯"(2026-12-19), 不再缓存主题笔刷;
+    ///   但重绘一遍仍无害, 且底部进度线的刻度会一起刷新。
     /// </summary>
     private void OnPlayerChromeChanged()
     {
         if (_closing) return;
-        _chapterTickBrush = null;
         UpdatePlayButton();
         UpdateDanmakuButton();
         UpdateSubtitleButton();

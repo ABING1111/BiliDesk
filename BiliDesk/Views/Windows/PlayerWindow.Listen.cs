@@ -318,6 +318,10 @@ public partial class PlayerWindow : FluentWindow
             // 退出聆听态: 字幕开着的话立刻按当前时间刷一次(否则要等下一跳心跳才回来)
             if (_subtitleOn) RefreshSubtitleNow();
         }
+
+        // 聆听态不显示"控制栏收起时的底部进度"(2026-12-19): 它有自己的 ListenProgressSlider,
+        // 而且聆听遮罩盖满整个视频区, 再挂一条视频进度只会重复。立即切换, 不等淡出。
+        RefreshMiniProgressVisibility(animate: false);
     }
 
     /// <summary>

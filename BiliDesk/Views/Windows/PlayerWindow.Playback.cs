@@ -2303,6 +2303,11 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private void OnProgressValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
+        // ★ 底部进度线(控制栏收起时)必须放在所有 early return **之前**:
+        //   心跳回写时 _updatingSlider=True, 下面会直接 return; 但那一刻 Value 已经变了,
+        //   这条线要跟着走, 否则控制栏收起后进度会停在旧位置。
+        //   animate:true = 正常播放的一个心跳步进做 500ms 匀速补间; 跳转/暂停/隐藏会自动瞬切。
+        UpdateMiniProgressFill(e.NewValue, animate: true);
         if (_closing || _mp == null || _updatingSlider) return;
 
         // 拖动中: 只更新气泡, 不发 seek。气泡通常已由 TrackProgressFromPointer 更新过,

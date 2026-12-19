@@ -70,6 +70,9 @@ public partial class PlayerWindow : FluentWindow
 
         _endPageVisible = true;
         EndOverlay.Visibility = Visibility.Visible;
+        // 播完页不显示"控制栏收起时的底部进度"(2026-12-19): 这里盖的是页面内容,
+        // 再露一条视频进度既没用、又会透过半透明遮罩露出来。
+        RefreshMiniProgressVisibility(animate: false);
 
         // 控制栏: 立刻收掉, 并停掉那条"鼠标动了就再显示"的倒计时。
         _controlsHideTimer?.Stop();
@@ -122,6 +125,9 @@ public partial class PlayerWindow : FluentWindow
         //     (MarkSeekIssued), 每次都 ShowControls 会让键盘跳转时控制栏莫名弹出来。
         //   ★ 换片路径传 false: 那边紧接着进加载遮罩并重新起播, 由 Playing 接管, 抢先亮一下会闪。
         if (restoreControls && wasVisible && !_closing) ShowControls();
+        // 从播完页退回后按当前控制栏状态重算底部进度(2026-12-19):
+        // 恢复控制栏时上面已经把它淡出; 不恢复控制栏但仍在隐藏态时则把它接回来。
+        RefreshMiniProgressVisibility(animate: false);
     }
 
     // ---------------------------------------------------------------- 内容刷新

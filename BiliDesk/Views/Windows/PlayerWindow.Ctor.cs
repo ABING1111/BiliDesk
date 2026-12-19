@@ -192,8 +192,10 @@ public partial class PlayerWindow : FluentWindow
         // 重画成本只有几个 Rectangle, 不必做节流。
         SponsorMarks.SizeChanged += (_, _) => RenderSponsorMarks();
         // 章节刻度是按像素摆的, 控件一改宽度就得重画(窗口缩放、切全屏、控制栏重排都会触发)。
-        // 一章一个 Rectangle, 成本可忽略, 不做节流。
+        // 一章一个刻度, 成本可忽略, 不做节流。
         ChapterMarks.SizeChanged += (_, _) => RenderChapterMarks();
+        // 控制栏收起时的底部进度线(2026-12-19): 同一套刻度/填充按整宽换算, 尺寸一变就得重排。
+        MiniProgressLayer.SizeChanged += (_, _) => OnMiniProgressGeometryChanged();
         // 显示相关视频: 开关一变, 已打开的信息栏立即隐藏/重新加载(2026-11-14)
         Svc.Settings.RelatedVideosChanged += OnRelatedVideosSettingChanged;
         // 自动连播(2026-11-19): 开关一变, 已打开的播放器立刻收掉/补上连播队列

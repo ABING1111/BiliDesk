@@ -795,6 +795,8 @@ public partial class PlayerWindow : FluentWindow
             // 注意 UpdateProgressUi 里有 `Length > 0` 的判断, 直播的 Length 一直是 0,
             // 所以它本来就不会去覆盖这里显示的文案。
             ProgressSlider.IsEnabled = false;
+            // 直播没有进度: 控制栏收起时的底部进度线也必须立即收掉(2026-12-19)。
+            RefreshMiniProgressVisibility(animate: false);
             TimeText.Text = "直播中";
             // 直播清晰度: 档位要等取流接口返回才知道(g_qn_desc), 先清空,
             // 否则按钮/弹层里还挂着上一条点播视频的档位。
@@ -1314,6 +1316,10 @@ public partial class PlayerWindow : FluentWindow
         _endInteractionActionsWidth = 0;
         // 进度条默认可用; 直播那条路会再把它置灰
         if (ProgressSlider != null) ProgressSlider.IsEnabled = true;
+        // 底部进度线的"目标显隐"与图层的瞬时状态属于上一条视频(2026-12-19):
+        // 先归零并收掉, 再按当前控制栏状态重算(若换片时控制栏恰好收着, 底部进度会在新片里接着出现)。
+        ResetMiniProgressForNewMedia();
+        RefreshMiniProgressVisibility(animate: false);
         // 弹幕按钮的可用性取决于 _isLive / _isLocalPlayback, 调用方都已在这之前设好这两个标志
         UpdateDanmakuButton();
         // 直播看聊天列表, 点播看信息面板 —— 切换点就是换片源(调用方已设好 _isLive)
@@ -1545,6 +1551,8 @@ public partial class PlayerWindow : FluentWindow
         nameof(_commentLoadingMore), nameof(_commentLoadMoreFailed),
         nameof(_effectiveCommentSort),
         nameof(_suppressSingleClick), nameof(_controlsHidden), nameof(_isFullscreen),
+        // 底部进度线的目标显隐(2026-12-19): 与 _controlsHidden 绑定, 换片时由 ResetMiniProgressForNewMedia 复位。
+        nameof(_miniProgressShown),
         // ---- 2026-10-31 补登记(此前 errors.txt 里一直被自检点名) ----
         nameof(_descExpanded),          // 简介折叠态: UpdateUiFromDetail 每片复位
         nameof(_relatedGen),            // 相关视频加载代次: LoadRelatedAsync 自增

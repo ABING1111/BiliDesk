@@ -1704,6 +1704,50 @@
                                            MaxWidth="900" />
                             </Border>
 
+                            <!-- ============ 控制栏收起时的底部进度(2026-12-19 新增) ============
+                                 控制栏自动收起后, 播放进度不能跟着一起消失: 在视频区下沿常驻一条细进度线,
+                                 移动鼠标唤出控制栏时淡出。只负责"看得见现在播到哪", 不接管点击/拖动。
+                                 · IsHitTestVisible=False: 绝不能挡住单击暂停/双击全屏/滚轮等手势;
+                                 · 轨道底衬与填充是**压在视频上**的配色, 故意不跟 PlayerChrome 主题走:
+                                   浅色主题下深色填充/浅轨道压在暗画面上会看不见;
+                                 · 已播段取 AccentBrush(与章节刻度芯同色), 品牌色切换自动跟上;
+                                 · 声明在聆听/加载/失败/播完遮罩**之前**: 那些遮罩会自然盖住它,
+                                   不必在每个遮罩开关处手动抢显隐; 控制栏在它之后声明, 显示时压在它上面。
+                                 · 章节刻度画在 MiniChapterMarks 上, 与轨道对齐; 无章节时为空。
+                                 · ★ 2026-12-19 二次调整(用户反馈"太不明显 + 一帧一帧"):
+                                   轨道 4→6px、底衬改成"底部渐变压暗 + 半透明白轨", 亮画面/暗画面上都看得见;
+                                   已播段改用 ScaleTransform 做每跳 500ms 的匀速补间(见 MiniProgress.cs),
+                                   不再跟着 500ms 心跳一格一格跳。 -->
+                            <Grid x:Name="MiniProgressLayer" VerticalAlignment="Bottom" Height="32"
+                                  IsHitTestVisible="False" Visibility="Collapsed" Opacity="0"
+                                  ClipToBounds="True">
+                                <!-- 底部渐变压暗: 把进度线从任意亮度的视频里"托"出来, 同时不遮住画面主体。 -->
+                                <Border Height="32" VerticalAlignment="Bottom" IsHitTestVisible="False">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                            <GradientStop Color="#00000000" Offset="0" />
+                                            <GradientStop Color="#33000000" Offset="0.45" />
+                                            <GradientStop Color="#99000000" Offset="1" />
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                </Border>
+                                <!-- 未播轨道: 半透明白, 压在压暗底上; 6px 粗, 缩略图/刘海旁边也看得清。 -->
+                                <Border x:Name="MiniProgressTrack" Height="6" VerticalAlignment="Bottom"
+                                        Background="#66FFFFFF" IsHitTestVisible="False" />
+                                <!-- 已播段: 宽度=整条轨道(由代码设), 比例走 ScaleX 补间而不是每帧改 Width,
+                                     既不平滑掉帧也不触发逐帧布局。 -->
+                                <Border x:Name="MiniProgressFill" Height="6" Width="0"
+                                        HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                        Background="{DynamicResource AccentBrush}" IsHitTestVisible="False">
+                                    <Border.RenderTransform>
+                                        <ScaleTransform x:Name="MiniProgressFillScale" ScaleX="0" ScaleY="1" />
+                                    </Border.RenderTransform>
+                                </Border>
+                                <!-- 章节节点: 与进度条上的双色刻度同一套画法, 位置按整宽换算。 -->
+                                <Canvas x:Name="MiniChapterMarks" Height="12" VerticalAlignment="Bottom"
+                                        IsHitTestVisible="False" ClipToBounds="True" />
+                            </Grid>
+
                             <!-- ===== 「听视频」聆听态画面(2026-10-06 新增) =====
                                  ★ 为什么必须是**一层盖住视频的浮层**而不是"隐藏 VideoView":
                                    视频区被两层原生 HWND 占着(见 VideoAreaRoot 的说明), 把
