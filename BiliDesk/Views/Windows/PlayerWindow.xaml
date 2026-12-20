@@ -1120,22 +1120,27 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <ContentPresenter x:Name="Cp"
-                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                          Margin="{TemplateBinding Padding}"
-                                          RenderTransformOrigin="0.5,0.5"
-                                          TextElement.Foreground="{TemplateBinding Foreground}">
-                            <!-- 挡全局隐式 TextBlock 的 Foreground: 「简介」是纯字符串内容,
-                                 不挡的话选中/悬停时文字不会跟着变成强调色(「评论」里的 TextBlock 自己绑了 Foreground 所以正常)。 -->
-                            <ContentPresenter.Resources>
-                                <Style TargetType="TextBlock" BasedOn="{x:Null}">
-                                    <Setter Property="Foreground"
-                                            Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
-                                    <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
-                                </Style>
-                            </ContentPresenter.Resources>
-                        </ContentPresenter>
+                        <!-- 根 Grid 必须铺一层透明背景: 没有 Background 的 Panel 不参与命中测试,
+                             之前只有文字字形能点中 —— 数字「1000」和上下留白全是死区(issue #193)。
+                             RadioButton 在 tab 行里整高拉伸, 这一层让整块矩形(含左右内边距与数字)都可点、可触发悬停态。 -->
+                        <Grid Background="Transparent">
+                            <ContentPresenter x:Name="Cp"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              Margin="{TemplateBinding Padding}"
+                                              RenderTransformOrigin="0.5,0.5"
+                                              TextElement.Foreground="{TemplateBinding Foreground}">
+                                <!-- 挡全局隐式 TextBlock 的 Foreground: 「简介」是纯字符串内容,
+                                     不挡的话选中/悬停时文字不会跟着变成强调色(「评论」里的 TextBlock 自己绑了 Foreground 所以正常)。 -->
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock" BasedOn="{x:Null}">
+                                        <Setter Property="Foreground"
+                                                Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                                        <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
+                        </Grid>
                         <!-- 点击时的按压缩放由 TabPressFeedback 挂到 Cp 的独立 ScaleTransform:
                              模板里写死的 Freezable 会被冻结, BeginAnimation 直接抛异常。 -->
                         <ControlTemplate.Triggers>
@@ -3314,23 +3319,26 @@
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
+                                <!-- 两个 tab 的左右内边距各 12(issue #193): 点击/悬停热区从字形扩到整块 44 高矩形。
+                                     「简介」用 Margin 左 -12 抵消左内边距, 文字起点仍在行首; 两颗 tab 的命中区在中间无缝相接,
+                                     视觉间距(文字到文字 24)保持不变。底部横条按扣除 Padding 后的文字区对齐(见 UpdateContentTabIndicator)。 -->
                                 <RadioButton x:Name="TabIntro" Grid.Column="0" GroupName="ContentTab"
                                              Style="{StaticResource PlayerContentTabStyle}" Content="简介"
-                                             Padding="0,12,0,10" Margin="0,0,24,0"
+                                             Padding="12,12,12,10" Margin="-12,0,0,0"
                                              Checked="TabIntro_Checked" />
                                 <!-- 评论数改成紧跟在标签后的次要色文字(对齐参考图), 不再用灰底胶囊;
-                                     仍保留 CommentCountBadge 这个名字, 代码只切它的 Visibility 与文字。 -->
+                                     仍保留 CommentCountBadge 这个名字, 代码只切它的 Visibility 与文字。
+                                     数字是按钮内容的一部分, 不再设 IsHitTestVisible=False: 点数字同样切到评论 tab。 -->
                                 <RadioButton x:Name="TabComments" Grid.Column="1" GroupName="ContentTab"
                                              Style="{StaticResource PlayerContentTabStyle}"
-                                             Padding="0,12,0,10" Margin="0"
+                                             Padding="12,12,12,10" Margin="0"
                                              Checked="TabComments_Checked">
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock x:Name="TabCommentsText" Text="评论" FontSize="{DynamicResource Fs150}"
                                                    VerticalAlignment="Center"
                                                    Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
                                         <Border x:Name="CommentCountBadge" Visibility="Collapsed"
-                                                Background="Transparent" Margin="5,1,0,0" VerticalAlignment="Center"
-                                                IsHitTestVisible="False">
+                                                Background="Transparent" Margin="5,1,0,0" VerticalAlignment="Center">
                                             <TextBlock x:Name="CommentCountBadgeText" Text="0" FontSize="{DynamicResource Fs120}"
                                                        FontWeight="Normal" VerticalAlignment="Center"
                                                        Foreground="{DynamicResource TextTertiaryBrush}" />

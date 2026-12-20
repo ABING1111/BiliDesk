@@ -224,8 +224,11 @@ public partial class PlayerWindow : FluentWindow
         var target = TabComments?.IsChecked == true ? TabComments : TabIntro;
         if (target == null || target.ActualWidth <= 0) return;
 
-        var to = target.TranslatePoint(new Point(0, 0), ContentTabRow).X;
-        var width = target.ActualWidth;
+        // tab 左右各有 12 的内边距用来扩大点击热区(issue #193), 横条只盖文字内容区:
+        // 起点跳过左内边距, 宽度扣掉两侧 Padding, 否则选中态下划线会比文字宽一圈。
+        var pad = target.Padding;
+        var to = target.TranslatePoint(new Point(0, 0), ContentTabRow).X + pad.Left;
+        var width = Math.Max(0, target.ActualWidth - pad.Left - pad.Right);
 
         if (!animate)
         {
