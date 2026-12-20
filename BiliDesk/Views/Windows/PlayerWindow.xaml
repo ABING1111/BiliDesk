@@ -1301,19 +1301,22 @@
         </Style>
 
         <!-- 选集入口条里的小胶囊(合集 / 分P / 播放顺序)。
-             tab 行只留两个真 tab, 这些入口按信息层级放进简介内容、排在相关推荐之前。 -->
+             tab 行只留两个真 tab, 这些入口按信息层级放进简介内容、排在相关推荐之前。
+             尺寸按可读/可点调过一轮: 字号 Fs140 + Padding 14,8 + MinHeight 36(约 37px 高),
+             按钮间距同步放宽到 10/8; 外层是 WrapPanel, 字号放大到极限时自动换行, 不截断。 -->
         <Style x:Key="InfoEntryChipStyle" TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-            <Setter Property="FontSize" Value="{DynamicResource Fs120}" />
-            <Setter Property="Padding" Value="10,5" />
-            <Setter Property="Margin" Value="0,0,8,6" />
+            <Setter Property="FontSize" Value="{DynamicResource Fs140}" />
+            <Setter Property="Padding" Value="14,8" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Margin" Value="0,0,10,8" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bd" Background="{DynamicResource ControlFillDefaultBrush}"
-                                CornerRadius="8" Padding="{TemplateBinding Padding}">
+                                CornerRadius="10" Padding="{TemplateBinding Padding}">
                             <ContentPresenter VerticalAlignment="Center"
                                               TextElement.Foreground="{TemplateBinding Foreground}" />
                         </Border>
@@ -3639,10 +3642,10 @@
                                                     Style="{StaticResource InfoEntryChipStyle}"
                                                     Click="OnSeasonToggleClick" ToolTip="查看/收起视频合集">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <TextBlock x:Name="BtnSeasonText" Text="合集" FontSize="{DynamicResource Fs120}"
+                                                    <TextBlock x:Name="BtnSeasonText" Text="合集" FontSize="{DynamicResource Fs140}"
                                                                Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                                                     <TextBlock Text="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                               FontSize="9" Margin="4,0,0,0" VerticalAlignment="Center"
+                                                               FontSize="11" Margin="5,0,0,0" VerticalAlignment="Center"
                                                                Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                                                 </StackPanel>
                                             </Button>
@@ -3650,10 +3653,10 @@
                                                     Style="{StaticResource InfoEntryChipStyle}"
                                                     Click="OnPagesToggleClick" ToolTip="查看/切换分P">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <TextBlock x:Name="BtnPagesText" Text="分P" FontSize="{DynamicResource Fs120}"
+                                                    <TextBlock x:Name="BtnPagesText" Text="分P" FontSize="{DynamicResource Fs140}"
                                                                Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                                                     <TextBlock Text="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                               FontSize="9" Margin="4,0,0,0" VerticalAlignment="Center"
+                                                               FontSize="11" Margin="5,0,0,0" VerticalAlignment="Center"
                                                                Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                                                 </StackPanel>
                                             </Button>
@@ -3661,10 +3664,10 @@
                                                     Style="{StaticResource InfoEntryChipStyle}"
                                                     Click="OnPlayOrderToggleClick" ToolTip="查看/收起播放顺序">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <TextBlock x:Name="BtnPlayOrderText" Text="播放顺序" FontSize="{DynamicResource Fs120}"
+                                                    <TextBlock x:Name="BtnPlayOrderText" Text="播放顺序" FontSize="{DynamicResource Fs140}"
                                                                Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                                                     <TextBlock Text="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                               FontSize="9" Margin="4,0,0,0" VerticalAlignment="Center"
+                                                               FontSize="11" Margin="5,0,0,0" VerticalAlignment="Center"
                                                                Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                                                 </StackPanel>
                                             </Button>
