@@ -89,6 +89,13 @@ public class SessionManager
     public event Action? Changed;
 
     /// <summary>
+    /// 账号索引里的昵称/头像更新了(参数是该账号的 mid)。
+    /// 在锁外触发: 订阅方可能要切回 UI 线程, 不能占着会话锁去排 Dispatcher。
+    /// 首页问候语靠它把"后补到位的昵称"显示出来。
+    /// </summary>
+    public event Action<long>? ProfileChanged;
+
+    /// <summary>
     /// 账号列表的快照(启动时按最近使用倒序, 运行期保持稳定)。UI 直接绑这个, 不需要自己去读文件。
     /// 运行期不按 LastUsedAt 重排: 切换账号时重排会让面板里的行整体错位 —— 点了第二行,
     /// 第二行却变成另一个账号(或直接消失到别处)。LastUsedAt 仍照常更新并落盘,
@@ -501,11 +508,11 @@ public class SessionManager
     public void UpdateAccountProfile(long mid, string? name, string? face)
     {
         if (mid <= 0) return;
+        var changed = false;
         lock (_gate)
         {
             var entry = _accounts.FirstOrDefault(a => a.Mid == mid);
             if (entry == null) return;
-            var changed = false;
             if (!string.IsNullOrWhiteSpace(name) && entry.Name != name)
             {
                 entry.Name = name!;
@@ -518,6 +525,7 @@ public class SessionManager
             }
             if (changed) Store.SaveIndex(_accounts);
         }
+        if (changed) ProfileChanged?.Invoke(mid);
     }
 
     /// <summary>

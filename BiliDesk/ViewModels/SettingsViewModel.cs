@@ -2977,6 +2977,8 @@ public class SettingsViewModel : ObservableObject
             UserFace = user.Face;
             UserLevel = user.Level;
             UserCoins = user.Coins;
+            // 同步进多账号索引: 首页问候语与「切换账号」面板都从这里取昵称/头像
+            Svc.Session.UpdateAccountProfile(user.Mid, user.Name, user.Face);
         }
         else
         {

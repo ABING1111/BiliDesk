@@ -104,6 +104,8 @@ public partial class HomePage : UserControl, IRefreshable
         SizeChanged += (_, _) =>
         {
             RelayoutSearchCard();
+            // 窗口宽度变了 ⇒ 搜索卡左缘与问候语可用宽度都变了, 重算问候语的 MaxWidth
+            UpdateGreetingMaxWidth();
             // 窗口尺寸变了 ⇒ 标签位置变了 ⇒ 下划线要重新摆一次(它靠实测坐标定位)。
             // 不重摆的话, 窗口一缩放线就停在旧位置上了。
             if (_tabIndicatorPlaced) MoveTabIndicator(CurrentTabFromVm() ?? HomeTabKind.Recommend, animate: false);
@@ -1024,11 +1026,53 @@ public partial class HomePage : UserControl, IRefreshable
     /// </summary>
     private void OnSearchVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        // 问候语换了(时段文案 + 昵称 + kaomoji) ⇒ 宽度要重新量: 新文案可能更长, 得重算 MaxWidth。
+        // 派到 Loaded 优先级: 属性通知发在文本刚变、布局还没跑的时候, 当场量到的 kaomoji 宽度还是旧值。
+        if (e.PropertyName is "Greeting" or "GreetingFace")
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdateGreetingMaxWidth));
+            return;
+        }
         if (e.PropertyName is not ("HasHot" or "HistoryExpanded" or "HasSearchHistory" or "HotError" or "HotLoading"
             or "SearchKeyword" or "ShowSearchSuggestions" or "ShowSearchDiscovery"))
             return;
         if (!_searchOpen) return;
         ScheduleOpenHeightSync();
+    }
+
+    // ---------------- 问候语防遮挡 ----------------
+
+    /// <summary>问候语与居中搜索卡左缘之间至少留出的间隙(DIP)</summary>
+    private const double GreetingSearchGap = 16;
+    /// <summary>问候语主文案与 kaomoji 之间的间距(与 XAML 里 GreetingFaceText 的 Margin 左值一致)</summary>
+    private const double GreetingFaceGap = 6;
+
+    /// <summary>
+    /// 给问候语主文案算一个不压到搜索卡的 MaxWidth。
+    ///
+    /// 问候语加上昵称和趣味文案后明显变长, 而搜索框固定水平居中(SearchCard, ZIndex 31 盖在最上层):
+    /// Medium 档(窗口约 1180~1540)靠左的问候语很容易伸到搜索卡下面, 被它整个盖住。
+    /// 可用宽度 = 搜索卡左缘 − 问候语左缘 − 间隙 − kaomoji 实测宽度 − kaomoji 前间距;
+    /// 超出部分由 TextTrimming 用省略号收尾(TextBlock 在横向 StackPanel 里拿到的是无限宽度,
+    /// 不设 MaxWidth 的话 TextTrimming 根本不会生效)。
+    ///
+    /// 搜索卡宽度取"当前或即将变成"的值: 展开一开始就按展开宽 520 收紧(动画途中也不会被压),
+    /// 收起完成回到 440 后才放宽。
+    /// </summary>
+    private void UpdateGreetingMaxWidth()
+    {
+        if (ActualWidth <= 0) return;
+        if (!GreetingPanel.IsLoaded) return;
+
+        var cardW = _searchOpen ? SearchCardW : SearchCard.Width;
+        if (double.IsNaN(cardW) || cardW <= 0) cardW = SearchBoxW;
+
+        // 搜索卡水平居中、左右外边距都是 0 ⇒ 左缘 = (页面宽 − 卡宽) / 2
+        var cardLeft = (ActualWidth - cardW) / 2;
+        var panelLeft = GreetingPanel.TranslatePoint(new Point(0, 0), this).X;
+        var faceW = GreetingFaceText.ActualWidth;
+        var available = cardLeft - panelLeft - GreetingSearchGap - faceW - GreetingFaceGap;
+        GreetingText.MaxWidth = Math.Max(0, available);
     }
 
     /// <summary>
@@ -1088,6 +1132,10 @@ public partial class HomePage : UserControl, IRefreshable
 
         if (_searchOpen || _searchClosing) ResetSearchCard();
 
+        // 首次挂载 / 切回首页时把问候语的宽度上限对齐到当前搜索卡状态(ResetSearchCard 里也会算一次,
+        // 但卡片本来就是收起态时不会走那个分支, 这里兜住)
+        UpdateGreetingMaxWidth();
+
         // 顺手把热搜拉起来(有 10 分钟缓存, 每次回首页再调也只是读缓存):
         // 这样首次点开搜索卡时榜单已经就位, 不会先冒出一行"正在获取热搜…"、等数据到了再把卡片撑高一下。
         if (vm != null) _ = vm.EnsureHotSearchAsync();
@@ -1109,6 +1157,8 @@ public partial class HomePage : UserControl, IRefreshable
         if (ActualWidth <= 0 || ActualHeight <= 0) return;
 
         _searchOpen = true;
+        // 马上要展开到 520 宽(左缘向左扩): 先把问候语收紧到展开态的可用宽度, 不等动画跑完再被压住
+        UpdateGreetingMaxWidth();
         // 遮罩先出来: 展开这一段里点页面任何地方都算"点外面"
         SearchScrim.Visibility = Visibility.Visible;
         // 展开即视为"选中了搜索框": 占位提示渐隐
@@ -1223,6 +1273,8 @@ public partial class HomePage : UserControl, IRefreshable
         SearchScrim.Visibility = Visibility.Collapsed;
         // 卡片收起后占位提示要回来(淡入)
         RefreshSearchPlaceholder();
+        // 卡片已缩回 440 宽 ⇒ 问候语可用宽度变宽, 重算 MaxWidth 把之前省略掉的文案放出来
+        UpdateGreetingMaxWidth();
     }
 
     /// <summary>

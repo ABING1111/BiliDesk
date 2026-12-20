@@ -204,10 +204,17 @@ public class HomeViewModel : ObservableObject
         // 初值取当前 mid: 否则启动时第一次 Session.Changed(补设备指纹那种)会被误判成"刚登录"。
         _lastRecommendMid = Svc.Session.CurrentMid;
         Svc.Session.Changed += OnSessionChanged;
+        // 账号索引里的昵称/头像后补到位(登录后 nav 补资料、切号面板回填)时, 问候语里的名字要跟着出现
+        Svc.Session.ProfileChanged += OnSessionProfileChanged;
     }
 
     private void OnSessionChanged()
     {
+        // 问候语里的名字跟着账号走: 切号换成新昵称, 退出登录去掉名字。
+        // 只重绘当前这一句、不重新抽 —— Session.Changed 也会被补设备指纹之类的事件触发,
+        // 每次都换句会让首页文案无端跳变(换句只发生在"重新进入首页"时, 见 RefreshGreeting)。
+        PostGreetingUpdate(OnGreetingContextChanged);
+
         // 登录状态变了, 消息未读也要立刻换一份: 退出登录清零, 登录后重新拉。
         // 放在最前面: 下面的未登录分支会提前 return, 放后面就永远走不到。
         _ = RefreshMessageUnreadAsync();
@@ -385,7 +392,7 @@ public class HomeViewModel : ObservableObject
 
     // ----------------- 问候语 -----------------
 
-    /// <summary>分时段问候文案(早上好 / 中午好 / 下午好 / 晚上好 / 夜深了)</summary>
+    /// <summary>分时段问候/欢迎文案(带昵称时形如「中午好，小明」, 未登录时用不带名字的版本)</summary>
     public string Greeting { get; private set; } = "";
 
     /// <summary>搭配问候语的文字表情符号</summary>
@@ -393,44 +400,111 @@ public class HomeViewModel : ObservableObject
 
     private static readonly Random GreetRand = new();
 
+    /// <summary>上一次抽到的文案(含时段与序号): 同一时段再抽时避开它, 名字变化时按它原样重绘</summary>
+    private GreetingPick? _greetingPick;
+
+    /// <summary>已经为哪个账号发起过"补拉昵称"(每个账号每次运行只试一次, 失败不反复打接口)</summary>
+    private long _greetingNameFetchMid;
+
     /// <summary>
     /// 按当前时间刷新问候语。每次重新进入首页时调用一次,
     /// 这样应用长时间挂在后台后再切回来, 文案也会跟着时段变化。
+    /// 每次调用都从当前时段的池子里随机抽一条, 且不会和上一次(同一时段)重复。
     /// </summary>
     public void RefreshGreeting()
     {
-        var hour = DateTime.Now.Hour;
+        var name = CurrentGreetingName();
+        ApplyGreeting(GreetingPolicy.Pick(DateTime.Now, name, _greetingPick, GreetRand));
+        EnsureGreetingName();
+    }
 
-        string text;
-        string[] faces;
-        if (hour is >= 5 and < 11)          // 05:00 - 10:59
+    /// <summary>当前登录账号在账号索引里缓存的昵称; 未登录 / 索引里还没有时返回空串(显示无名字文案)。</summary>
+    private static string CurrentGreetingName()
+    {
+        if (!Svc.Session.HasLogin) return "";
+        var mid = Svc.Session.CurrentMid;
+        if (mid <= 0) return "";
+        foreach (var account in Svc.Session.Accounts)
         {
-            text = "早上好";
-            faces = new[] { "(｡･ω･｡)", "(＾▽＾)", "(・ω・)" };
+            if (account.Mid == mid) return account.Name ?? "";
         }
-        else if (hour is >= 11 and < 13)    // 11:00 - 12:59
-        {
-            text = "中午好";
-            faces = new[] { "(￣▽￣)", "(＾ω＾)", "(・ω・)" };
-        }
-        else if (hour is >= 13 and < 18)    // 13:00 - 17:59
-        {
-            text = "下午好";
-            faces = new[] { "(´・ω・`)", "(・ω・)ノ", "(￣ω￣)" };
-        }
-        else if (hour is >= 18 and < 23)    // 18:00 - 22:59
-        {
-            text = "晚上好";
-            faces = new[] { "(￣▽￣)ノ", "(・ω・)ﾉ", "(＾▽＾)" };
-        }
-        else                                // 23:00 - 04:59
-        {
-            text = "夜深了";
-            faces = new[] { "(。-ω-)zzz", "(-ω-)zZ", "(´-ω-`)" };
-        }
+        return "";
+    }
 
-        Greeting = text;
-        GreetingFace = faces[GreetRand.Next(faces.Length)];
+    /// <summary>
+    /// 已登录但账号索引里还没有昵称(老用户升级 / 首次登录补资料没成功)时, 后台补拉一次 nav。
+    /// 拿到后写回索引, 由 ProfileChanged 驱动重绘; 失败就保持不带名字的文案, 不弹提示也不阻塞首页。
+    /// </summary>
+    private void EnsureGreetingName()
+    {
+        if (!Svc.Session.HasLogin) return;
+        var mid = Svc.Session.CurrentMid;
+        if (mid <= 0 || _greetingNameFetchMid == mid) return;
+        if (!string.IsNullOrWhiteSpace(CurrentGreetingName())) return;
+
+        _greetingNameFetchMid = mid;
+        _ = FetchGreetingNameAsync(mid);
+    }
+
+    private static async Task FetchGreetingNameAsync(long mid)
+    {
+        try
+        {
+            var (ok, _, user) = await Svc.Api.GetUserStateAsync();
+            if (!ok || user is not { IsLogin: true } || user.Mid != mid) return;
+            // 请求在飞期间可能已经切号/退出: 只把资料写给当初那个账号
+            Svc.Session.UpdateAccountProfile(mid, user.Name, user.Face);
+        }
+        catch
+        {
+            // 拿不到昵称就保持不带名字的文案
+        }
+    }
+
+    /// <summary>账号或资料变了: 只重绘当前这句(不重新随机), 并看看要不要补拉昵称。</summary>
+    private void OnGreetingContextChanged()
+    {
+        if (!Svc.Session.HasLogin) _greetingNameFetchMid = 0;
+        if (_greetingPick is { } pick)
+        {
+            ApplyGreeting(GreetingPolicy.Render(pick, CurrentGreetingName()));
+        }
+        else
+        {
+            RefreshGreeting();
+            return;
+        }
+        EnsureGreetingName();
+    }
+
+    private void OnSessionProfileChanged(long mid)
+    {
+        if (mid != Svc.Session.CurrentMid) return;
+        PostGreetingUpdate(OnGreetingContextChanged);
+    }
+
+    /// <summary>把问候语更新送到 UI 线程(Session.Changed / ProfileChanged 可能从线程池触发)。</summary>
+    private static void PostGreetingUpdate(Action action)
+    {
+        var app = System.Windows.Application.Current;
+        if (app == null)
+        {
+            action();
+            return;
+        }
+        if (app.Dispatcher.CheckAccess())
+        {
+            action();
+            return;
+        }
+        app.Dispatcher.BeginInvoke(action);
+    }
+
+    private void ApplyGreeting(GreetingPick pick)
+    {
+        _greetingPick = pick;
+        Greeting = pick.Text;
+        GreetingFace = pick.Face;
         OnPropertyChanged(nameof(Greeting));
         OnPropertyChanged(nameof(GreetingFace));
     }

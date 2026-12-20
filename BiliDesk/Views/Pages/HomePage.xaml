@@ -227,10 +227,12 @@
                         <!-- 窄档藏掉问候语: 窗口拖到最小时搜索框会与左上角文字重叠。
                              搜索框是 440(展开 520)且水平居中, 窗口 840 时内容区只有约 743,
                              搜索框左缘约在 x=152, 而「首页」标题右缘约 76 —— 真正被压住的是
-                             右边那串问候语(早上好 + kaomoji, 右缘可到 x≈195)。
+                             右边那串问候语(时段问候 + 昵称 + kaomoji, 右缘可到 x≈195)。
                              问候语是装饰性文案, 窄档直接淡出; 标题保留(它离搜索框还有 70 多 px)。
                              用 Opacity 而不是 Collapsed: 状态组已有 0.18s 过渡, 淡出比硬切自然,
-                             而且它只是横向 StackPanel 里的一段, 留空不影响任何布局。 -->
+                             而且它只是横向 StackPanel 里的一段, 留空不影响任何布局。
+                             Medium 档里问候语变长后可能伸到搜索框下面: 由 HomePage.xaml.cs 的
+                             UpdateGreetingMaxWidth 按搜索卡左缘给 GreetingText 设 MaxWidth + 省略号兜住。 -->
                         <DoubleAnimation Storyboard.TargetName="GreetingPanel"
                                          Storyboard.TargetProperty="Opacity"
                                          To="0" Duration="0" />
@@ -251,12 +253,15 @@
             <!-- 主文案用主文字色而非次级色: 深色主题下次级色(#B0B0B0)在深底上偏灰暗。
                  kaomoji 跟随强调色。
                  x:Name 是给窄档隐藏用的(见上面 Compact 状态): 窗口缩到最小, 搜索框居中会压住
-                 这串问候语, 而「首页」标题本身不会被压。 -->
+                 这串问候语, 而「首页」标题本身不会被压。
+                 GreetingText 的 MaxWidth 由 code-behind 按搜索卡左缘动态收紧(名字 + 趣味文案更长),
+                 超出部分用省略号收尾; 不设这个上限时横向 StackPanel 会给它无限宽度, 直接压到搜索卡下面。 -->
             <StackPanel x:Name="GreetingPanel" Orientation="Horizontal" Margin="14,0,0,6" VerticalAlignment="Bottom">
-                <TextBlock Text="{Binding Greeting}" FontSize="{DynamicResource Fs130}"
+                <TextBlock x:Name="GreetingText" Text="{Binding Greeting}" FontSize="{DynamicResource Fs130}"
                            Foreground="{DynamicResource TextPrimaryBrush}"
+                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                            VerticalAlignment="Center" />
-                <TextBlock Text="{Binding GreetingFace}" FontSize="{DynamicResource Fs130}" Margin="6,0,0,0"
+                <TextBlock x:Name="GreetingFaceText" Text="{Binding GreetingFace}" FontSize="{DynamicResource Fs130}" Margin="6,0,0,0"
                            Foreground="{DynamicResource AccentTextBrush}"
                            VerticalAlignment="Center" />
             </StackPanel>
