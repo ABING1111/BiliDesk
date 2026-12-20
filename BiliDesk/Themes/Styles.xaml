@@ -328,19 +328,13 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Grid>
-                        <!-- 阴影层: 独立一块与底同形的元素, 不把 Effect 挂在按钮自身上
-                             (Effect 挂按钮会连图标一起重采样, 悬停时还可能糊) -->
-                        <Ellipse Fill="{TemplateBinding Background}" Margin="0,3,0,0" Opacity="0.35">
-                            <Ellipse.Effect>
-                                <DropShadowEffect BlurRadius="12" ShadowDepth="3" Opacity="1" Color="#000000" />
-                            </Ellipse.Effect>
-                        </Ellipse>
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="14">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
-                                              TextElement.Foreground="{TemplateBinding Foreground}" />
-                        </Border>
-                    </Grid>
+                    <!-- 不再叠一层 Ellipse + DropShadowEffect 做投影:
+                         投影会从圆角四周露出一圈发黑的阴影边(浅色主题下像描了黑边),
+                         看起来就不是干净的圆角方块了。直接只画圆角底板。 -->
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="14">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          TextElement.Foreground="{TemplateBinding Foreground}" />
+                    </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentHoverBrush}" />
@@ -377,18 +371,11 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Grid>
-                        <!-- 阴影层: 与 CommentFabStyle 同一套写法(独立一层, 不把 Effect 挂按钮自身) -->
-                        <Ellipse Fill="{TemplateBinding Background}" Margin="0,3,0,0" Opacity="0.35">
-                            <Ellipse.Effect>
-                                <DropShadowEffect BlurRadius="12" ShadowDepth="3" Opacity="1" Color="#000000" />
-                            </Ellipse.Effect>
-                        </Ellipse>
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="14">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
-                                              TextElement.Foreground="{TemplateBinding Foreground}" />
-                        </Border>
-                    </Grid>
+                    <!-- 与 CommentFabStyle 同样不叠投影层: 圆角四周不再露出一圈发黑阴影 -->
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="14">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          TextElement.Foreground="{TemplateBinding Foreground}" />
+                    </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource OverlaySurfaceHoverBrush}" />

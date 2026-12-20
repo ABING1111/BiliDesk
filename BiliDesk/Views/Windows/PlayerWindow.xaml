@@ -182,13 +182,22 @@
             <Setter Property="BorderBrush" Value="{DynamicResource PlayerChromeDividerBrush}" />
         </Style>
 
-        <!-- 玻璃弹层底(倍速/清晰度/弹幕设置共用) -->
+        <!-- 玻璃弹层底(倍速/清晰度/字幕/章节/弹幕设置等 Popup 共用)。
+             不挂 DropShadowEffect: 这些面板都在 AllowsTransparency 的 Popup 独立窗口里,
+             Popup 窗口只按 Border 自身尺寸开, 不会给外扩的投影留空间 -> 阴影在窗口边界被硬裁,
+             浅色主题下白面板四周就会露出一圈发黑的边, 圆角也不干净。
+             只有挂在窗口内、不跨 Popup 的发弹幕输入面板另走 PlayerGlassSendPanelStyle 保留投影。 -->
         <Style x:Key="PlayerGlassPopupStyle" TargetType="Border">
             <Setter Property="Background" Value="{DynamicResource PlayerChromePopupBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource PlayerChromePopupBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="12" />
             <Setter Property="Padding" Value="6" />
+        </Style>
+
+        <!-- 发弹幕输入面板(视频浮层内, 不是 Popup): 有空间渲染投影, 保持原有柔和阴影 -->
+        <Style x:Key="PlayerGlassSendPanelStyle" TargetType="Border"
+               BasedOn="{StaticResource PlayerGlassPopupStyle}">
             <Setter Property="Effect">
                 <Setter.Value>
                     <DropShadowEffect BlurRadius="18" ShadowDepth="4" Direction="270"
@@ -1936,7 +1945,7 @@
                             <Border x:Name="DanmakuSendPanel"
                                     HorizontalAlignment="Center" VerticalAlignment="Bottom"
                                     Margin="24,0,24,82" Width="360"
-                                    Style="{StaticResource PlayerGlassPopupStyle}"
+                                    Style="{StaticResource PlayerGlassSendPanelStyle}"
                                     Padding="12,10" Visibility="Collapsed">
                                 <StackPanel>
                                     <TextBlock Text="发送弹幕" Foreground="{DynamicResource PlayerChromeTextSecondaryBrush}"
