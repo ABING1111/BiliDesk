@@ -155,9 +155,30 @@ public partial class PlayerWindow : FluentWindow
         e.Handled = true;
         DanmakuDraft.Focus();
 
-        // 点击位置 → 光标位置。超出文字时会返回 -1, 此时放到末尾(点空白处继续打字的地方)。
-        var index = DanmakuDraft.GetCharacterIndexFromPoint(e.GetPosition(DanmakuDraft), snapToText: true);
-        DanmakuDraft.CaretIndex = index >= 0 ? Math.Min(index, DanmakuDraft.Text.Length) : DanmakuDraft.Text.Length;
+        // 点击位置 → 光标位置。不能直接拿 snapToText:true 的返回值:
+        // 点到最后一个字右侧空白时它只返回最后一个字符的索引, 光标会停在最后一个字前面;
+        // 点在某个字的右半格也应该落到该字后面(见 TextBoxCaretPolicy 的说明)。
+        var textLength = DanmakuDraft.Text.Length;
+        if (textLength == 0)
+        {
+            DanmakuDraft.CaretIndex = 0;
+            return;
+        }
+
+        var point = e.GetPosition(DanmakuDraft);
+        var hitIndex = DanmakuDraft.GetCharacterIndexFromPoint(point, snapToText: false);
+        if (hitIndex >= 0 && hitIndex < textLength)
+        {
+            var leading = DanmakuDraft.GetRectFromCharacterIndex(hitIndex).X;
+            var trailing = DanmakuDraft.GetRectFromCharacterIndex(hitIndex, trailingEdge: true).X;
+            DanmakuDraft.CaretIndex = TextBoxCaretPolicy.ResolveClickIndex(
+                hitIndex, point.X, leading, trailing, leading, textLength);
+            return;
+        }
+
+        var lastLeading = DanmakuDraft.GetRectFromCharacterIndex(textLength - 1).X;
+        DanmakuDraft.CaretIndex = TextBoxCaretPolicy.ResolveClickIndex(
+            -1, point.X, 0, 0, lastLeading, textLength);
     }
 
     private void OnDanmakuDraftChanged(object sender, TextChangedEventArgs e)

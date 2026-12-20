@@ -85,9 +85,18 @@ public partial class PlayerWindow : FluentWindow
             _tabScrollSwitchInProgress = false;
             if (InfoScroll != null)
             {
-                InfoScroll.UpdateLayout();
-                var max = Math.Max(0, InfoScroll.ExtentHeight - InfoScroll.ViewportHeight);
-                InfoScroll.ScrollToVerticalOffset(Math.Min(target, max));
+                // 目标就是顶部时不用先 UpdateLayout: 没有任何可被旧高度夹掉的位置要恢复,
+                // 评论多/容器多时这一步同步整树布局正是"点一下卡一下"的来源之一。
+                if (target > 0)
+                {
+                    InfoScroll.UpdateLayout();
+                    var max = Math.Max(0, InfoScroll.ExtentHeight - InfoScroll.ViewportHeight);
+                    InfoScroll.ScrollToVerticalOffset(Math.Min(target, max));
+                }
+                else
+                {
+                    InfoScroll.ScrollToVerticalOffset(0);
+                }
             }
             if (newTab == 1) UpdateCommentBackToTop(InfoScroll);
         }));
@@ -625,11 +634,13 @@ public partial class PlayerWindow : FluentWindow
                 // 否则新评论会沿用占位模板, 整页变空白。
                 ResetCommentCardParts();
                 _commentItems.Clear();
+                // 首屏也走"先进缓冲、分批展示"的同一条路: 30 棵评论卡片在同一拍
+                // 实例化/排版会直接卡住一帧(即用户感知的"点评论区卡一下")。
+                // 入缓冲时先按 rpid 去重(置顶评论经常同时出现在 replies 里, 免得同一层楼挂两遍)。
                 foreach (var c in list)
                 {
-                    // 置顶评论经常同时出现在 replies 里, 按 rpid 去重, 免得同一层楼挂两遍
                     if (c.Rpid > 0 && !_commentSeenRpids.Add(c.Rpid)) continue;
-                    _commentItems.Add(c);
+                    _commentPending.Enqueue(c);
                 }
                 if (!ReferenceEquals(CommentList.ItemsSource, _commentItems))
                     CommentList.ItemsSource = _commentItems;
@@ -681,6 +692,8 @@ public partial class PlayerWindow : FluentWindow
                 // 传 displaySort: 热门回退成时间时, 让「时间」亮起来与列表实际顺序一致
                 UpdateCommentSortUi(visible: cmtOk && (list.Count > 0 || IsCommentDetailOpen), sortOverride: displaySort);
                 UpdateCommentMoreUi();
+                // 先放第一小批(见 RevealBatch): 立即有内容可看, 其余在后续帧按视口逐批补出。
+                RevealPendingComments();
                 // 内容不足一屏(窗口很高 / 评论很短)时 ScrollChanged 不会触发,
                 // 主动检查一次, 否则用户看到的就是"只有这一页, 也滑不动"。
                 ScheduleCommentAutoLoad();
@@ -1092,6 +1105,9 @@ public partial class PlayerWindow : FluentWindow
         if (CommentsPanel == null || CommentsPanel.Visibility != Visibility.Visible || IsCommentDetailOpen) return;
         var sv = InfoScroll;
         if (sv == null || sv.ViewportHeight <= 0 || CommentList.Items.Count == 0) return;
+        // 没有任何已释放的卡片时不需要恢复(也就不用为此结清整棵布局)。
+        // 首屏刚填入新卡片、正常滚动浏览时都会命中这条快路径。
+        if (!AnyReleasedCommentCard()) return;
 
         _commentWindowUpdating = true;
         try
@@ -1120,6 +1136,16 @@ public partial class PlayerWindow : FluentWindow
         {
             _commentWindowUpdating = false;
         }
+    }
+
+    /// <summary>缓存里是否还有处于"已释放"状态的评论卡片(有才需要恢复/结清布局)。</summary>
+    private bool AnyReleasedCommentCard()
+    {
+        foreach (var parts in _commentCardParts.Values)
+        {
+            if (parts.Released) return true;
+        }
+        return false;
     }
 
     /// <summary>

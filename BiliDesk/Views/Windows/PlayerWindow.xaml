@@ -171,6 +171,17 @@
              Popup 可视树里, 只有 Application 级 DynamicResource 能同时解析到(见 PlayerChromeTheme)。
              外层高斯模糊的黑色圆角(外发光)不要加回来: 视觉重量大、容易糊到画面上。 -->
 
+        <!-- 弹幕输入框: FluentTextBoxStyle 的默认底/字色跟随应用主题,
+             播放器切到深色浮层时会变成一块白底; 这里把配色换成 PlayerChrome*,
+             悬停/聚焦的模板触发器(强调色边框)仍由基样式提供。 -->
+        <Style x:Key="PlayerDanmakuTextBoxStyle" TargetType="TextBox"
+               BasedOn="{StaticResource FluentTextBoxStyle}">
+            <Setter Property="Background" Value="{DynamicResource PlayerChromeInputBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource PlayerChromeTextPrimaryBrush}" />
+            <Setter Property="CaretBrush" Value="{DynamicResource PlayerChromeTextPrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PlayerChromeDividerBrush}" />
+        </Style>
+
         <!-- 玻璃弹层底(倍速/清晰度/弹幕设置共用) -->
         <Style x:Key="PlayerGlassPopupStyle" TargetType="Border">
             <Setter Property="Background" Value="{DynamicResource PlayerChromePopupBrush}" />
@@ -1932,7 +1943,7 @@
                                                FontSize="{DynamicResource Fs120}" />
                                     <Grid Margin="0,8,0,0">
                                         <TextBox x:Name="DanmakuDraft"
-                                                 Style="{StaticResource FluentTextBoxStyle}"
+                                                 Style="{StaticResource PlayerDanmakuTextBoxStyle}"
                                                  Height="34" Padding="10,0"
                                                  FontSize="{DynamicResource Fs125}"
                                                  VerticalContentAlignment="Center"
@@ -1945,7 +1956,7 @@
                                                    Margin="11,0,0,0" VerticalAlignment="Center"
                                                    FontSize="{DynamicResource Fs125}"
                                                    IsHitTestVisible="False"
-                                                   Foreground="{DynamicResource TextTertiaryBrush}" />
+                                                   Foreground="{DynamicResource PlayerChromeTextTertiaryBrush}" />
                                     </Grid>
                                     <Grid Margin="0,8,0,0">
                                         <Grid.ColumnDefinitions>
