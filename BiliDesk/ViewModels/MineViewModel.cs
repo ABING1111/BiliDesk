@@ -144,7 +144,15 @@ public class MineViewModel : ObservableObject
     /// 这时再遮一屏灰卡纯属打扰(见 SkeletonPolicy.ShouldShow)。
     /// </summary>
     public bool ShowFolderSkeleton => SkeletonPolicy.ShouldShow(FolderLoading, Folders.Count);
-    public string FolderError { get => _folderError; private set => SetProperty(ref _folderError, value); }
+    public string FolderError
+    {
+        get => _folderError;
+        private set
+        {
+            if (!SetProperty(ref _folderError, value)) return;
+            OnPropertyChanged(nameof(ShowFolderErrorText));
+        }
+    }
 
     /// <summary>「我的收藏 N」里的 N = 收藏夹个数(和参考图一致)</summary>
     public string FavCountText => Folders.Count > 0 ? Folders.Count.ToString() : "";
@@ -154,6 +162,14 @@ public class MineViewModel : ObservableObject
     /// (不能只凭 FolderError 判断: 网络失败也是非空错误, 那种时候新建按钮帮不上忙。)
     /// </summary>
     public bool NoFolders => _foldersLoaded && Folders.Count == 0;
+
+    /// <summary>
+    /// 收藏夹区块里那行独立的错误文字是否显示。
+    /// 一个收藏夹都没有时 FolderError 是"还没有创建收藏夹" —— 这时页面显示的是带图标和按钮的
+    /// 整块空状态卡, 同一句话再以错误文字出现就成了重复信息; 只有加载失败这类"没有别的可展示"
+    /// 的错误才需要文字提示(失败时 _foldersLoaded=false → NoFolders=false)。
+    /// </summary>
+    public bool ShowFolderErrorText => FolderError.Length > 0 && !NoFolders;
 
     /// <summary>当前是否处于无痕模式(「我的收藏」标题行的开关按钮据此高亮/换提示)。</summary>
     public bool IsIncognito => Svc.Incognito.IsActive;
@@ -266,7 +282,7 @@ public class MineViewModel : ObservableObject
             Folders.Clear();
             FolderError = "";
             _foldersLoaded = false;   // 退出登录: 收藏夹属于上一个账号, 下次登录要重新拉
-            OnPropertyChanged(nameof(FavCountText));
+            NotifyFolderSummary();
             return;
         }
 
@@ -345,8 +361,7 @@ public class MineViewModel : ObservableObject
             var (ok, err, folders) = await Svc.Api.GetFavFoldersFullAsync();
 
             Folders.Clear();
-            OnPropertyChanged(nameof(FavCountText));
-            OnPropertyChanged(nameof(NoFolders));
+            NotifyFolderSummary();
             if (!ok || folders == null)
             {
                 // 失败不置"已加载"标记: 下次切回本页会自动重试(否则收藏夹会一直空着)。
@@ -361,8 +376,7 @@ public class MineViewModel : ObservableObject
             _foldersLoaded = true;
             _foldersVersion = FavFolderSync.Version;
             _foldersDirty = false;
-            OnPropertyChanged(nameof(FavCountText));
-            OnPropertyChanged(nameof(NoFolders));
+            NotifyFolderSummary();
             if (folders.Count == 0) FolderError = "还没有创建收藏夹";
         }
         finally
@@ -392,9 +406,20 @@ public class MineViewModel : ObservableObject
             Folders.Add(created);
             _foldersDirty = true;
             FolderError = "";
-            OnPropertyChanged(nameof(FavCountText));
-            OnPropertyChanged(nameof(NoFolders));
+            NotifyFolderSummary();
         }
+    }
+
+    /// <summary>
+    /// 收藏夹计数 / 空状态 / 错误提示行三者共用的一组通知:
+    /// 数量、是否为空、以及错误文字是否该显示(空状态卡会顶替"还没有创建收藏夹"那句错误文字)。
+    /// 任何会改动 Folders 或 _foldersLoaded 的路径都要走这里, 漏一处就会出现数字或空状态不刷新。
+    /// </summary>
+    private void NotifyFolderSummary()
+    {
+        OnPropertyChanged(nameof(FavCountText));
+        OnPropertyChanged(nameof(NoFolders));
+        OnPropertyChanged(nameof(ShowFolderErrorText));
     }
 
     /// <summary>

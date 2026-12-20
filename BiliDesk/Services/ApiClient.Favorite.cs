@@ -56,8 +56,9 @@ public partial class ApiClient
                 {
                     if (f.ValueKind != JsonValueKind.Object) continue;
                     // 公开/私密不是 privacy 字段 —— 列表接口里根本没有它, 藏在 attr 位掩码里:
-                    // attr bit0 = 是否默认收藏夹, attr bit1 = 1 表示私密(bilibili-API-collect 收藏夹文档)。
-                    // 不能按 privacy 解析: 那永远是 0, 私密夹会全显示成"公开"。
+                    // attr bit0 = 私有收藏夹(1 私有 / 0 公开), bit1 = 是否为默认收藏夹(0 默认 / 1 其他)。
+                    // 不能按 privacy 解析(那永远是 0); 也不能拿 bit1 当私密 —— 默认收藏夹 attr=1 是私密,
+                    // 只有 bit0 置位, 按 bit1 判会把它显示成"公开"(解析口径见 FavFolder.PrivacyFromAttr)。
                     var attr = GetLong(f, "attr");
                     var title = GetStr(f, "title");
                     list.Add(new FavFolder
@@ -66,7 +67,7 @@ public partial class ApiClient
                         Title = title,
                         MediaCount = GetInt(f, "media_count"),
                         Cover = UrlUtil.Normalize(GetStr(f, "cover")),
-                        Privacy = (attr & 2) != 0 ? 1 : 0,
+                        Privacy = FavFolder.PrivacyFromAttr(attr),
                         IsDefault = IsDefaultFavFolder(title)
                     });
                 }
@@ -192,8 +193,8 @@ public partial class ApiClient
             var id = GetLong(d, "id");
             if (id > 0)
             {
-                // 与 GetFavFoldersFullAsync 同一套隐私解析: attr bit1 = 私密。
-                // 服务端没回 attr 时按请求时的 privacy 兜底(用户刚选的就是他要的)。
+                // 与 GetFavFoldersFullAsync 同一套隐私解析: attr bit0 = 私密(见 FavFolder.PrivacyFromAttr)。
+                // 服务端没回 attr(0) 时按请求时的 privacy 兜底(用户刚选的就是他要的)。
                 var attr = GetLong(d, "attr");
                 var name = GetStr(d, "title");
                 folder = new FavFolder
@@ -202,7 +203,7 @@ public partial class ApiClient
                     Title = name.Length > 0 ? name : title,
                     MediaCount = GetInt(d, "media_count"),
                     Cover = UrlUtil.Normalize(GetStr(d, "cover")),
-                    Privacy = (attr & 2) != 0 || privacy == 1 ? 1 : 0
+                    Privacy = FavFolder.PrivacyFromAttr(attr) == 1 || privacy == 1 ? 1 : 0
                 };
             }
         }

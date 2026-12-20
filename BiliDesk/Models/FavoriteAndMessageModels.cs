@@ -77,6 +77,18 @@ public class FavFolder : System.ComponentModel.INotifyPropertyChanged
     public string PrivacyText => Privacy == 1 ? "私密" : "公开";
 
     /// <summary>
+    /// 从收藏夹接口的 attr 位掩码解出隐私状态(1=私密 / 0=公开)。
+    ///
+    /// 位定义(bilibili-API-collect 收藏夹元数据文档):
+    ///   bit0 = 私有收藏夹(1 私有 / 0 公开);
+    ///   bit1 = 是否为默认收藏夹(0 默认 / 1 其他)。
+    /// 所以只能取 bit0。别把 bit1 当私密: 默认收藏夹 attr=1(bit0=1, bit1=0)实际是私密,
+    /// 按 bit1 解会显示成"公开"; 私密的自建收藏夹 attr=23(10111b)两位都置位, 旧写法在它们身上碰巧是对的,
+    /// 只有默认收藏夹露馅 —— 这正是"默认收藏夹明明私密却显示公开"的原因。
+    /// </summary>
+    public static int PrivacyFromAttr(long attr) => (attr & 1) != 0 ? 1 : 0;
+
+    /// <summary>
     /// 是否是账号的「默认收藏夹」。
     /// 默认夹**不允许删除**(B 站服务端也会拒绝), 界面据此隐藏/禁用删除入口。
     /// 解析口径: 按固定标题「默认收藏夹」识别 —— 该夹不允许改名/删除,

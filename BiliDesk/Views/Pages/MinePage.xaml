@@ -5,60 +5,15 @@
              xmlns:controls="clr-namespace:BiliDesk.Views.Controls"
              Background="{DynamicResource AppBackgroundBrush}">
     <!--
-        「我的」页: 页首卡片(资料 + 统计 + 快捷入口) → 我的收藏夹卡片, 版式对齐 B 站网页版 space 首页。
-        资料头内从左到右连续排开: 资料 / 竖分隔线 / 动态·关注·粉丝三项统计。
-        快捷入口四枚: 离线缓存 / 观看记录 / 我的订阅 / 稍后再看;
-        其中「我的订阅」进追番/追剧/订阅合集页, 收藏页入口仍由下方收藏夹区块承担。
+        「我的」页(v2 改版): 资料卡(头像/昵称/硬币经验/统计 + 快捷入口) → 我的收藏(卡片墙 + 新建占位块)。
+        设计原则: 克制、内容优先、单一强调色 —— 强调色只用于「当前 / 悬停 / 主操作」, 其余一律中性面 + 细描边。
+        不透明卡片底必须用 CardBackgroundBrush: 亚克力模式下 ThemeService 会按材质重算, 写死色值会穿帮。
     -->
     <UserControl.Resources>
-        <!--
-            收藏夹卡片右上角的「删除收藏夹」按钮。
-            默认藏起, 悬停整张卡片才出现: 常驻红叉会弄脏封面且容易误点; 默认收藏夹(B 站不让删)由 IsDefault 条件排除。
-            半透明黑底 + 白图标, 压在明暗不定的封面图上也能看清(主题灰底会糊掉)。
-        -->
-        <Style x:Key="FolderDeleteButtonStyle" TargetType="Button">
-            <Setter Property="Width" Value="28" />
-            <Setter Property="Height" Value="28" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Setter Property="Visibility" Value="Collapsed" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" CornerRadius="14" Background="#B3000000"
-                                BorderBrush="#40FFFFFF" BorderThickness="1">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#E6000000" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#FF000000" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Style.Triggers>
-                <MultiDataTrigger>
-                    <MultiDataTrigger.Conditions>
-                        <!-- 悬停在整张卡片(卡片根 StackPanel)上 -->
-                        <Condition Binding="{Binding IsMouseOver,
-                                             RelativeSource={RelativeSource AncestorType=StackPanel}}"
-                                   Value="True" />
-                        <Condition Binding="{Binding IsDefault}" Value="False" />
-                    </MultiDataTrigger.Conditions>
-                    <Setter Property="Visibility" Value="Visible" />
-                </MultiDataTrigger>
-            </Style.Triggers>
-        </Style>
 
-        <!--
-            经验进度条。轨道宽度由资料头里那一行文字(Auto 列)撑开, 指示段交给 ProgressBar 按百分比计算。
-            轨道色用 ControlFillPressedBrush 而非 DividerBrush: 深色卡片底(#2E2E2E)上 8% 白的 Divider 几乎看不见, 13% 白才读得出轨道。
-            IsHitTestVisible=False: 纯装饰, 不该抢走资料头 Button 的点击。
-        -->
+        <!-- ===== 经验进度条 =====
+             轨道用 ControlFillPressedBrush(13% 白 / 12% 黑): 压在卡片底上能读出轨道, 又不会抢戏。
+             IsHitTestVisible=False: 纯装饰, 不抢资料区交互。 -->
         <Style x:Key="ExpBarStyle" TargetType="ProgressBar">
             <Setter Property="Height" Value="4" />
             <Setter Property="IsTabStop" Value="False" />
@@ -78,14 +33,365 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- ===== 快捷入口(资料卡底部的四枚平铺按钮) =====
+             常态是中性浅底(ControlFillDefaultBrush)+ 透明描边;
+             悬停要一眼看出来: 整块铺强调浅底 + 1px 强调色实描边, 图标底块翻成强调色实底、
+             图标反白, 标签与右端箭头也换成压在卡片上的强调色字(AccentTextOnCardBrush, 深浅主题都保证对比度)。
+             底块必须自带 Background, 没有背景不参与命中测试。 -->
+        <Style x:Key="QuickEntryButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="48" />
+            <Setter Property="Background" Value="{DynamicResource ControlFillDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="10"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="12,0">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftFillBrush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftFillStrongBrush}" />
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.9" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 快捷入口图标底块: 常态是卡片底 + 细边; 悬停整块翻成强调色实底(图标随之反白) -->
+        <Style x:Key="QuickEntryIconBoxStyle" TargetType="Border">
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- 快捷入口图标(图标字体保留字面量字号: 字形按方块设计, 不参与文字缩放) -->
+        <Style x:Key="QuickEntryIconStyle" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource TextOnAccentBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="QuickEntryLabelStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="10,0,0,0" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource AccentTextOnCardBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="QuickEntryChevronStyle" TargetType="TextBlock">
+            <Setter Property="Text" Value="&#xE76C;" />
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextOnCardBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="6,1,0,0" />
+            <Setter Property="Opacity" Value="0" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                    <Setter Property="Opacity" Value="1" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- ===== 收藏夹工具条按钮(评论记录 / 无痕模式 / 刷新) =====
+             32 高、圆角 8、无底无边, 悬停铺一层淡底。 -->
+        <Style x:Key="ToolButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="8"
+                                Background="{TemplateBinding Background}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillHoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillPressedBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 主操作工具按钮(新建收藏夹): 强调色实底 + 白字 -->
+        <Style x:Key="PrimaryToolButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="12,0,13,0" />
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="8"
+                                Background="{TemplateBinding Background}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentHoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentPressedBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 「查看全部」轻链接按钮 -->
+        <Style x:Key="GhostLinkButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Padding" Value="6,0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="6"
+                                Background="{TemplateBinding Background}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillDefaultBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 无痕弹层里的两个选项行(仅本次 / 保存为永久) -->
+        <Style x:Key="IncognitoOptionButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource ControlFillDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="9"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="9,9,10,9">
+                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftFillBrush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBorderFillBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.85" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- ===== 收藏夹卡片右上角的「删除收藏夹」按钮 =====
+             默认藏起, 悬停整张卡片才出现: 常驻红叉会弄脏封面且容易误点;
+             默认收藏夹(IsDefault, B 站不让删)由 IsDefault 条件排除。
+             半透明黑底 + 白图标, 压在明暗不定的封面图上也能看清。 -->
+        <Style x:Key="FolderDeleteButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="13" Background="#A6000000"
+                                BorderBrush="#33FFFFFF" BorderThickness="1">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#E6000000" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#FF000000" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <!-- 悬停在整张卡片(卡片根 StackPanel)上 -->
+                        <Condition Binding="{Binding IsMouseOver,
+                                                     RelativeSource={RelativeSource AncestorType=StackPanel}}"
+                                   Value="True" />
+                        <Condition Binding="{Binding IsDefault}" Value="False" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Visibility" Value="Visible" />
+                </MultiDataTrigger>
+            </Style.Triggers>
+        </Style>
+
         <!-- 无痕模式图标: 与 PiliPlus 一致的 Material Design Icons incognito / incognitoOff (帽檐+眼镜, 关闭时带斜杠) -->
         <PathGeometry x:Key="IncognitoIconGeometry" Figures="M17.06 13C15.2 13 13.64 14.33 13.24 16.1C12.29 15.69 11.42 15.8 10.76 16.09C10.35 14.31 8.79 13 6.94 13C4.77 13 3 14.79 3 17C3 19.21 4.77 21 6.94 21C9 21 10.68 19.38 10.84 17.32C11.18 17.08 12.07 16.63 13.16 17.34C13.34 19.39 15 21 17.06 21C19.23 21 21 19.21 21 17C21 14.79 19.23 13 17.06 13M6.94 19.86C5.38 19.86 4.13 18.58 4.13 17S5.39 14.14 6.94 14.14C8.5 14.14 9.75 15.42 9.75 17S8.5 19.86 6.94 19.86M17.06 19.86C15.5 19.86 14.25 18.58 14.25 17S15.5 14.14 17.06 14.14C18.62 14.14 19.88 15.42 19.88 17S18.61 19.86 17.06 19.86M22 10.5H2V12H22V10.5M15.53 2.63C15.31 2.14 14.75 1.88 14.22 2.05L12 2.79L9.77 2.05L9.72 2.04C9.19 1.89 8.63 2.17 8.43 2.68L6 9H18L15.56 2.68L15.53 2.63Z" />
         <PathGeometry x:Key="IncognitoOffIconGeometry" Figures="M22.11 21.46L2.39 1.73L1.11 3L6.31 8.2L6 9H7.11L8.61 10.5H2V12H10.11L13.5 15.37C13.38 15.61 13.3 15.85 13.24 16.1C12.29 15.69 11.41 15.8 10.76 16.09C10.35 14.31 8.79 13 6.94 13C4.77 13 3 14.79 3 17C3 19.21 4.77 21 6.94 21C9 21 10.68 19.38 10.84 17.32C11.18 17.08 12.07 16.63 13.16 17.34C13.34 19.39 15 21 17.06 21C17.66 21 18.22 20.86 18.72 20.61L20.84 22.73L22.11 21.46M6.94 19.86C5.38 19.86 4.13 18.58 4.13 17C4.13 15.42 5.39 14.14 6.94 14.14C8.5 14.14 9.75 15.42 9.75 17C9.75 18.58 8.5 19.86 6.94 19.86M17.06 19.86C15.5 19.86 14.25 18.58 14.25 17C14.25 16.74 14.29 16.5 14.36 16.25L17.84 19.73C17.59 19.81 17.34 19.86 17.06 19.86M22 12H15.2L13.7 10.5H22V12M17.06 13C19.23 13 21 14.79 21 17C21 17.25 20.97 17.5 20.93 17.73L19.84 16.64C19.68 15.34 18.66 14.32 17.38 14.17L16.29 13.09C16.54 13.03 16.8 13 17.06 13M12.2 9L7.72 4.5L8.43 2.68C8.63 2.17 9.19 1.89 9.72 2.04L9.77 2.05L12 2.79L14.22 2.05C14.75 1.88 15.32 2.14 15.54 2.63L15.56 2.68L18 9H12.2Z" />
+
+        <!-- ===== 收藏夹卡片模板: 封面(8 圆角, 走 CardWall 尺寸) + 底部压暗 + 右下角数量角标 + 默认徽标 + 悬停删除; 标题下只留隐私状态(公开/私密) ===== -->
+        <DataTemplate x:Key="FolderCardTemplate">
+            <StackPanel Cursor="Hand" Margin="10,12" Background="Transparent"
+                        MouseLeftButtonUp="OnFolderClick"
+                        Width="{Binding (helpers:CardWall.ItemWidth), RelativeSource={RelativeSource Self}}">
+                <Grid Height="{Binding (helpers:CardWall.CoverHeight), RelativeSource={RelativeSource AncestorType=StackPanel}}">
+                    <Border x:Name="FolderCover" CornerRadius="8"
+                            Background="{DynamicResource CardBackgroundBrush}"
+                            helpers:Cover.Source="{Binding Cover}" />
+
+                    <!-- 底部压暗: 圆角与外层一致(顶端透明, 圆角不可见), 保证白字角标在亮封面上也读得清 -->
+                    <Border Height="46" VerticalAlignment="Bottom" CornerRadius="8"
+                            Background="{StaticResource CoverBottomScrimBrush}"
+                            IsHitTestVisible="False" />
+
+                    <!-- 数量角标: 右下角「文件夹图标 + N」。不用播放三角: 这是收藏夹里的视频条数, 不是播放入口 -->
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                Margin="0,0,8,6" IsHitTestVisible="False">
+                        <Path Data="M3.5 7.5C3.5 6.4 4.4 5.5 5.5 5.5H9.3L11.3 7.7H16.5C17.6 7.7 18.5 8.6 18.5 9.7V16.5C18.5 17.6 17.6 18.5 16.5 18.5H5.5C4.4 18.5 3.5 17.6 3.5 16.5Z"
+                              Stroke="White" StrokeThickness="2.4" StrokeLineJoin="Round"
+                              Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding MediaCount}" FontSize="{DynamicResource Fs110}" FontWeight="SemiBold"
+                                   Foreground="White" Margin="4,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <!-- 默认收藏夹徽标 -->
+                    <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8"
+                            CornerRadius="5" Padding="7,2" Background="#8C000000"
+                            Visibility="{Binding IsDefault, Converter={StaticResource BoolToVis}}"
+                            IsHitTestVisible="False">
+                        <TextBlock Text="默认" FontSize="{DynamicResource Fs110}" FontWeight="SemiBold" Foreground="White" />
+                    </Border>
+
+                    <!-- 悬停出现的删除按钮(默认夹自动隐藏, 见 FolderDeleteButtonStyle) -->
+                    <Button Style="{StaticResource FolderDeleteButtonStyle}"
+                            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,8,0"
+                            ToolTip="删除收藏夹" Click="OnDeleteFolderClick">
+                        <TextBlock Text="&#xE74D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                   FontSize="12" Foreground="White" />
+                    </Button>
+                </Grid>
+
+                <TextBlock Text="{Binding Title}" FontSize="{DynamicResource Fs135}" FontWeight="Medium"
+                           Margin="2,9,2,0" TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource TextPrimaryBrush}" />
+
+                <!-- 隐私状态: 公开 = 地球图标 + 三级文字; 私密 = 锁图标 + 强调色文字 -->
+                <StackPanel Orientation="Horizontal" Margin="2,3,0,0">
+                    <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11"
+                               VerticalAlignment="Center" Margin="0,1,0,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Text" Value="&#xE774;" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Privacy}" Value="1">
+                                        <Setter Property="Text" Value="&#xE72E;" />
+                                        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Text="{Binding PrivacyText}" FontSize="{DynamicResource Fs120}"
+                               Margin="4,0,0,0" VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Privacy}" Value="1">
+                                        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
+            </StackPanel>
+        </DataTemplate>
+
     </UserControl.Resources>
+
     <Grid helpers:Responsive.Enable="True">
 
-        <!-- 响应式: 窄档收内边距, 走下面的 VisualState(Thickness 可插值, 平滑过渡)。
-             快捷入口是 WrapPanel 里的横向胶囊, 放不下时自己折行, 无需再分列数档位。档位来自主窗口, 见 Helpers/Responsive.cs。 -->
+        <!-- 响应式: 窄档收内边距与卡片内边距(Thickness 可插值, 平滑过渡)。
+             快捷入口始终四等分: 最小窗口 840 时单枚仍有 ~164 宽, 四字标签 + 30 图标绰绰有余。 -->
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup x:Name="WidthStates">
                 <VisualStateGroup.Transitions>
@@ -107,8 +413,7 @@
                         <ThicknessAnimation Storyboard.TargetName="PageBody"
                                             Storyboard.TargetProperty="Margin"
                                             To="20,6,20,28" Duration="0" />
-                        <!-- 页首卡片的内边距也跟着收一档(24,20 → 16,16):
-                             窄窗口下内容线正好仍是 20 + 16 = 36, 与旧版落点一致。 -->
+                        <!-- 窄档资料卡内边距 24,22 → 16,16: 内容线仍落在 20 + 16 = 36 -->
                         <ThicknessAnimation Storyboard.TargetName="HeaderCard"
                                             Storyboard.TargetProperty="Padding"
                                             To="16,16" Duration="0" />
@@ -134,18 +439,22 @@
 
         <!-- ============ 未登录 ============ -->
         <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Margin="24,0,24,40"
                     Visibility="{Binding IsLoggedIn, Converter={StaticResource InvBoolToVis}}">
-            <Border Width="72" Height="72" CornerRadius="36"
+            <Border Width="64" Height="64" CornerRadius="32" HorizontalAlignment="Center"
                     Background="{DynamicResource AccentSoftFillBrush}">
                 <TextBlock Text="&#xE77B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                           FontSize="34" Foreground="{DynamicResource AccentTextBrush}"
+                           FontSize="28" Foreground="{DynamicResource AccentTextBrush}"
                            HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
             <TextBlock Text="登录后查看你的收藏、历史与硬币经验"
-                       FontSize="{DynamicResource Fs140}" Margin="0,18,0,0" HorizontalAlignment="Center"
-                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                       FontSize="{DynamicResource Fs150}" FontWeight="SemiBold" Margin="0,18,0,0"
+                       HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <TextBlock Text="扫码登录即可，收藏夹与观看记录会同步到这台电脑。"
+                       FontSize="{DynamicResource Fs125}" Margin="0,6,0,0"
+                       HorizontalAlignment="Center" Foreground="{DynamicResource TextTertiaryBrush}" />
             <Button Content="去登录" Style="{StaticResource AccentButtonStyle}"
-                    Padding="28,8" Margin="0,18,0,0" HorizontalAlignment="Center"
+                    Padding="28,8" Margin="0,20,0,0" HorizontalAlignment="Center"
                     Command="{Binding LoginCommand}" />
         </StackPanel>
 
@@ -154,373 +463,459 @@
                       Visibility="{Binding IsLoggedIn, Converter={StaticResource BoolToVis}}">
             <StackPanel x:Name="PageBody" Margin="36,6,36,28">
 
-                <!-- == 资料头 ==
-                     把「资料 + 统计 + 快捷入口」收进一张圆角卡片。
-                     对齐规则: 卡片左边缘落在页面对齐线(36)上, 与「我的」标题、下方「我的收藏」同线; 卡片内容再统一内缩 24。
-                     底色必须用 CardBackgroundBrush: 亚克力模式下 ThemeService 会连同面板一起按材质重算, 写死 #2E2E2E 会穿帮。
-                     资料头 / 三个数字仍是 Button(ClickableAreaButtonStyle): WPF 的 MouseLeftButtonUp 是 Direct 路由, 挂在父级 Border 上时点在子元素(头像/数字)上不会触发; Button.Click 才会冒泡。
-                     悬停底衬内边距 10,8 + 负外边距 -10: 底衬比圆形头像各让出 10px, 负外边距把头像左边线拉回页面对齐线。 -->
+                <!-- ============================================================
+                     资料卡: 头像 / 昵称+等级 / 硬币+经验+切换账号 / 经验条 / 三项统计
+                     下面用分隔线隔开四枚快捷入口。
+                     - 信息列用 * 列承载: 限制宽度的 WrapPanel 在字号放大/窄窗口下自动折行, 不会把
+                       切换账号挤到可视区外, 也不会把右侧统计顶出去。
+                     - 资料头 / 三个数字都是 Button(ClickableAreaButtonStyle): 键盘可 Tab、点按有底衬。
+                     ============================================================ -->
                 <Border x:Name="HeaderCard"
                         Background="{DynamicResource CardBackgroundBrush}"
                         BorderBrush="{DynamicResource CardBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="16"
-                        Padding="24,20">
-                    <Grid x:Name="HeaderGrid" SizeChanged="OnHeaderSizeChanged">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <!-- 右列用 * 而不是 Auto: Auto 列里的流式面板拿到的是无限宽, 永远不折行。 -->
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <!-- 第 1 行 = 资料头; 第 2 行 = 快捷入口落到下方时它与资料头的间距(平时高 0);
-                             第 3 行 = 快捷入口(平时不用) -->
+                        Padding="24,22">
+                    <Grid x:Name="HeaderGrid">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <StackPanel x:Name="ProfileBlock" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Style="{StaticResource ClickableAreaButtonStyle}"
-                                    HorizontalAlignment="Left"
-                                    Padding="10,8" Margin="-10,0,-10,0"
+                        <!-- ===== 第 1 行: 头像 | 资料 | 统计 ===== -->
+                        <Grid Grid.Row="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- 头像: 72 圆, Face 由 Cover.Source 画到 Border 背景上; 没图时显示人形图标 -->
+                            <Button Grid.Column="0" Style="{StaticResource ClickableAreaButtonStyle}"
+                                    Padding="0" VerticalAlignment="Center"
                                     Command="{Binding OpenSelfSpaceCommand}"
                                     ToolTip="查看我的个人主页"
                                     ToolTipService.Placement="Bottom"
                                     ToolTipService.VerticalOffset="8">
-                                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                    <Border x:Name="AvatarBox" Width="72" Height="72" CornerRadius="36"
-                                            VerticalAlignment="Center"
-                                            Background="{DynamicResource AccentSoftFillBrush}"
-                                            helpers:Cover.Source="{Binding Face}">
-                                        <!-- 兜底人形: Cover.Source 把头像画在 Border 的 Background 上, 子元素会叠在图上,
-                                             所以 Face 有 URL 就把图标藏掉(和侧栏头像当年的处理一致) -->
-                                        <TextBlock Text="&#xE77B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                   FontSize="28" Foreground="{DynamicResource AccentTextBrush}"
-                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                   Visibility="{Binding Face, Converter={StaticResource InvStrToVis}}" />
-                                    </Border>
-                                    <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
-                                        <StackPanel Orientation="Horizontal">
-                                            <!-- MaxWidth + 省略号: 昵称过长时会把右边的统计入口挤出可视区
-                                                 (资料头是 StackPanel 里的 Grid, 超宽不会换行, 只会裁掉右边) -->
-                                            <TextBlock Text="{Binding Name}" FontSize="{DynamicResource Fs220}" FontWeight="SemiBold"
-                                                       VerticalAlignment="Center" MaxWidth="240"
-                                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
-                                            <!-- 等级徽章: 空串(Lv0)时整块隐藏 -->
-                                            <Border CornerRadius="4" Padding="6,2" Margin="8,0,0,0"
-                                                    VerticalAlignment="Center"
-                                                    Background="{DynamicResource AccentSoftFillBrush}"
-                                                    Visibility="{Binding LevelText, Converter={StaticResource StrToVis}}">
-                                                <TextBlock Text="{Binding LevelText}" FontSize="{DynamicResource Fs110}" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource AccentTextBrush}" />
-                                            </Border>
-                                        </StackPanel>
-
-                                        <!-- 元信息 + 经验条同处一个 Auto 宽的 Grid ——
-                                             轨道宽度自动等于上一行文字的宽度, 进度条再跟着铺满。 -->
-                                        <Grid HorizontalAlignment="Left">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <Grid.RowDefinitions>
-                                                <RowDefinition Height="Auto" />
-                                                <RowDefinition Height="Auto" />
-                                            </Grid.RowDefinitions>
-
-                                            <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,6,0,0">
-                                                <TextBlock Text="硬币" FontSize="{DynamicResource Fs120}"
-                                                           Foreground="{DynamicResource TextTertiaryBrush}" />
-                                                <TextBlock Text="{Binding CoinsText}" FontSize="{DynamicResource Fs120}" Margin="4,0,0,0"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                <!-- 经验: 没拿到(ExpText 为空)时整段隐藏 -->
-                                                <StackPanel Orientation="Horizontal" Margin="20,0,0,0"
-                                                            Visibility="{Binding ExpText, Converter={StaticResource StrToVis}}">
-                                                    <TextBlock Text="经验" FontSize="{DynamicResource Fs120}"
-                                                               Foreground="{DynamicResource TextTertiaryBrush}" />
-                                                    <TextBlock Text="{Binding ExpText}" FontSize="{DynamicResource Fs120}" Margin="4,0,0,0"
-                                                               Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                </StackPanel>
-
-                                                <!-- 切换账号: 常驻显示, 只有一个账号时点开也有「添加账号」入口; 绑定 CanSwitchAccount 会让新用户看不到它。
-                                                     放在硬币/经验这一行右侧; 字号与这一行(12)对齐, 图标 14。 -->
-                                                <Button Style="{StaticResource SubtleButtonStyle}"
-                                                        Margin="16,0,0,0" Padding="10,2" VerticalAlignment="Center"
-                                                        Click="OnSwitchAccountClick" ToolTip="切换 / 添加账号">
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Text="&#xE8AB;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                                   FontSize="14" VerticalAlignment="Center"
-                                                                   Foreground="{DynamicResource AccentTextBrush}" />
-                                                        <TextBlock Text="切换账号" FontSize="{DynamicResource Fs120}"
-                                                                   Margin="6,0,0,0" VerticalAlignment="Center"
-                                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                    </StackPanel>
-                                                </Button>
-                                            </StackPanel>
-
-                                            <!-- 经验进度条: 轨道 = 上行文字宽, 4px 高, 右端百分比。
-                                                 用 ProgressBar 而不是 Border + 绑定像素宽度: ProgressBar 按"轨道实际宽度 × 百分比"计算指示段, 窗口缩放/125% 下都不会错位。 -->
-                                            <Grid Grid.Row="1" Margin="0,7,0,0"
-                                                  Visibility="{Binding ExpText, Converter={StaticResource StrToVis}}">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <!-- Mode=OneWay 必须写: RangeBase.Value 默认 TwoWay, 而 ExpProgress 只有私有 setter, 不写会在运行时抛"无法对只读属性进行 TwoWay 绑定"。 -->
-                                                <ProgressBar Grid.Column="0" Style="{StaticResource ExpBarStyle}"
-                                                             Maximum="1" Value="{Binding ExpProgress, Mode=OneWay}"
-                                                             VerticalAlignment="Center" />
-                                                <TextBlock Grid.Column="1" Margin="8,0,0,0"
-                                                           Text="{Binding ExpPercentText}" FontSize="{DynamicResource Fs110}"
-                                                           VerticalAlignment="Center"
-                                                           Foreground="{DynamicResource TextTertiaryBrush}" />
-                                            </Grid>
-                                        </Grid>
-                                    </StackPanel>
-                                </StackPanel>
+                                <Border x:Name="AvatarBox" Width="72" Height="72" CornerRadius="36"
+                                        Background="{DynamicResource AccentSoftFillBrush}"
+                                        helpers:Cover.Source="{Binding Face}">
+                                    <TextBlock Text="&#xE77B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                               FontSize="28" Foreground="{DynamicResource AccentTextBrush}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               Visibility="{Binding Face, Converter={StaticResource InvStrToVis}}" />
+                                </Border>
                             </Button>
 
-                            <!-- == 资料 | 统计 之间的竖分隔 ==
-                                 一根 36 高的竖线 + 两侧 32 / 28, 让"人"和"数据"的分组关系一眼可读。 -->
-                            <Border Width="1" Height="36" VerticalAlignment="Center"
-                                    Margin="32,0,28,0"
-                                    Background="{DynamicResource DividerBrush}" />
+                            <!-- 昵称 / 等级 / 元信息 / 经验条(全部装在有界宽度的 * 列里) -->
+                            <StackPanel Grid.Column="1" Margin="18,0,16,0" VerticalAlignment="Center">
 
-                            <!-- == 动态 / 关注 / 粉丝(数字在上、标签在下) ==
-                                 issue #90: 三个数字都是可点入口, 点进「我的空间」对应 Tab。
-                                 用 Button(ClickableAreaButtonStyle) 而不是 Border + 鼠标事件: Click 冒泡、按下-抬起自带配对判定、键盘 Tab + 空格/回车可用。
-                                 MinWidth=72: 三项等宽, 数字位数不同时也不会左右跳动。 -->
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding Name}" FontSize="{DynamicResource Fs200}" FontWeight="SemiBold"
+                                               VerticalAlignment="Center" MaxWidth="240"
+                                               TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <!-- 等级徽章: 强调浅底 + 强调色字, 空串(Lv0)时整块隐藏 -->
+                                    <Border CornerRadius="4" Padding="6,2" Margin="8,0,0,0"
+                                            VerticalAlignment="Center"
+                                            Background="{DynamicResource AccentSoftFillBrush}"
+                                            Visibility="{Binding LevelText, Converter={StaticResource StrToVis}}">
+                                        <TextBlock Text="{Binding LevelText}" FontSize="{DynamicResource Fs110}"
+                                                   FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}" />
+                                    </Border>
+                                </StackPanel>
+
+                                <!-- 元信息行: WrapPanel —— 窄窗口 / 大字号时「切换账号」自动折到下一行 -->
+                                <WrapPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,10,0" VerticalAlignment="Center">
+                                        <TextBlock Text="硬币" FontSize="{DynamicResource Fs120}"
+                                                   Foreground="{DynamicResource TextTertiaryBrush}" />
+                                        <TextBlock Text="{Binding CoinsText}" FontSize="{DynamicResource Fs120}"
+                                                   FontWeight="SemiBold" Margin="5,0,0,0"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    </StackPanel>
+
+                                    <Border Width="3" Height="3" CornerRadius="2" Margin="0,0,10,0"
+                                            VerticalAlignment="Center" Opacity="0.5"
+                                            Background="{DynamicResource TextTertiaryBrush}" />
+
+                                    <!-- 经验: 没拿到(ExpText 为空)时整段隐藏 -->
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,6,0" VerticalAlignment="Center"
+                                                Visibility="{Binding ExpText, Converter={StaticResource StrToVis}}">
+                                        <TextBlock Text="经验" FontSize="{DynamicResource Fs120}"
+                                                   Foreground="{DynamicResource TextTertiaryBrush}" />
+                                        <TextBlock Text="{Binding ExpText}" FontSize="{DynamicResource Fs120}"
+                                                   FontWeight="SemiBold" Margin="5,0,0,0"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    </StackPanel>
+
+                                    <!-- 切换账号: 只有一个账号时点开也有「添加账号」入口, 所以常驻显示 -->
+                                    <Button Style="{StaticResource SubtleButtonStyle}"
+                                            Margin="0,2,0,2" Padding="9,3" VerticalAlignment="Center"
+                                            Click="OnSwitchAccountClick" ToolTip="切换 / 添加账号">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE8AB;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                       FontSize="12" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBlock Text="切换账号" FontSize="{DynamicResource Fs120}"
+                                                       Margin="5,0,0,0" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        </StackPanel>
+                                    </Button>
+                                </WrapPanel>
+
+                                <!-- 经验进度条: 轨道上限 332 + 右端百分比; Mode=OneWay 必须写(ExpProgress 只读, 默认 TwoWay 会抛) -->
+                                <Grid Margin="0,10,0,0"
+                                      Visibility="{Binding ExpText, Converter={StaticResource StrToVis}}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" MaxWidth="332" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ProgressBar Grid.Column="0" Style="{StaticResource ExpBarStyle}"
+                                                 Maximum="1" Value="{Binding ExpProgress, Mode=OneWay}"
+                                                 VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Margin="8,0,0,0"
+                                               Text="{Binding ExpPercentText}" FontSize="{DynamicResource Fs110}"
+                                               VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextTertiaryBrush}" />
+                                </Grid>
+                            </StackPanel>
+
+                            <!-- 动态 / 关注 / 粉丝(数字在上、标签在下; 三个数字都可点, 进「我的空间」对应 Tab) -->
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button x:Name="DynamicEntry" Style="{StaticResource ClickableAreaButtonStyle}"
-                                        MinWidth="72" Padding="0,6" Command="{Binding OpenDynamicsCommand}"
+                                        MinWidth="78" Padding="12,7" Command="{Binding OpenDynamicsCommand}"
                                         ToolTip="查看我的动态">
                                     <StackPanel HorizontalAlignment="Center">
                                         <TextBlock Text="{Binding DynamicText}" FontSize="{DynamicResource Fs200}" FontWeight="SemiBold"
                                                    HorizontalAlignment="Center"
                                                    Foreground="{DynamicResource TextPrimaryBrush}" />
-                                        <TextBlock Text="动态" FontSize="{DynamicResource Fs110}" Margin="0,4,0,0" HorizontalAlignment="Center"
+                                        <TextBlock Text="动态" FontSize="{DynamicResource Fs120}" Margin="0,1,0,0" HorizontalAlignment="Center"
                                                    Foreground="{DynamicResource TextTertiaryBrush}" />
                                     </StackPanel>
                                 </Button>
+                                <Border Width="1" Height="26" VerticalAlignment="Center"
+                                        Background="{DynamicResource DividerBrush}" />
                                 <Button x:Name="FollowingEntry" Style="{StaticResource ClickableAreaButtonStyle}"
-                                        MinWidth="72" Padding="0,6" Command="{Binding OpenFollowingsCommand}"
+                                        MinWidth="78" Padding="12,7" Command="{Binding OpenFollowingsCommand}"
                                         ToolTip="查看我关注的 UP 主">
                                     <StackPanel HorizontalAlignment="Center">
                                         <TextBlock Text="{Binding FollowingText}" FontSize="{DynamicResource Fs200}" FontWeight="SemiBold"
                                                    HorizontalAlignment="Center"
                                                    Foreground="{DynamicResource TextPrimaryBrush}" />
-                                        <TextBlock Text="关注" FontSize="{DynamicResource Fs110}" Margin="0,4,0,0" HorizontalAlignment="Center"
+                                        <TextBlock Text="关注" FontSize="{DynamicResource Fs120}" Margin="0,1,0,0" HorizontalAlignment="Center"
                                                    Foreground="{DynamicResource TextTertiaryBrush}" />
                                     </StackPanel>
                                 </Button>
+                                <Border Width="1" Height="26" VerticalAlignment="Center"
+                                        Background="{DynamicResource DividerBrush}" />
                                 <Button x:Name="FollowerEntry" Style="{StaticResource ClickableAreaButtonStyle}"
-                                        MinWidth="72" Padding="0,6" Command="{Binding OpenFollowersCommand}"
+                                        MinWidth="78" Padding="12,7" Command="{Binding OpenFollowersCommand}"
                                         ToolTip="查看我的粉丝">
                                     <StackPanel HorizontalAlignment="Center">
                                         <TextBlock Text="{Binding FollowerText}" FontSize="{DynamicResource Fs200}" FontWeight="SemiBold"
                                                    HorizontalAlignment="Center"
                                                    Foreground="{DynamicResource TextPrimaryBrush}" />
-                                        <TextBlock Text="粉丝" FontSize="{DynamicResource Fs110}" Margin="0,4,0,0" HorizontalAlignment="Center"
+                                        <TextBlock Text="粉丝" FontSize="{DynamicResource Fs120}" Margin="0,1,0,0" HorizontalAlignment="Center"
                                                    Foreground="{DynamicResource TextTertiaryBrush}" />
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
-                        </StackPanel>
+                        </Grid>
 
-                        <!-- 快捷入口落到下方时它与资料头的间距; 留在右侧时高度 0(由 code-behind 切换) -->
-                        <Border Grid.Row="1"
-                                x:Name="HeaderGap" Height="0" />
+                        <!-- ===== 第 2 行: 分隔线 ===== -->
+                        <Border Grid.Row="1" Height="1" Margin="0,18,0,14"
+                                Background="{DynamicResource DividerBrush}" />
 
-                        <!-- == 快捷入口(四个: 离线缓存 / 观看记录 / 我的订阅 / 稍后再看) ==
-                             横向胶囊从左依次排开, 常态给一层很淡的底(ControlFillDefaultBrush)+ 1px 描边, 悬停加深。
-                             底块必须自带背景: 没有背景就不参与命中测试(这里的 MouseLeftButtonUp 收不到)。
-                             折行/落位由 code-behind 的 UpdateQuickEntryPlacement 按实际宽度切换三种状态:
-                             ① 右侧放得下一行 → 贴在资料头同一行最右; ② 放不下但放得下两行 → 折成两行右对齐;
-                             ③ 连两行都放不下 → 落到资料头下方, 从头像起始线向右排。
-                             面板用 RightWrapPanel(每一行都靠右); 胶囊 Margin 上下各留 4 让两行间有缝;
-                             右边 -10 抵掉最后一枚的 10px 右外边距, 让胶囊右缘贴住卡片内容线。 -->
-                        <helpers:RightWrapPanel x:Name="QuickGrid" SizeChanged="OnQuickGridSizeChanged"
-                                                BalanceLines="True"
-                                                VerticalAlignment="Center" Margin="32,0,-10,0">
-                            <helpers:RightWrapPanel.Resources>
-                                <Style x:Key="QuickEntry" TargetType="Border">
-                                    <Setter Property="Height" Value="40" />
-                                    <Setter Property="CornerRadius" Value="10" />
-                                    <Setter Property="Padding" Value="16,0" />
-                                    <Setter Property="Margin" Value="0,4,10,4" />
-                                    <Setter Property="Background" Value="{DynamicResource ControlFillDefaultBrush}" />
-                                    <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
-                                    <Setter Property="BorderThickness" Value="1" />
-                                    <Setter Property="Cursor" Value="Hand" />
-                                    <Style.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource ControlFillHoverBrush}" />
-                                        </Trigger>
-                                    </Style.Triggers>
-                                </Style>
-                                <!-- 胶囊里的图标: 与文字同一基线带(各自 VerticalAlignment=Center) -->
-                                <Style x:Key="QuickEntryIcon" TargetType="TextBlock">
-                                    <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
-                                    <Setter Property="FontSize" Value="16" />
-                                    <Setter Property="VerticalAlignment" Value="Center" />
-                                    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-                                </Style>
-                                <Style x:Key="QuickEntryText" TargetType="TextBlock">
-                                    <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
-                                    <Setter Property="Margin" Value="8,0,0,0" />
-                                    <Setter Property="VerticalAlignment" Value="Center" />
-                                    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-                                </Style>
-                            </helpers:RightWrapPanel.Resources>
-                            <Border Style="{StaticResource QuickEntry}" MouseLeftButtonUp="OnOpenCacheClick"
-                                    ToolTip="打开离线缓存">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="&#xE896;" Style="{StaticResource QuickEntryIcon}" />
-                                    <TextBlock Text="离线缓存" Style="{StaticResource QuickEntryText}" />
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource QuickEntry}" MouseLeftButtonUp="OnOpenHistoryClick"
-                                    ToolTip="打开观看记录">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="&#xE81C;" Style="{StaticResource QuickEntryIcon}" />
-                                    <TextBlock Text="观看记录" Style="{StaticResource QuickEntryText}" />
-                                </StackPanel>
-                            </Border>
+                        <!-- ========== 第 3 行: 快捷入口(离线缓存 / 观看记录 / 我的订阅 / 稍后再看) ==========
+                             UniformGrid 四等分, 负外边距抵消首尾格子的 5px, 让左右边缘贴回内容线。 -->
+                        <UniformGrid Grid.Row="2" Columns="4" Margin="-5,0,-5,0">
+                            <Button Style="{StaticResource QuickEntryButtonStyle}" Margin="5,0"
+                                    Click="OnOpenCacheClick" ToolTip="打开离线缓存">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Style="{StaticResource QuickEntryIconBoxStyle}">
+                                        <TextBlock Text="&#xE896;" Style="{StaticResource QuickEntryIconStyle}" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="离线缓存" Style="{StaticResource QuickEntryLabelStyle}" />
+                                    <TextBlock Grid.Column="2" Style="{StaticResource QuickEntryChevronStyle}" />
+                                </Grid>
+                            </Button>
+
+                            <Button Style="{StaticResource QuickEntryButtonStyle}" Margin="5,0"
+                                    Click="OnOpenHistoryClick" ToolTip="打开观看记录">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Style="{StaticResource QuickEntryIconBoxStyle}">
+                                        <TextBlock Text="&#xE81C;" Style="{StaticResource QuickEntryIconStyle}" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="观看记录" Style="{StaticResource QuickEntryLabelStyle}" />
+                                    <TextBlock Grid.Column="2" Style="{StaticResource QuickEntryChevronStyle}" />
+                                </Grid>
+                            </Button>
+
                             <!-- 我的订阅: 追番 / 追剧 / 订阅的合集 -->
-                            <Border Style="{StaticResource QuickEntry}" MouseLeftButtonUp="OnOpenSubscriptionClick"
-                                    ToolTip="打开我的订阅">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="&#xE006;" Style="{StaticResource QuickEntryIcon}" />
-                                    <TextBlock Text="我的订阅" Style="{StaticResource QuickEntryText}" />
-                                </StackPanel>
-                            </Border>
-                            <!-- 稍后再看 -->
-                            <Border Style="{StaticResource QuickEntry}" MouseLeftButtonUp="OnOpenWatchLaterClick"
-                                    ToolTip="打开稍后再看">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="&#xE7C1;" Style="{StaticResource QuickEntryIcon}" />
-                                    <TextBlock Text="稍后再看" Style="{StaticResource QuickEntryText}" />
-                                </StackPanel>
-                            </Border>
-                        </helpers:RightWrapPanel>
+                            <Button Style="{StaticResource QuickEntryButtonStyle}" Margin="5,0"
+                                    Click="OnOpenSubscriptionClick" ToolTip="打开我的订阅">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Style="{StaticResource QuickEntryIconBoxStyle}">
+                                        <TextBlock Text="&#xE006;" Style="{StaticResource QuickEntryIconStyle}" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="我的订阅" Style="{StaticResource QuickEntryLabelStyle}" />
+                                    <TextBlock Grid.Column="2" Style="{StaticResource QuickEntryChevronStyle}" />
+                                </Grid>
+                            </Button>
+
+                            <Button Style="{StaticResource QuickEntryButtonStyle}" Margin="5,0"
+                                    Click="OnOpenWatchLaterClick" ToolTip="打开稍后再看">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Style="{StaticResource QuickEntryIconBoxStyle}">
+                                        <TextBlock Text="&#xE7C1;" Style="{StaticResource QuickEntryIconStyle}" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="稍后再看" Style="{StaticResource QuickEntryLabelStyle}" />
+                                    <TextBlock Grid.Column="2" Style="{StaticResource QuickEntryChevronStyle}" />
+                                </Grid>
+                            </Button>
+                        </UniformGrid>
                     </Grid>
                 </Border>
 
-                <!-- == 我的收藏 ==
-                     页首卡片下边缘已是明确的分区线, 不再叠一条 1px 分隔线。 -->
+                <!-- ============================================================
+                     我的收藏: 标题行(标题 + 数量 + 查看全部 | 评论记录 · 无痕模式 · 刷新 · 新建收藏夹)
+                     ============================================================ -->
                 <Grid Margin="0,28,0,0">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="我的收藏" FontSize="{DynamicResource Fs150}" FontWeight="SemiBold"
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="我的收藏" FontSize="{DynamicResource Fs160}" FontWeight="SemiBold"
                                    VerticalAlignment="Center"
                                    Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <TextBlock Text="{Binding FavCountText}" FontSize="{DynamicResource Fs150}" FontWeight="SemiBold"
-                                   Margin="8,0,0,0" VerticalAlignment="Center"
-                                   Foreground="{DynamicResource TextTertiaryBrush}"
-                                   Visibility="{Binding FavCountText, Converter={StaticResource StrToVis}}" />
+                        <!-- 序号徽标: 至少 24×24 的圆角胶囊, 垂直内边距留 0(文字自己居中)——
+                             字号很小时行盒(约 17.6)四周也留得出 3px; 字号/行距放大后徽标跟着长高, 不切数字。 -->
+                        <Border x:Name="FavCountBadge" MinWidth="24" MinHeight="24" CornerRadius="12" Padding="7,0" Margin="8,0,0,0" VerticalAlignment="Center"
+                                Background="{DynamicResource AccentSoftFillBrush}"
+                                Visibility="{Binding FavCountText, Converter={StaticResource StrToVis}}">
+                            <TextBlock x:Name="FavCountValue" Text="{Binding FavCountText}" FontSize="{DynamicResource Fs120}" FontWeight="SemiBold"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource AccentTextBrush}" />
+                        </Border>
                         <!-- 进收藏页看全部 -->
-                        <Button Style="{StaticResource BareIconButtonStyle}" Margin="4,0,0,0"
-                                Click="OnOpenFavoritesClick" ToolTip="打开收藏页"
-                                VerticalAlignment="Center">
-                            <TextBlock Text="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                       FontSize="12" />
+                        <Button Style="{StaticResource GhostLinkButtonStyle}" Margin="4,0,0,0"
+                                VerticalAlignment="Center" Click="OnOpenFavoritesClick" ToolTip="打开收藏页">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="查看全部" FontSize="{DynamicResource Fs120}"
+                                           VerticalAlignment="Center" Foreground="{DynamicResource TextTertiaryBrush}" />
+                                <TextBlock Text="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                           FontSize="10" Margin="3,1,0,0" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextTertiaryBrush}" />
+                            </StackPanel>
                         </Button>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <!-- 评论记录: 查看本机保存的自己发表的评论 -->
-                        <Button Style="{StaticResource IconButtonStyle}" Margin="0,0,6,0"
-                                Click="OnOpenCommentRecordsClick" ToolTip="评论记录">
-                            <TextBlock Text="&#xE8F2;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                       FontSize="15" />
+                        <Button Style="{StaticResource ToolButtonStyle}" Click="OnOpenCommentRecordsClick" ToolTip="评论记录">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8F2;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                           FontSize="16" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="评论记录" FontSize="{DynamicResource Fs130}" Margin="6,0,0,0"
+                                           VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            </StackPanel>
                         </Button>
+
                         <!-- 无痕模式: 开启后搜索不带身份、不产生播放/搜索记录; 主动操作照常。
                              点击开启时弹出「仅本次 / 保存为永久」选择, 已开启时点击直接退出。 -->
-                        <Button x:Name="IncognitoButton" Margin="0,0,6,0"
+                        <Button x:Name="IncognitoButton" Margin="2,0,0,0"
                                 Click="OnToggleIncognitoClick" ToolTip="{Binding IncognitoToolTip}">
                             <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource IconButtonStyle}">
+                                <Style TargetType="Button" BasedOn="{StaticResource ToolButtonStyle}">
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsIncognito}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource AccentSoftFillBrush}" />
                                             <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
                             </Button.Style>
-                            <Grid Width="20" Height="20">
-                                <Path Data="{StaticResource IncognitoIconGeometry}"
-                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      Stretch="Uniform" Width="18" Height="18"
-                                      Visibility="{Binding IsIncognito, Converter={StaticResource BoolToVis}}" />
-                                <Path Data="{StaticResource IncognitoOffIconGeometry}"
-                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      Stretch="Uniform" Width="18" Height="18"
-                                      Visibility="{Binding IsIncognito, Converter={StaticResource InvBoolToVis}}" />
-                            </Grid>
+                            <StackPanel Orientation="Horizontal">
+                                <Grid Width="16" Height="16" VerticalAlignment="Center">
+                                    <Path Data="{StaticResource IncognitoIconGeometry}"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Stretch="Uniform" Width="16" Height="16"
+                                          Visibility="{Binding IsIncognito, Converter={StaticResource BoolToVis}}" />
+                                    <Path Data="{StaticResource IncognitoOffIconGeometry}"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Stretch="Uniform" Width="16" Height="16"
+                                          Visibility="{Binding IsIncognito, Converter={StaticResource InvBoolToVis}}" />
+                                </Grid>
+                                <TextBlock Text="无痕模式" FontSize="{DynamicResource Fs130}" Margin="6,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsIncognito}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
                         </Button>
+
+                        <Border Width="1" Height="16" Margin="6,0" VerticalAlignment="Center"
+                                Background="{DynamicResource DividerBrush}" />
+
+                        <!-- 刷新收藏夹(F5 同路径) -->
+                        <Button Style="{StaticResource ToolButtonStyle}" Width="32" Padding="0" Margin="2,0,0,0"
+                                Click="OnRefreshFoldersClick" ToolTip="刷新收藏夹（F5）">
+                            <TextBlock Text="&#xE72C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                       FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </Button>
+
+                        <!-- 新建收藏夹(主操作) -->
+                        <Button Style="{StaticResource PrimaryToolButtonStyle}" Margin="4,0,0,0"
+                                Command="{Binding CreateFolderCommand}" ToolTip="新建收藏夹">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE710;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                           FontSize="13" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextOnAccentBrush}" />
+                                <TextBlock Text="新建收藏夹" FontSize="{DynamicResource Fs130}" FontWeight="SemiBold"
+                                           Margin="6,0,0,0" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextOnAccentBrush}" />
+                            </StackPanel>
+                        </Button>
+
                         <Popup x:Name="IncognitoPopup" PlacementTarget="{Binding ElementName=IncognitoButton}"
                                Placement="Bottom" AllowsTransparency="True" StaysOpen="False"
-                               PopupAnimation="Fade">
+                               PopupAnimation="Fade" VerticalOffset="6">
                             <Border Background="{DynamicResource FlyoutBackgroundBrush}"
-                                    BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
-                                    CornerRadius="10" Padding="10" Margin="6">
+                                    BorderBrush="{DynamicResource FlyoutBorderBrush}" BorderThickness="1"
+                                    CornerRadius="12" Padding="16" Margin="6">
                                 <Border.Effect>
-                                    <DropShadowEffect BlurRadius="14" ShadowDepth="2" Opacity="0.14" />
+                                    <DropShadowEffect BlurRadius="18" ShadowDepth="2" Opacity="0.16" />
                                 </Border.Effect>
-                                <StackPanel Width="220">
-                                    <TextBlock Text="开启无痕模式"
-                                               FontSize="{DynamicResource Fs130}" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <StackPanel Width="300">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="34" Height="34" CornerRadius="9" VerticalAlignment="Center"
+                                                Background="{DynamicResource AccentSoftFillBrush}">
+                                            <Path Data="{StaticResource IncognitoIconGeometry}"
+                                                  Fill="{DynamicResource AccentTextBrush}"
+                                                  Stretch="Uniform" Width="20" Height="20"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock Text="开启无痕模式" FontSize="{DynamicResource Fs140}" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <TextBlock Text="隐身浏览，不留痕迹" FontSize="{DynamicResource Fs120}" Margin="0,1,0,0"
+                                                       Foreground="{DynamicResource TextTertiaryBrush}" />
+                                        </StackPanel>
+                                    </StackPanel>
+
                                     <TextBlock Text="搜索不携带身份信息，不产生搜索或播放记录；点赞、收藏、评论等操作不受影响。"
-                                               FontSize="{DynamicResource Fs110}"
-                                               Foreground="{DynamicResource TextSecondaryBrush}"
-                                               TextWrapping="Wrap" LineHeight="{DynamicResource Lh180}"
-                                               Margin="0,6,0,8" />
-                                    <Button Content="仅本次" Style="{StaticResource SubtleButtonStyle}"
-                                            HorizontalAlignment="Stretch" Padding="10,6"
-                                            Click="OnIncognitoTempClick"
-                                            ToolTip="退出应用后自动恢复" />
-                                    <Button Content="保存为永久" Style="{StaticResource SubtleButtonStyle}"
-                                            HorizontalAlignment="Stretch" Padding="10,6" Margin="0,6,0,0"
-                                            Click="OnIncognitoPermanentClick"
-                                            ToolTip="下次启动仍处于无痕模式，直到手动退出" />
+                                               FontSize="{DynamicResource Fs120}" Foreground="{DynamicResource TextSecondaryBrush}"
+                                               TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}"
+                                               Margin="0,12,0,12" />
+
+                                    <Button Style="{StaticResource IncognitoOptionButtonStyle}"
+                                            Click="OnIncognitoTempClick" ToolTip="退出应用后自动恢复">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" VerticalAlignment="Center"
+                                                    Background="{DynamicResource ControlFillPressedBrush}">
+                                                <TextBlock Text="&#xE81C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                           FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="仅本次" FontSize="{DynamicResource Fs130}" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                <TextBlock Text="退出应用后自动恢复" FontSize="{DynamicResource Fs115}" Margin="0,1,0,0"
+                                                           Foreground="{DynamicResource TextTertiaryBrush}" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2" Text="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                       FontSize="11" Margin="6,1,0,0" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource TextTertiaryBrush}" />
+                                        </Grid>
+                                    </Button>
+
+                                    <Button Style="{StaticResource IncognitoOptionButtonStyle}" Margin="0,6,0,0"
+                                            Click="OnIncognitoPermanentClick" ToolTip="下次启动仍处于无痕模式，直到手动退出">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" VerticalAlignment="Center"
+                                                    Background="{DynamicResource ControlFillPressedBrush}">
+                                                <TextBlock Text="&#xE72E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                           FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="保存为永久" FontSize="{DynamicResource Fs130}" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                <TextBlock Text="下次启动仍保持，直到手动关闭" FontSize="{DynamicResource Fs115}" Margin="0,1,0,0"
+                                                           Foreground="{DynamicResource TextTertiaryBrush}" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2" Text="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                       FontSize="11" Margin="6,1,0,0" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource TextTertiaryBrush}" />
+                                        </Grid>
+                                    </Button>
                                 </StackPanel>
                             </Border>
                         </Popup>
-                        <Button Style="{StaticResource IconButtonStyle}" Margin="0,0,6,0"
-                                Command="{Binding CreateFolderCommand}" ToolTip="新建收藏夹">
-                            <TextBlock Text="&#xE710;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                       FontSize="15" />
-                        </Button>
-                        <Button Style="{StaticResource IconButtonStyle}"
-                                Click="OnRefreshFoldersClick" ToolTip="刷新收藏夹（F5）">
-                            <TextBlock Text="&#xE72C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                       FontSize="15" />
-                        </Button>
                     </StackPanel>
                 </Grid>
 
-                <!-- 收藏夹卡片(横向, 装不下时滚动) -->
                 <!-- ===== 收藏夹骨架 =====
-                     收藏夹卡是横封面, 走 CardWall, 列宽与下方真实卡片墙一致。
-                     父级是 StackPanel(PageBody), 骨架在流内, 用 FillHeight 给高度; 不能用 Height: 显隐开关在内层 RootLayer, 外层 Height 与显隐无关, 收起后仍占位会把收藏夹顶到窗口最底。 -->
+                     走 CardWall, 列宽与下方真实卡片墙一致; 父级是 StackPanel(PageBody), 用 FillHeight 给高度,
+                     收起后不占位。 -->
                 <controls:SkeletonHost Kind="Video" IsActive="{Binding ShowFolderSkeleton}"
                                        FillHeight="260" Margin="0,16,0,0" />
 
+                <!-- 加载失败等错误提示: 空收藏夹时让位给下面的空状态卡(ShowFolderErrorText) -->
                 <TextBlock Text="{Binding FolderError}" FontSize="{DynamicResource Fs130}" Margin="0,18,0,0"
                            HorizontalAlignment="Center"
                            Foreground="{DynamicResource TextTertiaryBrush}"
-                           Visibility="{Binding FolderError, Converter={StaticResource StrToVis}}" />
+                           Visibility="{Binding ShowFolderErrorText, Converter={StaticResource BoolToVis}}" />
 
-                <!-- 一个收藏夹都没有: 只显示"还没有创建收藏夹"而不给入口等于死路 -->
-                <Button Content="新建收藏夹" Style="{StaticResource AccentButtonStyle}"
-                        HorizontalAlignment="Center" Margin="0,12,0,0" Padding="20,7"
-                        Command="{Binding CreateFolderCommand}"
-                        Visibility="{Binding NoFolders, Converter={StaticResource BoolToVis}}" />
-
-                <!-- 收藏夹卡片: 走 CardWall, 按可用宽度算列宽, 卡片自动撑满整行。
-                     CardWall 的 Gap=20 要求卡片左右外边距各 10(见 Helpers/CardWall.cs 的"与 VideoCard 的耦合")。
-                     封面比例 168:104 ≈ 1.6, 封面圆角写在装图的那层 Border 上。 -->
-                <ItemsControl ItemsSource="{Binding Folders}" Margin="0,16,0,0"
+                <!-- 收藏夹卡片墙: 只列真实收藏夹。页面上「新建收藏夹」只保留右上角工具条那一枚入口 ——
+                     墙里再挂一块同名的虚线占位块会形成重复入口, 反而让人犹豫点哪个。
+                     卡片左右外边距各 10, 配合 CardWall.Gap=20; 封面比例 16:10(1.6)。
+                     空收藏夹 / 加载失败时 FolderError 非空 → 整面墙收起。 -->
+                <ItemsControl ItemsSource="{Binding Folders}" Margin="0,14,0,0"
+                              ItemTemplate="{StaticResource FolderCardTemplate}"
                               Visibility="{Binding FolderError, Converter={StaticResource InvStrToVis}}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
@@ -528,44 +923,32 @@
                                                    helpers:CardWall.Aspect="1.6" />
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <!-- 一个收藏夹卡片: 封面 + 标题 + "共N条视频 · 私密"。
-                                 宽高都读卡片墙的继承属性, 不再写死 168x104。 -->
-                            <StackPanel Cursor="Hand" Margin="10,12" Background="Transparent"
-                                        MouseLeftButtonUp="OnFolderClick"
-                                        Width="{Binding (helpers:CardWall.ItemWidth),
-                                                        RelativeSource={RelativeSource Self}}">
-                                <Grid Height="{Binding (helpers:CardWall.CoverHeight),
-                                                       RelativeSource={RelativeSource AncestorType=StackPanel}}">
-                                    <Border x:Name="FolderCover" CornerRadius="8"
-                                            Background="{DynamicResource CardBackgroundBrush}"
-                                            helpers:Cover.Source="{Binding Cover}">
-                                        <!-- 注意: 不能放兜底图标 —— Cover.Source 把图画在 Border 的
-                                             Background 上, 子元素永远叠在它上面; 拉图失败时
-                                             CardBackgroundBrush 底色本身就是兜底 -->
-                                    </Border>
-                                    <!-- 悬停时出现的删除按钮(默认收藏夹不显示, 见上面样式) -->
-                                    <Button Style="{StaticResource FolderDeleteButtonStyle}"
-                                            HorizontalAlignment="Right" VerticalAlignment="Top"
-                                            Margin="0,6,6,0" ToolTip="删除收藏夹"
-                                            Click="OnDeleteFolderClick">
-                                        <TextBlock Text="&#xE74D;"
-                                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                   FontSize="12" Foreground="White" />
-                                    </Button>
-                                </Grid>
-                                <TextBlock Text="{Binding Title}" FontSize="{DynamicResource Fs130}" Margin="2,8,0,0"
-                                           TextTrimming="CharacterEllipsis"
-                                           Foreground="{DynamicResource TextPrimaryBrush}" />
-                                <TextBlock FontSize="{DynamicResource Fs110}" Margin="2,3,0,0"
-                                           Foreground="{DynamicResource TextTertiaryBrush}">
-                                    <Run Text="共" /><Run Text="{Binding MediaCount, Mode=OneWay}" /><Run Text="条视频 · " /><Run Text="{Binding PrivacyText, Mode=OneWay}" />
-                                </TextBlock>
-                            </StackPanel>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
                 </ItemsControl>
+
+                <!-- 空状态: 一个收藏夹都没有(NoFolders)。整块引导卡只做说明, 不再放第二枚「新建收藏夹」按钮:
+                     页面右上角工具条已有唯一的新建入口。 -->
+                <Border CornerRadius="16" Padding="56,44" Margin="0,16,0,0"
+                        Background="{DynamicResource CardBackgroundBrush}"
+                        BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                        Visibility="{Binding NoFolders, Converter={StaticResource BoolToVis}}">
+                    <StackPanel HorizontalAlignment="Center">
+                        <Border Width="48" Height="48" CornerRadius="12" HorizontalAlignment="Center"
+                                Background="{DynamicResource ControlFillDefaultBrush}">
+                            <Path Data="M3.5 7.5C3.5 6.4 4.4 5.5 5.5 5.5H9.3L11.3 7.7H16.5C17.6 7.7 18.5 8.6 18.5 9.7V16.5C18.5 17.6 17.6 18.5 16.5 18.5H5.5C4.4 18.5 3.5 17.6 3.5 16.5Z"
+                                  Stroke="{DynamicResource TextTertiaryBrush}" StrokeThickness="1.7"
+                                  StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  Width="22" Height="22" Stretch="Uniform"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="还没有收藏夹" FontSize="{DynamicResource Fs150}" FontWeight="SemiBold"
+                                   Margin="0,14,0,0" HorizontalAlignment="Center"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="点右上角的「新建收藏夹」，把喜欢的视频按主题收进来。"
+                                   FontSize="{DynamicResource Fs130}" Foreground="{DynamicResource TextTertiaryBrush}"
+                                   TextWrapping="Wrap" LineHeight="{DynamicResource Lh200}"
+                                   TextAlignment="Center" MaxWidth="440" Margin="0,6,0,0" />
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </ScrollViewer>
     </Grid>
