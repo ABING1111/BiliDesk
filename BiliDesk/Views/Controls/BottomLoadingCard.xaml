@@ -6,18 +6,17 @@
              HorizontalAlignment="Center" VerticalAlignment="Bottom"
              Margin="0,0,0,20" Panel.ZIndex="15" Visibility="Collapsed">
     <!-- 底部半透明加载小窗口: 转圈 + 文案。宿主页面把它放在滚动区之外固定吸附底部。 -->
-    <Border Background="{DynamicResource LoadingCardBackgroundBrush}"
+    <!-- 投影走预渲染九宫格(ShadowBorder), 不再用 DropShadowEffect(参数对齐原值:
+         BlurRadius 12 / ShadowDepth 3 / Opacity 0.2 / 黑色)。 -->
+    <controls:ShadowBorder Background="{DynamicResource LoadingCardBackgroundBrush}"
             BorderBrush="{DynamicResource LoadingCardBorderBrush}" BorderThickness="1"
-            CornerRadius="12" Padding="14,9">
-        <Border.Effect>
-            <DropShadowEffect BlurRadius="12" ShadowDepth="3" Direction="270"
-                              Opacity="0.2" Color="Black" />
-        </Border.Effect>
+            CornerRadius="12" Padding="14,9"
+            ShadowBlur="12" ShadowDepth="3" ShadowOpacity="0.2" ShadowColor="Black">
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
             <controls:LoadingRing Width="16" Height="16" />
             <TextBlock x:Name="Caption" Text="加载中…" Foreground="{DynamicResource TextPrimaryBrush}"
                        FontSize="{DynamicResource Fs130}" Margin="8,0,0,0"
                        VerticalAlignment="Center" />
         </StackPanel>
-    </Border>
+    </controls:ShadowBorder>
 </UserControl>

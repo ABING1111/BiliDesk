@@ -239,9 +239,9 @@
                     <Grid x:Name="StickyFolderBar" Grid.Column="0"
                           VerticalAlignment="Top" HorizontalAlignment="Left">
 
-                    <!-- 投影底层: 空 Border 承载磨砂底 + 投影, 下面的内容层透明 ⇒
+                    <!-- 投影底层: 空 ShadowBorder 承载磨砂底 + 投影, 下面的内容层透明 ⇒
                          投影不会把夹子文字栅格化; 填充只在这一层, 亚克力半透明度不叠实。 -->
-                    <Border Style="{StaticResource CapsuleShadowLayerStyle}" />
+                    <controls:ShadowBorder Style="{StaticResource CapsuleShadowLayerStyle}" />
 
                     <!-- 底色用 FrostedPanelBrush(磨砂浮层): 底色由上面的投影底层画, 本层透明。
                          胶囊吸顶后压在卡片封面上, 亚克力下半透明但把封面压住保证标签可读

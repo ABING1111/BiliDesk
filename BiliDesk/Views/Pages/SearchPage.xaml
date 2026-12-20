@@ -29,7 +29,7 @@
                  它的外边距不占位, 排序圆就贴到 x=36, 不会在左边凭空多出 8px。 -->
             <!-- 类别胶囊(控件 KindTabsBox): 全宽时是常驻胶囊, 放不下时收成一颗圆钮、点击展开。
                  磨砂底 + 投影 + 描边都在控件内部, 与排序圆同一套
-                 (CapsuleShadowLayerStyle / CapsuleShadowEffect / TabCapsuleBorderBrush)。 -->
+                 (CapsuleShadowLayerStyle / CapsuleShadowBorderStyle / TabCapsuleBorderBrush)。 -->
             <controls:KindTabsBox x:Name="KindTabs" Grid.Column="0"
                                   VerticalAlignment="Center" Margin="0,0,8,0">
                 <controls:KindTabsBox.Tabs>

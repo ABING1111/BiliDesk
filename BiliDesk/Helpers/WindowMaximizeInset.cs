@@ -20,8 +20,14 @@ public readonly record struct WindowInsets(double Left, double Top, double Right
 /// 播放器全屏例外: 它在最大化前摘掉了 WS_CAPTION, 系统会把窗口精确摆到整块显示器上,
 /// 所以这里算出来是 0; 这条通路保留只为兜住系统版本/显示配置的差异。
 ///
-/// 做法: 窗口几何一概不动(改了也会被 WPF 自己的最大化逻辑压回去),
-/// 只把这圈多出来的量算出来, 由 FluentWindow 加到根内容的 Margin 上 ——
+/// 实测(100% / 200% 缩放): 这圈边框只发生在"请求尺寸 == 工作区"时; 只要小 1px, 系统就按字面摆放。
+/// 所以工作区边上紧贴着别的显示器时, ApplyWorkingAreaLimit 会把 ptMaxSize 少给 1px(防 13px 外溢到
+/// 邻屏 → WPF 整窗切到邻屏的适配器渲染, 见 MaxSizeEdgeGuard), 那种情况下窗口 = 工作区 − 1px, 这里
+/// 算出来是 0; 单屏(不邻屏)仍是被撑大的矩形, 由这里的补偿把最外圈裁回来。
+///
+/// 做法: 不用"最大化后再 SetWindowPos"(会被 WPF 自己的最大化逻辑压回去), 也不用 WM_NCCALCSIZE
+/// 缩客户区(破坏 WindowChrome 坐标/命中测试假设)。只把这圈多出来的量算出来,
+/// 由 FluentWindow 加到根内容的 Margin 上 ——
 /// 内容正好落在可见区域里, 坐标原点仍是屏幕 (0,0)。
 ///
 /// 输入全部是物理像素; 输出除以 DPI 缩放换成 DIP(与 WPF 的 Margin 同一单位)。

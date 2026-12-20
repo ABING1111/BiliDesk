@@ -177,9 +177,9 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
-                    <!-- 投影底层: 空 Border 承载磨砂底 + 投影, 下面的内容层透明 ⇒
+                    <!-- 投影底层: 空 ShadowBorder 承载磨砂底 + 投影, 下面的内容层透明 ⇒
                          投影不会把 Tab 文字栅格化; 填充只在这一层, 亚克力半透明度不叠实。 -->
-                    <Border Grid.Column="0" Style="{StaticResource CapsuleShadowLayerStyle}" />
+                    <controls:ShadowBorder Grid.Column="0" Style="{StaticResource CapsuleShadowLayerStyle}" />
 
                     <Border x:Name="StickyTabBar" Grid.Column="0"
                             VerticalAlignment="Top" HorizontalAlignment="Left"
