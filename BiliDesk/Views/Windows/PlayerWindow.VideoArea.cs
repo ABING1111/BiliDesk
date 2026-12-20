@@ -201,8 +201,12 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 拖动/缩放期间保护覆盖层。
     ///
-    /// 视频态沿用隐藏覆盖层的策略(顶层窗口时代 WPF 与原生窗口会互相覆盖位置)。
-    /// 聆听态保留覆盖层: 面板本身是不透明底色, 隐藏后会露出无画面的视频 HWND。
+    /// 模态移动/缩放(WM_ENTERSIZEMOVE)期间:
+    ///   · 聆听态一直保留覆盖层(面板本身是不透明底色, 隐藏后会露出无画面的视频 HWND);
+    ///   · 视频态只在"正常播放且没有任何视频区遮罩"时隐藏覆盖层(老策略);
+    ///     有遮罩(缓冲/加载/失败/播完)或引擎不在 Playing/正在 seek 时**必须保留** ——
+    ///     刚起播第一次缓冲时 mpv 还没有帧可露, 把 LoadingOverlay 连同浮层一起藏掉会露出白底,
+    ///     缓冲结束才恢复(见 Helpers/PlayerModalOverlayPolicy)。
     /// 两种模式在模态期间都用布局坐标同步(见 <see cref="SyncVideoOverlayWithVideoView"/>),
     /// 并且在原生层钉住落点(见 <see cref="OnOverlayWindowPosChanging"/>)。
     /// </summary>
@@ -248,6 +252,15 @@ public partial class PlayerWindow : FluentWindow
                 SyncVideoOverlayWithVideoView();
                 return IntPtr.Zero;
             }
+            // 拖动/缩放期间不能露出"没有帧的视频区"(刚起播第一次缓冲时会整块变白):
+            // 只要引擎不是干净的在播、或正显示视频区遮罩/正在跳转, 就保留浮层只做对齐。
+            // 拖动漂移的两个来源与聆听态同一套处理: 布局坐标同步 + OnOverlayWindowPosChanging 钉位。
+            if (ShouldKeepVideoOverlayDuringModal())
+            {
+                _restoreOverlayAfterModal = false;
+                SyncVideoOverlayWithVideoView();
+                return IntPtr.Zero;
+            }
             _restoreOverlayAfterModal = _overlayKeyboardWindow is { IsVisible: true };
             try { _overlayKeyboardWindow?.Hide(); } catch { }
         }
@@ -263,6 +276,72 @@ public partial class PlayerWindow : FluentWindow
                 SyncVideoOverlayWithVideoView();
         }
         return IntPtr.Zero;
+    }
+
+    /// <summary>
+    /// 模态移动/缩放期间是否应保留视频区浮层窗口(不隐藏)。
+    /// 判定本体在 <see cref="PlayerModalOverlayPolicy.ShouldKeepOverlay"/>: 聆听态 / 有遮罩 /
+    /// 非 Playing(缓冲、加载、暂停、出错、播完) / 正在跳转, 任一成立就保留浮层。
+    /// 只有"正常出帧 + 无遮罩 + 没在跳转"才沿用隐藏浮层的老策略。
+    /// </summary>
+    private bool ShouldKeepVideoOverlayDuringModal()
+    {
+        var seeking = _isSeeking || _pendingSeekMs >= 0 || _queuedSeekMs >= 0;
+        return PlayerModalOverlayPolicy.ShouldKeepOverlay(
+            listenMode: _isListenMode,
+            maskVisible: IsVideoAreaMaskVisible(),
+            playing: SafePlayerState() == PlayerEngineState.Playing,
+            seeking: seeking);
+    }
+
+    /// <summary>视频区是否正显示任一全区域遮罩(加载/缓冲、失败、播完、聆听)。</summary>
+    private bool IsVideoAreaMaskVisible()
+    {
+        static bool Visible(UIElement? element)
+            => element != null && element.Visibility == Visibility.Visible;
+        return Visible(LoadingOverlay) || Visible(FailOverlay) ||
+               Visible(EndOverlay) || Visible(ListenOverlay);
+    }
+
+    /// <summary>
+    /// 模态移动/缩放进行中，视频区变成“没有帧可安全裸露”（遮罩出现，或引擎已不在 Playing）。
+    /// 若进入模态时已经按老策略把浮层藏掉了，这里立刻把浮层重新显示出来，让遮罩/界面盖住视频区，
+    /// 不能等松手 —— 否则整个拖动过程露出的都是没有帧的浅色底。
+    /// 浮层本来就显示着（进入时已按策略保留）则只需补一次几何同步。
+    /// </summary>
+    private void OnVideoAreaMaskVisibilityChanged(object? sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (_closing || !_overlayModalMoving || !IsVideoAreaMaskVisible()) return;
+        TryReshowOverlayDuringModal(needsCover: true);
+    }
+
+    /// <summary>
+    /// 心跳里的兜底：拖动中途引擎进入缓冲/切换清晰度等非 Playing 态时，遮罩可能还要约 1 秒才弹出来；
+    /// 这段时间若浮层已被隐藏，同样立刻叫回来（覆盖“拖到一半才卡顿”的窗口期）。
+    /// </summary>
+    private void EnsureOverlayCoveredDuringModalIfNotPlaying()
+    {
+        if (_closing || !_overlayModalMoving || _isListenMode) return;
+        if (IsVideoAreaMaskVisible() || SafePlayerState() != PlayerEngineState.Playing)
+            TryReshowOverlayDuringModal(needsCover: true);
+    }
+
+    /// <summary>
+    /// 按 <see cref="PlayerModalOverlayPolicy.NeedsOverlayReshow"/> 决定是否把模态期间被隐藏的浮层叫回来。
+    /// </summary>
+    private void TryReshowOverlayDuringModal(bool needsCover)
+    {
+        var fw = _overlayKeyboardWindow ?? VideoView?.ForegroundWindow;
+        if (fw == null) return;
+        if (PlayerModalOverlayPolicy.NeedsOverlayReshow(_overlayModalMoving, !fw.IsVisible, needsCover, _isInfoExpand))
+        {
+            _restoreOverlayAfterModal = true;
+            ApplyVideoOverlayVisibility(false);
+        }
+        else if (fw.IsVisible)
+        {
+            SyncVideoOverlayWithVideoView();
+        }
     }
 
     /// <summary>

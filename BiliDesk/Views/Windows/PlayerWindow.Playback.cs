@@ -342,6 +342,10 @@ public partial class PlayerWindow : FluentWindow
         // 播放期内存回收: 粗节拍, 每分钟最多检查一次。
         MaybeRequestPlaybackTrim();
 
+        // 模态拖动/缩放中途引擎掉出 Playing(缓冲/切清晰度等): 遮罩可能还要约 1 秒才弹出来,
+        // 这段窗口期若浮层已被隐藏, 先把浮层叫回来, 避免露出没有帧的浅色视频区。
+        EnsureOverlayCoveredDuringModalIfNotPlaying();
+
         // pending 期间被合并的连发目标, 在这里等静默期到点后一次性提交(issue #171 第 3 条)。
         // 必须放在看门狗之前: 提交之后这一拍要按新目标重新看门狗。
         if (_queuedSeekMs >= 0) FlushQueuedSeek();

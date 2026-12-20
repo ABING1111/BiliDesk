@@ -187,6 +187,12 @@ public partial class PlayerWindow : FluentWindow
         ChapterMarks.SizeChanged += (_, _) => RenderChapterMarks();
         // 控制栏收起时的底部进度线: 同一套刻度/填充按整宽换算, 尺寸一变就得重排。
         MiniProgressLayer.SizeChanged += (_, _) => OnMiniProgressGeometryChanged();
+        // 模态拖动/缩放中途才出现视频区遮罩(如刚拖起来才开始缓冲): 立刻把被隐藏的浮层叫回来盖住视频区,
+        // 不能等松手才恢复(见 OnVideoAreaMaskVisibilityChanged)。
+        LoadingOverlay.IsVisibleChanged += OnVideoAreaMaskVisibilityChanged;
+        FailOverlay.IsVisibleChanged += OnVideoAreaMaskVisibilityChanged;
+        EndOverlay.IsVisibleChanged += OnVideoAreaMaskVisibilityChanged;
+        ListenOverlay.IsVisibleChanged += OnVideoAreaMaskVisibilityChanged;
         // 显示相关视频: 开关一变, 已打开的信息栏立即隐藏/重新加载
         Svc.Settings.RelatedVideosChanged += OnRelatedVideosSettingChanged;
         // 自动连播: 开关一变, 已打开的播放器立刻收掉/补上连播队列

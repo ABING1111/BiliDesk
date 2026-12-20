@@ -2821,11 +2821,21 @@ public partial class PlayerWindow : FluentWindow
         var from = LoadingOverlay.Opacity;
         if (from < 1)
         {
-            LoadingOverlay.BeginAnimation(OpacityProperty,
-                new DoubleAnimation(from, 1, TimeSpan.FromMilliseconds(LoadingFadeInMs))
-                {
-                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-                });
+            // 模态拖动/缩放进行中(遮罩刚被 OnVideoAreaMaskVisibilityChanged 叫回浮层):
+            // 不走淡入 —— 淡入这 130ms 里遮罩是半透明的, 会先透出下面没有帧的浅色视频区。
+            if (_overlayModalMoving)
+            {
+                LoadingOverlay.BeginAnimation(OpacityProperty, null);
+                LoadingOverlay.Opacity = 1;
+            }
+            else
+            {
+                LoadingOverlay.BeginAnimation(OpacityProperty,
+                    new DoubleAnimation(from, 1, TimeSpan.FromMilliseconds(LoadingFadeInMs))
+                    {
+                        EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                    });
+            }
         }
 
         StartKaomoji();
