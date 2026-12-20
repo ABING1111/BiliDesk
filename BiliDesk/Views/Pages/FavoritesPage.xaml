@@ -426,10 +426,12 @@
                 </StackPanel>
             </Border>
 
-            <!-- [ 普通模式 ] 播放全部 / 回到顶部刷新 / 编辑 / 更多 / 返回「我的」 -->
+            <!-- [ 普通模式 ] 回到顶部刷新 / 播放全部 / 编辑 / 更多 / 返回「我的」 -->
             <StackPanel Visibility="{Binding IsEditMode, Converter={StaticResource InvBoolToVis}}">
+                <!-- 顶部 = 刷新 / 下滑 = 回到顶部(见 OnTopRefreshClick) -->
+                <controls:TopRefreshButton x:Name="BtnTopRefresh" Click="OnTopRefreshClick" />
                 <!-- 播放全部: 拉取整个当前收藏夹并连续播放 -->
-                <Button Style="{StaticResource FloatingIconButtonStyle}" Margin="0,0,0,6"
+                <Button Style="{StaticResource FloatingIconButtonStyle}" Margin="0,6,0,0"
                         Command="{Binding PlayAllCommand}" ToolTip="播放全部"
                         AutomationProperties.Name="播放全部">
                     <Path Data="{StaticResource PlayAllIconGeometry}"
@@ -438,8 +440,6 @@
                           StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                           Width="18" Height="18" Stretch="Uniform" />
                 </Button>
-                <!-- 顶部 = 刷新 / 下滑 = 回到顶部(见 OnTopRefreshClick) -->
-                <controls:TopRefreshButton x:Name="BtnTopRefresh" Click="OnTopRefreshClick" />
                 <Button Style="{StaticResource FloatingIconButtonStyle}" Margin="0,6,0,0"
                         Command="{Binding ToggleEditCommand}" ToolTip="编辑：批量移出收藏">
                     <Path Data="{StaticResource PencilIconGeometry}"

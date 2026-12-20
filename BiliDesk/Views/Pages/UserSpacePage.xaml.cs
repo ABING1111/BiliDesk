@@ -454,7 +454,18 @@ public partial class UserSpacePage : UserControl
         Svc.Navigate?.OpenMessageToUser(vm.Mid, vm.Name, vm.Face);
     }
 
-    // ------------------------------------------------------------ 头像右键菜单
+    // ------------------------------------------------------------ 头像: 双击预览 / 右键菜单
+
+    /// <summary>
+    /// 左键双击头像 → 打开大图预览(与右键菜单「查看头像大图」同一条路)。
+    /// 该页头像没有单击动作, 直接按 ClickCount == 2 触发即可, 不必等双击超时。
+    /// </summary>
+    private void OnAvatarMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left || e.ClickCount != 2) return;
+        e.Handled = true;
+        OnViewAvatar(sender, e);
+    }
 
     private void OnViewAvatar(object sender, RoutedEventArgs e)
     {

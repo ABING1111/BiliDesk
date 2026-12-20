@@ -121,8 +121,10 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <!-- 头像(带等级徽章)。右键可看大图 / 保存头像 -->
-                <Grid Grid.Column="0" VerticalAlignment="Top">
+                <!-- 头像(带等级徽章)。左键双击看大图 / 右键可看大图 / 保存头像 -->
+                <Grid Grid.Column="0" VerticalAlignment="Top"
+                      Background="Transparent" Cursor="Hand" ToolTip="双击查看头像大图"
+                      MouseLeftButtonDown="OnAvatarMouseLeftButtonDown">
                     <Grid.ContextMenu>
                         <ContextMenu>
                             <MenuItem Header="查看头像大图" Click="OnViewAvatar">
