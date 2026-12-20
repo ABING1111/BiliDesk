@@ -98,7 +98,6 @@ public partial class PlayerWindow : FluentWindow
                     InfoScroll.ScrollToVerticalOffset(0);
                 }
             }
-            if (newTab == 1) UpdateCommentBackToTop(InfoScroll);
         }));
     }
 
@@ -126,10 +125,6 @@ public partial class PlayerWindow : FluentWindow
         CloseCommentCard();
         // 切走评论 tab: FAB 与展开的输入面板一起收掉(它们只属于评论区)
         UpdateCommentComposer();
-        // 「回到顶部」只属于评论列表, 切走时一并熄灭
-        UpdateCommentBackToTop(null);
-        // 工具列的"滚动自动收起"状态也复位: 下次进评论区先让它可见
-        SetCommentFabBarHidden(false, animate: false);
         // 底部横条滑到「简介」下面
         QueueContentTabIndicatorUpdate(animate: true);
     }
@@ -142,14 +137,9 @@ public partial class PlayerWindow : FluentWindow
         PlayContentTabEnter(CommentsPanel);
         // 底部横条滑到「评论」下面
         QueueContentTabIndicatorUpdate(animate: true);
-        // 切到评论页时顺手校准一次输入框状态(FAB 显隐跟着 tab 走):
+        // 切到评论页时顺手校准一次输入框状态(FAB 显隐/贴边状态跟着 tab 走):
         // 用户可能是先登录/换号再回来发的
         UpdateCommentComposer();
-        // 从简介切过来时外层 ScrollViewer 可能停在下滑位置: 按当前偏移重新判定一次,
-        // 避免"已经滚过阈值、回到顶部却不亮"。
-        UpdateCommentBackToTop(InfoScroll);
-        // 刚进评论区(或从简介切回来)先把工具列放出来; 之后的滚动再按方向收起/放回
-        SetCommentFabBarHidden(false, animate: false);
         // 默认评论可以在详情到达前选中。等 LoadVideoAsync 拿到 aid 再拉首屏。
         if (_loadRunning && _aid <= 0) return;
         await LoadCommentsAsync();
@@ -321,46 +311,7 @@ public partial class PlayerWindow : FluentWindow
         if (e.NewValue is true) QueueContentTabIndicatorUpdate(animate: false);
     }
 
-    // ------------------------------------------------------------ 回到顶部
-
-    /// <summary>
-    /// 评论列表向下滚过这个距离才把「回到顶部」亮出来(与首页同值)。
-    /// 阈值别太小: 轻轻滚一下按钮就闪出来、回滚一点又消失, 看着像故障。
-    /// </summary>
-    private const double CommentBackToTopThreshold = 400;
-
-    /// <summary>「回到顶部」当前是否亮着(避免每次滚动都重复起动画)</summary>
-    private bool _commentBackToTopShown;
-
-    /// <summary>
-    /// 按当前滚动位置点亮/熄灭评论区右下角的「回到顶部」。
-    ///
-    /// 只动 <c>Opacity</c> 与命中测试, 不用 Visibility:
-    /// 它和「返回评论列表」共用 FAB 上方 54px 那一格, 用 Collapsed 会让另一颗按钮
-    /// 在显隐切换时上下跳(正要点就点空)。常驻占位、淡入淡出最稳。
-    /// 判据里的 <see cref="IsCommentDetailOpen"/>: 详情页有自己的一整页内容与
-    /// 「返回评论列表」, 两颗按钮不能同时压在同一格上。
-    /// </summary>
-    private void UpdateCommentBackToTop(ScrollViewer? sv)
-    {
-        if (_closing || BtnCommentBackToTop == null) return;
-
-        var onCommentsTab = CommentsPanel != null &&
-                            CommentsPanel.Visibility == Visibility.Visible;
-        // 直播/本地文件没有评论区, 即使外层 ScrollViewer 停在下滑位置也不该亮
-        var usable = onCommentsTab && !IsCommentDetailOpen && !_isLive && !_isLocalPlayback;
-        var show = usable && sv is { VerticalOffset: > CommentBackToTopThreshold };
-        if (show == _commentBackToTopShown) return;
-        _commentBackToTopShown = show;
-
-        BtnCommentBackToTop.IsHitTestVisible = show;
-        BtnCommentBackToTop.BeginAnimation(OpacityProperty,
-            new DoubleAnimation(BtnCommentBackToTop.Opacity, show ? 1 : 0,
-                TimeSpan.FromMilliseconds(160))
-            {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-            });
-    }
+    // ------------------------------------------------------------ 贴边收起 / 鼠标靠近滑出
 
     /// <summary>点击「回到顶部」: 把右侧信息栏(评论列表所在的那一层)滚回顶部。</summary>
     private void OnCommentBackToTopClick(object sender, RoutedEventArgs e)
@@ -369,50 +320,53 @@ public partial class PlayerWindow : FluentWindow
         InfoScroll?.ScrollToTop();
     }
 
-    // ------------------------------------------------------------ 工具列滚动自动收起(issue #89)
+    // 评论工具列(写评论 FAB + 回到顶部)不再做隐藏, 也不随滚动方向淡出:
+    // 常态向右收进窗口边缘只露出左侧一条, 鼠标移到右侧固定命中区就滑出整列, 移开后再收回
+    // (issue #89 的遮挡问题用"半藏"解决, 而不是把按钮整列藏没)。
+    // 位移走 TranslateTransform.X, 不触发布局; 状态由 CommentFabHoverZone.IsMouseOver / _composerOpen 现算。
 
-    /// <summary>右下角工具列当前是否已被滚动手势收起。</summary>
-    private bool _commentFabBarHidden;
+    /// <summary>收起态: 整列按钮完全藏在面板右缘外, 只露出单独的贴边把手。</summary>
+    private const double CommentFabTuckX = 48;
 
-    /// <summary>
-    /// 按滚动方向收起/放回右下角工具列(写评论 FAB + 回到顶部 / 返回)。
-    /// issue #89: 三颗 46px 的悬浮按钮贴在信息栏右下角, 评论文字滚到那里时
-    /// 最右侧两三列字会被压住。向下滚时把整列按钮淡出(同时撤掉命中测试),
-    /// 往上滚 / 回到顶部附近再淡回来 —— 按钮只在"要排版/要找按钮"时出现。
-    /// 具体规则见 <see cref="CommentFabAutoHide.Decide"/>: 输入面板展开时不收,
-    /// 内容被追加撑高不算"往下翻"。
-    /// </summary>
-    private void UpdateCommentFabAutoHide(ScrollChangedEventArgs e)
+    /// <summary>滑出态向左的位移: 完全露出, 只离面板右缘 2px(别滑得太靠左)。</summary>
+    private const double CommentFabShowX = -2;
+
+    private void OnCommentFabBarMouseEnter(object sender, MouseEventArgs e)
+        => SlideCommentFabBar(open: true, animate: true);
+
+    private void OnCommentFabBarMouseLeave(object sender, MouseEventArgs e)
     {
-        if (_closing || CommentFabBar == null) return;
-        if (CommentsPanel == null || CommentsPanel.Visibility != Visibility.Visible) return;
-
-        var hidden = CommentFabAutoHide.Decide(
-            _commentFabBarHidden, e.VerticalOffset, e.VerticalChange, e.ExtentHeightChange, _composerOpen);
-        SetCommentFabBarHidden(hidden, animate: true);
+        // 输入面板展开时 FAB 是「收起输入框」按钮, 必须保持滑出, 不随鼠标离开收回
+        if (!_composerOpen) SlideCommentFabBar(open: false, animate: true);
     }
 
-    /// <summary>收起/放回右下角工具列。只动 Opacity 与命中测试, 不改 Visibility。</summary>
-    private void SetCommentFabBarHidden(bool hidden, bool animate)
+    /// <summary>把工具列动画到「滑出 / 贴边藏起」位置; 贴边把手随之淡出/淡入。</summary>
+    private void SlideCommentFabBar(bool open, bool animate)
     {
-        if (_closing || CommentFabBar == null) return;
-        if (hidden == _commentFabBarHidden) return;
-        _commentFabBarHidden = hidden;
-        // 收起的按钮虽然透明, 但仍会挡住下面的评论文字(拖选/点链接), 必须一并撤掉命中测试
-        CommentFabBar.IsHitTestVisible = !hidden;
-
-        var target = hidden ? 0d : 1d;
+        if (_closing || CommentFabBar == null || CommentFabBarShift == null) return;
+        var target = open ? CommentFabShowX : CommentFabTuckX;
+        var handleOpacity = open ? 0d : 1d;
         if (!animate)
         {
-            CommentFabBar.BeginAnimation(OpacityProperty, null);
-            CommentFabBar.Opacity = target;
+            CommentFabBarShift.BeginAnimation(TranslateTransform.XProperty, null);
+            CommentFabBarShift.X = target;
+            if (CommentFabPeekHandle != null)
+            {
+                CommentFabPeekHandle.BeginAnimation(UIElement.OpacityProperty, null);
+                CommentFabPeekHandle.Opacity = handleOpacity;
+            }
             return;
         }
-        CommentFabBar.BeginAnimation(OpacityProperty,
-            new DoubleAnimation(CommentFabBar.Opacity, target, TimeSpan.FromMilliseconds(160))
-            {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-            });
+        var duration = new Duration(TimeSpan.FromMilliseconds(180));
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        CommentFabBarShift.BeginAnimation(TranslateTransform.XProperty,
+            new DoubleAnimation(CommentFabBarShift.X, target, duration) { EasingFunction = ease });
+        if (CommentFabPeekHandle != null)
+        {
+            CommentFabPeekHandle.BeginAnimation(UIElement.OpacityProperty,
+                new DoubleAnimation(CommentFabPeekHandle.Opacity, handleOpacity, duration)
+                { EasingFunction = ease });
+        }
     }
 
     private bool _commentsLoaded;
@@ -1678,8 +1632,7 @@ public partial class PlayerWindow : FluentWindow
         // 而排序入口上亮着的可能是「热门」—— 不排的话两者对不上。
         SortRepliesInPlace(threadRoot);
         // tab 文案随状态走: 进详情后"评论"变"评论详情";
-        // 「返回评论列表」在右下角悬浮工具列(放在 tab 行会压在「热门 / 时间」排序按钮上),
-        // 这里把它亮出来。
+        // 「返回评论列表」在顶部 tag 行最右侧(不占排序行), 这里把它亮出来。
         TabCommentsText.Text = "评论详情";
         // 详情态只显示「评论详情」四个字: 数量整块收起(不只是透明), 让 tab 实际宽度缩回文字宽,
         // 底部横条才能严丝合缝地贴在文字下面; 返回列表时再按 _hasCommentCount 恢复。
@@ -1702,8 +1655,6 @@ public partial class PlayerWindow : FluentWindow
         CommentDetailPanel.Visibility = Visibility.Visible;
         // 详情页打开: 底部的"加载更多评论"属于根评论列表, 先收起
         UpdateCommentMoreUi();
-        // 「回到顶部」只属于评论列表: 详情页这一格让给「返回评论列表」
-        UpdateCommentBackToTop(InfoScroll);
         // "楼中楼自动展开所有评论": 进来就把这条线程剩下的回复补全, 不再要用户点"展开更多"
         if (autoExpand && threadRoot.HasMoreReplies) _ = AutoCompleteThreadRepliesAsync(threadRoot);
         // 滚动交给外层右面板的 ScrollViewer: 让详情面板滚进视野
@@ -1794,7 +1745,7 @@ public partial class PlayerWindow : FluentWindow
         closingRoot?.TrimRepliesToPreview();
         _detailThreadRoot = _detailFocus = null;
         ClearReplyTarget();
-        // tab 文案与右下角悬浮工具列里的返回按钮一起还原
+        // tab 文案与 tag 行右侧的返回按钮一起还原
         TabCommentsText.Text = "评论";
         if (CommentCountBadge != null && _hasCommentCount) CommentCountBadge.Visibility = Visibility.Visible;
         // 文案缩回「评论」: 横条同步收窄
@@ -1809,8 +1760,6 @@ public partial class PlayerWindow : FluentWindow
         // 详情页打开期间缓冲的"下一批"没有展示(见 RevealPendingComments 的闸门):
         // 回到列表后按当前位置继续放。
         ScheduleCommentAutoLoad();
-        // 返回列表后「回到顶部」重新按当前滚动位置决定亮不亮
-        UpdateCommentBackToTop(InfoScroll);
         QueueCommentContentWindow();
         // 从某条评论的回复返回后默认回到刚才那条评论所在的位置,
         // 不要回到顶部再重新下拉找。

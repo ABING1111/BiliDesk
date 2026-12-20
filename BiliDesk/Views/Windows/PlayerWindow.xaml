@@ -3325,6 +3325,22 @@
                                         </Border>
                                     </StackPanel>
                                 </RadioButton>
+                                <!-- 返回评论列表: 放在 tag 行最右侧(详情态才显示, 与底部工具列分开,
+                                     不再占用「回到顶部」那格); 图标 E72B = Back(向左箭头)。 -->
+                                <Button x:Name="BtnBackToComments" Grid.Column="2"
+                                        HorizontalAlignment="Right" VerticalAlignment="Center"
+                                        Style="{StaticResource SubtleButtonStyle}"
+                                        Padding="8,4" FontSize="{DynamicResource Fs120}"
+                                        Click="OnCommentDetailBack"
+                                        ToolTip="返回评论列表"
+                                        Visibility="Collapsed">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE72B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                   FontSize="12" VerticalAlignment="Center" />
+                                        <TextBlock Text="返回列表" Margin="5,0,0,0" FontSize="{DynamicResource Fs120}"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
                                 <!-- 共享滑动横条: 只覆盖两个 tab 列, X/宽度由 UpdateContentTabIndicator 按实测几何写。 -->
                                 <Border x:Name="ContentTabIndicator"
                                         Grid.Column="0" Grid.ColumnSpan="2"
@@ -3938,7 +3954,7 @@
                                          (含"展开更多", 与列表共用同一条加载逻辑), 不放大。 -->
                                     <Grid x:Name="CommentDetailPanel" Visibility="Collapsed">
                                         <!-- 标题在 tab 行(进入详情后那个 tab 显示"评论详情"),
-                                             「返回评论列表」在右下角悬浮工具列(放在 tab 行会压住「热门 / 时间」排序按钮)。 -->
+                                             「返回评论列表」在顶部「简介 / 评论」tag 行最右侧(见 BtnBackToComments)。 -->
                                         <!-- 直接放进外层右面板的滚动流里:
                                              内层再套 ScrollViewer 在 StackPanel 里拿不到高度
                                              约束(内容多高就多高), 表现为滚轮滚不动。 -->
@@ -4639,63 +4655,51 @@
                                    Text="点任意视频，从它继续按顺序播放" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" />
                     </Border>
                 </Grid>
-                <!-- ============ 右下角悬浮工具列(写评论 FAB + 返回评论列表 + 回到顶部) ============
-                     信息栏右下角一组同尺寸同圆角的悬浮按钮(46×46 / 圆角 14), 只靠底色区分主次:
-                     下 = 写评论 FAB(强调色, 点开底部输入面板); 上(54px) = 返回评论列表或回到顶部(中性灰, 互斥共用一格)。
-                     用 Grid 而不是竖排 StackPanel: 否则返回按钮一显示, FAB 就被顶上去 46px; 这里按钮各自
-                     Bottom 对齐, 上方按钮靠 Margin(0,0,0,54) 悬在它上方。固定 54 = 按钮高 46 + 间距 8, 改尺寸时一起改。
-                     「返回评论列表」放右下角而不是 tab 行(贴在「评论详情」tab 右边会压住排序按钮);
+                <!-- ============ 右下角贴边工具列(写评论 FAB + 回到顶部) ============
+                     常态不再把整列按钮半截切开放着(那样只剩半颗图标/半块色块, 观感像坏掉):
+                     贴右缘只露出一枚「小把手」(强调色圆角标签, 左侧圆角、右侧贴边, 写着笔图标),
+                     鼠标靠近右侧这一带时把手淡出、整列按钮从右边平滑滑入; 离开后再滑回藏起。
+                     外层 CommentFabHoverZone 是固定不动的命中区: 滑动的是内层 CommentFabBar,
+                     若把 MouseEnter/Leave 挂在会动的元素上, 鼠标停在边缘时按钮一动就离开/重新进入,
+                     会来回抽搐; 固定命中区则不会。
+                     写评论 FAB = 强调色(点开底部输入面板), 回到顶部 = 中性灰, 两者常驻显示。
+                     用 Grid 而不是竖排 StackPanel: 按钮各自 Bottom 对齐, 上方按钮靠 Margin(0,0,0,54)
+                     悬在 FAB 上方(固定 54 = 按钮高 46 + 间距 8, 改尺寸时一起改)。
+                     贴边靠 TranslateTransform 位移而不是改 Margin: RenderTransform 不触发布局。
                      挂在 InfoPanel 这一层(与 SeasonPanel/LocalToastBorder 同级)以便悬浮在列表之上、滚动时不跟着走,
-                     用 Grid 而不用 Popup(独立 HWND 会盖过 airspace)。
-                     三个按钮各自控制显隐(容器不 Collapsed): FAB 只在「评论」tab 且非直播/本地文件时出现
-                     (UpdateCommentFabVisibility), 展开时变"收起"图标、未登录/直播/本地文件点它只弹 Toast;
-                     返回按钮只在评论详情时出现(ShowCommentDetail / CloseCommentDetail);
-                     回到顶部只在评论列表页、向下滚过阈值时点亮(UpdateCommentBackToTop; 用 Opacity 淡入淡出而不用
-                     Visibility, 否则同格的返回按钮一出现就会和它抢位置)。 -->
-                <Grid x:Name="CommentFabBar" Grid.Row="0"
+                     用 Grid 而不用 Popup(独立 HWND 会盖过 airspace)。 -->
+                <Grid x:Name="CommentFabHoverZone" Grid.Row="0"
                       Panel.ZIndex="2"
                       HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                      Margin="0,0,16,16">
+                      Margin="0,0,0,16"
+                      Width="56" Height="100"
+                      Background="Transparent"
+                      Visibility="Collapsed"
+                      MouseEnter="OnCommentFabBarMouseEnter"
+                      MouseLeave="OnCommentFabBarMouseLeave">
+                <Grid x:Name="CommentFabBar"
+                      HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                      Background="Transparent">
+                    <Grid.RenderTransform>
+                        <!-- 初始完全藏在右缘外: 滑出位由代码动画到 -2, 常态露出的是下面的把手。 -->
+                        <TranslateTransform x:Name="CommentFabBarShift" X="48" />
+                    </Grid.RenderTransform>
                     <!-- 回到顶部:
                          尺寸/圆角/阴影与 FAB 完全一致(46×46 / 圆角 14), 只是底色用中性灰
                          —— 它是次要动作, 不抢写评论那颗强调色 FAB 的视觉焦点。
                          图标用实心向上三角(矢量 Path), 不用 Segoe 的 ChevronUp; 矢量不依赖字体。
-                         初始 Opacity=0 + 不命中: 列表在顶部时不出现(见 UpdateCommentBackToTop);
-                         始终占位但只切透明度, 与 HomePage 的「回到顶部」同一套做法。
-                         与下面的 BtnBackToComments 共用 54 这一格: 列表页只亮这颗, 详情页只亮返回。 -->
+                         常驻显示(不再按滚动阈值隐藏): 同一套贴边把手 + 鼠标靠近滑出的交互。 -->
                     <Button x:Name="BtnCommentBackToTop"
                             HorizontalAlignment="Right" VerticalAlignment="Bottom"
                             Margin="0,0,0,54"
                             Width="46" Height="46"
                             Style="{StaticResource CommentFabNeutralStyle}"
-                            Opacity="0" IsHitTestVisible="False" Focusable="False"
+                            Focusable="False"
                             Click="OnCommentBackToTopClick"
                             ToolTip="回到顶部">
                         <Path Data="M 8,2 L 15,13 L 1,13 Z"
                               Width="13" Height="13" Stretch="Uniform"
                               Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                    </Button>
-
-                    <!-- 返回评论列表:
-                         尺寸/圆角/阴影与下面的 FAB 完全一致(46×46 / 圆角 14), 三个按钮是一套 ——
-                         只靠底色分主次: 强调色 = 主动作(写评论), 中性灰 = 次动作(返回 / 回到顶部)。
-                         底色用 OverlaySurfaceBrush 这一组(恒为不透明): 按钮悬在评论列表文字上方,
-                         若用亚克力下会被改成半透明的 FloatingFillBrush, 底下的字会透上来糊成一片。
-                         图标 E72B = Back(向左箭头), 与 MainWindow / 收藏页的"返回"图标一致。
-                         Bottom 对齐 + Margin 下 54 = 悬在 FAB(46px)正上方 8px 处, 不与 FAB 抢位置。
-                         这一格与「回到顶部」共用(见上面 BtnCommentBackToTop), 两者互斥。
-                         事件仍是 OnCommentDetailBack。 -->
-                    <Button x:Name="BtnBackToComments" Visibility="Collapsed"
-                            HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                            Margin="0,0,0,54"
-                            Width="46" Height="46"
-                            Style="{StaticResource CommentFabNeutralStyle}"
-                            Click="OnCommentDetailBack"
-                            ToolTip="返回评论列表">
-                        <TextBlock Text="&#xE72B;"
-                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                   FontSize="18"
-                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                     </Button>
 
                     <!-- 写评论 FAB: 强调色圆角按钮, 点了从底部展开输入面板。
@@ -4711,6 +4715,23 @@
                                    FontSize="18"
                                    Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                     </Button>
+                </Grid>
+
+                <!-- 贴边把手: 收起态唯一可见的入口。右侧贴边(无右圆角), 只占一条窄幅,
+                     笔图标完整可见; 鼠标靠近即由代码淡出并让整列按钮滑出。
+                     IsHitTestVisible=False: 命中统一交给外层固定命中区, 避免元素显隐切换时抖动。 -->
+                <Border x:Name="CommentFabPeekHandle"
+                        HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                        Width="26" Height="46"
+                        CornerRadius="14,0,0,14"
+                        Background="{DynamicResource AccentBrush}"
+                        IsHitTestVisible="False">
+                    <TextBlock Text="&#xE70F;"
+                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                               FontSize="15"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextOnAccentBrush}" />
+                </Border>
                 </Grid>
 
                 <!-- 展开的输入面板: 底部对齐, 从下往上滑出(展开动画在代码里)。

@@ -603,11 +603,21 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
         if (_closing || CommentFab == null) return;
         var usable = !_isLive && !_isLocalPlayback && _aid > 0 &&
                      CommentsPanel != null && CommentsPanel.Visibility == Visibility.Visible;
-        CommentFab.Visibility = usable ? Visibility.Visible : Visibility.Collapsed;
-        // 前提没了(切到直播/本地文件)时把展开的面板一起收掉
-        if (!usable && _composerOpen) CloseComposer();
-        // 回到顶部与 FAB 同一套前提: 不可评论时整颗熄灭, 可评论时按当前滚动位置重算
-        UpdateCommentBackToTop(usable ? InfoScroll : null);
+        if (!usable)
+        {
+            // 前提没了(切到简介 tab / 直播 / 本地文件)时把展开的面板一起收掉, 工具列整列收起
+            if (_composerOpen) CloseComposer();
+            CommentFab.Visibility = Visibility.Collapsed;
+            if (CommentFabHoverZone != null) CommentFabHoverZone.Visibility = Visibility.Collapsed;
+            SlideCommentFabBar(open: false, animate: false);
+            return;
+        }
+        CommentFab.Visibility = Visibility.Visible;
+        if (CommentFabHoverZone != null) CommentFabHoverZone.Visibility = Visibility.Visible;
+        // 常态贴边半藏; 鼠标已经在右侧命中区上或输入面板展开时保持滑出。
+        SlideCommentFabBar(
+            open: _composerOpen || (CommentFabHoverZone != null && CommentFabHoverZone.IsMouseOver),
+            animate: false);
     }
 
     /// <summary>FAB 点击: 展开 ↔ 收起。未登录等"不能评论"的情形给 Toast 说明, 不展开空面板</summary>
@@ -633,9 +643,8 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
     {
         if (_composerOpen || CommentComposerPanel == null || CommentFabIcon == null) return;
         _composerOpen = true;
-        // 滚动自动收起可能正把整列按钮藏着(issue #89): 面板开了就得把 FAB 放出来 ——
-        // 此刻它是「收起输入框」按钮, 藏着就没法关面板
-        SetCommentFabBarHidden(false, animate: true);
+        // 输入面板展开时 FAB 是「收起输入框」按钮, 工具列必须滑出来, 不能半藏在边缘
+        SlideCommentFabBar(open: true, animate: true);
         CommentFabIcon.Text = "\uE70D";   // ChevronDown: 收起
         CommentFab.ToolTip = "收起评论框";
 
@@ -666,6 +675,9 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
     {
         if (!_composerOpen || CommentComposerPanel == null || CommentFabIcon == null) return;
         _composerOpen = false;
+        // 鼠标已不在右侧命中区上就收回贴边态; 还在上面则等 MouseLeave 再收
+        if (CommentFabHoverZone == null || !CommentFabHoverZone.IsMouseOver)
+            SlideCommentFabBar(open: false, animate: true);
         // 表情墙属于输入框: 面板收起时它必须一起收, 否则下次展开会莫名挂着一整片表情
         CommentEmoteWall?.Close();
         CommentFabIcon.Text = "\uE70F";   // Edit: 笔

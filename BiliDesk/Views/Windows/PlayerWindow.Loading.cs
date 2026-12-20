@@ -489,14 +489,9 @@ public partial class PlayerWindow : FluentWindow
         // 这时不能顺手补页/加载评论，否则会在恢复前继续改变新列表高度。
         if (IsRestoringInfoScrollForCurrentVideo)
         {
-            UpdateCommentBackToTop(sv);
             return;
         }
-        // 回到顶部要先于"往上滚就返回"判定: 往上滚回阈值以内时它也要熄灭
-        UpdateCommentBackToTop(sv);
-        // issue #89: 向下滚时把右下角工具列淡出, 别让它一直压着评论最右侧几列字
-        UpdateCommentFabAutoHide(e);
-
+        // issue #89: 工具列改用贴边半藏 + 悬停滑出, 滚动时不再改变显隐/位置。
         // 评论内容窗口必须两个方向都处理: 向上滚动时也要同步恢复视口内可见的卡片
         // (拖到哪一帧, 那一屏就得有内容), 不能因 VerticalChange < 0 直接 return。
         // 不在单帧位移大时 forceLayout: 平滑滚轮(WheelScroll)一格 ≈120px, 拖滚动条更是
@@ -1042,12 +1037,8 @@ public partial class PlayerWindow : FluentWindow
         _commentLoadingMore = false;
         _commentLoadMoreFailed = false;
         ResetCommentCardParts();
-        // 工具列的"滚动自动收起"状态(issue #89)同属"这一片"的评论区: 换片先把它放回来。
-        // 这里必须先复位字段再交给 SetCommentFabBarHidden: 该方法在 CommentFabBar
-        // 还没就绪(构造期/尚未应用模板)时会直接返回, 字段若留在 true, 新片的评论区
-        // 会一进去就是隐藏态, 而且要等到第一次反向滚动才恢复。
-        _commentFabBarHidden = false;
-        SetCommentFabBarHidden(false, animate: false);
+        // 评论工具列(贴边半藏)同属"这一片": 换片时收回收起态, 等新片评论区展示时再按悬停现算。
+        SlideCommentFabBar(open: false, animate: false);
         _commentItems.Clear();
         _commentContentWindowTimer?.Stop();
         _commentContentWindowTimer = null;
@@ -1497,12 +1488,10 @@ public partial class PlayerWindow : FluentWindow
         nameof(_hasSeason), nameof(_switchingSeasonEpisode),
         // 分P 与合集是一对: 同样是"每片重算 + 换片闸门"。别只加一个漏一个。
         nameof(_hasPages), nameof(_switchingPage),
-        // 评论区四个 UI/代次状态:
-        // 回到顶部按钮显隐、分批展示调度闸、列表代次、内容窗口扫描闸, 全部是"这一片"的。
-        nameof(_commentBackToTopShown), nameof(_commentRevealScheduled),
+        // 评论区三个 UI/代次状态:
+        // 分批展示调度闸、列表代次、内容窗口扫描闸, 全部是"这一片"的。
+        nameof(_commentRevealScheduled),
         nameof(_commentListVersion), nameof(_commentWindowUpdating),
-        // 评论工具列的滚动收起态(issue #89): 换片时已显式复位(见 ResetForNewMedia)。
-        nameof(_commentFabBarHidden),
         // 评论预取的滚动方向与"截断续排"闸: 由 ResetCommentCardParts 归零 ——
         // 它们描述的是"这一份列表"的滚动历史, 换列表后必须重新判断方向。
         nameof(_commentScrollDirection), nameof(_commentPrefetchContinueScheduled),
