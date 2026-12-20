@@ -273,12 +273,13 @@ public partial class MainWindow : FluentWindow
     /// 鼠标侧键 = 页面「返回 / 前进」。
     ///
     /// 默认按键映射:
-    ///   · 后侧键 XButton1 = 返回上一页;
+    ///   · 后侧键 XButton1 = 返回;
     ///   · 前侧键 XButton2 = 前进到下一页。
     /// 这两颗键可在设置里关闭或改成别的鼠标键(见 Helpers.SideKeyNavigationPolicy),
     /// 下面用 binding.IsBack / IsForward 判定, 不写死 XButton1 / XButton2。
-    /// 语义是浏览器式页面历史(见 MainViewModel / PageHistory): 主窗口里任何切页都会被记住,
-    /// 返回能回到上一页(包括首页 / 设置等导航页), 前进能重做刚返回掉的那一页。
+    /// 「页面翻页」开关(SideKeyPageHistoryEnabled)关闭后: 返回只关闭内层 / 从子页面
+    /// 返回上一级, 不再沿页面历史跳回上一个页面; 前进键停用。开启时语义是浏览器式
+    /// 页面历史(见 MainViewModel / PageHistory), 任何切页都会被记住。
     ///
     /// 内层优先: 动态详情 / 分区面板 / 内嵌页(UP 主主页等)仍先由返回逐层收起 ——
     /// 前进**不进入**内层, 只在内层都收起后沿页面历史前进。
@@ -293,13 +294,14 @@ public partial class MainWindow : FluentWindow
         var binding = SideKeyNavigationPolicy.Resolve(
             Svc.Settings.SideKeyNavigationEnabled,
             Svc.Settings.SideKeyBackButton,
-            Svc.Settings.SideKeyForwardButton);
+            Svc.Settings.SideKeyForwardButton,
+            Svc.Settings.SideKeyPageHistoryEnabled);
         if (!binding.Enabled) return;
 
         var button = ToSideKeyButton(e.ChangedButton);
         if (binding.IsBack(button))
         {
-            if (TrySideBack()) e.Handled = true;
+            if (TrySideBack(binding.PageHistoryEnabled)) e.Handled = true;
             return;
         }
         if (binding.IsForward(button))
@@ -317,17 +319,19 @@ public partial class MainWindow : FluentWindow
         _ => SideKeyButton.None,
     };
 
-    /// <summary>侧键「返回」: 先逐层收内层(动态详情 / 分区面板 / 内嵌页), 再退页面历史。</summary>
-    private bool TrySideBack()
+    /// <summary>
+    /// 侧键「返回」: 先逐层收内层(动态详情 / 分区面板 / 内嵌页), 子页面回来源页;
+    /// 只有开启「页面翻页」时才继续沿页面历史后退到上一个页面。
+    /// </summary>
+    private bool TrySideBack(bool allowPageHistory)
     {
         if (TryGoBackInnerLayers()) return true;
         var current = _vm.Current;
-        return PageBackPolicy.IsChildPage(current)
-            ? _vm.GoBackFromChild(current)
-            : _vm.TryGoBack();
+        if (PageBackPolicy.IsChildPage(current)) return _vm.GoBackFromChild(current);
+        return allowPageHistory && _vm.TryGoBack();
     }
 
-    /// <summary>侧键「前进」: 内层可见时不吃(前进不进入内层), 否则沿页面历史前进。</summary>
+    /// <summary>侧键「前进」: 内层可见时不吃(前进不进入内层), 否则沿页面历史前进(关闭页面翻页时策略层已拦截)。</summary>
     private bool TrySideForward()
     {
         if (_dynamicDetailOpen ||
@@ -370,7 +374,8 @@ public partial class MainWindow : FluentWindow
     /// <summary>
     /// Esc = 返回上一级: 内层 → 子页面来源页; 导航页不动作。
     ///
-    /// 与鼠标侧键不同: 侧键还额外沿页面历史前进/后退, Esc 只做"返回上一级"。
+    /// 与鼠标侧键不同: 侧键在开启「页面翻页」时还会额外沿页面历史前进/后退,
+    /// Esc 只做"返回上一级"。
     /// </summary>
     /// <returns>true = 确实退了一层, 调用方据此决定吞不吞这次输入。</returns>
     private bool TryGoBackOneLevel()
@@ -385,6 +390,7 @@ public partial class MainWindow : FluentWindow
 
     /// <summary>
     /// Esc = 返回上一级(走 <see cref="TryGoBackOneLevel"/>; 与鼠标侧键不同, 不做浏览器式页面后退)。
+    /// 侧键在关闭「页面翻页」后也走同一条语义。</summary>
     ///
     /// 必须挂冒泡的 KeyDown, 不能挂 PreviewKeyDown: 页面里的搜索框(TabSearchBox / SearchBox)
     /// 自己就在 KeyDown 里处理 Esc(先清关键词、空了才收圆), 隧道事件比搜索框先到,

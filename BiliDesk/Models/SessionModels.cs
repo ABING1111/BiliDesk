@@ -273,12 +273,12 @@ public class AppSettings
     /// </summary>
     public bool ImageViewerWindowMaximized { get; set; }
 
-    // ------------------------------------------------------------ 鼠标侧键翻页
+    // ------------------------------------------------------------ 鼠标侧键
 
     /// <summary>
-    /// 鼠标侧键是否用于「返回上一页 / 前进下一页」(默认开)。
+    /// 鼠标侧键总开关(默认开)。
     ///
-    /// 这是"总开关": 关闭后 XButton1 / XButton2(或改成的其它鼠标键)不再翻页,
+    /// 关闭后 XButton1 / XButton2(或改成的其它鼠标键)不再执行任何动作(包括返回上一级 / 翻页),
     /// 但各方向已选的键会保留, 下次重新打开原样恢复(见 Helpers.SideKeyNavigationPolicy)。
     /// 老配置没有这个字段 ⇒ 反序列化保留初始化值 true ⇒ 行为与新增本设置项之前一致。
     /// 与 Services/SettingsStore.cs 的同名属性是读写契约, 两处必须一致。
@@ -286,7 +286,16 @@ public class AppSettings
     public bool SideKeyNavigationEnabled { get; set; } = true;
 
     /// <summary>
-    /// 「返回上一页」绑定的鼠标键 token(默认 XButton1 = 后侧键)。
+    /// 鼠标侧键是否允许「页面翻页」(沿页面历史后退 / 前进, 默认开)。
+    ///
+    /// 关闭后返回键仍能关闭内层 / 从子页面返回上一级, 但不会跳回上一个页面, 前进键也不生效。
+    /// 老配置没有这个字段 ⇒ 反序列化保留初始化值 true ⇒ 行为与新增本设置项之前一致。
+    /// 与 Services/SettingsStore.cs 的同名属性是读写契约, 两处必须一致。
+    /// </summary>
+    public bool SideKeyPageHistoryEnabled { get; set; } = true;
+
+    /// <summary>
+    /// 「返回」绑定的鼠标键 token(默认 XButton1 = 后侧键)。
     /// 取值见 <see cref="Helpers.SideKeyButton"/>: XButton1 / XButton2 / Middle / None。
     /// 老配置没有这个字段 ⇒ 保留初始化值 XButton1 ⇒ 与改动前一致。
     /// 与 Services/SettingsStore.cs 的同名属性是读写契约, 两处必须一致。
@@ -294,7 +303,7 @@ public class AppSettings
     public string SideKeyBackButton { get; set; } = "XButton1";
 
     /// <summary>
-    /// 「前进下一页」绑定的鼠标键 token(默认 XButton2 = 前侧键)。契约同 <see cref="SideKeyBackButton"/>。
+    /// 「前进」绑定的鼠标键 token(默认 XButton2 = 前侧键)。契约同 <see cref="SideKeyBackButton"/>。
     /// </summary>
     public string SideKeyForwardButton { get; set; } = "XButton2";
 

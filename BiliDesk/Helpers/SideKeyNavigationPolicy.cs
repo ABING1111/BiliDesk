@@ -25,18 +25,21 @@ public enum SideKeyButton
 }
 
 /// <summary>
-/// 解析后的「侧键翻页」绑定: <see cref="Enabled"/> 为总开关, Back/Forward 是每个方向
+/// 解析后的「侧键」绑定: <see cref="Enabled"/> 为总开关, Back/Forward 是每个方向
 /// 各自绑定的鼠标键。<see cref="IsBack"/>/<see cref="IsForward"/> 只在这一个键真的被用到时返回 true。
+/// <see cref="PageHistoryEnabled"/> 只控制「页面翻页」(沿页面历史后退 / 前进):
+/// 关闭后返回键仍可用于关闭内层 / 从子页面返回上一级, 但不再跳回上一个页面, 前进也不生效。
 /// </summary>
-public readonly record struct SideKeyBinding(bool Enabled, SideKeyButton Back, SideKeyButton Forward)
+public readonly record struct SideKeyBinding(
+    bool Enabled, SideKeyButton Back, SideKeyButton Forward, bool PageHistoryEnabled)
 {
-    /// <summary>这个鼠标键是否是「返回上一页」的绑定(总开关关闭 / 未绑定时永远 false)</summary>
+    /// <summary>这个鼠标键是否是「返回」的绑定(总开关关闭 / 未绑定时永远 false)</summary>
     public bool IsBack(SideKeyButton button)
         => Enabled && Back != SideKeyButton.None && button == Back;
 
-    /// <summary>这个鼠标键是否是「前进下一页」的绑定(总开关关闭 / 未绑定时永远 false)</summary>
+    /// <summary>这个鼠标键是否是「前进」的绑定(总开关关闭 / 页面翻页关闭 / 未绑定时永远 false)</summary>
     public bool IsForward(SideKeyButton button)
-        => Enabled && Forward != SideKeyButton.None && button == Forward;
+        => Enabled && PageHistoryEnabled && Forward != SideKeyButton.None && button == Forward;
 }
 
 /// <summary>设置页下拉框里的一项: 存储用 <see cref="Token"/>, 展示用 <see cref="Label"/>。</summary>
@@ -59,10 +62,12 @@ public sealed class SideKeyChoice
 }
 
 /// <summary>
-/// 鼠标侧键翻页的**纯规则**(不摸 WPF / 不读文件, 可单测)。
+/// 鼠标侧键的**纯规则**(不摸 WPF / 不读文件, 可单测)。
 ///
 /// 规则:
-///   · 总开关关闭 ⇒ 任何侧键都不再翻页(但保留各方向已选的键, 下次打开原样回来);
+///   · 总开关关闭 ⇒ 任何侧键都不再动作(但保留各方向已选的键, 下次打开原样回来);
+///   · 页面翻页关闭 ⇒ 返回键仍可关闭内层 / 从子页面返回上一级, 但不再沿页面历史后退;
+///     前进键直接停用(前进只属于页面翻页, 没有"返回上一级"语义);
 ///   · 某个方向选「不使用」⇒ 只有这一个方向停用, 不影响另一个;
 ///   · 两个方向选了同一个鼠标键 ⇒ **前进让位**(与 ShortcutMap 冲突时"目录靠前的赢、后者回落"
 ///     同一套思路: 返回是更常用的动作, 必须保留), 避免一个键同时触发后退和前进;
@@ -102,8 +107,9 @@ public static class SideKeyNavigationPolicy
     public static SideKeyButton ParseForward(string? raw)
         => ParseToken(raw, SideKeyButton.XButton2);
 
-    /// <summary>把存储里的三项合成为一份可用的绑定(含冲突消解)。</summary>
-    public static SideKeyBinding Resolve(bool enabled, string? backRaw, string? forwardRaw)
+    /// <summary>把存储里的配置合成为一份可用的绑定(含冲突消解)。</summary>
+    public static SideKeyBinding Resolve(
+        bool enabled, string? backRaw, string? forwardRaw, bool pageHistoryEnabled = true)
     {
         var back = ParseBack(backRaw);
         var forward = ParseForward(forwardRaw);
@@ -112,7 +118,7 @@ public static class SideKeyNavigationPolicy
         if (back != SideKeyButton.None && forward != SideKeyButton.None && back == forward)
             forward = SideKeyButton.None;
 
-        return new SideKeyBinding(enabled, back, forward);
+        return new SideKeyBinding(enabled, back, forward, pageHistoryEnabled);
     }
 
     /// <summary>界面展示名</summary>

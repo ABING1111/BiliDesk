@@ -7,9 +7,10 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 鼠标侧键翻页: 侧键返回/前进可在设置里关闭或换成其它按键。
+/// 鼠标侧键: 侧键返回/前进可在设置里关闭或换成其它按键;
+/// 「页面翻页」可单独关闭, 关闭后返回键仍可返回上一级, 但不会跳回上一个页面。
 ///
-/// 这一层是纯逻辑: token 解析 / 缺省回落 / 两个方向撞到同一个键时的消解 / 总开关。
+/// 这一层是纯逻辑: token 解析 / 缺省回落 / 两个方向撞到同一个键时的消解 / 总开关 / 页面翻页开关。
 /// 与 WPF MouseButton 的换算发生在 MainWindow, 这里不碰。
 /// </summary>
 public class SideKeyNavigationPolicyTests
@@ -20,6 +21,7 @@ public class SideKeyNavigationPolicyTests
         var binding = SideKeyNavigationPolicy.Resolve(true, null, null);
 
         Assert.True(binding.Enabled);
+        Assert.True(binding.PageHistoryEnabled);
         Assert.Equal(SideKeyButton.XButton1, binding.Back);
         Assert.Equal(SideKeyButton.XButton2, binding.Forward);
         Assert.True(binding.IsBack(SideKeyButton.XButton1));
@@ -33,6 +35,28 @@ public class SideKeyNavigationPolicyTests
         var binding = SideKeyNavigationPolicy.Resolve(false, "XButton1", "XButton2");
 
         Assert.False(binding.Enabled);
+        Assert.False(binding.IsBack(SideKeyButton.XButton1));
+        Assert.False(binding.IsForward(SideKeyButton.XButton2));
+    }
+
+    [Fact]
+    public void 关闭页面翻页后返回键仍可用但前进键停用()
+    {
+        var binding = SideKeyNavigationPolicy.Resolve(
+            true, "XButton1", "XButton2", pageHistoryEnabled: false);
+
+        Assert.True(binding.Enabled);
+        Assert.False(binding.PageHistoryEnabled);
+        Assert.True(binding.IsBack(SideKeyButton.XButton1));      // 返回上一级 / 关内层仍生效
+        Assert.False(binding.IsForward(SideKeyButton.XButton2));  // 不再前进
+    }
+
+    [Fact]
+    public void 页面翻页关闭时总开关关闭仍然全部停用()
+    {
+        var binding = SideKeyNavigationPolicy.Resolve(
+            false, "XButton1", "XButton2", pageHistoryEnabled: false);
+
         Assert.False(binding.IsBack(SideKeyButton.XButton1));
         Assert.False(binding.IsForward(SideKeyButton.XButton2));
     }
@@ -111,11 +135,13 @@ public class SideKeyNavigationSettingsTests
     {
         var settings = new AppSettings();
         Assert.True(settings.SideKeyNavigationEnabled);
+        Assert.True(settings.SideKeyPageHistoryEnabled);
         Assert.Equal("XButton1", settings.SideKeyBackButton);
         Assert.Equal("XButton2", settings.SideKeyForwardButton);
 
         var store = new SettingsStore();
         Assert.True(store.SideKeyNavigationEnabled);
+        Assert.True(store.SideKeyPageHistoryEnabled);
         Assert.Equal("XButton1", store.SideKeyBackButton);
         Assert.Equal("XButton2", store.SideKeyForwardButton);
     }
@@ -127,6 +153,7 @@ public class SideKeyNavigationSettingsTests
 
         Assert.NotNull(settings);
         Assert.True(settings!.SideKeyNavigationEnabled);
+        Assert.True(settings.SideKeyPageHistoryEnabled);
         Assert.Equal("XButton1", settings.SideKeyBackButton);
         Assert.Equal("XButton2", settings.SideKeyForwardButton);
     }
@@ -135,10 +162,11 @@ public class SideKeyNavigationSettingsTests
     public void 已保存的自定义键原样读回()
     {
         var settings = JsonSerializer.Deserialize<AppSettings>(
-            @"{""SideKeyNavigationEnabled"":false,""SideKeyBackButton"":""Middle"",""SideKeyForwardButton"":""None""}");
+            @"{""SideKeyNavigationEnabled"":false,""SideKeyPageHistoryEnabled"":false,""SideKeyBackButton"":""Middle"",""SideKeyForwardButton"":""None""}");
 
         Assert.NotNull(settings);
         Assert.False(settings!.SideKeyNavigationEnabled);
+        Assert.False(settings.SideKeyPageHistoryEnabled);
         Assert.Equal("Middle", settings.SideKeyBackButton);
         Assert.Equal("None", settings.SideKeyForwardButton);
     }

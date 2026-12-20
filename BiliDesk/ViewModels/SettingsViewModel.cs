@@ -916,15 +916,16 @@ public class SettingsViewModel : ObservableObject
         _resetAllShortcutsCommand?.RaiseCanExecuteChanged();
     }
 
-    // ---------------- 鼠标侧键翻页 ----------------
+    // ---------------- 鼠标侧键 ----------------
     //
     // 侧键不是键盘键, 进不了 ShortcutCatalog(那套只认 Key 枚举); 这里单独一组:
-    // 一个总开关 + 两个方向各自选鼠标键。规则/清洗在 Helpers.SideKeyNavigationPolicy,
-    // 落盘在 SettingsStore, 主窗口在鼠标按下时现读 —— 改完立即生效。
+    // 一个总开关 + 页面翻页开关(沿页面历史后退/前进) + 两个方向各自选鼠标键。
+    // 规则/清洗在 Helpers.SideKeyNavigationPolicy, 落盘在 SettingsStore,
+    // 主窗口在鼠标按下时现读 —— 改完立即生效。
 
     private static readonly IReadOnlyList<SideKeyChoice> SideKeyChoices = SideKeyNavigationPolicy.CreateChoices();
 
-    /// <summary>鼠标侧键翻页总开关(默认开)。关闭后侧键不再翻页, 但保留各方向已选的键。</summary>
+    /// <summary>鼠标侧键总开关(默认开)。关闭后侧键不再动作, 但保留各方向已选的键。</summary>
     public bool SideKeyNavigationEnabled
     {
         get => Svc.Settings.SideKeyNavigationEnabled;
@@ -934,18 +935,45 @@ public class SettingsViewModel : ObservableObject
             Svc.Settings.SetSideKeyNavigationEnabled(value);
             OnPropertyChanged();
             OnPropertyChanged(nameof(SideKeyNavigationHint));
+            OnPropertyChanged(nameof(SideKeyForwardConfigEnabled));
         }
     }
 
-    /// <summary>开关下面那行说明: 关闭时明确告诉用户侧键不再翻页。</summary>
+    /// <summary>开关下面那行说明: 关闭时明确告诉用户侧键不再动作。</summary>
     public string SideKeyNavigationHint => Svc.Settings.SideKeyNavigationEnabled
-        ? "用鼠标侧键(默认后侧键返回、前侧键前进)在页面历史里后退 / 前进"
-        : "已关闭: 鼠标侧键不再翻页; 各方向选过的按键会保留, 重新打开即恢复";
+        ? "启用鼠标侧键: 返回键用于返回上一级, 是否沿页面历史翻页由下方开关决定"
+        : "已关闭: 鼠标侧键不再执行任何动作; 下方选过的按键会保留, 重新打开即恢复";
+
+    /// <summary>
+    /// 页面翻页开关(默认开): 关闭后侧键仍能关闭内层 / 从子页面返回上一级,
+    /// 但不会跳回上一个页面, 前进键也不生效。
+    /// </summary>
+    public bool SideKeyPageHistoryEnabled
+    {
+        get => Svc.Settings.SideKeyPageHistoryEnabled;
+        set
+        {
+            if (value == Svc.Settings.SideKeyPageHistoryEnabled) return;
+            Svc.Settings.SetSideKeyPageHistoryEnabled(value);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SideKeyPageHistoryHint));
+            OnPropertyChanged(nameof(SideKeyForwardConfigEnabled));
+        }
+    }
+
+    /// <summary>页面翻页开关的说明文案, 明确区分「返回上一级」与「跳回上一个页面」。</summary>
+    public string SideKeyPageHistoryHint => Svc.Settings.SideKeyPageHistoryEnabled
+        ? "开启: 返回键会在页面历史里后退到上一个页面, 前进键前进到下一页"
+        : "已关闭: 只保留「返回上一级」(关闭 / 收起内层、子页面回到来源页), 不会跳回上一个页面; 前进键停用";
+
+    /// <summary>前进按键是否可编辑: 总开关打开且页面翻页打开时才有意义。</summary>
+    public bool SideKeyForwardConfigEnabled
+        => Svc.Settings.SideKeyNavigationEnabled && Svc.Settings.SideKeyPageHistoryEnabled;
 
     /// <summary>两个下拉框共用的鼠标键选项(含「不使用」)。</summary>
     public IReadOnlyList<SideKeyChoice> SideKeyButtonOptions => SideKeyChoices;
 
-    /// <summary>「返回上一页」当前选择的鼠标键。</summary>
+    /// <summary>「返回」当前选择的鼠标键。</summary>
     public SideKeyChoice SideKeyBackSelected
     {
         get => FindSideKeyChoice(Svc.Settings.SideKeyBackButton, SideKeyButton.XButton1);
@@ -957,7 +985,7 @@ public class SettingsViewModel : ObservableObject
         }
     }
 
-    /// <summary>「前进下一页」当前选择的鼠标键。</summary>
+    /// <summary>「前进」当前选择的鼠标键。</summary>
     public SideKeyChoice SideKeyForwardSelected
     {
         get => FindSideKeyChoice(Svc.Settings.SideKeyForwardButton, SideKeyButton.XButton2);

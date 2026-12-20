@@ -1856,11 +1856,12 @@
                 </Grid>
             </Border>
 
-            <!-- ============ 鼠标侧键翻页 ============
+            <!-- ============ 鼠标侧键 ============
                  侧键不是键盘键, 进不了上面的快捷键目录; 这里单独一组:
-                 一个总开关 + 两个方向各自选鼠标键(可关闭 / 改成别的鼠标键)。
-                 关闭开关后侧键不再翻页, 但两个下拉框的选择会保留(下次打开恢复)。
-                 下拉框在总开关关闭时置灰, 避免"关着还在改"的困惑。 -->
+                 总开关 + 页面翻页开关 + 两个方向各自选鼠标键。
+                 「页面翻页」关闭后返回键仍能关闭内层 / 从子页面返回上一级,
+                 但不会沿页面历史跳回上一个页面, 前进键停用。
+                 下拉框在对应开关关闭时置灰, 避免"关着还在改"的困惑。 -->
             <ContentControl ContentTemplate="{StaticResource SectionHeaderTemplate}"
                             Content="鼠标侧键" />
 
@@ -1872,7 +1873,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="鼠标侧键翻页" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="启用鼠标侧键" Style="{StaticResource SettingsRowTitleStyle}" />
                             <TextBlock Text="{Binding SideKeyNavigationHint}"
                                        Style="{StaticResource SettingsRowDescStyle}"
                                        TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" />
@@ -1891,14 +1892,14 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="后退按键" Style="{StaticResource SettingsRowTitleStyle}" />
-                            <TextBlock Text="默认后侧键 XButton1。可选其它鼠标键, 或选「不使用」只关掉后退"
-                                       Style="{StaticResource SettingsRowDescStyle}" />
+                            <TextBlock Text="页面翻页" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="{Binding SideKeyPageHistoryHint}"
+                                       Style="{StaticResource SettingsRowDescStyle}"
+                                       TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" />
                         </StackPanel>
-                        <ComboBox Grid.Column="1" Style="{StaticResource SettingsComboStyle}"
-                                  Width="190" VerticalAlignment="Center"
-                                  ItemsSource="{Binding SideKeyButtonOptions}"
-                                  SelectedItem="{Binding SideKeyBackSelected, Mode=TwoWay}" />
+                        <CheckBox Grid.Column="1" Style="{StaticResource SettingsToggleStyle}"
+                                  VerticalAlignment="Center"
+                                  IsChecked="{Binding SideKeyPageHistoryEnabled, Mode=TwoWay}" />
                     </Grid>
 
                     <Border Style="{StaticResource SettingsRowDivider}" />
@@ -1910,8 +1911,27 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="后退按键" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="默认后侧键 XButton1。返回上一级与页面后退共用此键；选「不使用」关闭"
+                                       Style="{StaticResource SettingsRowDescStyle}" />
+                        </StackPanel>
+                        <ComboBox Grid.Column="1" Style="{StaticResource SettingsComboStyle}"
+                                  Width="190" VerticalAlignment="Center"
+                                  ItemsSource="{Binding SideKeyButtonOptions}"
+                                  SelectedItem="{Binding SideKeyBackSelected, Mode=TwoWay}" />
+                    </Grid>
+
+                    <Border Style="{StaticResource SettingsRowDivider}" />
+
+                    <Grid Style="{StaticResource SettingsRowStyle}"
+                          IsEnabled="{Binding SideKeyForwardConfigEnabled}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                             <TextBlock Text="前进按键" Style="{StaticResource SettingsRowTitleStyle}" />
-                            <TextBlock Text="默认前侧键 XButton2。可选其它鼠标键, 或选「不使用」只关掉前进"
+                            <TextBlock Text="默认前侧键 XButton2。仅在开启「页面翻页」时生效；选「不使用」关闭"
                                        Style="{StaticResource SettingsRowDescStyle}" />
                         </StackPanel>
                         <ComboBox Grid.Column="1" Style="{StaticResource SettingsComboStyle}"

@@ -241,10 +241,12 @@ public static class SettingsSearchCatalog
         // 分组直接用目录里的分组名(界面上就是那张卡片的区块标题)。
         list.Add(new SettingsSearchEntry(TabShortcut, TabTitles[TabShortcut], "快捷键", "自定义按键",
             "快捷键 按键 改键 组合键 恢复默认"));
-        // 鼠标侧键翻页: 与键盘快捷键分开的独立一组, 必须同步进静态索引
+        // 鼠标侧键: 与键盘快捷键分开的独立一组, 必须同步进静态索引
         // (SettingsSearchTests 会数 SettingsTabs.xaml 的标题行数核对)。
-        list.Add(new SettingsSearchEntry(TabShortcut, TabTitles[TabShortcut], "鼠标侧键", "鼠标侧键翻页",
-            "侧键 鼠标 后退 前进 翻页 返回 上一页 下一页 禁用 关闭 开关"));
+        list.Add(new SettingsSearchEntry(TabShortcut, TabTitles[TabShortcut], "鼠标侧键", "启用鼠标侧键",
+            "侧键 鼠标 启用 禁用 关闭 开关 总开关"));
+        list.Add(new SettingsSearchEntry(TabShortcut, TabTitles[TabShortcut], "鼠标侧键", "页面翻页",
+            "侧键 鼠标 后退 前进 翻页 返回 上一页 下一页 上一个页面 历史 禁用 关闭 开关"));
         list.Add(new SettingsSearchEntry(TabShortcut, TabTitles[TabShortcut], "鼠标侧键", "后退按键",
             "侧键 后退 返回 上一页 改键 按键 鼠标键", locateTitle: "后退按键"));
         list.Add(new SettingsSearchEntry(TabShortcut, TabTitles[TabShortcut], "鼠标侧键", "前进按键",
