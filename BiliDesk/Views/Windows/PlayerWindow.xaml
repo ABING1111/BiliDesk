@@ -1459,18 +1459,21 @@
         </Style>
 
 </views:FluentWindow.Resources>
-    <!-- 根底色: 常规状态跟主题走, 但不吃材质覆盖(PlayerPageBackgroundBrush, 见该键的注释);
+    <!-- 根底色: 常规状态挂 AppBackgroundBrush, 跟主题与窗口背景材质走 —— 顶栏与右侧信息栏都在它上面,
+         材质开启时各自再叠一层 AppBackgroundBrush, 两层叠出半透明色调(视频区被原生宿主盖住, 不受影响)。
          全屏时 ApplyFullscreenLayout 会把它切成纯黑 —— 窗口自身 Background 在这层网格底下,
          被它盖住, 只切窗口那一层是不够的(浅色主题下会全屏全白)。 -->
-    <Grid x:Name="RootGrid" Background="{DynamicResource PlayerPageBackgroundBrush}">
+    <Grid x:Name="RootGrid" Background="{DynamicResource AppBackgroundBrush}">
         <Grid.RowDefinitions>
             <RowDefinition x:Name="TopRow" Height="44" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
         <!-- 顶栏: 标题 + 全屏(左上角没有"返回主界面"按钮; Esc 键关播放器走 HandleBackRequest)。
-             浅底 + 细分隔线, 与主窗口的观感统一。 -->
-        <Border x:Name="TopBar" Grid.Row="0" Background="{DynamicResource PlayerPageBackgroundBrush}"
+             浅底 + 细分隔线, 与主窗口的观感统一。
+             底色跟页面底一样挂 AppBackgroundBrush, 随窗口背景材质(云母/亚克力)变半透明;
+             视频区是原生 HwndHost, 不参与材质。 -->
+        <Border x:Name="TopBar" Grid.Row="0" Background="{DynamicResource AppBackgroundBrush}"
                 BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1">
             <Grid>
                 <Grid.Style>
@@ -3259,8 +3262,10 @@
             </Grid>
 
             <!-- ============ 右: 信息面板 ============ -->
-            <!-- x:Name 供全屏退出时做淡入用(400px 的一大块"啪"地出现很跳) -->
-        <Grid x:Name="InfoPanel" Grid.Column="1" Background="{DynamicResource PlayerPageBackgroundBrush}">
+            <!-- 底色挂 AppBackgroundBrush, 材质开启时由 ThemeService 换成"壁纸色调 + 半透明",
+                 与下面 RootGrid 那层叠出侧边栏的材质底(与顶栏同一套); 视频区是原生 HwndHost, 不参与材质。
+                 x:Name 供全屏退出时做淡入用(400px 的一大块"啪"地出现很跳)。 -->
+        <Grid x:Name="InfoPanel" Grid.Column="1" Background="{DynamicResource AppBackgroundBrush}">
                 <!-- ============ 展开把手 ============
                      贴在信息栏左缘正中的一条竖窄按钮, 点了把整块详情栏(含评论区)铺满整个窗口、
                      盖住视频; 再点一次(或 Esc)还原。

@@ -6,20 +6,14 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 播放器「不吃窗口背景材质」的契约。
+/// 播放器「窗口背景材质作用于 WPF 界面(顶栏 + 右侧信息栏)」的契约。
 ///
-/// 开着云母/亚克力时, 播放器背景页有概率变成特殊材质。
-/// 这条修法由两半组成, 少一半就会复发, 而且都是"改错了不报错"的那种:
-///   ① 播放器窗口不申请材质: 材质一开, <c>GlassFrameThickness = -1</c> 就把整个客户区
-///      变成 DWM 玻璃区, 而播放器里装着视频 <c>HwndHost</c> —— 玻璃区 + HwndHost 是 WPF
-///      已知的随机闪烁/穿透组合(dotnet/wpf#1176)。只在 resize 期间临时停材质,
-///      盖不住"刚打开就露"(首帧 / 二次定位 / 恢复最大化);
-///   ② 播放器的页面底不吃材质覆盖: 若挂在 SurfaceKeys 里的 AppBackgroundBrush 上,
-///      材质开启时会被 ThemeService 换成"壁纸色调 + 半透明"。窗口不申请材质了、页面底却
-///      还是材质色 ⇒ 看起来照样是"特殊材质"。
+/// 材质(云母/亚克力)是 DWM 的窗口级能力: 播放器窗口必须照常申请材质(不能永久退出),
+/// 否则 WPF 的顶栏/信息栏挂了 AppBackgroundBrush 也透不出材质。真正吃材质覆盖的是
+/// RootGrid 与它上面的 TopBar / InfoPanel 这几层 WPF 界面; 视频区是原生 HwndHost,
+/// 始终不透明, 不参与材质。
 ///
 /// 断言只读源码文本, 不引用 WPF 类型(测试工程刻意不引 WPF, 见 BiliDesk.Tests.csproj)。
-/// 这两条一旦被改回去, 表现是"偶发", 靠人工回归基本抓不到 —— 所以只能钉在源码上。
 /// </summary>
 public class PlayerBackdropMaterialPolicyTests
 {
@@ -44,15 +38,6 @@ public class PlayerBackdropMaterialPolicyTests
     private static string LightXaml() => Read("BiliDesk", "Themes", "Colors.Light.xaml");
     private static string DarkXaml() => Read("BiliDesk", "Themes", "Colors.Dark.xaml");
 
-    /// <summary>抠出某个笔刷键的色值(去 alpha, 返回 6 位十六进制)。</summary>
-    private static string ColorOf(string xaml, string key)
-    {
-        var m = Regex.Match(xaml, "x:Key=\"" + Regex.Escape(key) + "\"\\s+Color=\"#(?<c>[0-9A-Fa-f]{8}|[0-9A-Fa-f]{6})\"");
-        Assert.True(m.Success, $"色板里找不到 {key} 的颜色");
-        var c = m.Groups["c"].Value.ToUpperInvariant();
-        return c.Length == 8 ? c.Substring(2) : c;
-    }
-
     /// <summary>抠出某个字符串数组字面量的内容(用来判断某个键有没有被登记进某些表)。</summary>
     private static string StringArrayOf(string source, string field)
     {
@@ -62,60 +47,54 @@ public class PlayerBackdropMaterialPolicyTests
     }
 
     /// <summary>
-    /// 播放器窗口必须永久不申请材质 —— 而不是只在 resize 期间临时停。
-    /// 判据: 基类留了一个可以覆写成 false 的开关, 且 ApplyChrome 的下游只有一个合并判据
-    /// (`suppressBackdrop`); 只要还有一处直接读 `_backdropSuspended`, 就可能漏掉"永久停用"这条。
+    /// 播放器窗口必须和其它窗口一样跟随材质设置。
+    /// 判据: 基类里没有"永久停用材质"的开关, 唯一能关材质的只有 resize 期间的临时停用
+    /// (_backdropSuspended); 播放器也不许再覆写回永不申请材质。
     /// </summary>
     [Fact]
-    public void 播放器窗口永久不申请背景材质()
+    public void 播放器窗口跟随窗口背景材质()
     {
         var fluent = FluentWindow();
-        Assert.Contains("protected virtual bool AllowBackdropMaterial => true;", fluent);
-        Assert.Contains("var suppressBackdrop = _backdropSuspended || !AllowBackdropMaterial;", fluent);
-        // 下游不许再单独读 _backdropSuspended (漏一处就会复发)
-        Assert.DoesNotContain("if (_backdropSuspended)", fluent);
-        Assert.DoesNotContain("!_backdropSuspended &&", fluent);
-        Assert.DoesNotContain("AcrylicBackground || _backdropSuspended", fluent);
+        Assert.DoesNotContain("AllowBackdropMaterial", fluent);
+        Assert.Contains("var wantAcrylic = !_backdropSuspended &&", fluent);
+        Assert.Contains("var wantMica = !_backdropSuspended &&", fluent);
+        Assert.Contains("if (_backdropSuspended)", fluent);
+        Assert.Contains("!Svc.Settings.AcrylicBackground || _backdropSuspended", fluent);
 
-        // 播放器: 覆写成 false, 并且别在别处又把它改回 true
-        var player = PlayerFields();
-        Assert.Contains("protected override bool AllowBackdropMaterial => false;", player);
+        Assert.DoesNotContain("AllowBackdropMaterial", PlayerFields());
     }
 
     /// <summary>
-    /// 页面底必须挂在不吃材质覆盖的键上: 根网格 / 顶栏 / 信息栏三处, 以及退全屏时
-    /// 那句还原 —— 少一处, 那一条又会变成材质色(尤其"退全屏后背景页变成特殊材质")。
+    /// WPF 界面三层都挂 AppBackgroundBrush: RootGrid(底) + TopBar + InfoPanel,
+    /// 材质开启时每块可见区域正好叠两层; 退全屏还原 RootGrid 也必须还原成这把键。
     /// </summary>
     [Fact]
-    public void 播放器页面底不吃材质覆盖()
+    public void 顶栏与右侧信息栏都吃窗口背景材质()
     {
         var xaml = PlayerXaml();
-        Assert.Contains("<Grid x:Name=\"RootGrid\" Background=\"{DynamicResource PlayerPageBackgroundBrush}\">", xaml);
-        Assert.Contains("<Border x:Name=\"TopBar\" Grid.Row=\"0\" Background=\"{DynamicResource PlayerPageBackgroundBrush}\"", xaml);
-        Assert.Contains("<Grid x:Name=\"InfoPanel\" Grid.Column=\"1\" Background=\"{DynamicResource PlayerPageBackgroundBrush}\">", xaml);
-        // 播放器里任何一处都不该再用会被材质染色的页面底
-        Assert.DoesNotContain("DynamicResource AppBackgroundBrush", xaml);
+        Assert.Contains("<Grid x:Name=\"RootGrid\" Background=\"{DynamicResource AppBackgroundBrush}\">", xaml);
+        Assert.Contains("<Border x:Name=\"TopBar\" Grid.Row=\"0\" Background=\"{DynamicResource AppBackgroundBrush}\"", xaml);
+        Assert.Contains("<Grid x:Name=\"InfoPanel\" Grid.Column=\"1\" Background=\"{DynamicResource AppBackgroundBrush}\">", xaml);
+        Assert.Equal(3, Regex.Matches(xaml, "Background=\"\\{DynamicResource AppBackgroundBrush\\}\"").Count);
+        // 实色的 PlayerPageBackgroundBrush 已完全退出播放器界面
+        Assert.DoesNotContain("PlayerPageBackgroundBrush", xaml);
 
         var fullscreen = PlayerFullscreen();
-        Assert.Contains("\"PlayerPageBackgroundBrush\"", fullscreen);
-        Assert.DoesNotContain("\"AppBackgroundBrush\"", fullscreen);
+        Assert.Contains("\"AppBackgroundBrush\"", fullscreen);
+        Assert.DoesNotContain("\"PlayerPageBackgroundBrush\"", fullscreen);
     }
 
     /// <summary>
-    /// 页面底这个键本身: 深浅两套色板都要有, 取值等于窗口实色底(无材质时观感零变化),
-    /// 且不许登记进材质覆盖表(`SurfaceKeys`)或播放器浮层配色表(`PlayerChromeKeys`) ——
-    /// 前者会让材质重新染上来, 后者会让"强制播放器浅/深色"把页面底也换掉。
+    /// AppBackgroundBrush 必须在材质覆盖表里、且不在播放器浮层配色表里(否则"强制播放器深浅色"
+    /// 会把顶栏/信息栏的底换掉); 已废弃的实色 PlayerPageBackgroundBrush 不再出现在两套色板中。
     /// </summary>
     [Fact]
-    public void 页面底键与窗口实色同色且不参与材质与播放器配色覆盖()
+    public void 页面底色键参与材质覆盖且不再保留实色专用键()
     {
-        var light = LightXaml();
-        var dark = DarkXaml();
-        Assert.Equal(ColorOf(light, "WindowSolidLightBrush"), ColorOf(light, "PlayerPageBackgroundBrush"));
-        Assert.Equal(ColorOf(dark, "WindowSolidDarkBrush"), ColorOf(dark, "PlayerPageBackgroundBrush"));
-
         var themeService = ThemeServiceSource();
-        Assert.DoesNotContain("PlayerPageBackgroundBrush", StringArrayOf(themeService, "SurfaceKeys"));
-        Assert.DoesNotContain("PlayerPageBackgroundBrush", StringArrayOf(themeService, "PlayerChromeKeys"));
+        Assert.Contains("AppBackgroundBrush", StringArrayOf(themeService, "SurfaceKeys"));
+        Assert.DoesNotContain("AppBackgroundBrush", StringArrayOf(themeService, "PlayerChromeKeys"));
+        Assert.DoesNotContain("PlayerPageBackgroundBrush", LightXaml());
+        Assert.DoesNotContain("PlayerPageBackgroundBrush", DarkXaml());
     }
 }

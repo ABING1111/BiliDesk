@@ -182,14 +182,11 @@ public class FluentWindow : Window, IWindowStateTransitionAware
             //   ③ 无材质  = 实色底
             // 云母必须单独一个分支: 照常申请材质且不能调 DisableMica, 否则刚开的云母会被关掉。
             var material = Svc.Settings.AcrylicMaterial;
-            // 两种停用理由合并成一个判据, 下面只用这一个变量: 否则容易出现某个分支忘了它、材质又被偷偷挂回去。
-            // · _backdropSuspended: 播放器等窗口在 resize 期间临时停用(见 SetBackdropSuspended)
-            // · AllowBackdropMaterial=false: 永久停用(见 AllowBackdropMaterial), 播放器覆写为 false
-            // 停用状态下按"无材质"走: 玻璃区与 backdrop 都必须收掉, 窗口落回普通不透明实色底。
-            var suppressBackdrop = _backdropSuspended || !AllowBackdropMaterial;
-            var wantAcrylic = !suppressBackdrop &&
+            // 临时停用(播放器在 resize 期间, 见 SetBackdropSuspended)按"无材质"走:
+            // 玻璃区与 backdrop 都必须收掉, 窗口落回普通不透明实色底。
+            var wantAcrylic = !_backdropSuspended &&
                               Svc.Settings.AcrylicBackground && material == BackdropMaterial.Acrylic;
-            var wantMica = !suppressBackdrop &&
+            var wantMica = !_backdropSuspended &&
                            Svc.Settings.AcrylicBackground &&
                            material is BackdropMaterial.Mica or BackdropMaterial.MicaAlt;
 
@@ -198,9 +195,9 @@ public class FluentWindow : Window, IWindowStateTransitionAware
             // 系统标准窗口(无 WindowChrome, 如投币窗/收藏夹选择窗)下发材质前就 return false,
             // 若照旧记成 true, 窗口底会被设成全透明, 70% 不透明的页面底之外直接透出桌面壁纸。
             var materialOn = false;
-            if (suppressBackdrop)
+            if (_backdropSuspended)
             {
-                // 停用材质时必须走 SetAcrylicBackdrop(None): 它会把 GlassFrameThickness 从 -1 还原成
+                // 临时停用材质(resize 期间)必须走 SetAcrylicBackdrop(None): 它会把 GlassFrameThickness 从 -1 还原成
                 // (0,0,0,1), 并把 DWMWA_SYSTEMBACKDROP_TYPE 设回 None。只调 DisableMica 会把
                 // "材质类型"关掉, 但玻璃区仍在 —— 窗口仍然是个玻璃窗口, HwndHost 照样闪。
                 DwmInterop.SetAcrylicBackdrop(this, BackdropMaterial.None);
@@ -236,8 +233,8 @@ public class FluentWindow : Window, IWindowStateTransitionAware
             {
                 // 没开材质(无材质 / 亚克力没开 / 该窗口不支持材质): 一律回落普通实色背景。
                 // 这里才轮到 DisableMica: 材质的选择在函数开头已经统一决定了,
-                // 只在确实要关时禁 —— 否则会把刚开的云母一起禁掉。resize 临时停用或本窗口不要材质时也要禁。
-                if (!Svc.Settings.AcrylicBackground || suppressBackdrop)
+                // 只在确实要关时禁 —— 否则会把刚开的云母一起禁掉。resize 临时停用材质时也要禁。
+                if (!Svc.Settings.AcrylicBackground || _backdropSuspended)
                     DwmInterop.DisableMica(this);
                 // 与 SetAcrylicBackdrop 里那次 HideNonClientDecorations 必须成对:
                 // 材质开启时我们让 DWM 不画 caption 底与 1px 边框; 关掉材质后客户区不再是玻璃区,
@@ -292,19 +289,6 @@ public class FluentWindow : Window, IWindowStateTransitionAware
     /// resize 开始时判断"有没有必要停"。材质本来就没开时不要做任何事。
     /// </summary>
     protected bool IsBackdropMaterialActive => _acrylicActive;
-
-    /// <summary>
-    /// 本窗口**是否允许**挂背景材质(云母/亚克力)。默认允许; 覆写成 false 的窗口永远按
-    /// "无材质"走 —— 不申请材质, 窗口底色一律实色。
-    ///
-    /// 播放器覆写成 false: 播放器里装着 libvlc 的视频 <c>HwndHost</c>, 而材质开启时
-    /// <c>GlassFrameThickness = -1</c> 把整个客户区变成 DWM 玻璃区 —— 玻璃区 + HwndHost 是 WPF 的
-    /// 已知随机闪烁/穿透组合(dotnet/wpf#1176, 见 <see cref="SetBackdropSuspended"/> 的说明)。
-    /// resize 期间的临时停用收不住 resize 之外露出的材质(窗口首帧/二次定位/恢复最大化),
-    /// 所以播放器干脆永久不要材质。与 <see cref="SetBackdropSuspended"/> 的区别: 那个是临时
-    /// (尺寸稳定后恢复), 这个是能力性的 —— 与用户设置无关, 盖过设置。
-    /// </summary>
-    protected virtual bool AllowBackdropMaterial => true;
 
     /// <summary>
     /// 临时停用/恢复背景材质。**只应由播放器在 resize 期间调用**。

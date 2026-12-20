@@ -88,8 +88,8 @@ public partial class PlayerWindow : FluentWindow
             SuppressAcrylicActivationSwap = true;
 
             // 第一步必须是它: 底色先黑, 后面收缩/放大暴露出来的区域才不会露出主题色。
-            // 要切两层: 窗口 Background 只是最底层, 上面还压着 RootGrid 的 PlayerPageBackgroundBrush
-            // (浅色主题 = 白), 不一起切掉全屏缝隙就是一块白。
+            // 要切两层: 窗口 Background 只是最底层, 上面还压着 RootGrid 的 AppBackgroundBrush
+            // (浅色主题下是半透明浅色, 材质开启时会透出壁纸色调), 不一起切掉全屏缝隙就不是纯黑。
             // 必须用冻结的纯色笔刷(见 FullscreenBackdropBrush): 这里是逐次切换的热路径, 能省就省。
             Background = FullscreenBackdropBrush;
             RootGrid.Background = FullscreenBackdropBrush;
@@ -135,10 +135,10 @@ public partial class PlayerWindow : FluentWindow
             // 退出全屏后 libvlc 会按新尺寸重建 vout, 其中的 `Static` 子窗口是新的, 旧窗口上的近黑类背景刷随之消失,
             // 视频区边缘会重新露出白色。这里必须重刷一次(与起播后同一个入口, 见 ApplyHwndHostLetterboxBackground)。
             StartVideoBackdropFix();
-            // 根网格底色还给主题(与 ApplyChrome 同理: 缩回过程露出的边角要主题色)。
-            // 键必须是 PlayerPageBackgroundBrush 而不是 AppBackgroundBrush: 后者在云母/亚克力下是
-            // "壁纸色调 + 半透明", 而播放器窗口已不申请材质, 用它会让退全屏后背景页变成特殊材质。
-            RootGrid.SetResourceReference(BackgroundProperty, "PlayerPageBackgroundBrush");
+            // 根网格底色还给主题+材质(与 XAML 里 RootGrid 同一把键 AppBackgroundBrush):
+            // 顶栏和右侧信息栏都靠它和 RootGrid 这两层吃窗口背景材质, 必须还原成 AppBackgroundBrush,
+            // 否则退全屏后顶栏与信息栏的材质底就没了。
+            RootGrid.SetResourceReference(BackgroundProperty, "AppBackgroundBrush");
 
             TopBar.Visibility = Visibility.Visible;
             TopRow.Height = new GridLength(44);

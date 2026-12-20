@@ -7,21 +7,9 @@
     <SolidColorBrush x:Key="WindowSolidLightBrush" Color="#F3F3F3" />
     <SolidColorBrush x:Key="WindowSolidDarkBrush" Color="#202020" />
 
-    <!-- 页面基底: 半透明, 露出云母纹理 -->
+    <!-- 页面基底: 半透明, 露出云母纹理; 材质开启时由 ThemeService 覆盖成材质色 -->
     <SolidColorBrush x:Key="AppBackgroundBrush" Color="#B3F3F3F3" />
     <SolidColorBrush x:Key="SideBarBackgroundBrush" Color="#8CF3F3F3" />
-
-    <!--
-        播放器窗口的页面底(根网格 / 顶栏 / 右侧信息栏)。
-        不直接用 AppBackgroundBrush: 那个键在 SurfaceKeys 里, 云母/亚克力下会被
-        ThemeService.ComputeSurfaceColors 换成"壁纸色调 + 半透明" —— 播放器窗口本身不申请
-        材质(FluentWindow.AllowBackdropMaterial ⇒ false), 页面底还挂它就会显出材质色。
-        取值为实色, 且等于窗口实色底(WindowSolidLightBrush): 无材质时 AppBackgroundBrush
-        (#B3F3F3F3)叠在窗口实色上合成出来就是这个颜色 ⇒ 观感零变化, 只是不再吃材质。
-        别把它加进 ThemeService.SurfaceKeys(会重新被材质染色), 也别加进 PlayerChromeKeys
-        (那是"强制播放器浅/深色"那套, 页面底跟的是应用主题, 不是播放器浮层配色)。
-    -->
-    <SolidColorBrush x:Key="PlayerPageBackgroundBrush" Color="#F3F3F3" />
 
     <!-- 卡片 -->
     <SolidColorBrush x:Key="CardBackgroundBrush" Color="#FFFFFF" />

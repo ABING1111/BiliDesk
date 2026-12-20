@@ -101,12 +101,12 @@ public class PlayerBackdropContractTests
         Assert.Equal("E6FFFFFF", ColorOf(light, "PlayerChromeChipBrush"));
         Assert.Equal("E61A1A1A", ColorOf(light, "PlayerChromeTextPrimaryBrush"));
 
-        // 播放器窗口页面底: 实色、不吃材质覆盖
+        // 播放器顶栏与右侧信息栏都挂 AppBackgroundBrush, 跟随窗口背景材质
         Assert.DoesNotContain("PlayerSurfaceBrush", light);
         var player = PlayerXaml();
         Assert.DoesNotContain("PlayerSurfaceBrush", player);
-        Assert.Contains("<Grid x:Name=\"InfoPanel\" Grid.Column=\"1\" Background=\"{DynamicResource PlayerPageBackgroundBrush}\">", player);
-        Assert.DoesNotContain("Background=\"{DynamicResource AppBackgroundBrush}\"", player);
+        Assert.Contains("<Border x:Name=\"TopBar\" Grid.Row=\"0\" Background=\"{DynamicResource AppBackgroundBrush}\"", player);
+        Assert.Contains("<Grid x:Name=\"InfoPanel\" Grid.Column=\"1\" Background=\"{DynamicResource AppBackgroundBrush}\">", player);
     }
 
     [Fact]
