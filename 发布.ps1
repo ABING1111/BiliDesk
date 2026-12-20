@@ -23,7 +23,7 @@
 #
 # 注意: 这里的默认版本号要跟 App.AppVersion / csproj 的 <Version> / installer.iss 的
 # MyAppVersion 一起改 —— 它只决定 7z 的文件名, 不参与程序内部显示。
-param([string]$Version = "2.0.4", [switch]$FixIntegrity)
+param([string]$Version = "2.0.5", [switch]$FixIntegrity)
 
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
