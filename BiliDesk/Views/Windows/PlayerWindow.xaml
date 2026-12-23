@@ -4411,7 +4411,7 @@
                                 <Setter Property="TextTrimming" Value="CharacterEllipsis" />
                                 <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                             </Style>
-                            <!-- 分组标题胶囊: 一行次级灰字压在 96×54 的封面上几乎读不清, 改成设置页那种
+                            <!-- 分组标题胶囊: 一行次级灰字压在封面上几乎读不清, 改成设置页那种
                                  "淡强调色底 + 强调色字"的小胶囊(13.5)。字号/内边距直接覆盖通用样式
                                  (GroupHeaderPillStyle), 不复制模板, 两处观感永远一致。 -->
                             <Style x:Key="SeasonSectionHeaderStyle" TargetType="ContentControl"
@@ -4485,16 +4485,16 @@
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
-                                        <!-- 封面 16:9, 宽 96 => 高 54(与右侧「相关视频」卡片同尺寸)。
-                                             Cover 附加属性按元素宽度解码, 96×2 仍落在 192 档, 后缀图多占约 46KB/张。 -->
-                                        <Border Grid.Column="0" Width="96" Height="54" CornerRadius="6"
+                                        <!-- 封面 16:9, 128×72(与右侧「相关视频」卡片同尺寸)。
+                                             Cover 附加属性按元素宽度解码。 -->
+                                        <Border Grid.Column="0" Width="128" Height="72" CornerRadius="8"
                                                 ClipToBounds="True"
                                                 Background="{DynamicResource PlaceholderBrush}"
                                                 behaviors:Cover.Source="{Binding Cover}" />
                                         <!-- 底部阴影: 时长是纯白文字, 靠它保底; 只铺底部一条 -->
                                         <Border Grid.Column="0" VerticalAlignment="Bottom" Height="24"
                                                 IsHitTestVisible="False"
-                                                CornerRadius="0,0,6,6"
+                                                CornerRadius="0,0,8,8"
                                                 Background="{StaticResource CoverBottomScrimBrush}" />
                                         <!-- 集序号压在封面左上角: 这里保留黑色胶囊 —— 它不在底部,
                                              没有阴影衬托, 白字压浅色画面上会看不清。 -->
@@ -4646,14 +4646,14 @@
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <!-- 封面 16:9, 96×54(与合集/相关视频卡片同尺寸) -->
-                                    <Border Grid.Column="0" Width="96" Height="54" CornerRadius="6"
+                                    <!-- 封面 16:9, 128×72(与合集/相关视频卡片同尺寸) -->
+                                    <Border Grid.Column="0" Width="128" Height="72" CornerRadius="8"
                                             ClipToBounds="True"
                                             Background="{DynamicResource PlaceholderBrush}"
                                             behaviors:Cover.Source="{Binding Cover}" />
                                     <Border Grid.Column="0" VerticalAlignment="Bottom" Height="24"
                                             IsHitTestVisible="False"
-                                            CornerRadius="0,0,6,6"
+                                            CornerRadius="0,0,8,8"
                                             Background="{StaticResource CoverBottomScrimBrush}" />
                                     <!-- 序号压在封面左上角: 用黑色胶囊, 白字压浅色画面也读得清 -->
                                     <Border Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Top"
