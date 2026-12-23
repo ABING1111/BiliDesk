@@ -705,7 +705,7 @@ public partial class PlayerWindow : FluentWindow
         // 用 CancelFastForward 时先判 _isFastForwarding: 上面那条分支刚播过「已恢复」,
         // 无条件收浮层会把那条收场提示立刻掐掉。
         if (_isFastForwarding) CancelFastForward();
-        // 离开视频区: 播放中直接藏(倒计时都不用等), 暂停时保持常显
+        // 离开视频区: 满足自动收起条件(播放中 / 缓冲中 / 全屏暂停等)时直接藏, 普通窗口暂停保持常显
         if (ShouldHideControls()) HideControls();
     }
 
@@ -753,34 +753,31 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
-    /// 现在是否处于"应该隐藏控制栏"的状态: 播放中 / 缓冲中 / 播完页静止后自动隐藏。
-    /// 缓冲中也允许自动隐藏: 否则鼠标一动把控制栏唤出来后, 缓冲期间会一直压在遮罩上,
-    /// 直到缓冲结束才收起(用户看到的就是"控制栏卡在缓冲状态里不消失")。
+    /// 现在是否处于"应该隐藏控制栏"的状态: 播放中 / 缓冲中 / 全屏暂停 / 播完页静止后自动隐藏。
+    /// 判据细节集中在 <see cref="PlayerControlsAutoHidePolicy"/>。
+    /// 不再因为 ControlBar.IsMouseOver 阻止收起: 鼠标在控制栏上移动时 MouseMove 本就会重置倒计时,
+    /// 而"指针静止停在按钮上 1.8s"正应当收起 —— 否则点暂停/继续后指针留在按钮上, 控制栏就再也收不回去了。
     /// </summary>
     private bool ShouldHideControls()
     {
         if (_closing || _mpv == null) return false;
-        // 播完页不在播放, 但控制栏是用户自己唤出来的, 必须能在鼠标静止后自动收起 ——
-        // 否则它会一直压在页面底部。
         var overlayVisible = LoadingOverlay != null && LoadingOverlay.Visibility == Visibility.Visible;
-        if (!_endPageVisible)
-        {
-            var state = SafePlayerState();
-            // 其它非播放态(暂停 / 未起播)保持常显: 用户多半正要操作。
-            // 例外: 加载/缓冲遮罩可见时也允许自动收起 —— 遮罩是模态等待态, 控制栏若一直挂在上面
-            // 会直到缓冲结束才消失。
-            if (state != PlayerEngineState.Playing && state != PlayerEngineState.Buffering && !overlayVisible)
-                return false;
-        }
-        if (QualityPopup != null && QualityPopup.IsOpen) return false;
-        if (DanmakuAreaPopup != null && DanmakuAreaPopup.IsOpen) return false;
-        if (SpeedPopup != null && SpeedPopup.IsOpen) return false;
-        if (SubtitlePopup != null && SubtitlePopup.IsOpen) return false;   // 字幕弹层开着别藏
-        if (IsDanmakuSendPanelOpen) return false; // 正在发弹幕别把入口/面板藏了
-        if (ChapterPopup != null && ChapterPopup.IsOpen) return false;     // 章节弹层同理
-        if (_isSeeking) return false;                       // 拖进度条时别藏
-        if (ControlBar.IsMouseOver) return false;           // 鼠标停在控制栏上(即使不动)也别藏
-        return true;
+        var state = SafePlayerState();
+        var activity = state == PlayerEngineState.Playing ? PlayerControlActivity.Playing
+            : state == PlayerEngineState.Buffering ? PlayerControlActivity.Buffering
+            : state == PlayerEngineState.Paused ? PlayerControlActivity.Paused
+            : PlayerControlActivity.NotPlaying;
+
+        var interactionBlocking = (QualityPopup != null && QualityPopup.IsOpen)
+            || (DanmakuAreaPopup != null && DanmakuAreaPopup.IsOpen)
+            || (SpeedPopup != null && SpeedPopup.IsOpen)
+            || (SubtitlePopup != null && SubtitlePopup.IsOpen)
+            || IsDanmakuSendPanelOpen
+            || (ChapterPopup != null && ChapterPopup.IsOpen)
+            || _isSeeking;
+
+        return PlayerControlsAutoHidePolicy.ShouldAutoHide(
+            activity, _isFullscreen, _endPageVisible, overlayVisible, interactionBlocking, _isListenMode);
     }
 
     private void StartControlsHideCountdown()
@@ -792,7 +789,7 @@ public partial class PlayerWindow : FluentWindow
             _controlsHideTimer.Tick += (_, _) =>
             {
                 _controlsHideTimer.Stop();
-                // Tick 时状态可能已变(暂停/弹层开了): 不满足就再等下一轮鼠标活动
+                // Tick 时状态可能已变(弹层打开/切到普通窗口暂停等): 不满足就先收起计时, 下次鼠标活动再排
                 if (ShouldHideControls()) HideControls();
             };
         }

@@ -664,9 +664,8 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 右下悬浮工具列(FAB)与评论输入面板在「展开铺满窗口」时对齐到居中的内容列右边,
     /// 不再贴着整个窗口的最右边(那样和 720 宽的正文列相隔几百像素)。
-    /// 常规 400 宽右栏下贴住面板右缘(Margin 右 0), 工具列常态的把手正好贴边;
-    /// 展开铺满时只给外层固定命中区 CommentFabHoverZone 加右侧偏移 ——
-    /// 移位的是内层会滑动的 CommentFabBar, 不能改它的 Margin(会把按钮挤出槽位裁掉)。
+    /// 常规 400 宽右栏下工具列距右缘 14 DIP, 输入面板在它左侧(Margin 右 74, 留出 12 DIP 间距);
+    /// 展开铺满时整体再加上内容列右侧留白 right。
     /// </summary>
     private void UpdateInfoChromeAlignment()
     {
@@ -676,9 +675,9 @@ public partial class PlayerWindow : FluentWindow
             InfoPanel.ActualWidth > InfoExpandedContentColumnWidth)
             right += (InfoPanel.ActualWidth - InfoExpandedContentColumnWidth) / 2.0;
 
-        CommentFabHoverZone.Margin = new Thickness(0, 0, right, 16);
+        CommentFabHoverZone.Margin = new Thickness(0, 0, right + 14, 16);
         if (CommentComposerPanel != null)
-            CommentComposerPanel.Margin = new Thickness(Math.Max(12, right - 4), 0, right + 54, 12);
+            CommentComposerPanel.Margin = new Thickness(Math.Max(12, right - 4), 0, right + 74, 12);
     }
 
     /// <summary>

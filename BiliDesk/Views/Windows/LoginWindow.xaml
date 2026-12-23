@@ -3,8 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:views="clr-namespace:BiliDesk.Views"
              xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
-             Title="登录 - BiliDesk" Width="400" Height="600"
-             ResizeMode="NoResize" WindowStartupLocation="CenterOwner">
+             Title="登录 - BiliDesk" Width="400" Height="600" MinWidth="380" MinHeight="460"
+             ResizeMode="CanResize" WindowStartupLocation="CenterOwner">
 
     <views:FluentWindow.Resources>
         <!--
@@ -100,8 +100,16 @@
             </StackPanel>
         </StackPanel>
 
-        <!-- ==================== 内容区: 三块面板互斥 ==================== -->
+        <!-- ==================== 内容区: 三块面板互斥 ====================
+             扫码/密码表单放进 ScrollViewer: 大字号或软件缩放放大时内容会变高,
+             放不下时用鼠标滚轮即可上下滚动, 二维码不会再被顶出上半部分(issue #199)。
+             内层 Grid 的 MinHeight 绑 ScrollViewer 的 ViewportHeight: 放得下时仍然垂直居中,
+             放不下时从顶部排起, 不会被 Center 对齐裁掉两头。WebPanel 留在 ScrollViewer 外,
+             避免 WebView2 在"无限高"测量约束下塌掉高度。 -->
         <Grid Grid.Row="1" Margin="30,18,30,0">
+            <ScrollViewer x:Name="FormScroll" VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <Grid MinHeight="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
 
             <!-- ===== 扫码登录: 二维码单独呈现(不是嵌一个官方网页) ===== -->
             <Grid x:Name="QrPanel" VerticalAlignment="Center">
@@ -193,6 +201,9 @@
                 <TextBlock Margin="2,12,0,0" Style="{StaticResource MetaTextStyle}" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}"
                            Text="哔哩哔哩要求密码登录时完成人机验证; 点「登录」后会打开官方页面并替你填好账号密码。" />
             </StackPanel>
+
+                </Grid>
+            </ScrollViewer>
 
             <Grid x:Name="WebPanel" Visibility="Collapsed">
                 <Grid.RowDefinitions>

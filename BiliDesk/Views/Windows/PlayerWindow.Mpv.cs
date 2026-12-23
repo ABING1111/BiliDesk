@@ -428,7 +428,13 @@ public partial class PlayerWindow
         try { SetDanmakuClockRunning(EngineIsPlaying); } catch { }
         UpdatePlayButton();
         // 播完页可见时不唤出控制栏。
-        if (!_endPageVisible) ShowControls();
+        if (!_endPageVisible)
+        {
+            ShowControls();
+            // 全屏下暂停也允许"鼠标静止后自动收起": 点暂停后指针不动, 控制栏不该永久压在画面上。
+            // 非全屏暂停不满足 ShouldHideControls, StartControlsHideCountdown 会直接保持计时器停止。
+            StartControlsHideCountdown();
+        }
     }
 
     /// <summary>旧 Playing 事件（UI 线程）：mpv 的 PLAYBACK_RESTART（起播/seek 落地/解除暂停）。</summary>

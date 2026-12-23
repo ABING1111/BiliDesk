@@ -323,54 +323,8 @@ public partial class PlayerWindow : FluentWindow
         InfoScroll?.ScrollToTop();
     }
 
-    // 评论工具列(写评论 FAB + 回到顶部)不再做隐藏, 也不随滚动方向淡出:
-    // 常态向右收进窗口边缘只露出左侧一条, 鼠标移到右侧固定命中区就滑出整列, 移开后再收回
-    // (issue #89 的遮挡问题用"半藏"解决, 而不是把按钮整列藏没)。
-    // 位移走 TranslateTransform.X, 不触发布局; 状态由 CommentFabHoverZone.IsMouseOver / _composerOpen 现算。
-
-    /// <summary>收起态: 整列按钮完全藏在面板右缘外, 只露出单独的贴边把手。</summary>
-    private const double CommentFabTuckX = 48;
-
-    /// <summary>滑出态向左的位移: 完全露出, 只离面板右缘 2px(别滑得太靠左)。</summary>
-    private const double CommentFabShowX = -2;
-
-    private void OnCommentFabBarMouseEnter(object sender, MouseEventArgs e)
-        => SlideCommentFabBar(open: true, animate: true);
-
-    private void OnCommentFabBarMouseLeave(object sender, MouseEventArgs e)
-    {
-        // 输入面板展开时 FAB 是「收起输入框」按钮, 必须保持滑出, 不随鼠标离开收回
-        if (!_composerOpen) SlideCommentFabBar(open: false, animate: true);
-    }
-
-    /// <summary>把工具列动画到「滑出 / 贴边藏起」位置; 贴边把手随之淡出/淡入。</summary>
-    private void SlideCommentFabBar(bool open, bool animate)
-    {
-        if (_closing || CommentFabBar == null || CommentFabBarShift == null) return;
-        var target = open ? CommentFabShowX : CommentFabTuckX;
-        var handleOpacity = open ? 0d : 1d;
-        if (!animate)
-        {
-            CommentFabBarShift.BeginAnimation(TranslateTransform.XProperty, null);
-            CommentFabBarShift.X = target;
-            if (CommentFabPeekHandle != null)
-            {
-                CommentFabPeekHandle.BeginAnimation(UIElement.OpacityProperty, null);
-                CommentFabPeekHandle.Opacity = handleOpacity;
-            }
-            return;
-        }
-        var duration = new Duration(TimeSpan.FromMilliseconds(180));
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        CommentFabBarShift.BeginAnimation(TranslateTransform.XProperty,
-            new DoubleAnimation(CommentFabBarShift.X, target, duration) { EasingFunction = ease });
-        if (CommentFabPeekHandle != null)
-        {
-            CommentFabPeekHandle.BeginAnimation(UIElement.OpacityProperty,
-                new DoubleAnimation(CommentFabPeekHandle.Opacity, handleOpacity, duration)
-                { EasingFunction = ease });
-        }
-    }
+    // 评论工具列(写评论 FAB + 回到顶部)固定常驻显示、留出右侧边距, 不再做贴边半藏或悬停滑动:
+    // 旧的"把手 + 平移到命中区外的按钮列"在非贴窗缘时会同时露出两个笔图标, 悬停还会来回抖动(issue #198)。
 
     private bool _commentsLoaded;
 

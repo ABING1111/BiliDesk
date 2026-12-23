@@ -146,6 +146,10 @@ public partial class LoginWindow : FluentWindow
         // 不 await —— 拿不到指纹不该把二维码卡住, 这两个接口不带指纹也能用。
         _ = Svc.Api.EnsureBuvidAsync();
 
+        // 初始尺寸按软件缩放倍率放大(扫码/密码内容逻辑尺寸不变, 物理窗口要跟着倍率撑开才不会裁切),
+        // 并夹进当前屏幕工作区后重新居中到主人窗口上(issue #199)。
+        ApplyWebLayout(false);
+
         await RequestQrAsync();
     }
 
@@ -180,8 +184,12 @@ public partial class LoginWindow : FluentWindow
         }
         else
         {
-            Width = NarrowWidth;
-            Height = NarrowHeight;
+            // 软件缩放(UiScale LayoutTransform)只放大根内容、不放大窗口外框: 窗口物理尺寸必须乘同一倍率,
+            // 否则 130% 时逻辑可用高度只剩 600/1.3≈461, 二维码卡片就被上下挤压裁切(issue #199)。
+            // 实在装不下(小屏工作区)时还有 FormScroll 滚轮滚动兜底。
+            var factor = UiScale.Factor;
+            Width = Math.Max(MinWidth, Math.Min(NarrowWidth * factor, area.Width - 40));
+            Height = Math.Max(MinHeight, Math.Min(NarrowHeight * factor, area.Height - 40));
         }
         CenterOverOwner(area);
     }
@@ -232,7 +240,12 @@ public partial class LoginWindow : FluentWindow
         QrPanel.Visibility = qr ? Visibility.Visible : Visibility.Collapsed;
         PwdPanel.Visibility = pwd ? Visibility.Visible : Visibility.Collapsed;
         WebPanel.Visibility = web ? Visibility.Visible : Visibility.Collapsed;
-        if (!web) ApplyWebLayout(false);   // 离开官方页面就收回到常规尺寸
+        FormScroll.Visibility = web ? Visibility.Collapsed : Visibility.Visible;
+        if (!web)
+        {
+            FormScroll.ScrollToHome();
+            ApplyWebLayout(false);   // 离开官方页面就收回到常规尺寸
+        }
     }
 
     private void SwitchToQrMode()

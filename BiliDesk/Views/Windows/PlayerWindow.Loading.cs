@@ -1037,8 +1037,7 @@ public partial class PlayerWindow : FluentWindow
         _commentLoadingMore = false;
         _commentLoadMoreFailed = false;
         ResetCommentCardParts();
-        // 评论工具列(贴边半藏)同属"这一片": 换片时收回收起态, 等新片评论区展示时再按悬停现算。
-        SlideCommentFabBar(open: false, animate: false);
+        // 评论工具列显隐由 UpdateCommentComposer → UpdateCommentFabVisibility 按新片状态统一刷新。
         _commentItems.Clear();
         _commentContentWindowTimer?.Stop();
         _commentContentWindowTimer = null;

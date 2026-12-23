@@ -4680,40 +4680,21 @@
                                    Text="点任意视频，从它继续按顺序播放" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" />
                     </Border>
                 </Grid>
-                <!-- ============ 右下角贴边工具列(写评论 FAB + 回到顶部) ============
-                     常态不再把整列按钮半截切开放着(那样只剩半颗图标/半块色块, 观感像坏掉):
-                     贴右缘只露出一枚「小把手」(强调色圆角标签, 左侧圆角、右侧贴边, 写着笔图标),
-                     鼠标靠近右侧这一带时把手淡出、整列按钮从右边平滑滑入; 离开后再滑回藏起。
-                     外层 CommentFabHoverZone 是固定不动的命中区: 滑动的是内层 CommentFabBar,
-                     若把 MouseEnter/Leave 挂在会动的元素上, 鼠标停在边缘时按钮一动就离开/重新进入,
-                     会来回抽搐; 固定命中区则不会。
-                     写评论 FAB = 强调色(点开底部输入面板), 回到顶部 = 中性灰, 两者常驻显示。
-                     用 Grid 而不是竖排 StackPanel: 按钮各自 Bottom 对齐, 上方按钮靠 Margin(0,0,0,54)
-                     悬在 FAB 上方(固定 54 = 按钮高 46 + 间距 8, 改尺寸时一起改)。
-                     贴边靠 TranslateTransform 位移而不是改 Margin: RenderTransform 不触发布局。
-                     挂在 InfoPanel 这一层(与 SeasonPanel/LocalToastBorder 同级)以便悬浮在列表之上、滚动时不跟着走,
-                     用 Grid 而不用 Popup(独立 HWND 会盖过 airspace)。 -->
+                <!-- ============ 右下角工具列(写评论 FAB + 回到顶部) ============
+                     两枚按钮固定常驻、不再做贴边半藏/滑入滑出, 也不再叠一枚"贴边笔图标把手":
+                     旧方案把按钮平移到命中区外(X=48), 在窗口非满宽/内容列居中时按钮根本没被裁掉,
+                     结果把手与 FAB 两个"写评论"图标并排出现, 悬停还会反复触发滑出/滑回(issue #198)。
+                     右边距 14 让展开后按钮与窗口边缘留出呼吸感; 输入面板展开时放在左侧(右 Margin 74),
+                     不压住这两颗按钮。
+                     挂在 InfoPanel 这一层(与 SeasonPanel/LocalToastBorder 同级)以便悬浮在列表之上、滚动时不跟着走。 -->
                 <Grid x:Name="CommentFabHoverZone" Grid.Row="0"
                       Panel.ZIndex="2"
                       HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                      Margin="0,0,0,16"
+                      Margin="0,0,14,16"
                       Width="56" Height="100"
                       Background="Transparent"
-                      Visibility="Collapsed"
-                      MouseEnter="OnCommentFabBarMouseEnter"
-                      MouseLeave="OnCommentFabBarMouseLeave">
-                <Grid x:Name="CommentFabBar"
-                      HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                      Background="Transparent">
-                    <Grid.RenderTransform>
-                        <!-- 初始完全藏在右缘外: 滑出位由代码动画到 -2, 常态露出的是下面的把手。 -->
-                        <TranslateTransform x:Name="CommentFabBarShift" X="48" />
-                    </Grid.RenderTransform>
-                    <!-- 回到顶部:
-                         尺寸/圆角/阴影与 FAB 完全一致(46×46 / 圆角 14), 只是底色用中性灰
-                         —— 它是次要动作, 不抢写评论那颗强调色 FAB 的视觉焦点。
-                         图标用实心向上三角(矢量 Path), 不用 Segoe 的 ChevronUp; 矢量不依赖字体。
-                         常驻显示(不再按滚动阈值隐藏): 同一套贴边把手 + 鼠标靠近滑出的交互。 -->
+                      Visibility="Collapsed">
+                    <!-- 回到顶部: 46×46 / 圆角 14 中性灰, 悬在写评论 FAB 上方(54 = 按钮高 46 + 间距 8)。 -->
                     <Button x:Name="BtnCommentBackToTop"
                             HorizontalAlignment="Right" VerticalAlignment="Bottom"
                             Margin="0,0,0,54"
@@ -4727,8 +4708,7 @@
                               Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                     </Button>
 
-                    <!-- 写评论 FAB: 强调色圆角按钮, 点了从底部展开输入面板。
-                         Bottom 对齐 = 永远贴着信息栏右下角。 -->
+                    <!-- 写评论 FAB: 强调色圆角按钮, 点了从底部展开输入面板。 -->
                     <Button x:Name="CommentFab" Visibility="Collapsed"
                             HorizontalAlignment="Right" VerticalAlignment="Bottom"
                             Width="46" Height="46"
@@ -4742,33 +4722,15 @@
                     </Button>
                 </Grid>
 
-                <!-- 贴边把手: 收起态唯一可见的入口。右侧贴边(无右圆角), 只占一条窄幅,
-                     笔图标完整可见; 鼠标靠近即由代码淡出并让整列按钮滑出。
-                     IsHitTestVisible=False: 命中统一交给外层固定命中区, 避免元素显隐切换时抖动。 -->
-                <Border x:Name="CommentFabPeekHandle"
-                        HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                        Width="26" Height="46"
-                        CornerRadius="14,0,0,14"
-                        Background="{DynamicResource AccentBrush}"
-                        IsHitTestVisible="False">
-                    <TextBlock Text="&#xE70F;"
-                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                               FontSize="15"
-                               HorizontalAlignment="Center" VerticalAlignment="Center"
-                               Foreground="{DynamicResource TextOnAccentBrush}" />
-                </Border>
-                </Grid>
-
                 <!-- 展开的输入面板: 底部对齐, 从下往上滑出(展开动画在代码里)。
                      内部就是那套输入控件(CommentDraft/PostCommentButton/回复提示条),
                      只换了外壳与位置 —— 发表/回复/Enter 的既有逻辑不变。 -->
                 <Border x:Name="CommentComposerPanel" Grid.Row="0" Visibility="Collapsed"
-                        VerticalAlignment="Bottom" Margin="12,0,70,12"
+                        VerticalAlignment="Bottom" Margin="12,0,74,12"
                         Background="{DynamicResource OverlaySurfaceBrush}"
                         BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
                         CornerRadius="10" Padding="12">
-                    <!-- 右侧 Margin 70: 给 FAB 留位 —— 展开态 FAB(变收起箭头)悬在面板右上角,
-                         不去挡面板里右下的"发表"按钮。 -->
+                    <!-- 右侧 Margin 74: 给右侧常驻的 FAB/回到顶部工具列让位, 不压住面板里的按钮。 -->
                     <Border.Effect>
                         <DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.25"
                                           Direction="270" Color="#000000" />
