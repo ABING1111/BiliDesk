@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
@@ -437,9 +438,12 @@ public class FluentWindow : Window, IWindowStateTransitionAware
     /// 普通窗口的客户区仍是工作区(边框由非客户区吃掉); 但本工程是 WindowStyle=None + WindowChrome,
     /// WM_NCCALCSIZE 把非客户区压成 0 ⇒ 客户区 = 整个窗口矩形 ⇒ 根内容比工作区每边大
     /// 7.2 DIP(9px / 1.25), 最外圈落在屏幕外, 四边各少一条。
-    /// 不能改窗口几何: WM_GETMINMAXINFO 的 ptMaxSize 仍会被系统补边框; 最大化后 SetWindowPos
-    /// 会被 WPF 压回去; 拦 WM_NCCALCSIZE 缩小客户区会破坏 WindowChrome 的坐标/命中测试假设。
-    /// 所以保持窗口不动, 只给内容补内缩, WPF 坐标与 WindowChrome 命中测试仍自洽。
+    /// 实测(100%/200% 缩放): 系统只在"请求尺寸 == 工作区"时才补这圈边框; 只要小 1px 就按字面摆放。
+    /// 所以 ApplyWorkingAreaLimit 在工作区边上紧贴别的显示器时会把 ptMaxSize 少给 1px(根治"窗口外溢到
+    /// 邻屏 → WPF 整窗切到邻屏的适配器渲染"), 那种情况下窗口 = 工作区 − 1px, 这里算出来是 0;
+    /// 不邻屏(单屏)时保持原样请求, 仍是被撑大的矩形, 由这里的内容内缩把那圈边框裁回来。
+    /// 不能用的两条路: 最大化后再 SetWindowPos 会被 WPF 压回去; 拦 WM_NCCALCSIZE 缩小客户区会破坏
+    /// WindowChrome 的坐标/命中测试假设。所以窗口不动, 只给内容补内缩, WPF 坐标与命中测试仍自洽。
     /// 目标区域: 常规最大化 = 工作区; 播放器全屏(MaximizeCoversTaskbar)= 整块显示器。
     /// 播放器全屏前摘掉了 WS_CAPTION(见 SuppressCaptionForFullscreen), 系统把它精确摆到整块
     /// 显示器上, 这里算出来是 0; 这条通路仍保留, 用来兜住"全屏却仍被补边框"的系统/显示差异。
@@ -612,6 +616,90 @@ public class FluentWindow : Window, IWindowStateTransitionAware
     [DllImport("user32.dll")]
     private static extern bool GetWindowRect(IntPtr hwnd, out NativeRect rect);
 
+    private delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdc, ref NativeRect monitorRect, IntPtr data);
+
+    /// <summary>枚举所有显示器的物理像素矩形 —— 供最大化防越界判断邻屏(见 MaxSizeEdgeGuard)</summary>
+    [DllImport("user32.dll")]
+    private static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumProc callback, IntPtr data);
+
+    // 不可见缩放边框的两个组成部分(GetSystemMetricsForDpi 的索引), 实测: 200% → 5 + 8 = 13px; 100% → 4 + 4 = 8px
+    private const int SM_CXSIZEFRAME = 32;
+    private const int SM_CYSIZEFRAME = 33;
+    private const int SM_CXPADDEDBORDER = 92;
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetricsForDpi(int index, uint dpi);
+
+    private const int MDT_EFFECTIVE_DPI = 0;
+
+    /// <summary>取单块显示器的有效 DPI(Win8.1+ shcore.dll); 取不到由调用方兜底。</summary>
+    [DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(IntPtr monitor, int dpiType, out uint dpiX, out uint dpiY);
+
+    /// <summary>
+    /// "请求尺寸 == 工作区"时 Windows 会在最大化窗口四边各撑出去的物理像素
+    /// = 缩放边框(SM_CX/CYSIZEFRAME) + 填充边框(SM_CXPADDEDBORDER)。
+    /// DPI 优先取<paramref name="monitor"/>这块**目标显示器**的有效 DPI(GetDpiForMonitor, X/Y 分开算再取大值);
+    /// 取不到(老系统/无 shcore)退回 WPF 视觉当前 DPI; GetSystemMetricsForDpi 也取不到时退回 100% 档实测值 8。
+    /// 用目标显示器 DPI 而不是视觉当前 DPI: 窗口刚跨屏 / DPI 改变过程中, WPF 视觉 DPI 可能还没跟上。
+    /// </summary>
+    private int MaximizeOverflowPixels(IntPtr monitor)
+    {
+        try
+        {
+            uint dpiX = 0, dpiY = 0;
+            var haveMonitorDpi = false;
+            try
+            {
+                haveMonitorDpi = monitor != IntPtr.Zero
+                    && GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, out dpiX, out dpiY) == 0
+                    && dpiX >= 96 && dpiY >= 96;
+            }
+            catch (DllNotFoundException) { }
+            catch (EntryPointNotFoundException) { }
+
+            if (!haveMonitorDpi)
+            {
+                var dpiNow = VisualTreeHelper.GetDpi(this);
+                var sx = dpiNow.DpiScaleX > 0 ? dpiNow.DpiScaleX : 1.0;
+                var sy = dpiNow.DpiScaleY > 0 ? dpiNow.DpiScaleY : 1.0;
+                dpiX = (uint)Math.Max(96, Math.Round(96 * sx));
+                dpiY = (uint)Math.Max(96, Math.Round(96 * sy));
+            }
+
+            var frameX = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpiX);
+            var frameY = GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpiY);
+            var padX = GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpiX);
+            var padY = GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpiY);
+            var px = Math.Max(frameX + padX, frameY + padY);
+            return px > 0 ? px : 8;
+        }
+        catch
+        {
+            return 8;
+        }
+    }
+
+    /// <summary>除 <paramref name="self"/> 这块以外的其它显示器矩形。取不到就返回空表(等同于"不邻屏", 保持原生行为)。</summary>
+    private static List<ScreenBounds> GetOtherMonitorBounds(IntPtr self)
+    {
+        var list = new List<ScreenBounds>();
+        try
+        {
+            EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr handle, IntPtr hdc, ref NativeRect rect, IntPtr data) =>
+            {
+                if (handle != self)
+                    list.Add(new ScreenBounds(rect.Left, rect.Top, rect.Right, rect.Bottom));
+                return true;
+            }, IntPtr.Zero);
+        }
+        catch
+        {
+            // 枚举失败就按"不邻屏"处理: 顶多维持现状(原生最大化), 不能让窗口最大化失败
+        }
+        return list;
+    }
+
     /// <summary>工作区与显示器矩形是否完全一致(任务栏自动隐藏 / 无任务栏时成立)。</summary>
     private static bool IsFullMonitor(NativeRect work, NativeRect monitor)
         => work.Left == monitor.Left && work.Top == monitor.Top
@@ -708,14 +796,31 @@ public class FluentWindow : Window, IWindowStateTransitionAware
     }
 
     /// <summary>
-    /// 把最大化的位置与尺寸改成**工作区**(而不是整屏); <paramref name="coverTaskbar"/> 为 true 时
-    /// 反过来改成**整块显示器**(播放器全屏用)。
-    ///
     /// ptMaxPosition 是**相对显示器左上角**的偏移, 所以多显示器下要减掉 rcMonitor 的原点 ——
     /// 直接塞工作区的绝对坐标会把窗口甩到主屏上(副屏最大化时最明显)。
     /// 全屏那条路要的是整屏, 偏移正好是 0, 但这里仍按同一套公式写, 免得两条路各算一遍。
     ///
     /// 必须是**实例方法**: 下面要读窗口自己的 MinWidth/MinHeight/MaxWidth/MaxHeight 与 DPI。
+    ///
+    /// 正常最大化请求 = 工作区本身, 但实测: 请求**等于**工作区时, Windows 会把最终窗口外框四边各撑大一条
+    /// 不可见缩放边框(100% 8px = 4+4 / 125% 约 9px / 200% 13px = 5+8)。主屏是多屏布局里的中间一块
+    /// (左右或上下贴着别的显示器)时, 被撑出去的 13px 就落到邻屏上 —— 窗口跨两块显示器后, WPF 会把
+    /// 整窗渲染切到窗口所到之处的适配器: 混合显卡机型上主屏独显、副屏核显 ⇒ 首页信息流从 ~100fps 掉到
+    /// ~55-65fps(实测 Intel 3D 引擎 69.7%, 跨屏 GPU 采样; DropShadowEffect 再把每帧耗时放大)。
+    /// 只要请求比工作区小哪怕 1px, 系统就按字面摆放、不再补边框, 且 IsZoomed 仍为 true —— 系统动画 /
+    /// Snap / 还原 / 任务栏行为一概不变(100% 与 200% 缩放均实测: 现状 (−8,−8)-(3848,2120) /
+    /// (−13,−13)-(3853,2077) → 少 1px 后 (0,0)-(3839,2111) / (0,0)-(3839,2063))。
+    ///
+    /// 自适应的前提(见 MaxSizeEdgeGuard): 只有"工作区边界上真的贴着另一块显示器"才把对应方向少给 1px;
+    /// 单屏或邻屏之间有缝时保持原样请求工作区, 走完全原生的最大化 —— 不给单屏用户引入任何 1px 差异。
+    /// 且只对 WindowChrome 无边框窗口生效(标准系统标题栏窗口不参与, 否则可见窗口反而内缩, 见分支内注释)。
+    /// 看几何不看适配器型号(DeviceString 随系统语言变化, 太脆弱; 同适配器多屏时少 1px 也无害)。
+    ///
+    /// 同理覆盖"播放器全屏 + 任务栏自动隐藏"的边界: 此时 work == monitor, coverTaskbar 请求的整屏尺寸
+    /// 恰好等于工作区, 也会被撑大 → 同一守卫兜住(有任务栏时 work != monitor, 请求 ≠ 工作区, 系统按字面
+    /// 执行, 窗口正好是整块显示器, 不受影响)。
+    ///
+    /// 单位陷阱: WM_GETMINMAXINFO 全是物理像素; 这里只在像素上 ±1, 200% 缩放 ≈ 0.5 DIP、100% = 1px, 不可感。
     /// </summary>
     private void ApplyWorkingAreaLimit(IntPtr hwnd, IntPtr lParam, bool coverTaskbar)
     {
@@ -756,10 +861,35 @@ public class FluentWindow : Window, IWindowStateTransitionAware
             }
             else
             {
+                var sizeX = target.Right - target.Left;
+                var sizeY = target.Bottom - target.Top;
+
+                // 防越界守卫: 请求尺寸 == 工作区时系统才会补隐形边框(见上方说明)。
+                // 普通最大化 target 恒等于工作区; 播放器全屏 target=整块显示器, 只有 work==monitor
+                // (任务栏自动隐藏)时才等于工作区。只有这种前提才需要判断邻屏。
+                var requestEqualsWork = MaxSizeEdgeGuard.RequestEqualsWork(
+                    target.Left, target.Top, target.Right, target.Bottom,
+                    info.Work.Left, info.Work.Top, info.Work.Right, info.Work.Bottom);
+                // 只对 WindowChrome 无边框窗口生效(与上面 autoHideTaskbar / forceGap 的 chrome != null 同口径):
+                // 标准系统标题栏窗口(BrowserWindow / UpdatePromptWindow 等)的非客户区自己吸收隐形边框,
+                // 若也减 1px, 系统按字面摆放外框 → 不可见边框落进屏幕, 可见窗口反而四周内缩、右/下漏桌面缝。
+                // 该判定是纯函数(MaxSizeEdgeGuard.ShouldApplyGuard), 有单测; Win32 侧调用本身无法单测。
+                if (MaxSizeEdgeGuard.ShouldApplyGuard(requestEqualsWork, chrome != null))
+                {
+                    // 系统"请求==工作区"时会补出去的边框像素, 按目标显示器 DPI 量: 100% 4+4=8, 200% 5+8=13
+                    var overflow = MaximizeOverflowPixels(monitor);
+                    var guard = MaxSizeEdgeGuard.Compute(
+                        info.Work.Left, info.Work.Top, info.Work.Right, info.Work.Bottom,
+                        overflow,
+                        GetOtherMonitorBounds(monitor));
+                    if (guard.Width) sizeX = Math.Max(1, sizeX - 1);
+                    if (guard.Height) sizeY = Math.Max(1, sizeY - 1);
+                }
+
                 mmi.MaxPosition.X = target.Left - info.Monitor.Left;
                 mmi.MaxPosition.Y = target.Top - info.Monitor.Top;
-                mmi.MaxSize.X = target.Right - target.Left;
-                mmi.MaxSize.Y = target.Bottom - target.Top;
+                mmi.MaxSize.X = sizeX;
+                mmi.MaxSize.Y = sizeY;
             }
 
             // 必须自己把 ptMinTrackSize 填上 —— 否则全工程所有窗口的 MinWidth/MinHeight 都形同虚设。
@@ -768,17 +898,16 @@ public class FluentWindow : Window, IWindowStateTransitionAware
             // 结果 MinTrackSize 是 0×0, 主窗口能被拖到三百多像素宽(首页卡片被裁成一团)。
             // 单位陷阱: WM_GETMINMAXINFO 用物理像素, MinWidth/MinHeight 是 DIP ⇒ 必须乘 DPI。
             // 只填 MinTrackSize / (有 MaxWidth 时才填) MaxTrackSize: 不填的字段保持系统预填的默认值。
-            // 下限还要夹进工作区: 屏幕比 MinWidth 还小时(1024 宽的屏 + 主窗口 MinWidth=1060),
-            // 下限必须让位, 否则窗口既放不下也缩不动。
+            // 下限还要夹进**最终的最大化尺寸**: 屏幕比 MinWidth 还小时(1024 宽的屏 + 主窗口 MinWidth=1060),
+            // 下限必须让位, 否则窗口既放不下也缩不动; 防越界守卫把 MaxSize 压到 工作区−1 后, 夹取目标
+            // 必须是 mmi.MaxSize 而不是 target 尺寸, 否则还会出现 MinTrackSize > MaxSize 的边界。
             // 单位换算这一步有个必须挡住无穷大的坑, 见 ToPhysicalPixels。
             var dpi = VisualTreeHelper.GetDpi(this);
-            var workW = target.Right - target.Left;
-            var workH = target.Bottom - target.Top;
 
             var minW = ToPhysicalPixels(MinWidth, dpi.DpiScaleX);
             var minH = ToPhysicalPixels(MinHeight, dpi.DpiScaleY);
-            if (minW > 0) mmi.MinTrackSize.X = Math.Min(minW, workW);
-            if (minH > 0) mmi.MinTrackSize.Y = Math.Min(minH, workH);
+            if (minW > 0) mmi.MinTrackSize.X = Math.Min(minW, mmi.MaxSize.X);
+            if (minH > 0) mmi.MinTrackSize.Y = Math.Min(minH, mmi.MaxSize.Y);
 
             var maxW = ToPhysicalPixels(MaxWidth, dpi.DpiScaleX);
             var maxH = ToPhysicalPixels(MaxHeight, dpi.DpiScaleY);

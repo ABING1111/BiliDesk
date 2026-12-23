@@ -1,6 +1,7 @@
 <UserControl x:Class="BiliDesk.Views.Controls.TabSortBox"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:BiliDesk.Views.Controls"
              Width="46" Height="46" Focusable="False"
              PreviewKeyDown="OnPreviewKeyDown"
              LostKeyboardFocus="OnLostKeyboardFocus">
@@ -16,16 +17,16 @@
         向右会临时盖住搜索框左端, 所以宿主页面给这一行的 Panel.ZIndex 要高于搜索卡。
         背景 / 描边 / 投影与类别胶囊同一套(FrostedPanelBrush + TabCapsuleBorderBrush):
         收起是圆、展开是胶囊, 一眼看过去"它就是那一行的一部分"。
-        Effect 挂在空 Border(Shell)上, 不要挂到内容上 —— 否则文字会被整棵子树栅格化而发糊
-        (与 TabSearchBox / FloatingIconButtonStyle 同一个坑)。
+        投影由 Shell(controls:ShadowBorder, 预渲染九宫格)画在独立一层, 不挂到内容上 ——
+        否则容器上的 Effect 会把整棵子树栅格化, 文字发糊(与 TabSearchBox / FloatingIconButtonStyle 同一个坑)。
         两枚 tab 的左右内边距是 12(不是 SettingsTabStyle 的 20): 展开后要尽量窄, 少盖一点搜索框。
     -->
     <Grid>
-        <Border x:Name="Shell" CornerRadius="23"
+        <controls:ShadowBorder x:Name="Shell" CornerRadius="23"
                 Background="{DynamicResource FrostedPanelBrush}"
                 BorderBrush="{DynamicResource TabCapsuleBorderBrush}" BorderThickness="1"
-                Effect="{StaticResource CapsuleShadowEffect}">
-        </Border>
+                Style="{StaticResource CapsuleShadowBorderStyle}">
+        </controls:ShadowBorder>
 
         <!-- 收起态图标: 只在收起时出现, 展开后让位给两枚 tab -->
         <TextBlock x:Name="SortGlyph" Text="&#xE8CB;"

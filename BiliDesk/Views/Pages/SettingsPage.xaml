@@ -121,9 +121,9 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
-                    <!-- 投影底层: 空 Border 承载磨砂底 + 投影, 下面的内容层透明 ⇒
+                    <!-- 投影底层: 空 ShadowBorder 承载磨砂底 + 投影, 下面的内容层透明 ⇒
                          投影不会把 Tab 文字栅格化; 填充只在这一层, 亚克力半透明度不叠实。 -->
-                    <Border Grid.Column="1" Style="{StaticResource CapsuleShadowLayerStyle}" />
+                    <controls:ShadowBorder Grid.Column="1" Style="{StaticResource CapsuleShadowLayerStyle}" />
 
                     <!-- Tab 栏描边: CardBorderBrush 只有 8%, 胶囊压在白底上几乎看不出边界;
                          这里挂 TabCapsuleBorderBrush(20% 档, 深色同档白), 该键只服务吸顶胶囊 Tab 栏,
