@@ -71,6 +71,7 @@ public class SettingsSearchTests
         // 英文缩写同理
         Assert.Contains(SettingsSearchCatalog.Search("mica"), h => h.Title == "窗口背景材质");
         Assert.Contains(SettingsSearchCatalog.Search("1080p"), h => h.Title == "免登录 1080P");
+        Assert.Contains(SettingsSearchCatalog.Search("响度"), h => h.Title == "音量均衡");
     }
 
     [Fact]

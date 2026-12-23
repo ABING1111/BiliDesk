@@ -155,6 +155,8 @@ public static class SettingsSearchCatalog
                 "音质 音频 无损 hires 杜比 192k 码率"),
             new(TabPlayback, TabTitles[TabPlayback], "音质", "优先高音质音轨",
                 "音轨 高音质 无损 hires 杜比"),
+            new(TabPlayback, TabTitles[TabPlayback], "音质", "音量均衡",
+                "音量 均衡 响度 归一化 忽大忽小 loudness loudnorm"),
             new(TabPlayback, TabTitles[TabPlayback], "播放进度", "自动续播",
                 "续播 进度 记忆 接着看 上次"),
             new(TabPlayback, TabTitles[TabPlayback], "播放页", "打开视频时显示评论",

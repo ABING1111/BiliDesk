@@ -23,6 +23,13 @@ public static class MpvOptionsBuilder
     public const string VoGpuNext = "gpu-next";
     public const string VoNull = "null";
 
+    /// <summary>
+    /// 「音量均衡」使用的 mpv 音频滤镜(EBU R128 单遍动态响度归一化):
+    /// 目标响度 -16 LUFS、真峰值上限 -1.5 dBTP(防削波)、响度范围 11 LU。
+    /// 已用随包 libmpv 实测支持、可播放中实时挂上/卸下, 且跨 loadfile 保持。
+    /// </summary>
+    public const string VolumeNormalizationFilter = "loudnorm=I=-16:TP=-1.5:LRA=11";
+
     /// <summary>start 小于该秒数（含 NaN）视为不续播。</summary>
     public const double MinStartSeconds = 0.05;
 

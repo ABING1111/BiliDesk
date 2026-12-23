@@ -85,6 +85,12 @@ public class AppSettings
     public bool PreferHighQualityAudio { get; set; } = true;
 
     /// <summary>
+    /// 音量均衡(默认关)。开启后给播放音频加 EBU R128 响度归一化滤镜(loudnorm),
+    /// 平衡不同视频间忽大忽小的声音。与 Services/SettingsStore.cs 同名属性是读写契约。
+    /// </summary>
+    public bool VolumeNormalization { get; set; }
+
+    /// <summary>
     /// 播放器音质档位(控制栏音质按钮)。
     /// Auto = 沿用"无损 &gt; 杜比 &gt; 192K &gt; 132K &gt; 64K"自动排序;
     /// 指定档位时只取那一档, 不可用则降级。

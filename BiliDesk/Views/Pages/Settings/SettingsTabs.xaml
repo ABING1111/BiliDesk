@@ -803,6 +803,24 @@
                                   VerticalAlignment="Center"
                                   IsChecked="{Binding PreferHighQualityAudio, Mode=TwoWay}" />
                     </Grid>
+                    <Border Style="{StaticResource SettingsRowDivider}" />
+
+                    <!-- 音量均衡: 经 mpv 的 loudnorm 滤镜做响度归一化, 与音轨选择互不影响。
+                         开关变更由 SettingsStore 广播, 已打开的播放器立即生效。 -->
+                    <Grid Style="{StaticResource SettingsRowStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="音量均衡" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="{Binding VolumeNormalizationHint}"
+                                       Style="{StaticResource SettingsRowDescStyle}" />
+                        </StackPanel>
+                        <CheckBox Grid.Column="1" Style="{StaticResource SettingsToggleStyle}"
+                                  VerticalAlignment="Center"
+                                  IsChecked="{Binding VolumeNormalization, Mode=TwoWay}" />
+                    </Grid>
 
                     <!-- 组三: 播放进度
                          上一组末尾不放行分隔线: 组间由 SettingsGroupDivider 统一一条,

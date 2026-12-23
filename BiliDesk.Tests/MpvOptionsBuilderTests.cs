@@ -76,6 +76,16 @@ public class MpvOptionsBuilderTests
     }
 
     [Fact]
+    public void 音量均衡滤镜_参数合法且默认选项不擅自开启()
+    {
+        // 响度归一化目标/真峰上限/响度范围按 mpv lavfi 语法用冒号分隔
+        Assert.Equal("loudnorm=I=-16:TP=-1.5:LRA=11", MpvOptionsBuilder.VolumeNormalizationFilter);
+        // 默认配置不主动写 af: 音量均衡由用户在设置页开启后经引擎 SetVolumeNormalization 应用
+        Assert.False(MpvOptionsBuilder.BuildOptions(new MpvEngineConfig()).ContainsKey("af"));
+        Assert.False(new BiliDesk.Models.AppSettings().VolumeNormalization);
+    }
+
+    [Fact]
     public void 关闭缓存时写cache_no()
     {
         var o = MpvOptionsBuilder.BuildOptions(new MpvEngineConfig { EnableCache = false });

@@ -229,6 +229,15 @@ public sealed class MpvPlayerEngine : IDisposable
 
     public int SetMute(bool mute) => MpvNative.SetPropertyString(RequireContext(), "mute", mute ? "yes" : "no");
 
+    /// <summary>
+    /// 音量均衡(响度归一化)实时开关。直接写 mpv 的 <c>af</c> 属性(音频滤镜链):
+    /// 播放中切换会立即重建滤镜链, 不用重新加载媒体; 该属性跨 loadfile 保持粘性。
+    /// 返回 mpv 状态码(&lt;0 为失败, 上层记诊断日志即可, 不影响正常播放)。
+    /// </summary>
+    public int SetVolumeNormalization(bool enabled) =>
+        MpvNative.SetPropertyString(RequireContext(), "af",
+            enabled ? MpvOptionsBuilder.VolumeNormalizationFilter : "");
+
     /// <summary>选择音轨：aid 为 mpv 的轨道 id（字符串）；"auto" = 自动，"no" = 禁用音频。</summary>
     public int SetAudioTrack(string track) =>
         MpvNative.SetPropertyString(RequireContext(), "aid", string.IsNullOrWhiteSpace(track) ? "auto" : track.Trim());

@@ -1767,6 +1767,26 @@ public class SettingsViewModel : ObservableObject
     public string PreferHighQualityAudioHint =>
         "有 Hi-Res 无损 / 杜比音轨时优先使用; 需要大会员且视频本身提供, 普通视频仍是 192K AAC";
 
+    // ----------------- 音量均衡 -----------------
+
+    /// <summary>
+    /// 音量均衡(响度归一化): 经 SettingsStore.SetVolumeNormalization 落盘并广播,
+    /// 已打开的播放器立即挂上/卸下 loudnorm 音频滤镜。
+    /// </summary>
+    public bool VolumeNormalization
+    {
+        get => Svc.Settings.VolumeNormalization;
+        set
+        {
+            if (value == Svc.Settings.VolumeNormalization) return;
+            Svc.Settings.SetVolumeNormalization(value);
+            OnPropertyChanged();
+        }
+    }
+
+    public string VolumeNormalizationHint =>
+        "自动平衡不同视频之间忽大忽小的响度, 防止切视频时声音突然炸耳; 开启后立即生效";
+
     // ----------------- 自动续播 -----------------
 
     /// <summary>打开视频时自动跳到此前的本机 / B 站云端进度</summary>

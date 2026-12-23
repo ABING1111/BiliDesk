@@ -199,6 +199,8 @@ public partial class PlayerWindow : FluentWindow
         Svc.Settings.AutoPlayNextChanged += OnAutoPlayNextSettingChanged;
         // 详情栏展开把手: 开关一变, 已打开的播放器立刻显示/隐藏那条把手
         Svc.Settings.InfoExpandGripChanged += OnInfoExpandGripSettingChanged;
+        // 音量均衡: 设置页开关一变, 当前播放中的引擎立即挂上/卸下响度滤镜
+        Svc.Settings.VolumeNormalizationChanged += OnVolumeNormalizationSettingChanged;
         // 播放器浮层配色: 设置里切「跟随主题 / 深色 / 浅色」时,
         // XAML 里的 DynamicResource 会自己刷新, 但代码取色的那几处(播放/暂停图标、
         // 弹幕与字幕开关的灰态、章节刻度)必须显式重刷 —— 见 OnPlayerChromeChanged。

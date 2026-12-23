@@ -261,6 +261,7 @@ public partial class PlayerWindow
             // 构造期设过 _volumeCache；引擎此时才真正存在，补一次。
             engine.SetVolume(_volumeCache);
             engine.SetMute(false);
+            ApplyVolumeNormalizationSetting(engine);
             return engine;
         }
         catch (Exception ex)
@@ -269,6 +270,29 @@ public partial class PlayerWindow
             WritePlayerDebug($"[mpv] engine init failed: {ex}\n");
             return null;
         }
+    }
+
+    /// <summary>把设置里的「音量均衡」应用到指定引擎(建引擎与改设置共用一条路径)。</summary>
+    private void ApplyVolumeNormalizationSetting(MpvPlayerEngine engine)
+    {
+        try
+        {
+            var enabled = Svc.Settings.VolumeNormalization;
+            var rc = engine.SetVolumeNormalization(enabled);
+            WritePlayerDebug($"[Audio] volume-normalization={enabled} rc={rc}\n");
+        }
+        catch (Exception ex)
+        {
+            // 滤镜链异常只记日志, 不能反过来影响正常出声
+            WritePlayerDebug($"[Audio] volume-normalization 切换异常: {ex.Message}\n");
+        }
+    }
+
+    /// <summary>设置页「音量均衡」变更: 已打开的播放器立即切换滤镜, 不中断当前播放。</summary>
+    private void OnVolumeNormalizationSettingChanged()
+    {
+        if (_closing || _mpv == null) return;
+        ApplyVolumeNormalizationSetting(_mpv);
     }
 
     /// <summary>窗口加载完成时调用：建引擎并兑现加载前挂起的起播请求。</summary>

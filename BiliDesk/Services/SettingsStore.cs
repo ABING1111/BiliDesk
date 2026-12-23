@@ -411,6 +411,22 @@ public class SettingsStore
     public bool PreferHighQualityAudio { get; set; } = true;
 
     /// <summary>
+    /// 音量均衡(默认关): 开启后给 libmpv 挂上 loudnorm 响度归一化滤镜,
+    /// 自动压低过响、提亮过轻的声音, 统一不同视频之间的响度。
+    /// 与 <see cref="Models.AppSettings.VolumeNormalization"/> 是读写契约。
+    /// </summary>
+    public bool VolumeNormalization { get; set; }
+
+    /// <summary>设置音量均衡并落盘; 广播 <see cref="VolumeNormalizationChanged"/> 让在播播放器立即切换滤镜。</summary>
+    public void SetVolumeNormalization(bool value)
+    {
+        if (VolumeNormalization == value) return;
+        VolumeNormalization = value;
+        Save();
+        VolumeNormalizationChanged?.Invoke();
+    }
+
+    /// <summary>
     /// 播放器音质档位(控制栏音质按钮)。
     /// 与 <see cref="Models.AppSettings.PreferredAudioTier"/> 是读写契约。
     /// </summary>
@@ -979,6 +995,9 @@ public class SettingsStore
     /// </summary>
     public event Action? RelatedVideosChanged;
 
+    /// <summary>「音量均衡」开关变更。已打开的播放器据此立即挂上/移除音频归一化滤镜，不用等换片。</summary>
+    public event Action? VolumeNormalizationChanged;
+
     /// <summary>
     /// 「自动连播」开关变更。已打开的播放器据此：
     ///   · 关掉 ⇒ 立刻取消正在跑的倒计时并作废播放队列;
@@ -1230,6 +1249,7 @@ public class SettingsStore
 
         // 高音质音轨 / 自动续播: 老配置缺字段 ⇒ AppSettings 的初始化值 true(与设计默认一致)。
         PreferHighQualityAudio = s.PreferHighQualityAudio;
+        VolumeNormalization = s.VolumeNormalization;
         AutoResume = s.AutoResume;
 
         // 显示相关视频: 老配置缺字段 ⇒ AppSettings 的初始化值 true。
@@ -1522,6 +1542,7 @@ public class SettingsStore
         PlayerVolume = PlayerVolume,
         FastForwardRate = FastForwardRate,
         PreferHighQualityAudio = PreferHighQualityAudio,
+        VolumeNormalization = VolumeNormalization,
         PreferredAudioTier = PreferredAudioTier,
         AutoResume = AutoResume,
         OpenVideoOnComments = OpenVideoOnComments,
