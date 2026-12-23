@@ -49,6 +49,10 @@ public partial class MainWindow : FluentWindow
         // 窗口几何记忆(issue #98): 必须在 Show 之前套用 ——
         // 位置配合 WindowStartupLocation=Manual 才不会被 CenterScreen 覆盖。
         ApplyRememberedMainWindowPlacement();
+        // 最大化恢复必须等 HWND 建好、常规几何落上去之后再兑现(否则 RestoreBounds 会变成整块工作区)。
+        // 基类 FluentWindow 在基类构造函数里先订阅 SourceInitialized, 这里后订阅 ⇒ 基类先跑。
+        SourceInitialized += OnMainPlacementSourceInitialized;
+        StateChanged += OnMainWindowStateChanged;
         // 拖动/缩放停下来后再落盘(600ms 尾部防抖), 不在每个 LocationChanged 上写文件。
         SizeChanged += (_, _) => QueueMainWindowPlacementSave();
         LocationChanged += (_, _) => QueueMainWindowPlacementSave();
@@ -1225,6 +1229,19 @@ public partial class MainWindow : FluentWindow
     /// <summary>首次布局 + 二次定位结束前不采几何 —— 那时读到的是默认居中/半成品布局。</summary>
     private bool _mainPlacementArmed;
 
+    /// <summary>
+    /// 最后一次"常规态"的完整几何快照(DIP)。最大化/最小化期间不更新。
+    /// 落盘只认这份快照: 最大化时 ActualWidth/Height 是屏幕尺寸, 而关闭时 WPF 又可能已把
+    /// RestoreBounds 清空(与 ImagePreviewWindow 的 _normalPlacement 同一套理由)。
+    /// </summary>
+    private PlayerWindowPlacement.PlacementRect _normalMainPlacement;
+
+    /// <summary>常规几何快照是否有效。</summary>
+    private bool _hasNormalMainPlacement;
+
+    /// <summary>上次退出时是最大化 ⇒ 等 SourceInitialized(窗口实体化)后再兑现的标记。</summary>
+    private bool _restoreMaximizedPending;
+
     private void ApplyRememberedMainWindowPlacement()
     {
         if (!Svc.Settings.RememberMainWindowPlacement) return;
@@ -1239,24 +1256,77 @@ public partial class MainWindow : FluentWindow
         Width = Math.Clamp((double)w, MinWidth, maxW);
         Height = Math.Clamp((double)h, MinHeight, maxH);
 
-        // 没记过位置 ⇒ 保持 XAML 的 CenterScreen, 只还原大小(与播放器一致)。
-        if (Svc.Settings.MainWindowLeft is not { } left || Svc.Settings.MainWindowTop is not { } top) return;
+        PlayerWindowPlacement.PlacementRect normal;
+        if (Svc.Settings.MainWindowLeft is { } left && Svc.Settings.MainWindowTop is { } top)
+        {
+            var virtualScreen = new PlayerWindowPlacement.PlacementRect(
+                SystemParameters.VirtualScreenLeft,
+                SystemParameters.VirtualScreenTop,
+                SystemParameters.VirtualScreenWidth,
+                SystemParameters.VirtualScreenHeight);
+            var clamped = PlayerWindowPlacement.ClampToBounds(
+                new PlayerWindowPlacement.PlacementRect(left, top, Width, Height),
+                virtualScreen,
+                MainPlacementVisibleMinWidth, MainPlacementVisibleMinHeight);
 
-        var virtualScreen = new PlayerWindowPlacement.PlacementRect(
-            SystemParameters.VirtualScreenLeft,
-            SystemParameters.VirtualScreenTop,
-            SystemParameters.VirtualScreenWidth,
-            SystemParameters.VirtualScreenHeight);
-        var clamped = PlayerWindowPlacement.ClampToBounds(
-            new PlayerWindowPlacement.PlacementRect(left, top, Width, Height),
-            virtualScreen,
-            MainPlacementVisibleMinWidth, MainPlacementVisibleMinHeight);
+            // 必须改 Manual: XAML 里是 CenterScreen, 不改的话 WPF 会用居中结果覆盖手写的 Left/Top。
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = clamped.Left;
+            Top = clamped.Top;
+            _rememberedMainPlacement = clamped;
+            normal = clamped;
+        }
+        else
+        {
+            // 没记过位置 ⇒ 保持 XAML 的 CenterScreen; 常规几何按主屏工作区居中估算(供最大化快照兜底)。
+            normal = new PlayerWindowPlacement.PlacementRect(
+                SystemParameters.WorkArea.Left + (SystemParameters.WorkArea.Width - Width) / 2,
+                SystemParameters.WorkArea.Top + (SystemParameters.WorkArea.Height - Height) / 2,
+                Width, Height);
+        }
 
-        // 必须改 Manual: XAML 里是 CenterScreen, 不改的话 WPF 会用居中结果覆盖手写的 Left/Top。
-        WindowStartupLocation = WindowStartupLocation.Manual;
-        Left = clamped.Left;
-        Top = clamped.Top;
-        _rememberedMainPlacement = clamped;
+        // 上次退出时是最大化 ⇒ 这次也直接最大化(先把常规几何写好, 还原时才回得来)。
+        // 不能在构造期直接设 WindowState=Maximized: 那时 HWND 未建, WPF 会把 RestoreBounds 记成整块
+        // 工作区尺寸。先存好常规几何快照, 等 SourceInitialized 再设 Maximized(与播放器/查看器一致)。
+        if (PlayerWindowPlacement.ShouldRestoreMaximized(
+                Svc.Settings.RememberMainWindowPlacement, Svc.Settings.MainWindowMaximized,
+                normal, MinWidth, MinHeight))
+        {
+            _normalMainPlacement = normal;
+            _hasNormalMainPlacement = true;
+            _restoreMaximizedPending = true;
+        }
+    }
+
+    /// <summary>
+    /// 窗口实体化(HWND 已建、常规几何已落到窗口上)后兑现"上次是最大化"。
+    /// 此时最大化得到的 RestoreBounds 才是刚写好的常规尺寸, 点还原能回到最大化前的大小与位置。
+    /// </summary>
+    private void OnMainPlacementSourceInitialized(object? sender, EventArgs e)
+    {
+        if (!_restoreMaximizedPending) return;
+        _restoreMaximizedPending = false;
+        WindowState = WindowState.Maximized;
+    }
+
+    /// <summary>最大化/还原切换: 还原回常规态时补采快照, 状态变化统一走防抖落盘。</summary>
+    private void OnMainWindowStateChanged(object? sender, EventArgs e)
+    {
+        if (!_mainPlacementArmed || !IsLoaded) return;
+
+        if (WindowState == WindowState.Normal)
+        {
+            // 状态刚变化时 ActualWidth/Height 可能还是旧值, 等 Loaded 优先级再采。
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                CaptureNormalMainPlacement();
+                QueueMainWindowPlacementSave();
+            }));
+        }
+        else if (WindowState == WindowState.Maximized)
+        {
+            QueueMainWindowPlacementSave();
+        }
     }
 
     /// <summary>
@@ -1271,7 +1341,7 @@ public partial class MainWindow : FluentWindow
             return;
         }
 
-        if (_rememberedMainPlacement is { } target)
+        if (WindowState == WindowState.Normal && _rememberedMainPlacement is { } target)
         {
             Left = target.Left;
             Top = target.Top;
@@ -1280,6 +1350,9 @@ public partial class MainWindow : FluentWindow
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
             EnsureMainWindowVisible();
+            // 放开采集闸门之前先采一次(若已是恢复的最大化则内部跳过、沿用构造期快照):
+            // 覆盖"打开后没拖动就直接最大化/关闭"的情况。
+            CaptureNormalMainPlacement();
             _mainPlacementArmed = true;
         }));
     }
@@ -1290,6 +1363,8 @@ public partial class MainWindow : FluentWindow
     /// </summary>
     private void EnsureMainWindowVisible()
     {
+        // 只在常规态做尺寸/位置救援: 最大化时改 Width/Height/Left/Top 可能污染 WPF 的还原尺寸。
+        if (WindowState != WindowState.Normal) return;
         try
         {
             var hwnd = new WindowInteropHelper(this).Handle;
@@ -1323,12 +1398,16 @@ public partial class MainWindow : FluentWindow
         }
     }
 
-    /// <summary>几何变化 → (重新)启动落盘定时器。首次定位/最大化期间由 <see cref="_mainPlacementArmed"/> 挡住。</summary>
+    /// <summary>几何/最大化状态变化 → (重新)启动落盘定时器。首次定位期间由 <see cref="_mainPlacementArmed"/> 挡住。</summary>
     private void QueueMainWindowPlacementSave()
     {
         if (!_mainPlacementArmed) return;
         if (!Svc.Settings.RememberMainWindowPlacement) return;
-        if (!IsLoaded || WindowState != WindowState.Normal) return;
+        // 最小化时几何与状态都不可信(最小化前可能就是最大化), 不入队。
+        if (!IsLoaded || WindowState == WindowState.Minimized) return;
+
+        // 常规态先把这一帧几何采进快照; 最大化时保留原快照, 只把"最大化=true"排进落盘。
+        if (WindowState == WindowState.Normal) CaptureNormalMainPlacement();
 
         _mainPlacementTimer ??= new DispatcherTimer(DispatcherPriority.Background)
         {
@@ -1346,19 +1425,35 @@ public partial class MainWindow : FluentWindow
         SaveMainWindowPlacement();
     }
 
-    /// <summary>
-    /// 把当前常规几何写进设置。关闭时(含"关闭到托盘")也会调用一次。
-    /// 只认常规态: 最大化/最小化/未布局时读到的是屏幕尺寸或 0, 存进去会变成坏配置。
-    /// </summary>
-    private void SaveMainWindowPlacement()
+    /// <summary>从当前窗口值采一份常规态快照。只在常规态采, 最大化/最小化时 ActualWidth 是屏幕尺寸不能存。</summary>
+    private void CaptureNormalMainPlacement()
     {
-        if (!Svc.Settings.RememberMainWindowPlacement) return;
         if (!IsLoaded || WindowState != WindowState.Normal) return;
-        if (!double.IsFinite(Left) || !double.IsFinite(Top)) return;
 
         var rect = new PlayerWindowPlacement.PlacementRect(Left, Top, ActualWidth, ActualHeight);
         if (!PlayerWindowPlacement.IsUsable(rect, 100, 100)) return;
 
-        Svc.Settings.SetMainWindowPlacement(rect.Width, rect.Height, rect.Left, rect.Top);
+        _normalMainPlacement = rect;
+        _hasNormalMainPlacement = true;
+    }
+
+    /// <summary>
+    /// 把常规几何快照 + 当前最大化状态写进设置。防抖到点与关闭时(含"关闭到托盘")都会调。
+    /// 最大化时写快照里的常规尺寸/位置 + 最大化标记: 下次启动先按快照摆好常规窗口再最大化,
+    /// 还原才能回到这份尺寸; 最小化关闭则保留上一次的好值不动配置。
+    /// </summary>
+    private void SaveMainWindowPlacement()
+    {
+        _mainPlacementTimer?.Stop();
+        if (!Svc.Settings.RememberMainWindowPlacement) return;
+        if (!IsLoaded || WindowState == WindowState.Minimized) return;
+
+        if (WindowState == WindowState.Normal) CaptureNormalMainPlacement();
+        if (!_hasNormalMainPlacement) return;
+
+        Svc.Settings.SetMainWindowPlacement(
+            _normalMainPlacement.Width, _normalMainPlacement.Height,
+            _normalMainPlacement.Left, _normalMainPlacement.Top);
+        Svc.Settings.SetMainWindowMaximized(WindowState == WindowState.Maximized);
     }
 }

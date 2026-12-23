@@ -242,6 +242,15 @@ public class AppSettings
     /// <summary>上次主界面窗口左上角的 Y(DIP; null = 尚未记录, 保持居中)</summary>
     public int? MainWindowTop { get; set; }
 
+    /// <summary>
+    /// 上次关闭主界面时窗口是否处于最大化(默认 false)。
+    /// 与尺寸/位置分开存(最大化时的 ActualWidth/Height 是屏幕尺寸, 不能覆盖常规几何)。
+    /// 与 RememberMainWindowPlacement 共用开关: 关掉窗口记忆时既不读也不写。
+    /// 老配置没有这个字段 ⇒ false ⇒ 与"上次不是最大化"一致, 不需要版本兼容。
+    /// 与 Services/SettingsStore.cs 的同名属性是读写契约, 两处必须一致。
+    /// </summary>
+    public bool MainWindowMaximized { get; set; }
+
     // ------------------------------------------------------------ 图片查看器窗口几何
 
     /// <summary>

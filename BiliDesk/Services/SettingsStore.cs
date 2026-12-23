@@ -547,9 +547,8 @@ public class SettingsStore
     // ------------------------------------------------------------ 主界面窗口几何(issue #98)
 
     /// <summary>
-    /// 是否记住主界面窗口大小与位置(issue #98; 默认开)。
+    /// 是否记住主界面窗口大小、位置与最大化状态(issue #98; 默认开)。
     /// 与播放器的开关独立: 用户可能只想让播放器记忆、主界面固定, 反之亦然。
-    /// 同样不记最大化状态: 那是临时态, 不该带到下一次启动。
     /// </summary>
     public bool RememberMainWindowPlacement { get; set; } = true;
 
@@ -564,6 +563,14 @@ public class SettingsStore
 
     /// <summary>上一次主界面窗口左上角的 Y(DIP; null = 还没记过, 保持 CenterScreen 居中)</summary>
     public int? MainWindowTop { get; set; }
+
+    /// <summary>
+    /// 上次关闭主界面时窗口是否处于最大化(默认 false)。
+    /// 与几何分开存: 最大化时的 ActualWidth/Height 是屏幕尺寸, 不能覆盖常规几何
+    /// (与 <see cref="PlayerWindowMaximized"/> 同一套理由)。
+    /// 与 <see cref="Models.AppSettings.MainWindowMaximized"/> 是读写契约。
+    /// </summary>
+    public bool MainWindowMaximized { get; set; }
 
     // ------------------------------------------------------------ 图片查看器窗口几何
 
@@ -872,6 +879,20 @@ public class SettingsStore
         MainWindowHeight = h;
         MainWindowLeft = x;
         MainWindowTop = y;
+        Save();
+    }
+
+    /// <summary>
+    /// 记录"关闭主界面时是不是最大化", 并落盘。
+    /// 与 <see cref="SetMainWindowPlacement"/> 分开一个方法, 理由同
+    /// <see cref="SetPlayerWindowMaximized"/>: 最大化状态和几何是两次独立判断。
+    /// 与主界面几何共用开关: 关掉 <see cref="RememberMainWindowPlacement"/> 时不写。
+    /// </summary>
+    public void SetMainWindowMaximized(bool value)
+    {
+        if (!RememberMainWindowPlacement) return;
+        if (MainWindowMaximized == value) return;
+        MainWindowMaximized = value;
         Save();
     }
 
@@ -1310,6 +1331,8 @@ public class SettingsStore
         var hasMainWindowPos = IsValidPlayerWindowPos(s.MainWindowLeft, s.MainWindowTop);
         MainWindowLeft = hasMainWindowPos ? s.MainWindowLeft : null;
         MainWindowTop = hasMainWindowPos ? s.MainWindowTop : null;
+        // 主界面最大化记忆: 老配置没有该字段 ⇒ false(上次不是最大化), 无需兼容。
+        MainWindowMaximized = s.MainWindowMaximized;
 
         // 图片查看器窗口几何: 老配置没有这五个字段 ⇒ 0/null/false = "还没记过",
         // 首开按 XAML 的 1120×760 居中, 与属性初始化值一致, 不需要版本兼容。
@@ -1567,6 +1590,7 @@ public class SettingsStore
         MainWindowHeight = MainWindowHeight,
         MainWindowLeft = MainWindowLeft,
         MainWindowTop = MainWindowTop,
+        MainWindowMaximized = MainWindowMaximized,
         ImageViewerWindowWidth = ImageViewerWindowWidth,
         ImageViewerWindowHeight = ImageViewerWindowHeight,
         ImageViewerWindowLeft = ImageViewerWindowLeft,

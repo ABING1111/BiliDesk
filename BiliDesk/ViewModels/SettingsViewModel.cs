@@ -1593,7 +1593,7 @@ public class SettingsViewModel : ObservableObject
 
     /// <summary>副标题: 同一套"开启后沿用、关闭后回到 XAML 默认"的说法, 两个开关才好对比。</summary>
     public string RememberMainWindowPlacementHint => Svc.Settings.RememberMainWindowPlacement
-        ? "退出时记住主界面窗口大小和位置, 下次启动沿用"
+        ? "退出时记住主界面窗口大小、位置和最大化状态, 下次启动沿用"
         : "主界面每次启动都用默认窗口大小并居中显示";
 
     // ----------------- 硬件解码(issue #119) -----------------
