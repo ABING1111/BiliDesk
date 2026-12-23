@@ -609,10 +609,17 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
             if (_composerOpen) CloseComposer();
             CommentFab.Visibility = Visibility.Collapsed;
             if (CommentFabHoverZone != null) CommentFabHoverZone.Visibility = Visibility.Collapsed;
+            SlideCommentFabBar(open: false, animate: false);
             return;
         }
         CommentFab.Visibility = Visibility.Visible;
         if (CommentFabHoverZone != null) CommentFabHoverZone.Visibility = Visibility.Visible;
+        if (!_composerOpen && CommentFabPeekHandle != null)
+            CommentFabPeekHandle.Visibility = Visibility.Visible;
+        // 常态贴边只露把手; 鼠标已在命中区上或输入面板展开时保持滑出
+        SlideCommentFabBar(
+            open: _composerOpen || (CommentFabHoverZone != null && CommentFabHoverZone.IsMouseOver),
+            animate: false);
     }
 
     /// <summary>FAB 点击: 展开 ↔ 收起。未登录等"不能评论"的情形给 Toast 说明, 不展开空面板</summary>
@@ -638,7 +645,9 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
     {
         if (_composerOpen || CommentComposerPanel == null || CommentFabIcon == null) return;
         _composerOpen = true;
-        // 输入面板展开时 FAB 是「收起输入框」按钮, 工具列本身常驻显示在面板右侧
+        // 输入面板展开后贴边把手关闭(Collapsed), 工具列滑出只留「收起输入框」按钮, 不再同时出现两个笔图标
+        if (CommentFabPeekHandle != null) CommentFabPeekHandle.Visibility = Visibility.Collapsed;
+        SlideCommentFabBar(open: true, animate: true);
         CommentFabIcon.Text = "\uE70D";   // ChevronDown: 收起
         CommentFab.ToolTip = "收起评论框";
 
@@ -669,6 +678,10 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
     {
         if (!_composerOpen || CommentComposerPanel == null || CommentFabIcon == null) return;
         _composerOpen = false;
+        // 面板收起后恢复贴边把手; 鼠标不在命中区上就收回贴边态, 还在上面则等 MouseLeave 再收
+        if (CommentFabPeekHandle != null) CommentFabPeekHandle.Visibility = Visibility.Visible;
+        if (CommentFabHoverZone == null || !CommentFabHoverZone.IsMouseOver)
+            SlideCommentFabBar(open: false, animate: true);
         // 表情墙属于输入框: 面板收起时它必须一起收, 否则下次展开会莫名挂着一整片表情
         CommentEmoteWall?.Close();
         CommentFabIcon.Text = "\uE70F";   // Edit: 笔

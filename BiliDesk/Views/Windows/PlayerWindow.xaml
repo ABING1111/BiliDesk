@@ -4680,20 +4680,30 @@
                                    Text="点任意视频，从它继续按顺序播放" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" />
                     </Border>
                 </Grid>
-                <!-- ============ 右下角工具列(写评论 FAB + 回到顶部) ============
-                     两枚按钮固定常驻、不再做贴边半藏/滑入滑出, 也不再叠一枚"贴边笔图标把手":
-                     旧方案把按钮平移到命中区外(X=48), 在窗口非满宽/内容列居中时按钮根本没被裁掉,
-                     结果把手与 FAB 两个"写评论"图标并排出现, 悬停还会反复触发滑出/滑回(issue #198)。
-                     右边距 14 让展开后按钮与窗口边缘留出呼吸感; 输入面板展开时放在左侧(右 Margin 74),
-                     不压住这两颗按钮。
-                     挂在 InfoPanel 这一层(与 SeasonPanel/LocalToastBorder 同级)以便悬浮在列表之上、滚动时不跟着走。 -->
+                <!-- ============ 右下角贴边工具列(写评论 FAB + 回到顶部) ============
+                     保留贴边把手设计: 常态按钮整列收进右缘只露出「小把手」, 鼠标靠近右侧把手区域时
+                     把手淡出、整列按钮滑出; 离开后再滑回藏起。
+                     外层 CommentFabHoverZone 是固定不动的命中区(滑动的内层 CommentFabBar 不挂 MouseEnter/Leave,
+                     否则按钮一动就离开/重进导致来回抽搐)。
+                     关键补充(issue #198): HoverZone 开 ClipToBounds=True —— 收起位移 X=48 把宽 46 的按钮
+                     推到命中区右界之外, 只有真正裁剪后才不会在面板较宽/内容列居中时露出第二颗笔图标。
+                     输入面板展开(_composerOpen)期间贴边把手彻底关闭(Collapsed), 只留展开态的收起按钮。 -->
                 <Grid x:Name="CommentFabHoverZone" Grid.Row="0"
                       Panel.ZIndex="2"
                       HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                      Margin="0,0,14,16"
+                      Margin="0,0,0,16"
                       Width="56" Height="100"
                       Background="Transparent"
-                      Visibility="Collapsed">
+                      ClipToBounds="True"
+                      Visibility="Collapsed"
+                      MouseEnter="OnCommentFabBarMouseEnter"
+                      MouseLeave="OnCommentFabBarMouseLeave">
+                <Grid x:Name="CommentFabBar"
+                      HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                      Background="Transparent">
+                    <Grid.RenderTransform>
+                        <TranslateTransform x:Name="CommentFabBarShift" X="48" />
+                    </Grid.RenderTransform>
                     <!-- 回到顶部: 46×46 / 圆角 14 中性灰, 悬在写评论 FAB 上方(54 = 按钮高 46 + 间距 8)。 -->
                     <Button x:Name="BtnCommentBackToTop"
                             HorizontalAlignment="Right" VerticalAlignment="Bottom"
@@ -4722,15 +4732,31 @@
                     </Button>
                 </Grid>
 
+                <!-- 贴边把手: 收起态唯一可见的入口。右侧贴边(无右圆角), 笔图标完整可见;
+                     IsHitTestVisible=False: 命中统一交给外层固定命中区, 避免显隐切换时抖动。 -->
+                <Border x:Name="CommentFabPeekHandle"
+                        HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                        Width="26" Height="46"
+                        CornerRadius="14,0,0,14"
+                        Background="{DynamicResource AccentBrush}"
+                        IsHitTestVisible="False">
+                    <TextBlock Text="&#xE70F;"
+                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                               FontSize="15"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextOnAccentBrush}" />
+                </Border>
+                </Grid>
+
                 <!-- 展开的输入面板: 底部对齐, 从下往上滑出(展开动画在代码里)。
                      内部就是那套输入控件(CommentDraft/PostCommentButton/回复提示条),
                      只换了外壳与位置 —— 发表/回复/Enter 的既有逻辑不变。 -->
                 <Border x:Name="CommentComposerPanel" Grid.Row="0" Visibility="Collapsed"
-                        VerticalAlignment="Bottom" Margin="12,0,74,12"
+                        VerticalAlignment="Bottom" Margin="12,0,70,12"
                         Background="{DynamicResource OverlaySurfaceBrush}"
                         BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
                         CornerRadius="10" Padding="12">
-                    <!-- 右侧 Margin 74: 给右侧常驻的 FAB/回到顶部工具列让位, 不压住面板里的按钮。 -->
+                    <!-- 右侧 Margin 70: 给右侧的 FAB(展开态变收起按钮)留位, 不压住面板里右下的"发表"按钮。 -->
                     <Border.Effect>
                         <DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.25"
                                           Direction="270" Color="#000000" />

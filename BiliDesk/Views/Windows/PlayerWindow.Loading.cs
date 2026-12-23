@@ -1037,7 +1037,9 @@ public partial class PlayerWindow : FluentWindow
         _commentLoadingMore = false;
         _commentLoadMoreFailed = false;
         ResetCommentCardParts();
-        // 评论工具列显隐由 UpdateCommentComposer → UpdateCommentFabVisibility 按新片状态统一刷新。
+        // 评论工具列贴边态: 换片时把手恢复可见并收回收起位(若输入面板还开着则由后续 UpdateCommentComposer 再摆)。
+        if (CommentFabPeekHandle != null) CommentFabPeekHandle.Visibility = Visibility.Visible;
+        SlideCommentFabBar(open: _composerOpen, animate: false);
         _commentItems.Clear();
         _commentContentWindowTimer?.Stop();
         _commentContentWindowTimer = null;

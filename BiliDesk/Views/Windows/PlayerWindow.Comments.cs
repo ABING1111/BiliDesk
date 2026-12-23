@@ -323,8 +323,53 @@ public partial class PlayerWindow : FluentWindow
         InfoScroll?.ScrollToTop();
     }
 
-    // 评论工具列(写评论 FAB + 回到顶部)固定常驻显示、留出右侧边距, 不再做贴边半藏或悬停滑动:
-    // 旧的"把手 + 平移到命中区外的按钮列"在非贴窗缘时会同时露出两个笔图标, 悬停还会来回抖动(issue #198)。
+    // 评论工具列(写评论 FAB + 回到顶部)保留贴边把手交互:
+    // 常态向右收进边缘只露出把手, 鼠标移到右侧固定命中区滑出整列, 移开后再收回(输入面板展开时保持滑出)。
+    // 命中区固定不动 + ClipToBounds 裁掉收起态的按钮, 既不会像旧版那样露出两颗笔图标, 也不会悬停抖动。
+
+    /// <summary>收起态: 按钮列向右平移出命中区(被 ClipToBounds 裁掉), 只露出贴边把手。</summary>
+    private const double CommentFabTuckX = 48;
+
+    /// <summary>滑出态: 按钮完全回到命中区内, 离右缘约 2px。</summary>
+    private const double CommentFabShowX = -2;
+
+    private void OnCommentFabBarMouseEnter(object sender, MouseEventArgs e)
+        => SlideCommentFabBar(open: true, animate: true);
+
+    private void OnCommentFabBarMouseLeave(object sender, MouseEventArgs e)
+    {
+        // 输入面板展开时 FAB 是「收起输入框」按钮, 必须保持滑出, 不随鼠标离开收回
+        if (!_composerOpen) SlideCommentFabBar(open: false, animate: true);
+    }
+
+    /// <summary>把工具列动画到「滑出 / 贴边藏起」位置; 贴边把手随之淡出/淡入。</summary>
+    private void SlideCommentFabBar(bool open, bool animate)
+    {
+        if (_closing || CommentFabBar == null || CommentFabBarShift == null) return;
+        var target = open ? CommentFabShowX : CommentFabTuckX;
+        var handleOpacity = open ? 0d : 1d;
+        if (!animate)
+        {
+            CommentFabBarShift.BeginAnimation(TranslateTransform.XProperty, null);
+            CommentFabBarShift.X = target;
+            if (CommentFabPeekHandle != null)
+            {
+                CommentFabPeekHandle.BeginAnimation(UIElement.OpacityProperty, null);
+                CommentFabPeekHandle.Opacity = handleOpacity;
+            }
+            return;
+        }
+        var duration = new Duration(TimeSpan.FromMilliseconds(180));
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        CommentFabBarShift.BeginAnimation(TranslateTransform.XProperty,
+            new DoubleAnimation(CommentFabBarShift.X, target, duration) { EasingFunction = ease });
+        if (CommentFabPeekHandle != null)
+        {
+            CommentFabPeekHandle.BeginAnimation(UIElement.OpacityProperty,
+                new DoubleAnimation(CommentFabPeekHandle.Opacity, handleOpacity, duration)
+                { EasingFunction = ease });
+        }
+    }
 
     private bool _commentsLoaded;
 
