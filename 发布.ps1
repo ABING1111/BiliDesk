@@ -73,6 +73,18 @@ dotnet publish (Join-Path $Root "BiliDesk\BiliDesk.csproj") -c Release -r win-x6
     -o $InstallerDir
 if ($LASTEXITCODE -ne 0) { throw "安装器载荷发布失败" }
 
+Write-Host "== 3.4/6 补齐单文件版漏出的原生库(libmpv-2.dll / runtimes) =="
+# 新版 .NET SDK 的单文件捆绑任务会把 libmpv-2.dll 从发布目录排除(告警 NETSDK1236),
+# runtimes\win-x64\native\WebView2Loader.dll 也可能不落盘; 但播放器靠 P/Invoke 加载 exe 旁的 libmpv-2.dll,
+# 漏了就会一直「正在缓冲」。从非单文件的安装器载荷目录原样补齐并做强校验。
+foreach ($pdir in @($PortableDir, $PortableLiteDir)) {
+    Copy-Item (Join-Path $InstallerDir "libmpv-2.dll") (Join-Path $pdir "libmpv-2.dll") -Force
+    Copy-Item (Join-Path $InstallerDir "runtimes") $pdir -Recurse -Force
+}
+foreach ($dir in @($PortableDir, $PortableLiteDir, $InstallerDir)) {
+    if (-not (Test-Path (Join-Path $dir "libmpv-2.dll"))) { throw "产物缺少 libmpv-2.dll: $dir" }
+}
+
 Write-Host "== 3.5/6 拷贝 LICENSE 与第三方组件声明到三套产物 =="
 # 分发 libmpv(及内置字体)必须随附许可与源码获取方式, 详见 docs\third-party-notices.md
 $Notice = Join-Path $Root "docs\third-party-notices.md"
