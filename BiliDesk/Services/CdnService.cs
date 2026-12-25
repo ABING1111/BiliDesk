@@ -11,6 +11,8 @@ namespace BiliDesk.Services;
 ///
 /// 自动测速策略已移除: 换 host 后部分线路的持续吞吐/抖动反而更差(卡顿变多),
 /// 且它引入的缓存/预热/测速报告与"能否正常播放、能否拖进度条"无关。
+/// 仅保留一层不做网络探测的候选排序: 普通 CDN &gt; PCDN 托管边缘 &gt; `mcdn./pcdn.` 对等节点
+/// (见 <see cref="BuildPool"/>; 对等节点连的是别人的机器, 本机连不上就会一直缓冲)。
 ///
 /// 换 host 的边界: 同一份视频的 baseUrl/backupUrl 只有 host 不同, path 与 query(含签名)一致,
 /// 所以换 host 通常有效; 但模板 host 为 `*.mcdn.bilivideo.cn` 时签名与该 host 绑死,
@@ -84,12 +86,41 @@ public sealed class CdnService
     /// </summary>
     private static List<string> BuildPool(string url, IReadOnlyList<string> allCandidates)
     {
+        var all = new List<string>(allCandidates);
+        if (all.Count == 0) all.Add(url);
+
         var pool = SettingsStore.Instance.BlockPcdn
-            ? allCandidates.Where(u => !IsPcdn(u)).ToList()
-            : new List<string>(allCandidates);
-        if (pool.Count == 0) pool = new List<string>(allCandidates);
-        if (pool.Count == 0) pool = new List<string> { url };
-        return pool;
+            ? all.Where(u => !IsPcdn(u)).ToList()
+            : new List<string>(all);
+        if (pool.Count == 0) pool = new List<string>(all);
+
+        // 同类线路保持服务端给的先后顺序(OrderBy 是稳定排序), 但把 PCDN 对等节点
+        // (host 带 mcdn./pcdn., 连的是别人的机器)垫到最后。
+        // 背景: B 站给部分视频(如 BV1Rd1tzqERe)的候选会全是 PCDN, 第一条
+        // `xy….mcdn.bilivideo.cn:8082` 在本机直连超时, 而排在后面的
+        // `*.edge.mountaintoys.cn:4483`(PCDN 托管边缘节点)能正常回 206。
+        // 不过滤时它也是首选, 因为 mpv 起播卡在首条线路上不会自动换 backup。
+        return pool.OrderBy(CandidateRank).ToList();
+    }
+
+    /// <summary>
+    /// 候选线路的优先级(数字越小越优先):
+    ///   0 = 普通 CDN(非 PCDN);
+    ///   1 = PCDN 托管的边缘 HTTP 节点(如 *.edge.mountaintoys.cn, 域名看不出特征, 靠 os=mcdn 认);
+    ///   2 = PCDN 对等节点(host 带 mcdn./pcdn., 如 xy….mcdn.bilivideo.cn:8082) —— 对端下线/跨网就不通。
+    /// </summary>
+    private static int CandidateRank(string url)
+    {
+        if (!IsPcdn(url)) return 0;
+        return IsPeerPcdnHost(url) ? 2 : 1;
+    }
+
+    /// <summary>host 本身带 mcdn./pcdn. 的 PCDN 对等节点地址。</summary>
+    private static bool IsPeerPcdnHost(string url)
+    {
+        var host = SafeHost(url);
+        return host.Contains("mcdn.", StringComparison.OrdinalIgnoreCase) ||
+               host.Contains("pcdn.", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

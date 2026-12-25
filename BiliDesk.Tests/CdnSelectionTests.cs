@@ -163,4 +163,38 @@ public class CdnSelectionTests
             SettingsStore.Instance.BlockPcdn = oldPcdn;
         }
     }
+
+    /// <summary>
+    /// 候选全是 PCDN 时, 不能直接拿服务端给的第一条: 对等节点 `*.mcdn.bilivideo.cn:8082`
+    /// 连的是别人的机器, 本机实测直连超时 ⇒ 播放器永远停在"正在缓冲" (BV1Rd1tzqERe);
+    /// 同批候选里的托管边缘节点 `*.edge.mountaintoys.cn:4483` 能正常回 206, 必须优先。
+    /// 视频与音轨两条路都走同一套候选排序。
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task 全是PCDN时候选优先边缘节点而不是对等节点(bool blockPcdn)
+    {
+        var old = SettingsStore.Instance.CdnMode;
+        var oldPcdn = SettingsStore.Instance.BlockPcdn;
+        SettingsStore.Instance.CdnMode = CdnSelectMode.ServerDefault;
+        SettingsStore.Instance.BlockPcdn = blockPcdn;
+        try
+        {
+            var peer = "https://xy113x142x213x86xy.mcdn.bilivideo.cn:8082/upgcxcode/23/02/43973610223/43973610223_qe1-1-30077.m4s?os=mcdn&e=x";
+            var edge = "https://b-baaa91c775bhperp2d2ww0x3v6j8a.edge.mountaintoys.cn:4483/upgcxcode/23/02/43973610223/43973610223_qe1-1-30077.m4s?os=mcdn&e=y";
+            var edge2 = "https://z6a3592g.edge.mountaintoys.cn:4483/upgcxcode/23/02/43973610223/43973610223_qe1-1-30077.m4s?os=mcdn&e=z";
+
+            Assert.Equal(edge, await CdnService.Instance.SelectUrlAsync(peer, new[] { peer, edge, edge2 }));
+            Assert.Equal(edge, CdnService.Instance.SelectSecondaryUrl(peer, new[] { peer, edge, edge2 }));
+
+            // 只有对等节点时还是得原样返回, 不能把候选池清空
+            Assert.Equal(peer, await CdnService.Instance.SelectUrlAsync(peer, new[] { peer }));
+        }
+        finally
+        {
+            SettingsStore.Instance.CdnMode = old;
+            SettingsStore.Instance.BlockPcdn = oldPcdn;
+        }
+    }
 }
