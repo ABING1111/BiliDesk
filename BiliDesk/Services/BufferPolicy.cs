@@ -161,8 +161,13 @@ public static class BufferPolicy
     // 记账口径也不同: 点播看"卡顿", 直播看"断流重连"(真卡住时 libvlc 直接给 EndReached),
     // 所以这里单独记一份, 不复用 StallTimes。
 
-    /// <summary>直播 <c>:live-caching</c> 的自动档(比 network-caching 那一档更深)。</summary>
-    private const int LiveCachingAutoMs = 3_000;
+    /// <summary>
+    /// 直播自动档预读(毫秒)。
+    /// 原画档码率明显高于默认的蓝光/超清, 3 秒余量在 CDN 抖动时不够用;
+    /// 5 秒窗口能把常见几百毫秒~数秒的抖动吃掉, 又不会像不限时长那样把延迟拖得太离谱
+    /// (cache-secs 会把它真正限制在这个时长, 而不是只靠字节上限)。
+    /// </summary>
+    private const int LiveCachingAutoMs = 5_000;
 
     /// <summary>手动档直播 <c>:live-caching</c> 的保底: 低于它对持续流太激进。</summary>
     private const int LiveCachingManualFloorMs = 2_000;
@@ -263,6 +268,14 @@ public static class BufferPolicy
     ///   · <c>demuxer-max-bytes</c> = 预读毫秒 × 16 MiB/s（夹在 [5 MiB, 160 MiB]），
     ///     避免只调时长不设字节上限导致大码率 4K 被默认 150 MiB 上限以外的因素干扰；
     ///   · <c>cache=yes</c>：这三类都是网络流，显式开启 mpv 缓存（与引擎 EnableCache 默认一致）。
+    ///
+    /// 直播额外写一组缓存行为选项（不改点播，避免无谓改变点播现有的预读手感）：
+    ///   · <c>cache-secs</c> = 同一秒数：mpv 开 cache 后 <c>cache-secs</c> 默认极大，
+    ///     只设 <c>demuxer-readahead-secs</c> 会被忽略，实际预读退化成纯字节上限（48~160 MiB），
+    ///     延迟不可控；显式写它才能把直播缓冲稳定在目标时长上；
+    ///   · <c>cache-pause=yes</c>：欠载时暂停等待补数据而非跳帧硬播；
+    ///   · <c>cache-pause-wait=1</c>：恢复播放前先攒 1 秒数据，避免刚恢复又立刻欠载；
+    ///   · <c>cache-pause-initial=yes</c>：起播前先预读 1 秒再出第一帧，减少起播瞬间的卡顿。
     /// </summary>
     public static IReadOnlyDictionary<string, string> BuildMpvCacheOptions(BufferMediaKind kind,
         string? mediaUrl, bool shortVideo, int userMs, bool auto)
@@ -272,12 +285,20 @@ public static class BufferPolicy
             : Resolve(kind, mediaUrl, shortVideo, userMs, auto);
         var seconds = (ms / 1000.0).ToString("0.###", CultureInfo.InvariantCulture);
         var bytes = Math.Clamp((long)ms * MpvBytesPerSecond / 1000, MpvMinBytes, MpvMaxBytes);
-        return new Dictionary<string, string>(StringComparer.Ordinal)
+        var options = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["cache"] = "yes",
             ["demuxer-readahead-secs"] = seconds,
             ["demuxer-max-bytes"] = bytes.ToString(CultureInfo.InvariantCulture),
         };
+        if (kind == BufferMediaKind.Live)
+        {
+            options["cache-secs"] = seconds;
+            options["cache-pause"] = "yes";
+            options["cache-pause-wait"] = "1";
+            options["cache-pause-initial"] = "yes";
+        }
+        return options;
     }
 
     /// <summary>

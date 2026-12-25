@@ -409,7 +409,10 @@ public partial class ApiClient
     /// 点播: 16/32/64/80/112/116/120…), 所以档位名一律以接口的 g_qn_desc 为准,
     /// 不能套 <see cref="QnToLabel"/>。
     /// </summary>
-    /// <param name="qn">0 = 让服务端给默认档位; &gt;0 = 请求该档, 实际可能被降级</param>
+    /// <param name="qn">
+    /// 0 = 自动(默认最高可用: 请求原画 10000, 见 <see cref="LiveQualityPreference"/>);
+    /// &gt;0 = 请求该档, 实际可能被降级
+    /// </param>
     /// <returns>
     /// <c>urls</c> = 同一档位下的**全部候选线路**(主线路 + 备用 CDN, 按接口顺序):
     /// 断流重连时轮换 host 用(见 <see cref="Helpers.LiveUrlRotation"/>)。
@@ -423,6 +426,9 @@ public partial class ApiClient
             if (roomId <= 0) return (false, "缺少直播间号", null, 0, new List<(int, string)>(), new List<string>());
             await EnsureBuvidAsync();
 
+            // qn=0(自动)不能原样发给服务端: 实测登录态下服务端默认只给蓝光/超清,
+            // 必须显式请求 10000 才返回原画(见 LiveQualityPreference)。
+            var requestQn = LiveQualityPreference.RequestQn(qn);
             var (code, msg, data) = await GetJsonAsync(
                 "https://api.live.bilibili.com/xlive/web-room/v2/index/getRoomPlayInfo",
                 new Dictionary<string, string>
@@ -430,7 +436,7 @@ public partial class ApiClient
                     ["room_id"] = roomId.ToString(),
                     ["no_playurl"] = "0",
                     ["mask"] = "1",
-                    ["qn"] = Math.Max(0, qn).ToString(),  // 0 = 服务端默认(原画由登录态决定)
+                    ["qn"] = requestQn.ToString(),
                     ["platform"] = "web",
                     ["protocol"] = "0,1",
                     ["format"] = "0,1,2",

@@ -988,6 +988,9 @@ public partial class PlayerWindow : FluentWindow
     private long _stallLastMs = -1;
     private int _stallTicks;
 
+    /// <summary>直播缓冲欠载检测/自愈的纯逻辑状态机(见 <see cref="LiveBufferingPolicy"/>)。</summary>
+    private readonly LiveBufferingPolicy _liveBufferingPolicy = new();
+
     /// <summary>连续几次心跳没推进才算卡顿(2 * 500ms ≈ 1 秒, 正常的缓冲抖动不会被判成卡顿)</summary>
     private const int StallTicksToReport = 2;
 
@@ -998,8 +1001,22 @@ public partial class PlayerWindow : FluentWindow
     {
         if (_closing || _mpv == null) return;
 
-        // 直播/本地文件没有"缓冲卡顿"这回事; 播完了也不算
-        if (_isLive || _isLocalPlayback || _ended)
+        // 直播单独走缓冲欠载检测: 直播没有总时长/进度可比, 下面基于"剩余时长 + 位置冻结"
+        // 的点播卡顿逻辑对它不适用。但直播同样可能 paused-for-cache 后一直不恢复,
+        // 不检测就只能干等, 所以这里按 mpv 的缓冲态给出提示/自动重连。
+        if (_isLive)
+        {
+            // 别调 EndStallWatch: 它会收起 "正在缓冲" 遮罩, 而这张遮罩正是直播缓冲检测弹出的。
+            _stallTicks = 0;
+            _stallLastMs = -1;
+            _stallPolicy.Reset();
+            UpdateLiveBufferingDetector();
+            return;
+        }
+        _liveBufferingPolicy.Reset();
+
+        // 本地文件没有"缓冲卡顿"这回事; 播完了也不算
+        if (_isLocalPlayback || _ended)
         {
             EndStallWatch();
             return;
@@ -1115,6 +1132,60 @@ public partial class PlayerWindow : FluentWindow
         _stallTicks = 0;
         _stallPolicy.OnAdvance();
         HideBufferingIfShown();
+    }
+
+    /// <summary>
+    /// 直播缓冲欠载检测: 根据 mpv 快照的 paused-for-cache / core-idle 状态,
+    /// 欠载一小会儿弹「正在缓冲…」, 超过阈值自动触发直播重连(重连会优先换 CDN 线路)。
+    ///
+    /// 只在"这次直播已经起播过"之后才生效(_livePlayingSince > 0): 进直播间前的加载/取流
+    /// 有自己的加载遮罩和失败处理, 不该被当成中途卡顿重连。
+    /// </summary>
+    private void UpdateLiveBufferingDetector()
+    {
+        if (_closing || _mpv == null)
+        {
+            _liveBufferingPolicy.Reset();
+            return;
+        }
+
+        var snap = EngineSnapshot;
+        var buffering = snap != null
+                        && snap.FileLoaded && !snap.FileEnded && !snap.Paused && !snap.EofReached
+                        && (snap.PausedForCache || snap.CoreIdle);
+        // 别的遮罩(切清晰度/重连中等)已经压在上面时不抢文案, 也不重复触发重连。
+        var otherOverlayVisible = LoadingOverlay != null
+                                  && LoadingOverlay.Visibility == Visibility.Visible
+                                  && !IsShowingBuffering();
+        var eligible = _livePlayingSince > 0
+                       && _liveRoomId > 0
+                       && !_ended
+                       && !_switchingQuality
+                       && !_liveReconnectInFlight
+                       && !otherOverlayVisible
+                       && (FailOverlay == null || FailOverlay.Visibility != Visibility.Visible);
+
+        var action = _liveBufferingPolicy.Tick(Environment.TickCount64, buffering, eligible);
+        switch (action)
+        {
+            case LiveBufferingAction.ShowBuffering:
+                if (!IsShowingBuffering()) ShowLoading(BufferingText);
+                WritePlayerDebug(
+                    $"[Live] 缓冲欠载 host={HostOf(CurrentMediaUrl)} → 显示缓冲提示\n");
+                break;
+
+            case LiveBufferingAction.Reconnect:
+                WritePlayerDebug(
+                    $"[Live] 缓冲欠载超过 {LiveBufferingPolicy.ReconnectAfterMs}ms " +
+                    $"host={HostOf(CurrentMediaUrl)} → 自动重连\n");
+                _ = ReconnectLiveAsync();
+                break;
+
+            default:
+                // 恢复出帧 / 用户暂停 / 切走: 只收我们自己弹的缓冲遮罩。
+                if (!buffering) HideBufferingIfShown();
+                break;
+        }
     }
 
     /// <summary>

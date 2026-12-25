@@ -799,7 +799,8 @@ public partial class PlayerWindow : FluentWindow
             Svc.Settings.NetworkCachingMs, Svc.Settings.AutoBufferPolicy);
         WritePlayerDebug(
             $"[BufferPolicy] kind=Live mpv cache=yes readahead={cacheOptions["demuxer-readahead-secs"]}s " +
-            $"max-bytes={cacheOptions["demuxer-max-bytes"]}\n");
+            $"cache-secs={cacheOptions["cache-secs"]}s max-bytes={cacheOptions["demuxer-max-bytes"]} " +
+            $"pause-initial={cacheOptions["cache-pause-initial"]}\n");
         // 直播是持续流, 没有可 seek 的时间轴; 标成"可靠源"让看门狗别去重建它
         _isReliableSeekSource = true;
         return PlayMedia(new MpvPlaybackRequest(
@@ -1012,7 +1013,8 @@ public partial class PlayerWindow : FluentWindow
         // 合集订阅按钮属于"这一片"的合集: 换片必须收起, 等新片确认有合集再查。
         ResetSeasonSubscribeForNewMedia();
         _totalMs = 0;
-        // 新的直播/视频都从服务端默认清晰度开始; 同一直播的重连/重播不经过这里, 会沿用上次选的档。
+        // 新的直播/视频都从默认清晰度开始(直播自动档 = 原画, 见 LiveQualityPreference);
+        // 同一直播的重连/重播不经过这里, 会沿用上次选的档。
         _liveQn = 0;
         _currentCid = 0;
         _aid = 0;
@@ -1192,6 +1194,7 @@ public partial class PlayerWindow : FluentWindow
         // _stallRecoveryInFlight 也要清: 上一片的自愈任务可能还挂在 await 上, 它自己会用
         // _loadGen 作废旧结果; 但闸门留着会让新片的第一次卡顿永远等不到重建。
         _stallPolicy.Reset();
+        _liveBufferingPolicy.Reset();
         _stallRecoveryInFlight = false;
         // 重建闸门(issue #185)同理: 上一片可能正卡在 async 重建里,
         // 闸门留着会让新片的第一次重建被静默丢弃(表现为"换片后拖进度条没反应")。

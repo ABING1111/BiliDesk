@@ -20,8 +20,8 @@ public class BufferPolicyLiveTests
     public void 自动档比network_caching那一档更深()
     {
         var url = Host("auto-basic");
-        // 没有断流记录: 自动档 3000(直播的 network-caching 自动档是 2000)
-        Assert.Equal(3_000, BufferPolicy.ResolveLiveCaching(url, userMs: 1000, auto: true));
+        // 没有断流记录: 自动档 5000(直播的 network-caching 自动档是 2000)
+        Assert.Equal(5_000, BufferPolicy.ResolveLiveCaching(url, userMs: 1000, auto: true));
     }
 
     [Fact]
@@ -36,15 +36,15 @@ public class BufferPolicyLiveTests
     public void 窗口内断流两次才加深()
     {
         var url = Host("boost-twice");
-        Assert.Equal(3_000, BufferPolicy.ResolveLiveCaching(url, 1000, auto: true));
+        Assert.Equal(5_000, BufferPolicy.ResolveLiveCaching(url, 1000, auto: true));
 
         BufferPolicy.ReportLiveReconnect(url);
         // 只断一次: 可能是切源, 不加深
-        Assert.Equal(3_000, BufferPolicy.ResolveLiveCaching(url, 1000, auto: true));
+        Assert.Equal(5_000, BufferPolicy.ResolveLiveCaching(url, 1000, auto: true));
 
         BufferPolicy.ReportLiveReconnect(url);
         // 两次: 像线路劣化 ⇒ 加深 1000, 且**不能**被设置页的 3000 上限夹掉
-        Assert.Equal(4_000, BufferPolicy.ResolveLiveCaching(url, 1000, auto: true));
+        Assert.Equal(6_000, BufferPolicy.ResolveLiveCaching(url, 1000, auto: true));
     }
 
     [Fact]
@@ -55,9 +55,9 @@ public class BufferPolicyLiveTests
         BufferPolicy.ReportLiveReconnect(bad);
         BufferPolicy.ReportLiveReconnect(bad);
 
-        Assert.Equal(4_000, BufferPolicy.ResolveLiveCaching(bad, 1000, auto: true));
+        Assert.Equal(6_000, BufferPolicy.ResolveLiveCaching(bad, 1000, auto: true));
         // 另一条线路没断过, 不该被牵连
-        Assert.Equal(3_000, BufferPolicy.ResolveLiveCaching(good, 1000, auto: true));
+        Assert.Equal(5_000, BufferPolicy.ResolveLiveCaching(good, 1000, auto: true));
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public class BufferPolicyLiveTests
     {
         BufferPolicy.ReportLiveReconnect("不是地址");
         BufferPolicy.ReportLiveReconnect(null);
-        Assert.Equal(3_000, BufferPolicy.ResolveLiveCaching("不是地址", 1000, auto: true));
+        Assert.Equal(5_000, BufferPolicy.ResolveLiveCaching("不是地址", 1000, auto: true));
     }
 
     [Fact]
