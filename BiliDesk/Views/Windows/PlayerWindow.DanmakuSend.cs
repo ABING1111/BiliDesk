@@ -12,14 +12,16 @@ using BiliDesk.Services.Playback;
 namespace BiliDesk.Views;
 
 /// <summary>
-/// 点播视频的发送弹幕。
+/// 播放器浮层里的发弹幕入口(在线点播与直播共用)。
 ///
-/// 与直播发送(见 PlayerWindow.LiveDanmaku.cs 里的那套)的关系:
-///   · 直播走 WS 回推, 成功后不在本地插假消息(会重复);
-///   · 视频弹幕没有回推通道, 成功后必须由这里本地补一条进时间轴, 并立刻上屏。
-/// 两条通道的输入整理/错误码文案也各自独立(20 字 vs 100 字), 见 VideoDanmakuSendPolicy。
+/// 点播与直播的发送语义不同:
+///   · 直播走 WS 回推, 成功后不在本地插假消息(会重复, 见 PlayerWindow.LiveDanmaku.cs);
+///   · 视频弹幕没有回推通道, 成功后必须由这里本地补一条进时间轴, 并立刻上屏(见 <see cref="PublishOwnDanmaku"/>)。
+/// 两条通道的输入整理/错误码文案也各自独立(20 字 vs 100 字), 见 LiveDanmakuSendPolicy / VideoDanmakuSendPolicy。
+/// 直播的右侧聊天面板里还有一份常驻输入框, 两处共用同一个发送闸与登录前提;
+/// 浮层这份让全屏/铺满窗口(右侧栏收起)时也能发弹幕。
 ///
-/// 自己的弹幕也要进 _danmaku 而不是只"闪一下":
+/// 点播自己的弹幕也要进 _danmaku 而不是只"闪一下":
 /// 回退/重播时会再次经过这个时间点, 那条弹幕应该照常出现并保持高亮,
 /// 而不是"只在上屏那一次存在"。
 /// </summary>
@@ -91,23 +93,27 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 发送区(入口图标 / 输入框 / 发送按钮)的可用状态。
     ///
-    /// 只在在线点播里出现: 直播的发送区在右侧聊天面板里(避免两个入口各说各话),
-    /// 本地缓存没有 cid, 也没有可发送的弹幕池。
+    /// 在线点播与直播都可用: 点播要求有 cid+bvid(本地缓存没有可发送的弹幕池),
+    /// 直播要求有房间号。本地文件始终隐藏。
     /// 未登录时禁用输入, 比让用户敲完再点发送报错要好(与直播发送区同一套前提)。
     /// </summary>
     private void UpdateDanmakuSendComposer()
     {
         if (_closing || BtnSendDanmaku == null || DanmakuDraft == null) return;
 
-        var usable = !_isLive && !_isLocalPlayback && _currentCid > 0
-                     && !string.IsNullOrEmpty(_currentBvid);
+        var usable = CanUseDanmakuSendPanel;
         BtnSendDanmaku.Visibility = usable ? Visibility.Visible : Visibility.Collapsed;
         if (!usable)
         {
-            // 换到直播/本地文件时, 面板留在屏幕上就成了"对着不可发送的片源打字"。
+            // 换到本地文件等不可发送的片源时, 面板留在屏幕上就成了"对着不可发送的片源打字"。
             CloseDanmakuSendPanel();
             return;
         }
+
+        // 上限跟着片源类型走: 直播 20 字, 点播 100 字。
+        // 换片源时文本虽已清空, 仍在这里同步校正, 避免旧上限残留在新片源上。
+        var maxLength = DanmakuDraftMaxLength;
+        if (DanmakuDraft.MaxLength != maxLength) DanmakuDraft.MaxLength = maxLength;
 
         var canSend = Svc.Session.HasLogin;
         DanmakuDraft.IsEnabled = canSend;
@@ -124,17 +130,28 @@ public partial class PlayerWindow : FluentWindow
         UpdateSendDanmakuButton();
     }
 
+    /// <summary>当前浮层发弹幕入口是否可用(在线点播 / 直播)。</summary>
+    private bool CanUseDanmakuSendPanel
+        => _isLive
+            ? _liveRoomId > 0
+            : !_isLocalPlayback && _currentCid > 0 && !string.IsNullOrEmpty(_currentBvid);
+
+    /// <summary>浮层输入框的字数上限: 直播 20, 点播 100。</summary>
+    private int DanmakuDraftMaxLength
+        => _isLive ? LiveDanmakuSendPolicy.MaxTextLength : VideoDanmakuSendPolicy.MaxTextLength;
+
     /// <summary>发送按钮: 有内容、输入框可用、且没有请求在途时才可点。</summary>
     private void UpdateSendDanmakuButton()
     {
         if (BtnDanmakuPost == null || DanmakuDraft == null) return;
 
+        var sending = _isLive ? _sendingLiveDanmaku : _sendingVideoDanmaku;
         BtnDanmakuPost.IsEnabled = DanmakuDraft.IsEnabled
-                                   && !_sendingVideoDanmaku
+                                   && !sending
                                    && !string.IsNullOrWhiteSpace(DanmakuDraft.Text);
 
         if (DanmakuDraftCount != null)
-            DanmakuDraftCount.Text = $"{DanmakuDraft.Text.Length}/{VideoDanmakuSendPolicy.MaxTextLength}";
+            DanmakuDraftCount.Text = $"{DanmakuDraft.Text.Length}/{DanmakuDraftMaxLength}";
     }
 
     /// <summary>
@@ -207,7 +224,7 @@ public partial class PlayerWindow : FluentWindow
         }
         if (e.Key != Key.Enter) return;
         e.Handled = true;
-        _ = SendVideoDanmakuAsync();
+        _ = SendDanmakuFromPanelAsync();
     }
 
     /// <summary>
@@ -219,8 +236,12 @@ public partial class PlayerWindow : FluentWindow
     private void OnSendDanmakuPostPressed(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
-        _ = SendVideoDanmakuAsync();
+        _ = SendDanmakuFromPanelAsync();
     }
+
+    /// <summary>浮层输入面板的发送入口: 按当前片源类型分流到直播 / 点播发送。</summary>
+    private Task SendDanmakuFromPanelAsync()
+        => _isLive ? SendLiveDanmakuAsync(fromOverlayPanel: true) : SendVideoDanmakuAsync();
 
     /// <summary>
     /// 这次按下是否落在发弹幕输入面板里 —— 给"点空白收起面板"做判据。

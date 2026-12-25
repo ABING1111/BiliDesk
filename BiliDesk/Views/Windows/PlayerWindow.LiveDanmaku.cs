@@ -620,6 +620,11 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 发送一条直播文本弹幕。
     ///
+    /// <paramref name="fromOverlayPanel"/> 区分入口:
+    ///   · false = 右侧聊天面板底部的常驻输入框(<see cref="LiveDanmakuDraft"/>, 发完保留输入框焦点);
+    ///   · true  = 视频浮层里的发弹幕面板(<see cref="DanmakuDraft"/>, 发完收起面板, 与点播一致)。
+    /// 两处共用同一个在途闸, 避免同时发送/连点重复提交。
+    ///
     /// 成功只清空输入, 不本地插假消息: 服务端会把这条弹幕原样回推 WS
     /// (带真实昵称/勋章/房管身份), 右侧聊天列表与滚动弹幕都会自然显示;
     /// 本地再插一条只会在回显到达时变成两条。
@@ -627,13 +632,14 @@ public partial class PlayerWindow : FluentWindow
     /// 请求返回时直播间可能已经换了: 用 _liveRoomId(片源标识, 不随 room_info 回填变化)
     /// 做代次校验, 避免旧请求的 Toast/状态复位跑到新直播间里。
     /// </summary>
-    private async Task SendLiveDanmakuAsync()
+    private async Task SendLiveDanmakuAsync(bool fromOverlayPanel = false)
     {
         if (_closing || _sendingLiveDanmaku) return;
         if (!_isLive || _liveRoomId <= 0) return;
         if (!Svc.Session.HasLogin) { Svc.Toast.Show("请先登录后再发送弹幕"); return; }
 
-        var text = LiveDanmakuSendPolicy.NormalizeText(LiveDanmakuDraft?.Text);
+        var draft = fromOverlayPanel ? DanmakuDraft : LiveDanmakuDraft;
+        var text = LiveDanmakuSendPolicy.NormalizeText(draft?.Text);
         if (text.Length == 0) return;
 
         var liveRoom = _liveRoomId;
@@ -642,6 +648,8 @@ public partial class PlayerWindow : FluentWindow
 
         _sendingLiveDanmaku = true;
         UpdateSendLiveDanmakuButton();
+        // 浮层入口与右侧输入框共享同一在途闸, 另一边也要同步置灰。
+        UpdateSendDanmakuButton();
         try
         {
             var (ok, err) = await Svc.Api.SendLiveDanmakuAsync(sendRoomId, text);
@@ -653,11 +661,19 @@ public partial class PlayerWindow : FluentWindow
                 return;
             }
 
-            LiveDanmakuDraft?.Clear();
+            draft?.Clear();
             // 发完把聊天列表贴回底部: 用户可能正翻着历史, 自己的回显不该被埋在上面。
             _liveChatAutoScroll = true;
-            // 连续发弹幕是常见操作, 把焦点留在输入框(不要丢给发送按钮)。
-            LiveDanmakuDraft?.Focus();
+            if (fromOverlayPanel)
+            {
+                // 发完就收起浮层面板: 自己的弹幕已经通过回显滚过, 不需要留着面板。
+                CloseDanmakuSendPanel();
+            }
+            else
+            {
+                // 连续发弹幕是常见操作, 把焦点留在输入框(不要丢给发送按钮)。
+                LiveDanmakuDraft?.Focus();
+            }
         }
         catch (Exception ex)
         {
@@ -671,6 +687,7 @@ public partial class PlayerWindow : FluentWindow
             {
                 _sendingLiveDanmaku = false;
                 UpdateSendLiveDanmakuButton();
+                UpdateSendDanmakuButton();
             }
         }
     }

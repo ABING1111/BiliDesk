@@ -1244,7 +1244,7 @@ public partial class PlayerWindow : FluentWindow
         UpdateDanmakuButton();
         // 直播看聊天列表, 点播看信息面板 —— 切换点就是换片源(调用方已设好 _isLive)
         UpdateLiveLayout();
-        // 发弹幕入口跟着片源类型走(直播/本地文件隐藏)
+        // 发弹幕入口跟着片源类型走(点播/直播可用, 本地文件隐藏)
         UpdateDanmakuSendComposer();
         if (_isLive || _isLocalPlayback)
         {

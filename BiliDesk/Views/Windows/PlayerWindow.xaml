@@ -2831,9 +2831,10 @@
                                                 </StackPanel>
                                             </Border>
 
-                                            <!-- 发弹幕: 在线点播专用, 直播的发送区在右侧聊天面板。
+                                            <!-- 发弹幕: 在线点播与直播共用(本地文件隐藏), 见 UpdateDanmakuSendComposer。
                                                  放在弹性空隙(第 3 列, Width="*")里右对齐, 紧贴弹幕开关 ——
                                                  不占额外固定宽度, 也不会把右侧那一组按钮顶出去。
+                                                 直播全屏/铺满窗口时右侧聊天栏会收起, 这个入口让聊天栏收起时也能发弹幕。
                                                  图标 E724(纸飞机)比铅笔更像"发出去"; 输入面板是视频浮层里的一块
                                                  普通 Border(不是 Popup), 见 DanmakuSendPanel 的说明。 -->
                                             <Button Grid.Column="3" x:Name="BtnSendDanmaku"
