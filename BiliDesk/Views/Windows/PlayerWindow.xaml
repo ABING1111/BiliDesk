@@ -2518,7 +2518,7 @@
                                  见 Themes/Colors.*.xaml。
                                  进度条压在面板顶部, 3px 细线; 悬停整条加粗到 5px 并浮出圆点。
                                  布局: 左(播放/时间/音量) —— 弹性呼吸间距(最小 16) —— 右(弹幕/弹幕区域│倍速/清晰度│全屏);
-                                 音量区固定预留展开滑杆的宽度(108), 悬停向右展开时不顶动两侧按钮。
+                                 音量区固定预留展开滑杆的宽度(120, 含可点静音按钮), 悬停向右展开时不顶动两侧按钮。
                                  窄窗由 OnVideoAreaSizeChanged 收起次要项。 -->
                             <Grid x:Name="ControlBar" HorizontalAlignment="Center" VerticalAlignment="Bottom"
                                   Margin="10,0,10,10" Background="Transparent" RenderTransformOrigin="0.5,0.5">
@@ -2804,27 +2804,33 @@
                                                 </Popup>
                                             </StackPanel>
 
-                                            <!-- 音量("靠近才展开"): 平时只留喇叭图标, 鼠标进到这块区域再从图标右侧展开滑杆。
-                                                 悬停热区是整块 Border(图标 + 滑杆宿主), 展开后鼠标滑到滑杆上仍算"没离开",
-                                                 不会刚展开就缩回去。宿主 Border 用 ClipToBounds + 宽度动画: 只动一个
-                                                 74px 元素, 且滑杆 0 宽时连命中测试一起被裁掉, 不会留"隐形条"。
-                                                 外层固定 Width=108(= 左内边距 6 + 图标 ~15 + 宿主展开 83 + 余量), 把展开后的
-                                                 滑杆位置**提前预留**好: 滑杆在预留槽内展开, VolumeHoverArea 自身宽度不变,
-                                                 紧凑胶囊里的两侧按钮也就纹丝不动。窄窗(<520)由 Responsive 把 Width 收到 40
-                                                 并收起滑杆, 此时悬停不再展开。
-                                                 空白热区上的左键要吃掉, 否则冒泡到视频区会被当成一次"单击视频"而暂停/播放。 -->
+                                            <!-- 音量("靠近才展开"): 喇叭是一颗可点图标按钮(点击切静音/取消静音),
+                                                 鼠标进到整块区域时再从按钮右侧展开滑杆调节音量。
+                                                 悬停热区是整块 Border(按钮 + 滑杆宿主), 展开后鼠标滑到滑杆上仍算"没离开",
+                                                 不会刚展开就缩回去; 滑杆与按钮各自响应点击, 拖滑杆不会误触静音。
+                                                 宿主 Border 用 ClipToBounds + 宽度动画: 只动一个 74px 元素, 滑杆 0 宽时
+                                                 连命中测试一起被裁掉, 不会留"隐形条"。
+                                                 上下内边距收窄到 2(按钮高 30 + 上下 4 = 34, 与原先纯图标热区同高), 不把控制栏撑高;
+                                                 外层固定 Width=120(= 左内边距 6 + 按钮 26 + 宿主展开 83 + 余量 5), 提前把展开后的
+                                                 滑杆位置预留好: 滑杆在预留槽内展开, VolumeHoverArea 自身宽度不变, 两侧按钮不位移。
+                                                 窄窗(<520)由 Responsive 把 Width 收到 40 并收起滑杆, 此时悬停不再展开。
+                                                 非按钮空白热区上的左键吃掉, 避免冒泡到视频区被当成"单击视频"。 -->
                                             <Border Grid.Column="2" x:Name="VolumeHoverArea"
                                                     Background="Transparent" VerticalAlignment="Center"
-                                                    Width="108"
-                                                    Margin="6,0,4,0" Padding="6,8,0,8"
+                                                    Width="120"
+                                                    Margin="6,0,4,0" Padding="6,2,0,2"
                                                     MouseEnter="OnVolumeAreaMouseEnter"
                                                     MouseLeave="OnVolumeAreaMouseLeave"
                                                     MouseLeftButtonDown="OnVolumeAreaMouseDown">
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <TextBlock x:Name="VolumeIcon" Text="&#xE767;"
-                                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                               Foreground="{DynamicResource PlayerChromeTextSecondaryBrush}" FontSize="14"
-                                                               VerticalAlignment="Center" />
+                                                    <Button x:Name="BtnVolumeMute" Width="26" Height="30"
+                                                            Style="{StaticResource PlayerIconBtn}"
+                                                            ToolTip="静音 / 取消静音 (M)" Click="OnVolumeMuteClick">
+                                                        <TextBlock x:Name="VolumeIcon" Text="&#xE767;"
+                                                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                                   Foreground="{DynamicResource PlayerChromeTextSecondaryBrush}" FontSize="14"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Button>
                                                     <Border x:Name="VolumeSliderHost" Width="0"
                                                             ClipToBounds="True" VerticalAlignment="Center">
                                                         <Slider x:Name="VolumeSlider" Style="{StaticResource PlayerSlider}"

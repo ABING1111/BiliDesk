@@ -1099,6 +1099,7 @@ public partial class PlayerWindow : PlayerSurface
         DanmakuCanvas.Children.Clear();
         ResetLanes();
         TimeText.Text = "00:00 / 00:00";
+        StopSmoothProgressLoop();
         ProgressSlider.Value = 0;
         // 新片子当然还没播完: 清掉结尾状态与"重播"遮罩, 否则切下一条视频时会挂着上一段的遮罩
         _ended = false;
@@ -1558,6 +1559,9 @@ public partial class PlayerWindow : PlayerSurface
         nameof(_mpvLastTimeDispatchTick), nameof(_mpvLastDispatchedMs), nameof(_mpvLastDurationMs),
         // 倍速弹层/窗口几何记忆的窗口级状态
         nameof(_fillingSpeedMenu),   // 填充倍速列表时抑制 SelectionChanged, 纯 UI 瞬时闸
+        // 进度条平滑帧: Rendering 订阅标记由 Start/StopSmoothProgressLoop 自收敛(ResetForNewMedia 显式 Stop),
+        // _smoothProgressFrameActive 只在 WriteSmoothSliderValue 同步赋值期间短暂为 true, 出方法即回 false。
+        nameof(_smoothProgressHooked), nameof(_smoothProgressFrameActive),
         nameof(_hasNormalPlacement), nameof(_placementSettling), nameof(_hasPlacementSettleSample), // 常规几何快照与稳定期
         nameof(_windowPlacementSaved), // 本次窗口是否已落盘几何
         // 上次是否最大化、边缘缩放是否临时放宽 MinWidth: 都是窗口级显示/交互态, 换片不该清。

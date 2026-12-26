@@ -159,8 +159,8 @@ public partial class PlayerWindow : PlayerSurface
     ///
     /// 背景(issue #31): 竖屏副屏 864 DIP, 右栏占 400 后视频只剩 464 DIP;
     /// 操作行放不下就会挤成一团甚至被裁掉。现在控制栏虽收窄成居中的悬浮胶囊,
-    /// 但正常档给音量滑杆固定预留了 108px 展开位, 视频区 <520 时仍按原档位先收掉
-    /// 音量滑杆(同时把音量区 Width 从 108 收到 40)与弹幕区域, 保证窄窗不挤。
+    /// 但正常档给音量滑杆固定预留了 120px 展开位, 视频区 <520 时仍按原档位先收掉
+    /// 音量滑杆(同时把音量区 Width 从 120 收到 40)与弹幕区域, 保证窄窗不挤。
     /// 用 VideoAreaRoot 的实际宽度判断而不是窗口宽度: 信息栏一收/一展、
     /// 窗口一拖, 视频列宽度都会变, 这个信号最直接。
     /// 上/下一个视频的两颗箭头不归这里管(它们放在顶栏「铺满窗口」右边),
@@ -183,7 +183,7 @@ public partial class PlayerWindow : PlayerSurface
     private const double MicroControlBarWidth = 350;
 
     /// <summary>正常档音量热区的固定宽度: 提前预留展开滑杆的位置, 展开时外层宽度不变、不推挤按钮。</summary>
-    private const double VolumeHoverAreaReservedWidth = 108;
+    private const double VolumeHoverAreaReservedWidth = 120;
 
     /// <summary>窄档收起音量滑杆后, 音量热区只留"图标 + 一点余量"的宽度(原来 XAML 里 MinWidth 压到 40)。</summary>
     private const double VolumeHoverAreaCompactWidth = 40;

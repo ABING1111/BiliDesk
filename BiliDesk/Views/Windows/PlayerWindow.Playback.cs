@@ -598,7 +598,7 @@ public partial class PlayerWindow : PlayerSurface
             var ms = _ended ? EngineLengthMs : GetDisplayedTimeMs(EngineLengthMs);
             var pos = ms / (double)EngineLengthMs; // 0.0~1.0
             if (_ended) pos = 1;
-            if (!_isSeeking)
+            if (!_isSeeking && !TryRunSmoothProgressHeartbeat(ms, EngineLengthMs))
             {
                 _updatingSlider = true;
                 ProgressSlider.Value = pos * 1000;
@@ -1674,6 +1674,7 @@ public partial class PlayerWindow : PlayerSurface
     private void ShowSeekTargetUi(long targetMs)
     {
         if (_totalMs <= 0) return;
+        StopSmoothProgressLoop();
         _updatingSlider = true;
         ProgressSlider.Value = Math.Clamp(targetMs * 1000.0 / _totalMs, 0, 1000);
         _updatingSlider = false;
@@ -2118,8 +2119,10 @@ public partial class PlayerWindow : PlayerSurface
         // 底部进度线(控制栏收起时)必须放在所有 early return 之前:
         // 心跳回写时 _updatingSlider=True, 下面会直接 return; 但那一刻 Value 已经变了,
         // 这条线要跟着走, 否则控制栏收起后进度会停在旧位置。
-        // animate:true = 正常播放的一个心跳步进做 500ms 匀速补间; 跳转/暂停/隐藏会自动瞬切。
-        UpdateMiniProgressFill(e.NewValue, animate: true);
+        // animate:true = 正常心跳步进做 500ms 匀速补间; 跳转/暂停/隐藏会自动瞬切。
+        // 主进度条的平滑帧(_smoothProgressFrameActive)本身已是逐帧连续值, 底部线直接跟值,
+        // 不再叠加 500ms 补间(否则每帧重开补间会让底部线永远慢半拍)。
+        UpdateMiniProgressFill(e.NewValue, animate: !_smoothProgressFrameActive);
         if (_closing || _mpv == null || _updatingSlider) return;
 
         // 拖动中: 只更新气泡, 不发 seek。气泡通常已由 TrackProgressFromPointer 更新过,

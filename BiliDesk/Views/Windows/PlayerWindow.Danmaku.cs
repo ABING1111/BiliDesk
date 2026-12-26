@@ -852,6 +852,7 @@ public partial class PlayerWindow : PlayerSurface
             return;
         }
         _controlsHidden = false;
+        StartSmoothProgressLoop();
         VideoAreaRoot.Cursor = System.Windows.Input.Cursors.Arrow;
         ControlBar.BeginAnimation(OpacityProperty, null);
         ControlBar.Opacity = 1;

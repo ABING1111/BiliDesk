@@ -102,6 +102,7 @@ public partial class PlayerWindow : PlayerSurface
             try { EnginePause(); } catch { /* 已经停了/正在拆解 */ }
 
             _progressTimer?.Stop();
+            StopSmoothProgressLoop();
             _kaomojiTimer?.Stop();
             // 手势定时器必须停掉: 它们可能在窗口已经关闭之后才 Tick, 而 Tick 里会去碰
             // 正在被 Dispose 的 _mp。访问已释放的原生指针不是托管异常, try/catch 拦不住,

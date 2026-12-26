@@ -51,6 +51,7 @@ public partial class PlayerWindow : PlayerSurface
         if (e.ChangedButton != MouseButton.Left) return;
 
         _isSeeking = true;
+        StopSmoothProgressLoop();
         // 起点值用于松手时判"有没有真的动过": 原地按一下松手不该发 seek
         _progressDragStartValue = ProgressSlider.Value;
         // 按下即算"进入拖动": 指针可能一动不动就松手(等于一次点击跳转),
@@ -372,11 +373,18 @@ public partial class PlayerWindow : PlayerSurface
     /// <summary>
     /// 吃掉音量热区上的左键。
     ///
-    /// 热区收起时也比图标宽(正常档固定预留了展开滑杆的 108px, 见 XAML), 那块空白透明;
+    /// 热区收起时也比按钮宽(正常档固定预留了展开滑杆的 120px, 见 XAML), 那块空白透明;
     /// 不拦的话点击会一路冒泡到 VideoAreaRoot, 被当成"单击视频"→ 暂停/播放。
     /// 滑块自己的点击由 Slider 内部处理并标记 Handled, 根本走不到这里, 所以不会误伤拖动。
     /// </summary>
     private void OnVolumeAreaMouseDown(object sender, MouseButtonEventArgs e) => e.Handled = true;
+
+    /// <summary>点击喇叭按钮: 静音 / 取消静音(与 M 快捷键同一个 ToggleMute 入口)。</summary>
+    private void OnVolumeMuteClick(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        ToggleMute();
+    }
 
     /// <summary>
     /// 拖完音量再判一次要不要收起。
