@@ -11,9 +11,9 @@ namespace BiliDesk.Services;
 
 /// <summary>
 /// 播放器会话管理(libmpv 内核): 全应用同时只有一个播放会话。
-/// 默认使用独立 <see cref="PlayerWindowFrame"/> 窗口; 开启设置「单窗口模式」后
-/// 把同一个 <see cref="PlayerWindow"/> 视图挂进 <see cref="MainWindow"/> 的播放器层,
-/// 不再创建任何独立播放器顶层窗口。
+/// 默认开启「单窗口模式」, 把同一个 <see cref="PlayerWindow"/> 视图挂进
+/// <see cref="MainWindow"/> 的播放器层, 不再创建任何独立播放器顶层窗口;
+/// 关闭该设置后改用独立 <see cref="PlayerWindowFrame"/> 窗口。
 /// </summary>
 public class PlayerService
 {

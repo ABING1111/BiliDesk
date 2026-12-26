@@ -6,23 +6,32 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// 单窗口模式: 默认关(保持独立播放器窗口) + 宿主/FAB 显隐纯规则。
+/// 单窗口模式: 默认开(内嵌到主窗口, 显式关闭则用独立播放器窗口) + 宿主/FAB 显隐纯规则。
 /// </summary>
 public class SingleWindowModeTests
 {
     [Fact]
-    public void 老配置缺字段时单窗口模式默认关闭()
+    public void 老配置缺字段时单窗口模式默认开启()
     {
         var settings = JsonSerializer.Deserialize<AppSettings>("{}")!;
-        Assert.False(settings.SingleWindowMode);
+        Assert.True(settings.SingleWindowMode);
     }
 
     [Fact]
-    public void 单窗口模式可以持久化往返()
+    public void 显式关闭的单窗口模式反序列化后保持关闭()
     {
-        var json = JsonSerializer.Serialize(new AppSettings { SingleWindowMode = true });
+        var settings = JsonSerializer.Deserialize<AppSettings>("{\"SingleWindowMode\":false}")!;
+        Assert.False(settings.SingleWindowMode);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void 单窗口模式可以持久化往返(bool value)
+    {
+        var json = JsonSerializer.Serialize(new AppSettings { SingleWindowMode = value });
         var back = JsonSerializer.Deserialize<AppSettings>(json)!;
-        Assert.True(back.SingleWindowMode);
+        Assert.Equal(value, back.SingleWindowMode);
     }
 
     [Theory]

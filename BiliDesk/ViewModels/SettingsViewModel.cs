@@ -1496,7 +1496,7 @@ public class SettingsViewModel : ObservableObject
     // ----------------- 单窗口模式 -----------------
 
     /// <summary>
-    /// 单窗口模式(默认关): 播放器内嵌到主窗口, 不再另开播放器顶层窗口。
+    /// 单窗口模式(默认开): 播放器内嵌到主窗口, 不再另开播放器顶层窗口。
     /// 开关在下一次起播时生效; 已打开的播放器不受影响。
     /// </summary>
     public bool SingleWindowMode
