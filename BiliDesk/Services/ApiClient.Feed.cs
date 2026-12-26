@@ -795,7 +795,7 @@ public partial class ApiClient
     /// 后者会把整份详情再拉一遍, 白付一次请求。
     /// 失败只影响标签区(界面直接隐藏), 不能连累已经加载好的标题/简介。
     /// </summary>
-    public async Task<(bool ok, string? err, List<string> data)> GetVideoTagsAsync(string bvid)
+    public async Task<(bool ok, string? err, List<string> data)> GetVideoTagsAsync(string bvid, CancellationToken ct = default)
     {
         var tags = new List<string>();
         if (string.IsNullOrWhiteSpace(bvid)) return (false, "缺少 BV 号", tags);
@@ -804,7 +804,7 @@ public partial class ApiClient
         {
             var (code, msg, data) = await GetJsonAsync(
                 "https://api.bilibili.com/x/tag/archive/tags",
-                new Dictionary<string, string> { ["bvid"] = bvid });
+                new Dictionary<string, string> { ["bvid"] = bvid }, ct: ct);
             if (code != 0 || data == null)
                 return (false, msg ?? $"获取视频标签失败 (code {code})", tags);
 
@@ -835,8 +835,54 @@ public partial class ApiClient
     /// 后者只有"拿到"和"没拿到"两种结果, 调用方分不清"接口报错"与"这个 BV 不存在",
     /// 失败时只能给一个通用提示。现在把原因带出来。
     /// </summary>
-    public Task<(bool ok, string? err, VideoDetail? data)> GetVideoAsync(string bvid)
-        => GetVideoCoreAsync(new Dictionary<string, string> { ["bvid"] = bvid });
+    /// <summary>
+    /// 视频详情。15 秒短缓存 + 并发单飞：悬停预览刚拉过的详情，点击打开播放器时直接复用；
+    /// 同一点击的预取/回调也不会重复请求。缓存键只含 bvid，失败结果绝不入缓存。
+    /// </summary>
+    public Task<(bool ok, string? err, VideoDetail? data)> GetVideoAsync(string bvid, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(bvid)) return Task.FromResult<(bool, string?, VideoDetail?)>((false, "缺少 bvid", null));
+        var now = Environment.TickCount64;
+        lock (_detailCacheGate)
+        {
+            if (_detailCache.TryGetValue(bvid, out var cached))
+            {
+                var task = cached.Task;
+                var fresh = !task.IsCompleted || (cached.CompletedAt > 0 && now - cached.CompletedAt < DetailCacheTtlMs);
+                if (fresh && (cached.Ok ?? true))
+                {
+                    return ct.CanBeCanceled ? task.WaitAsync(ct) : task;
+                }
+                if (task.IsCompleted) _detailCache.Remove(bvid);
+            }
+        }
+
+        var started = Task.Run(() => GetVideoCoreAsync(new Dictionary<string, string> { ["bvid"] = bvid }, ct));
+        lock (_detailCacheGate)
+        {
+            if (_detailCache.TryGetValue(bvid, out var existing) && !existing.Task.IsCompleted)
+                return ct.CanBeCanceled ? existing.Task.WaitAsync(ct) : existing.Task;
+            _detailCache[bvid] = new DetailCacheEntry(started, 0, null);
+        }
+        _ = started.ContinueWith(t =>
+        {
+            var ok = t.IsCompletedSuccessfully && t.Result.ok;
+            lock (_detailCacheGate)
+            {
+                if (_detailCache.TryGetValue(bvid, out var cur) && ReferenceEquals(cur.Task, started))
+                {
+                    if (ok) _detailCache[bvid] = new DetailCacheEntry(started, Environment.TickCount64, true);
+                    else _detailCache.Remove(bvid); // 失败/取消不缓存
+                }
+            }
+        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        return ct.CanBeCanceled ? started.WaitAsync(ct) : started;
+    }
+
+    private const long DetailCacheTtlMs = 15_000;
+    private sealed record DetailCacheEntry(Task<(bool ok, string? err, VideoDetail? data)> Task, long CompletedAt, bool? Ok);
+    private readonly object _detailCacheGate = new();
+    private readonly Dictionary<string, DetailCacheEntry> _detailCache = new(StringComparer.Ordinal);
 
     /// <summary>
     /// 按 aid 取视频详情。给只有 aid 没有 BV 号的场景用(例如从 PiliPlus 导入的评论记录打开来源),
@@ -846,16 +892,16 @@ public partial class ApiClient
         => GetVideoCoreAsync(new Dictionary<string, string> { ["aid"] = aid.ToString() });
 
     private async Task<(bool ok, string? err, VideoDetail? data)> GetVideoCoreAsync(
-        Dictionary<string, string> query)
+        Dictionary<string, string> query, CancellationToken ct = default)
     {
         try
         {
             // 和其它业务接口一样先拿到设备指纹: 实测这个接口在**完全没有 cookie** 时会被
             // 风控拦下(返回非 0 码), 表现是"详情拿不到 → 播放器空转"。
             // 已登录时 cookie 里本来就有 buvid3, 这一步也是无副作用的空操作。
-            await EnsureBuvidAsync();
+            await EnsureBuvidAsync().ConfigureAwait(false);
             var (code, msg, data) = await GetJsonAsync(
-                "https://api.bilibili.com/x/web-interface/view", query);
+                "https://api.bilibili.com/x/web-interface/view", query, ct: ct).ConfigureAwait(false);
             if (code != 0 || data == null)
                 return (false, msg ?? $"获取视频信息失败 (code {code})", null);
 

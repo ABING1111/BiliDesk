@@ -50,12 +50,12 @@ public partial class ApiClient
             };
             var (code, msg, data) = await GetJsonAsync(
                 "https://api.bilibili.com/x/player/wbi/v2", ps, sign: true,
-                referer: "https://www.bilibili.com/video/" + bvid);
+                referer: "https://www.bilibili.com/video/" + bvid, ct: ct);
 
             // WBI 侧失败(签名/风控)才走旧接口兜底; code=0 但字幕空是"真没有", 不降级。
             if (code != 0 && (code == -403 || code == -400))
             {
-                var legacy = await GetLegacySubtitleTracksAsync(bvid, cid);
+                var legacy = await GetLegacySubtitleTracksAsync(bvid, cid, ct);
                 if (legacy != null)
                     return (true, null, legacy, false, new List<VideoChapter>());
             }
@@ -76,14 +76,14 @@ public partial class ApiClient
 
     /// <summary>旧接口兜底(仅在 WBI 明确失败时调用, 见 GetPlayerInfoAsync 的说明)。
     /// 只返回字幕轨, 章节一律不从这里取(串扰数据的章节同样不可信)。</summary>
-    private async Task<List<SubtitleTrack>?> GetLegacySubtitleTracksAsync(string bvid, long cid)
+    private async Task<List<SubtitleTrack>?> GetLegacySubtitleTracksAsync(string bvid, long cid, CancellationToken ct = default)
     {
         try
         {
             var ps = new Dictionary<string, string> { ["bvid"] = bvid, ["cid"] = cid.ToString() };
             var (code, _, data) = await GetJsonAsync(
                 "https://api.bilibili.com/x/player/v2", ps,
-                referer: "https://www.bilibili.com/video/" + bvid);
+                referer: "https://www.bilibili.com/video/" + bvid, ct: ct);
             if (code != 0 || data == null) return null;
             var tracks = SubtitleParser.ParseTracks(data.Value, out _);
             return tracks.Count > 0 ? tracks : null;   // 空结果不当成功: 串扰的响应多半也是空

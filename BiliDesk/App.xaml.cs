@@ -174,6 +174,8 @@ public const string AppVersion = "2.0.7";
         // 播放缓存(pcache, issue #67)的残留清理: 它是**会话级**临时缓存, 只在某个播放窗口
         // 存活期间有效。正常关窗会删; 这里兜底上次崩溃/强杀留下的目录。同样丢线程池。
         _ = System.Threading.Tasks.Task.Run(PlaybackCacheService.Instance.PruneStale);
+        // 回环播放缓存监听提前在后台起好：首次起播只登记流，不再在 UI 同步 TcpListener.Start。
+        _ = System.Threading.Tasks.Task.Run(() => PlaybackCacheService.Instance.EnsureStarted());
 
         // 下载队列: 上次退出时还在"下载中"的任务降级为"暂停", 等用户显式继续。
         // 必须在任何下载入口可用之前跑完(它是同步的且很快), 否则界面会先看到一个"正在下载"但其实早已中断的条目。

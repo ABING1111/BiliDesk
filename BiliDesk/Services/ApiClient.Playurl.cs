@@ -419,11 +419,18 @@ public partial class ApiClient
     /// 而 DASH 是 fMP4 分片, 从第一片就能起播, 与时长无关。预览只输出 480×270 软解画面, 360P 分片够用。
     /// 默认 false, 不影响播放器既有的取流策略。
     /// </param>
-    public async Task<(bool ok, string? err, string? url, List<string> backups, long durationMs,
+    public Task<(bool ok, string? err, string? url, List<string> backups, long durationMs,
         List<(int qn, string label)> qualities, int actualQn, string? audioUrl, DashStreams? remux,
         long lastPlayMs, long lastPlayCid, List<int> audioIds, int actualAudioId)>
         GetPlayUrlAsync(string bvid, long cid, int qn = 80, AudioTier? audioTier = null,
-            bool needFullQualityMenu = false, bool forceDash = false)
+            bool needFullQualityMenu = false, bool forceDash = false, CancellationToken ct = default)
+        => Task.Run(() => GetPlayUrlCoreAsync(bvid, cid, qn, audioTier, needFullQualityMenu, forceDash, ct));
+
+    private async Task<(bool ok, string? err, string? url, List<string> backups, long durationMs,
+        List<(int qn, string label)> qualities, int actualQn, string? audioUrl, DashStreams? remux,
+        long lastPlayMs, long lastPlayCid, List<int> audioIds, int actualAudioId)>
+        GetPlayUrlCoreAsync(string bvid, long cid, int qn, AudioTier? audioTier,
+            bool needFullQualityMenu, bool forceDash, CancellationToken ct)
     {
         var qualities = new List<(int qn, string label)>();
         try
@@ -456,11 +463,11 @@ public partial class ApiClient
                 // 起播延迟取两者较慢的那个, 而不是两次请求相加。失败返回空表, 下面回退
                 // 到 durl 自己的 accept_quality, 不影响能不能播。
                 var catalogTask = needFullQualityMenu
-                    ? FetchDashQualityCatalogAsync(bvid, cid, wantHighQualityStreams)
+                    ? FetchDashQualityCatalogAsync(bvid, cid, wantHighQualityStreams, ct)
                     : null;
 
                 var (mUrl, mBackups, mQn, mQualities, durMux, lastPlayMsMux, lastPlayCidMux) =
-                    await FetchMuxedAsync(bvid, cid, qn);
+                    await FetchMuxedAsync(bvid, cid, qn, ct);
                 // durl 会静默降档: 部分视频 qn=32 时 durl 返回 accept_quality=[64,16]、quality=16
                 // (480P 单流往往只在 DASH 里有), 直接播会变成"点了 480 却在放 360"。
                 // 所以只有 durl 真的给到请求档位(或更高)才用, 否则落到下面的 DASH 重新按 qn 选流。
@@ -511,7 +518,7 @@ public partial class ApiClient
             };
             ApplyTryLook(ps);
             var (code, _, data) = await GetJsonAsync(
-                "https://api.bilibili.com/x/player/wbi/playurl", ps, sign: true);
+                "https://api.bilibili.com/x/player/wbi/playurl", ps, sign: true, ct: ct);
             if (code == 0 && data != null &&
                 data.Value.TryGetProperty("dash", out var dash) && dash.ValueKind == JsonValueKind.Object)
             {
@@ -743,7 +750,7 @@ public partial class ApiClient
             // ---- 2. 回退 durl 单流 ----
             // durl 同时也是 ≤720P 的主路; 这里保留兜底: DASH 取不到(付费/大会员/该档无源)时, 单流往往还能救回来。
             var (mUrl2, mBackups2, mQn2, mQualities2, dur2, lastPlayMs2, lastPlayCid2) =
-                await FetchMuxedAsync(bvid, cid, qn);
+                await FetchMuxedAsync(bvid, cid, qn, ct);
             if (mUrl2 == null)
                 return (false, "DASH 与 durl 都没能取到可播放的地址(可能是大会员/付费专属, 或该清晰度无源)",
                     null, new List<string>(), 0, qualities, 0, null, null, 0, 0,
@@ -777,7 +784,7 @@ public partial class ApiClient
     private async Task<(string? url, List<string> backups, int qn,
         List<(int qn, string label)> qualities, long durationMs,
         long lastPlayMs, long lastPlayCid)>
-        FetchMuxedAsync(string bvid, long cid, int qn)
+        FetchMuxedAsync(string bvid, long cid, int qn, CancellationToken ct = default)
     {
         var qualities = new List<(int qn, string label)>();
         var backups = new List<string>();
@@ -793,7 +800,7 @@ public partial class ApiClient
                 ["fourk"] = "1"
             };
             var (code, _, data) = await GetJsonAsync(
-                "https://api.bilibili.com/x/player/wbi/playurl", ps, sign: true);
+                "https://api.bilibili.com/x/player/wbi/playurl", ps, sign: true, ct: ct);
             if (code != 0 || data == null) return (null, backups, 0, qualities, 0, 0, 0);
 
             long dur = data.Value.TryGetProperty("timelength", out var tl) && tl.ValueKind == JsonValueKind.Number
@@ -870,7 +877,7 @@ public partial class ApiClient
     /// 失败返回空表, 调用方回退 durl 列表。
     /// </summary>
     private async Task<List<(int qn, string label)>> FetchDashQualityCatalogAsync(
-        string bvid, long cid, bool wantHighQualityStreams)
+        string bvid, long cid, bool wantHighQualityStreams, CancellationToken ct = default)
     {
         var catalog = new List<(int qn, string label)>();
         try
@@ -888,7 +895,7 @@ public partial class ApiClient
             // riskRetries: 0 —— 目录是可选请求, 命中 -412 时不要退避重试(1.5s→3s),
             // 否则会白白把首次起播拖长; 直接返回空表交给 durl 列表兜底。
             var (code, _, data) = await GetJsonAsync(
-                "https://api.bilibili.com/x/player/wbi/playurl", ps, sign: true, riskRetries: 0);
+                "https://api.bilibili.com/x/player/wbi/playurl", ps, sign: true, riskRetries: 0, ct: ct);
             if (code != 0 || data == null) return catalog;
             if (!data.Value.TryGetProperty("dash", out var dash) ||
                 dash.ValueKind != JsonValueKind.Object) return catalog;

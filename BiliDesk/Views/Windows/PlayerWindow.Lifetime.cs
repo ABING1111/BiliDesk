@@ -215,6 +215,7 @@ public partial class PlayerWindow : PlayerSurface
         if (_teardownDone) return;
         _closing = true;
         _teardownDone = true;
+        FlushPlayerDebug();
         StopLiveDanmaku();
         StopDanmakuClock();
         StopAllTimers();
@@ -439,21 +440,55 @@ public partial class PlayerWindow : PlayerSurface
     /// </summary>
     private static void WritePlayerDebug(string content)
     {
+        if (string.IsNullOrEmpty(content)) return;
+        PlayerDebugQueue.Enqueue(content);
+        // 惰性启动唯一的后台写线程：起播关键路径只做一次入队，不再在 UI 线程锁文件+同步 AppendAllText。
+        if (Interlocked.Exchange(ref _playerDebugWriterStarted, 1) == 0)
+            _ = Task.Run(PlayerDebugWriterLoop);
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentQueue<string> PlayerDebugQueue = new();
+    private static int _playerDebugWriterStarted;
+
+    private static async Task PlayerDebugWriterLoop()
+    {
+        while (true)
+        {
+            try
+            {
+                await Task.Delay(250).ConfigureAwait(false);
+                var sb = new System.Text.StringBuilder(4096);
+                while (sb.Length < 64 * 1024 && PlayerDebugQueue.TryDequeue(out var line))
+                    sb.Append(line);
+                if (sb.Length > 0) AppendPlayerDebug(sb.ToString());
+            }
+            catch { /* 日志线程不能影响应用 */ }
+        }
+    }
+
+    /// <summary>诊断导出/退出前把内存里排队的日志立即落盘（不在正常起播路径调用）。</summary>
+    internal static void FlushPlayerDebug()
+    {
+        try
+        {
+            var sb = new System.Text.StringBuilder();
+            while (PlayerDebugQueue.TryDequeue(out var line)) sb.Append(line);
+            if (sb.Length > 0) AppendPlayerDebug(sb.ToString());
+        }
+        catch { /* 静默 */ }
+    }
+
+    private static void AppendPlayerDebug(string content)
+    {
         try
         {
             var path = Path.Combine(AppPaths.DataDir, "player-debug.txt");
-
-            // 不能每次写都去问文件系统(`new FileInfo` + Exists + Length 是 3 次 syscall,
-            // 挂在 500ms 心跳与 1s 采样这些高频路径上会造成偶发卡顿):
-            // 首次调用探一次真实长度作为基线, 之后只用内存计数递增, 越过 256KB 才删一次并归零。
-            // 必须保持同步写: 这份日志是"崩溃前的最后证据", 改成后台缓冲会在崩溃时丢掉最后几行。
-            // 多播放器窗口会共享这个文件, 所以全程加锁。
+            // 只在后台写线程/诊断 flush 里执行；保留 256KB 上限与整份重来规则。
             var bytes = System.Text.Encoding.UTF8.GetByteCount(content);
             lock (PlayerDebugGate)
             {
                 if (_playerDebugBytes < 0)
                 {
-                    // 第一次: 探一次真实长度(进程内只付这一次)
                     try
                     {
                         var f = new FileInfo(path);
@@ -464,7 +499,6 @@ public partial class PlayerWindow : PlayerSurface
 
                 if (_playerDebugBytes + bytes > PlayerDebugMaxBytes)
                 {
-                    // 超限: 整份重来(与旧行为一致), 计数归零
                     try { File.Delete(path); } catch { /* 删不掉就继续追加, 下次再试 */ }
                     _playerDebugBytes = 0;
                 }

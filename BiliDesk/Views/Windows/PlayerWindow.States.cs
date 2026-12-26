@@ -71,9 +71,10 @@ public partial class PlayerWindow : PlayerSurface
     private async Task RefreshWatchLaterStateAsync()
     {
         if (_aid <= 0 || _closing) return;
-        var (inOk, _, inList) = await Svc.Api.IsInWatchLaterAsync(_aid);
-        // 没查到就保持现状 —— 早先 `inList == null` 的守卫就在这里, 语义不变
-        if (_closing || !inOk) return;
+        var aid = _aid;
+        var (inOk, _, inList) = await Svc.Api.IsInWatchLaterAsync(aid);
+        // 没查到就保持现状；发起后换了片绝不能把 A 的稍后再看态写到 B 上。
+        if (_closing || !inOk || _aid != aid) return;
         SetInWatchLater(inList);
     }
 
@@ -88,22 +89,24 @@ public partial class PlayerWindow : PlayerSurface
         if (_isLive || _isLocalPlayback) { Svc.Toast.Show("直播和本地文件不支持稍后再看"); return; }
         if (_aid <= 0 || _watchLaterBusy) return;
 
+        var aid = _aid;
         var target = !_isInWatchLater;   // 当前不在 -> 加入; 已在 -> 移出
         _watchLaterBusy = true;
         try
         {
             var (ok, err) = target
-                ? await Svc.Api.AddWatchLaterAsync(_aid)
-                : await Svc.Api.RemoveWatchLaterAsync(_aid);
+                ? await Svc.Api.AddWatchLaterAsync(aid)
+                : await Svc.Api.RemoveWatchLaterAsync(aid);
             if (_closing) return;
             if (!ok)
             {
                 Svc.Toast.Show((target ? "加入失败: " : "移出失败: ") + (err ?? "未知错误"));
                 return;
             }
+            // 服务端操作属于发起时的 aid；全局集合照常更新，但当前片已换就不碰界面/提示。
+            WatchLaterState.Set(aid, target);
+            if (_aid != aid) return;
             SetInWatchLater(target);
-            // 同步全局集合: 列表页卡片上的悬浮按钮也要跟着变(对勾 ↔ 旗帜)
-            WatchLaterState.Set(_aid, target);
             PlayActionPop(LaterIconBox);
             if (!target) LockActionHoverPreview();   // 移出后锁 hover 预览(同点赞的坑)
             Svc.Toast.Show(target ? "已加入稍后再看" : "已从稍后再看移出");
@@ -204,8 +207,9 @@ public partial class PlayerWindow : PlayerSurface
     private async Task RefreshFollowStateAsync()
     {
         if (_ownerMid <= 0) return;
-        var (relOk, _, followed) = await Svc.Api.GetRelationAsync(_ownerMid);
-        if (!relOk || _closing) return;
+        var mid = _ownerMid;
+        var (relOk, _, followed) = await Svc.Api.GetRelationAsync(mid);
+        if (!relOk || _closing || _ownerMid != mid) return;
         _isFollowed = followed;
         UpdateFollowButton();
     }
@@ -224,11 +228,14 @@ public partial class PlayerWindow : PlayerSurface
     private async void OnFollowClick(object sender, RoutedEventArgs e)
     {
         if (!Svc.Session.HasLogin || _ownerMid <= 0) { Svc.Toast.Show("关注需要先登录"); return; }
-        // 按当前状态切换: 已关注 -> 取消关注, 未关注 -> 关注
-        var (ok, err) = await Svc.Api.FollowUpAsync(_ownerMid, !_isFollowed);
+        // 按发起时的状态切换；await 期间换片不能把旧 UP 的开关结果写到新 UP 上。
+        var mid = _ownerMid;
+        var target = !_isFollowed;
+        var (ok, err) = await Svc.Api.FollowUpAsync(mid, target);
         if (ok)
         {
-            _isFollowed = !_isFollowed;
+            if (_closing || _ownerMid != mid) return;
+            _isFollowed = target;
             UpdateFollowButton();
             Svc.Toast.Show(_isFollowed ? "已关注" : "已取消关注");
         }

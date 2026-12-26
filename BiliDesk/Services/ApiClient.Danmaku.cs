@@ -35,13 +35,14 @@ public partial class ApiClient
     /// <param name="max">条数上限</param>
     /// <returns>按时间排序的弹幕(时间秒 / 文本 / 模式 / 颜色)</returns>
     public async Task<List<RawDanmaku>>
-        GetDanmakuAsync(long cid, int durationSec = 0, int max = 6000)
+        GetDanmakuAsync(long cid, int durationSec = 0, int max = 6000, CancellationToken ct = default)
     {
         var result = new List<RawDanmaku>();
 
         // 启动硬超时: 单 SocketsHttpHandler 实例共用连接池, 超时设 15s 就够,
-        // 但外层再兜一个, 防止某个段卡住时整页干等。
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        // 但外层再兜一个, 防止某个段卡住时整页干等；外部取消(换片/关窗)会立刻联动取消所有段。
+        using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(timeoutCts.Token, ct);
 
         try
         {

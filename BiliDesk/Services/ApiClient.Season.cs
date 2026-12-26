@@ -166,7 +166,7 @@ public partial class ApiClient
     ///
     /// 需要设备指纹: 与 view 一样, 无 cookie 时会被风控拦下(返回非 0 码)。
     /// </summary>
-    public async Task<(bool ok, string? err, List<VideoItem>? items)> GetRelatedAsync(string bvid)
+    public async Task<(bool ok, string? err, List<VideoItem>? items)> GetRelatedAsync(string bvid, CancellationToken ct = default)
     {
         try
         {
@@ -176,7 +176,7 @@ public partial class ApiClient
             var (code, msg, data) = await GetJsonAsync(
                 "https://api.bilibili.com/x/web-interface/archive/related",
                 // ps 写 40 只是"表明意图": 实测服务端恒返 40 条, 这个值不影响结果(见上面那段)
-                new Dictionary<string, string> { ["bvid"] = bvid, ["pn"] = "1", ["ps"] = "40" });
+                new Dictionary<string, string> { ["bvid"] = bvid, ["pn"] = "1", ["ps"] = "40" }, ct: ct);
             if (code != 0 || data == null)
                 return (false, msg ?? $"获取相关视频失败 (code {code})", null);
 

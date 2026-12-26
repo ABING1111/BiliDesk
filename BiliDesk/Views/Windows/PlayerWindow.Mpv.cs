@@ -322,12 +322,12 @@ public partial class PlayerWindow
         engine.PlaybackRestart += () =>
         {
             var epoch = _mediaEpoch;
-            try { Dispatcher.BeginInvoke(new Action(() => OnMpvPlaybackRestart(epoch))); } catch { }
+            try { Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => OnMpvPlaybackRestart(epoch))); } catch { }
         };
         engine.EndFile += info =>
         {
             var epoch = _mediaEpoch;
-            try { Dispatcher.BeginInvoke(new Action(() => OnMpvEndFile(info, epoch))); } catch { }
+            try { Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => OnMpvEndFile(info, epoch))); } catch { }
         };
         engine.VideoReconfig += () =>
         {
@@ -335,7 +335,7 @@ public partial class PlayerWindow
             // 直接找 HWND / 改窗口类背景（事件线程后续还要处理 Load/EndFile 等关键事件）。
             try
             {
-                Dispatcher.BeginInvoke(new Action(() =>
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
                 {
                     if (_closing) return;
                     try
@@ -385,7 +385,7 @@ public partial class PlayerWindow
         if (paused && !_mpvPauseObserved)
         {
             var epoch = _mediaEpoch;
-            try { Dispatcher.BeginInvoke(new Action(() => OnMpvPaused(epoch))); } catch { }
+            try { Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => OnMpvPaused(epoch))); } catch { }
         }
         _mpvPauseObserved = paused;
 
@@ -395,7 +395,7 @@ public partial class PlayerWindow
         {
             _mpvPlayingObserved = playing;
             var epoch = _mediaEpoch;
-            try { Dispatcher.BeginInvoke(new Action(() => OnMpvPlayingStateChanged(epoch))); } catch { }
+            try { Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => OnMpvPlayingStateChanged(epoch))); } catch { }
         }
 
         // 时长变化（旧 LengthChanged）。
@@ -406,7 +406,7 @@ public partial class PlayerWindow
             {
                 _mpvLastDurationMs = durMs;
                 var epoch = _mediaEpoch;
-                try { Dispatcher.BeginInvoke(new Action(() => OnMpvLengthChanged(durMs, epoch))); } catch { }
+                try { Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => OnMpvLengthChanged(durMs, epoch))); } catch { }
             }
         }
 
@@ -422,7 +422,7 @@ public partial class PlayerWindow
                 _mpvLastTimeDispatchTick = now;
                 _mpvLastDispatchedMs = ms;
                 var epoch = _mediaEpoch;
-                try { Dispatcher.BeginInvoke(new Action(() => OnMpvTimeChanged(ms, epoch))); } catch { }
+                try { Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => OnMpvTimeChanged(ms, epoch))); } catch { }
             }
         }
     }
@@ -466,6 +466,7 @@ public partial class PlayerWindow
     private void OnMpvPlaybackRestart(int epoch)
     {
         if (_closing || epoch != _mediaEpoch) return;
+        TraceOpenMark("playback-restart");
         // 起播/恢复成功 —— 清掉长暂停计时与在途标记。
         _pausedAtTick = 0;
         _longPauseResumeInFlight = false;

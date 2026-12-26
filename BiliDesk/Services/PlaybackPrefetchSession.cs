@@ -59,7 +59,7 @@ public sealed class PlaybackPrefetchSession
         TargetPage = page > 0 ? page : 0;
         Seed = seed;
         Qn = qn;
-        DetailTask = Task.Run(() => Svc.Api.GetVideoAsync(bvid));
+        DetailTask = Task.Run(() => Svc.Api.GetVideoAsync(bvid, _cts.Token));
     }
 
     public static PlaybackPrefetchSession Start(string bvid, int page, BangumiPlaylist? bangumi, VideoItem? seed)
@@ -128,18 +128,20 @@ public sealed class PlaybackPrefetchSession
     private Task<PlayUrlPrefetchResult> StartPlayUrlLocked(long cid)
     {
         // 调用方可能持锁/在 UI 线程：FetchPlayUrlAsync 内部 Task.Run，续体与解析绝不回 UI。
-        var task = FetchPlayUrlAsync(Bvid, cid, Qn);
+        var task = FetchPlayUrlAsync(Bvid, cid, Qn, _cts.Token);
         _playUrlTask = task;
         _playUrlCid = cid;
         return task;
     }
 
     /// <summary>抓一次取流并在后台上下文映射成结果对象；显式 cid 并行路径也复用这一份。</summary>
-    public static Task<PlayUrlPrefetchResult> FetchPlayUrlAsync(string bvid, long cid, int qn) => Task.Run(async () =>
+    public static Task<PlayUrlPrefetchResult> FetchPlayUrlAsync(
+        string bvid, long cid, int qn, CancellationToken ct = default) => Task.Run(async () =>
     {
         var audioTier = Svc.Settings.PreferredAudioTier;
-        var r = await Svc.Api.GetPlayUrlAsync(bvid, cid, qn, audioTier, needFullQualityMenu: true)
+        var r = await Svc.Api.GetPlayUrlAsync(bvid, cid, qn, audioTier, needFullQualityMenu: true, ct: ct)
             .ConfigureAwait(false);
+        if (ct.IsCancellationRequested) throw new OperationCanceledException(ct);
         return new PlayUrlPrefetchResult
         {
             Ok = r.ok,

@@ -62,11 +62,17 @@ public class PlayerService
         int page = 0, BiliDesk.Models.VideoItem? seed = null)
     {
         // 点击瞬间(T=0)就开始详情/取流预取，与封面展开、视图构造、mpv 初始化并行；旧点击的预取作废。
+        if (string.IsNullOrWhiteSpace(bvid))
+        {
+            Play(title, win => win.PlayVideo(bvid, bangumi, page, seed, null), null);
+            return;
+        }
+        // 全链路诊断从点击这一刻起算（旧 [Timing] 从 LoadVideoAsync 才起，漏掉了入场与构造耗时）。
+        PlayerWindow.TraceOpenStart("entry", bvid);
         _activePrefetch?.Cancel();
-        var prefetch = string.IsNullOrWhiteSpace(bvid)
-            ? null
-            : PlaybackPrefetchSession.Start(bvid, page, bangumi, seed);
+        var prefetch = PlaybackPrefetchSession.Start(bvid, page, bangumi, seed);
         _activePrefetch = prefetch;
+        PlayerWindow.TraceOpenMark("prefetch-started");
         Play(title, win => win.PlayVideo(bvid, bangumi, page, seed, prefetch), prefetch);
     }
 
@@ -143,6 +149,7 @@ public class PlayerService
             {
                 var gen = ++_playStartGen;
                 _playStartPending = true;
+                PlayerWindow.TraceOpenMark("expand-start");
                 _ = PlayAfterExpandTransitionAsync(gen, main, title, start, prefetch);
                 return;
             }
@@ -162,6 +169,7 @@ public class PlayerService
         {
             // 第一段: 只让封面平滑展开(UI 空闲)，详情/取流由预取会话在后台并行跑。
             await main.WaitForPlayerOpenExpandAsync();
+            PlayerWindow.TraceOpenMark("expand-done");
 
             if (gen != _playStartGen)
             {
@@ -179,10 +187,12 @@ public class PlayerService
             // 第二段: 骨架覆盖层仍盖着旧页面，下面创建/挂载播放器并起播；真实视图挂载后
             // 只做短淡出露出真实视图（种子信息/骨架已在期间就位），不截任何位图。
             ExecutePlayStart(title, start);
+            PlayerWindow.TraceOpenMark("surface-attached");
 
             await main.CrossfadeRevealChromeToRealViewAsync(0, 120);
             await main.Dispatcher.InvokeAsync(static () => { }, System.Windows.Threading.DispatcherPriority.Loaded);
             if (gen == _playStartGen) main.CancelPlayerOpenTransition();
+            PlayerWindow.TraceOpenMark("overlay-revealed");
         }
         catch
         {
@@ -241,7 +251,9 @@ public class PlayerService
         PlayerWindowFrame frame;
         try
         {
+            PlayerWindow.TraceOpenMark("ctor-start");
             win = new PlayerWindow();
+            PlayerWindow.TraceOpenMark("ctor-done");
             frame = new PlayerWindowFrame(win);
         }
         catch (Exception ex)
@@ -256,6 +268,7 @@ public class PlayerService
         _frame = frame;
         _embedded = false;
         frame.Show();
+        PlayerWindow.TraceOpenMark("attached");
         return win;
     }
 
@@ -264,7 +277,9 @@ public class PlayerService
         PlayerWindow win;
         try
         {
+            PlayerWindow.TraceOpenMark("ctor-start");
             win = new PlayerWindow(embeddedHint: true);
+            PlayerWindow.TraceOpenMark("ctor-done");
         }
         catch (Exception ex)
         {
@@ -278,6 +293,7 @@ public class PlayerService
         _frame = null;
         _embedded = true;
         main.ShowEmbeddedPlayer(win);
+        PlayerWindow.TraceOpenMark("attached");
         return win;
     }
 

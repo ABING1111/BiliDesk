@@ -51,6 +51,8 @@ internal sealed class PlaybackCacheEntry : IDisposable
     private volatile bool _disposed;
 
     private Task? _probeTask;
+    /// <summary>整个条目的上游取消源：会话/播放器关闭时取消所有在飞回源与探测，不留下卡在 CDN 的任务。</summary>
+    private readonly CancellationTokenSource _upstreamCts = new();
 
     public string Id { get; }
     public long CachedBytes => _ranges.CachedBytes;
@@ -80,8 +82,8 @@ internal sealed class PlaybackCacheEntry : IDisposable
         _referer = referer;
         _userAgent = userAgent;
         _owner = owner;
-        // 预热总长: 与 Media 创建并行; 起播时通常已经拿到, 基本不增加首帧等待。
-        _ = EnsureTotalAsync();
+        // 不在构造/注册时预热 HEAD/1 字节探测：那会跟 mpv 第一条真实请求抢 CDN 连接。
+        // 首次播放请求直接回源并在响应头里学总长（见 ServeFirstFromZeroAsync）。
     }
 
     private long Total => Interlocked.Read(ref _total);
@@ -103,6 +105,13 @@ internal sealed class PlaybackCacheEntry : IDisposable
             var isHead = string.Equals(method, "HEAD", StringComparison.OrdinalIgnoreCase);
 
             var total = Total;
+            // 首包（bytes=0- / 整段 GET）不先等 bytes=0-0 探测：直接发起真实回源，响应头到就转发第一块数据。
+            if (total <= 0 && !isHead && IsRangeFromZero(rangeHeader))
+            {
+                await ServeFirstFromZeroAsync(stream, hasClientRange: !string.IsNullOrWhiteSpace(rangeHeader))
+                    .ConfigureAwait(false);
+                return;
+            }
             if (total <= 0) { await EnsureTotalAsync().ConfigureAwait(false); total = Total; }
 
             if (total <= 0)
@@ -151,6 +160,73 @@ internal sealed class PlaybackCacheEntry : IDisposable
         headers.Add(("Content-Length", length.ToString()));
         if (partial) headers.Add(("Content-Range", HttpRangeHeader.FormatContentRange(start, endInc, total)));
         return headers;
+    }
+
+    /// <summary>客户端 Range 是否从 0 开始的整段请求（"bytes=0-" / "bytes=0-123" / 无 Range）。</summary>
+    private static bool IsRangeFromZero(string? rangeHeader)
+    {
+        if (string.IsNullOrWhiteSpace(rangeHeader)) return true;
+        var s = rangeHeader.Trim();
+        return s.StartsWith("bytes=0-", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// 总长未知时的首包：立刻向 CDN 发真实 GET（Range: bytes=0-），收到响应头即回客户端并边转发边缓存；
+    /// 总长/Content-Type 从同一响应头学习。这样冷启动只付一次 CDN RTT，不再被探测请求串行拖慢。
+    /// </summary>
+    private async Task ServeFirstFromZeroAsync(NetworkStream stream, bool hasClientRange)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, _url);
+        request.Headers.TryAddWithoutValidation("Referer", _referer);
+        request.Headers.TryAddWithoutValidation("User-Agent", _userAgent);
+        request.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
+        request.Headers.Range = new RangeHeaderValue(0, null);
+        using var resp = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, _upstreamCts.Token)
+            .ConfigureAwait(false);
+        if (resp.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+        {
+            await WriteHeaderAsync(stream, 416, "Range Not Satisfiable",
+                new List<(string, string)> { ("Content-Length", "0") }).ConfigureAwait(false);
+            return;
+        }
+        if (!resp.IsSuccessStatusCode)
+        {
+            await PlaybackCacheService.WriteSimpleAsync(stream, 502, "Bad Gateway").ConfigureAwait(false);
+            return;
+        }
+        TryLearnMeta(resp);
+        var total = Total;
+        var headers = new List<(string, string)>();
+        if (total > 0)
+        {
+            headers.Add(("Accept-Ranges", "bytes"));
+            headers.Add(("Content-Length", total.ToString()));
+            headers.Add(("Content-Range", HttpRangeHeader.FormatContentRange(0, total - 1, total)));
+            if (!string.IsNullOrEmpty(_contentType)) headers.Insert(0, ("Content-Type", _contentType!));
+            await WriteHeaderAsync(stream, hasClientRange ? 206 : 200,
+                hasClientRange ? "Partial Content" : "OK", headers).ConfigureAwait(false);
+        }
+        else
+        {
+            headers.Add(("Accept-Ranges", "bytes"));
+            if (!string.IsNullOrEmpty(_contentType)) headers.Insert(0, ("Content-Type", _contentType!));
+            await WriteHeaderAsync(stream, 200, "OK", headers).ConfigureAwait(false);
+        }
+
+        await using var src = await resp.Content.ReadAsStreamAsync(_upstreamCts.Token).ConfigureAwait(false);
+        var buf = new byte[IoChunkBytes];
+        long p = 0;
+        while (!_disposed)
+        {
+            int read;
+            try { read = await src.ReadAsync(buf.AsMemory(0, buf.Length), _upstreamCts.Token).ConfigureAwait(false); }
+            catch { break; }
+            if (read <= 0) break;
+            try { await stream.WriteAsync(buf.AsMemory(0, read), _upstreamCts.Token).ConfigureAwait(false); }
+            catch { break; }
+            TryCacheWrite(p, buf, read);
+            p += read;
+        }
     }
 
     private static async Task WriteHeaderAsync(NetworkStream stream, int status, string reason,
@@ -258,7 +334,8 @@ internal sealed class PlaybackCacheEntry : IDisposable
                 if (_write == null) { _cacheDisabled = true; return; }
                 _write.Position = pos;
                 _write.Write(buf, 0, len);
-                _write.Flush();          // 刷到 OS(非 fsync): 让读句柄立即可见
+                // 不再每 64KB 调 Flush：同一进程的独立只读句柄从 OS 页缓存即可立即读到刚写入的字节，
+                // Flush 每块都触发一次内核刷写只会把代理吞吐拖慢（顺序回放缓存和当前读取都不依赖落盘）。
                 _ranges.Add(pos, pos + len);
                 ok = true;
             }
@@ -314,7 +391,7 @@ internal sealed class PlaybackCacheEntry : IDisposable
             request.Headers.Range = new RangeHeaderValue(
                 pos, endExclusive.HasValue ? endExclusive.Value - 1 : (long?)null);
 
-            using var resp = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead)
+            using var resp = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, _upstreamCts.Token)
                 .ConfigureAwait(false);
             if (resp.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable) return 0;
             if (!resp.IsSuccessStatusCode) return 0;
@@ -323,7 +400,7 @@ internal sealed class PlaybackCacheEntry : IDisposable
 
             TryLearnMeta(resp);
 
-            await using var src = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false);
+            await using var src = await resp.Content.ReadAsStreamAsync(_upstreamCts.Token).ConfigureAwait(false);
             var buf = new byte[IoChunkBytes];
             var p = pos;
             while ((!endExclusive.HasValue || p < endExclusive.Value) && !_disposed)
@@ -332,7 +409,7 @@ internal sealed class PlaybackCacheEntry : IDisposable
                     ? (int)Math.Min(buf.Length, endExclusive.Value - p)
                     : buf.Length;
                 int read;
-                try { read = await src.ReadAsync(buf.AsMemory(0, want)).ConfigureAwait(false); }
+                try { read = await src.ReadAsync(buf.AsMemory(0, want), _upstreamCts.Token).ConfigureAwait(false); }
                 catch { break; }
                 if (read <= 0) break;
                 try { await output.WriteAsync(buf.AsMemory(0, read)).ConfigureAwait(false); }
@@ -372,7 +449,8 @@ internal sealed class PlaybackCacheEntry : IDisposable
     {
         try
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(_upstreamCts.Token);
+            cts.CancelAfter(TimeSpan.FromSeconds(20));
             using var request = new HttpRequestMessage(HttpMethod.Get, _url);
             request.Headers.TryAddWithoutValidation("Referer", _referer);
             request.Headers.TryAddWithoutValidation("User-Agent", _userAgent);
@@ -397,6 +475,7 @@ internal sealed class PlaybackCacheEntry : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        try { _upstreamCts.Cancel(); } catch { /* 已取消 */ }
         lock (_fileGate)
         {
             try { _write?.Dispose(); } catch { /* ignore */ }

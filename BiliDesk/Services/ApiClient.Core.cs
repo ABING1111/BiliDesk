@@ -93,12 +93,13 @@ public partial class ApiClient
     private async Task<(int code, string? msg, JsonElement? data)> GetJsonAsync(
         string url, Dictionary<string, string>? ps, bool sign = false, bool allowRetry = true,
         string? referer = null, bool fingerprint = true, string payloadKey = "data",
-        int riskRetries = RiskRetryMax, string? cookieOverride = null)
+        int riskRetries = RiskRetryMax, string? cookieOverride = null,
+        CancellationToken ct = default)
     {
         ps ??= new Dictionary<string, string>();
         if (sign)
         {
-            var mixin = await GetMixinKeyAsync();
+            var mixin = await GetMixinKeyAsync(ct).ConfigureAwait(false);
             if (mixin == null) return (-400, "WBI 密钥获取失败", null);
             SignParams(ps, mixin);
         }
@@ -127,11 +128,11 @@ public partial class ApiClient
             // Referer 逐请求设置: 部分接口(如空间)校验 Referer 域名
             req.Headers.TryAddWithoutValidation("Referer", referer ?? "https://www.bilibili.com/");
 
-            using var resp = await _http.SendAsync(req);
+            using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseContentRead, ct).ConfigureAwait(false);
             // 直接按 UTF-8 字节解析: 不必先 ReadAsStringAsync 解成字符串再 JsonDocument.Parse,
             //   每个响应都白付一份字符缓冲(信息流单页常 100KB+)。
             //   System.Text.Json 原生就是按 UTF-8 解析, 成功路径不需要那个字符串。
-            bodyBytes = await resp.Content.ReadAsByteArrayAsync();
+            bodyBytes = await resp.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
             // 防御性剥掉 UTF-8 BOM(有则从第 3 字节开始解析; 错误体还原用同一段偏移)
             bodyOffset = bodyBytes.Length >= 3
                          && bodyBytes[0] == 0xEF && bodyBytes[1] == 0xBB && bodyBytes[2] == 0xBF
@@ -159,35 +160,29 @@ public partial class ApiClient
             if (sign && allowRetry && code == -403)
             {
                 _wbiKeys = null;
+                _wbiRefreshTask = null;
                 // fingerprint 必须原样透传(漏传会退回默认 true):
                 //   故意不带指纹的调用方只有一个 —— 未登录评论(GetCommentsAsync, 匿名读评论
                 //   不该留下设备痕迹)。它一旦撞上 -403, 重试就会突然带上指纹, 把"匿名访问"
                 //   变成"带设备指纹访问", 正好与该调用点的用意相反。参数原样传下去才不会走样。
                 return await GetJsonAsync(url, ps, sign: true, allowRetry: false,
                     referer: referer, fingerprint: fingerprint, payloadKey: payloadKey,
-                    cookieOverride: cookieOverride);
+                    riskRetries: riskRetries, cookieOverride: cookieOverride, ct: ct).ConfigureAwait(false);
             }
 
-            // -412「request was banned」= IP 级限流, 等一下重试即可
-            //
-            //   实测结论:
-            //   ① 同一个 URL, 上一秒 code=0、这一秒 -412, 完全不带 cookie 也一样;
-            //   ② 换一组全新 buvid 仍被拦, 而同一时刻另一组又能过;
-            //   ③ 完全相同的请求连打 12 次, code=0 与 -412 交替出现;
-            //   ④ 等 45~180 秒后完全恢复(10 次连打全 code=0)。
-            //   它既不是"免登录 1080P"那组参数的问题, 也不是本地指纹被标记 —— 是 IP 被限流。
-            //   唯一有效的处理是退避后重试; 换指纹只会白白多打一次请求。
-            //
-            //   重试策略: 退避重试两次(1.5s → 3s)。这种限流是"隔一阵随机过、隔一阵随机不过",
-            //   一次退避不一定够; 多试几次也不会把请求堆上去(总共只多 2 次, 且都带等待)。
+            // -412「request was banned」= IP 级限流。
+            // 实测同一请求会随机交替 code=0 / -412，固定睡 3s+1.5s 只会让交互起播无声卡 4.5 秒。
+            // 改为短抖动快速重试两次（约 200ms → 700ms），总尝试次数不变，取消 token 立即生效。
             if (riskRetries > 0 && code == RiskRateLimitedCode)
             {
+                var attempt = RiskRetryMax - riskRetries; // 0,1
+                var delayMs = RiskBackoffMs + attempt * 450 + Random.Shared.Next(0, 120);
                 System.Diagnostics.Debug.WriteLine(
-                    $"[Api] {url} 命中 -412(IP 限流), 退避 {RiskBackoffMs * riskRetries}ms 后重试");
-                await Task.Delay(RiskBackoffMs * riskRetries);
+                    $"[Api] {url} 命中 -412(IP 限流), 短退避 {delayMs}ms 后重试");
+                await Task.Delay(delayMs, ct).ConfigureAwait(false);
                 return await GetJsonAsync(url, ps, sign: sign, allowRetry: allowRetry,
                     referer: referer, fingerprint: fingerprint, payloadKey: payloadKey,
-                    riskRetries: riskRetries - 1, cookieOverride: cookieOverride);
+                    riskRetries: riskRetries - 1, cookieOverride: cookieOverride, ct: ct).ConfigureAwait(false);
             }
 
             // 退避重试之后**仍然是** -412: 说明限流窗口比我们退避的那一下更长。
@@ -201,6 +196,10 @@ public partial class ApiClient
         catch (HttpRequestException ex)
         {
             return (-1, "网络请求失败: " + ex.Message, null);
+        }
+        catch (OperationCanceledException)
+        {
+            return (-3, "请求已取消", null);
         }
         catch (JsonException)
         {
@@ -221,12 +220,25 @@ public partial class ApiClient
 
     // ---------------------------------------------------------------- WBI 签名
 
-    private async Task<string?> GetMixinKeyAsync()
+    private async Task<string?> GetMixinKeyAsync(CancellationToken ct = default)
     {
-        if (_wbiKeys == null) await RefreshWbiKeysAsync();
-        if (_wbiKeys == null) return null;
+        var keys = _wbiKeys;
+        if (keys == null)
+        {
+            Task refresh;
+            lock (_wbiGate)
+            {
+                if (_wbiKeys == null)
+                    _wbiRefreshTask ??= RefreshWbiKeysAsync();
+                refresh = _wbiRefreshTask ?? Task.CompletedTask;
+            }
+            // 等待是共享的：一个调用方取消只取消自己的等待，不会把其他并发请求的 /nav 刷坏。
+            try { await refresh.WaitAsync(ct).ConfigureAwait(false); } catch (OperationCanceledException) { return null; }
+            keys = _wbiKeys;
+            if (keys == null) return null;
+        }
 
-        var (img, sub) = _wbiKeys!.Value;
+        var (img, sub) = keys.Value;
 
         // mixin 只取置换后的前 32 位(算法本体见 Helpers/Wbi): 官方 JS 是"按表取 64 个字符,
         //   再截前 32"。大多数 wbi 接口对 w_rid 只是软校验(签错也返回数据), 只有直播弹幕的
@@ -235,13 +247,16 @@ public partial class ApiClient
         return Wbi.MixinKey(img, sub);
     }
 
+    private readonly object _wbiGate = new();
+    private Task? _wbiRefreshTask;
+
     private async Task RefreshWbiKeysAsync()
     {
         try
         {
             // 注意: nav 接口未登录时返回 -101, 但 data 里仍带有 wbi 密钥, 不能判 code==0
             var (_, _, data) = await GetJsonAsync(
-                "https://api.bilibili.com/x/web-interface/nav", null);
+                "https://api.bilibili.com/x/web-interface/nav", null).ConfigureAwait(false);
             if (data == null) return;
 
             if (data.Value.TryGetProperty("wbi_img", out var wi) &&
@@ -258,6 +273,10 @@ public partial class ApiClient
         catch
         {
             // 忽略
+        }
+        finally
+        {
+            lock (_wbiGate) _wbiRefreshTask = null;
         }
     }
 
@@ -423,8 +442,8 @@ public partial class ApiClient
     /// </summary>
     private const int RiskRateLimitedCode = -412;
 
-    /// <summary>命中 -412 后的退避基数(毫秒)。第 n 次重试等待 n × 该值, 形成 1.5s / 3s。</summary>
-    private const int RiskBackoffMs = 1500;
+    /// <summary>-412 命中后的短抖动基数(毫秒)；配合跳档约 200ms → 700ms，不再白等 4.5s。</summary>
+    private const int RiskBackoffMs = 200;
 
     /// <summary>-412 最多重试几次(见 GetJsonAsync 里那处的实测依据)</summary>
     private const int RiskRetryMax = 2;

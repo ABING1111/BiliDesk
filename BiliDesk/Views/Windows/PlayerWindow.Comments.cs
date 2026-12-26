@@ -531,6 +531,8 @@ public partial class PlayerWindow : PlayerSurface
             ShowCommentCooldown();
             return;
         }
+        // 首屏/翻页已经在途时不再重复发请求（切 tab 反复触发也不会互顶版本号）。
+        if (_commentLoadingMore && !force) return;
         // 这一代列表开始: 在途的翻页请求从此作废(见 _commentListVersion)
         var versionAtStart = ++_commentListVersion;
         // 首屏/刷新期间禁止翻页: 否则用户滚动时可能拿旧的游标去请求第二页
@@ -894,11 +896,16 @@ public partial class PlayerWindow : PlayerSurface
         // 粒度对了, 冻结报告里才能看出"卡在建卡片"而不是笼统的"评论加载"。
         using var _diagScope = DiagnosticsState.BeginUiOperation("评论卡片批量填充");
 
+        // 时间预算：每个回调最多占约 5ms，放完就续排 Background，让 Render/输入/布局先跑；
+        // 判断底部是否不足一屏的 ActualHeight 也会在 Render 后更新，不会把 30 条全挤在一轮布局前。
+        const int revealBudgetMs = 5;
+        var swBudget = System.Diagnostics.Stopwatch.StartNew();
         var added = 0;
         while (added < max && _commentPending.Count > 0)
         {
             _commentItems.Add(_commentPending.Dequeue());
             added++;
+            if (swBudget.ElapsedMilliseconds >= revealBudgetMs) break;
         }
         if (added == 0) return 0;
 
@@ -947,12 +954,14 @@ public partial class PlayerWindow : PlayerSurface
     {
         if (_closing || _commentRevealScheduled) return;
         _commentRevealScheduled = true;
+        // 必须在 Render 之后续批：Loaded 与同优先级回调会连续抢在 Render 前跑，
+        // 连续 10 批 × 3 条会让 ActualHeight 一直是旧值，最终把整页 30 张评论卡塞进同一轮布局。
         Dispatcher.BeginInvoke(new Action(() =>
         {
             _commentRevealScheduled = false;
             if (_closing) return;
             MaybeLoadMoreComments(InfoScroll);
-        }), System.Windows.Threading.DispatcherPriority.Loaded);
+        }), System.Windows.Threading.DispatcherPriority.Background);
     }
 
     /// <summary>

@@ -131,7 +131,16 @@ public class LinkText : RichTextBox
         // 行距: RichTextBox 没有 LineHeight, 必须设在 Document 上, 再靠 Block.LineHeight 的
         // Inherits 传给每个段落。详见 UiTextScale.BindRichTextLineHeight 的说明。
         SyncLineHeight();
+        // 简介默认收起时 DescText 不可见：只记录待重建，等真正展开再建 FlowDocument（避免白付 RichText 排版）。
+        IsVisibleChanged += (_, _) =>
+        {
+            if (!IsVisible || !_rebuildDeferred) return;
+            _rebuildDeferred = false;
+            ScheduleRebuild();
+        };
     }
+
+    private bool _rebuildDeferred;
 
     /// <summary>上次绑行距时用的设计字号(0 = 还没绑过)。</summary>
     private double _lineHeightBoundFor;
@@ -156,7 +165,11 @@ public class LinkText : RichTextBox
     {
         // 已加载时排到渲染前的一帧重建, 避免在 WPF 排版/渲染过程中改文本树(#155 FailFast)。
         var self = (LinkText)d;
-        if (self.IsLoaded) self.ScheduleRebuild();
+        if (self.IsLoaded)
+        {
+            if (!self.IsVisible) { self._rebuildDeferred = true; return; }
+            self.ScheduleRebuild();
+        }
         else self.Rebuild();
     }
 
@@ -170,6 +183,7 @@ public class LinkText : RichTextBox
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.DataBind, new Action(() =>
         {
             _rebuildScheduled = false;
+            if (!IsVisible) { _rebuildDeferred = true; return; }
             Rebuild();
         }));
     }

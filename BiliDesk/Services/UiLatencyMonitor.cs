@@ -149,7 +149,8 @@ public sealed class UiLatencyMonitor
                     Volatile.Write(ref _worstMs, clamped);
 
                 // 长帧归因: 记下这一分钟里最长那一帧当时挂着的标记(从外到内)。
-                if (clamped >= AttributeLagMs && clamped > _minuteWorstMs)
+                var attributeThreshold = Views.PlayerWindow.IsOpenTraceRecent ? 150 : AttributeLagMs;
+                if (clamped >= attributeThreshold && clamped > _minuteWorstMs)
                 {
                     _minuteWorstMs = clamped;
                     var active = DiagnosticsState.ActiveUiOperations;
@@ -213,7 +214,9 @@ public sealed class UiLatencyMonitor
 
         // 状态项(覆盖写): 每分钟都更新, 但不占"最近事件"环形缓冲。
         // 把"最长一帧当时在做什么"拼进摘要: 汇总行从"知道卡了多久"升级到"知道卡在哪"。
-        if (_minuteWorstMs >= AttributeLagMs)
+        var reportWorst = _minuteWorstMs >= AttributeLagMs
+                          || (Views.PlayerWindow.IsOpenTraceRecent && _minuteWorstMs >= 150);
+        if (reportWorst)
         {
             summary += $" [最长一帧 {_minuteWorstMs}ms @ {_minuteWorstLabel}]";
             _minuteWorstMs = 0;

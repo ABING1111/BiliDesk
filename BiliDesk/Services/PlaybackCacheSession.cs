@@ -29,7 +29,7 @@ internal sealed class PlaybackCacheSession : IDisposable
     {
         _service = service;
         _dir = dir;
-        try { Directory.CreateDirectory(dir); } catch { /* 写盘时各自 try/catch */ }
+        // 目录惰性创建：真正写第一块缓存时由条目后台线程建，不在 UI 线程做文件系统操作。
     }
 
     /// <summary>登记一条远端流, 返回其代理 URL; 失败返回 null(调用方回退直连)。</summary>

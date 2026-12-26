@@ -244,12 +244,12 @@ public partial class PlayerWindow : PlayerSurface
     /// 不能因为它没拿到就让标题/简介/播放出问题。
     /// 代次闸门: 连点两个视频时, 慢的那份标签不能盖到新视频上。
     /// </summary>
-    private async Task LoadVideoTagsAsync(int gen, string bvid)
+    private async Task LoadVideoTagsAsync(int gen, string bvid, CancellationToken ct = default)
     {
         if (_closing || string.IsNullOrEmpty(bvid)) return;
 
-        var (ok, _, tags) = await Svc.Api.GetVideoTagsAsync(bvid);
-        if (_closing || gen != _loadGen) return;
+        var (ok, _, tags) = await Svc.Api.GetVideoTagsAsync(bvid, ct);
+        if (_closing || ct.IsCancellationRequested || gen != _loadGen) return;
         if (TagList == null) return;
 
         if (!ok || tags.Count == 0)
@@ -306,7 +306,7 @@ public partial class PlayerWindow : PlayerSurface
     /// 落库前先截到 <see cref="RelatedMaxItems"/> 条(最多展示 10 条): 首屏 5 + 补一批 5 就到顶,
     /// 自动连播队列与「已关注」回填也只用这 10 条, 不会再多请求/多展示。
     /// </summary>
-    private async Task LoadRelatedAsync(string bvid)
+    private async Task LoadRelatedAsync(string bvid, CancellationToken ct = default)
     {
         if (_closing || string.IsNullOrEmpty(bvid)) return;
 
@@ -344,9 +344,9 @@ public partial class PlayerWindow : PlayerSurface
             RelatedHint.Text = "正在加载…";
         }
 
-        var (ok, err, items) = await Svc.Api.GetRelatedAsync(bvid);
+        var (ok, err, items) = await Svc.Api.GetRelatedAsync(bvid, ct);
         // 代次比对: 换片后这批结果就不属于当前视频了, 丢掉(与 ClearDanmaku 那套同款闸门)
-        if (_closing || gen != _relatedGen) return;
+        if (_closing || ct.IsCancellationRequested || gen != _relatedGen) return;
 
         if (showPanel)
         {
@@ -1998,6 +1998,7 @@ public partial class PlayerWindow : PlayerSurface
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        TraceOpenMark("onloaded-start");
         // 软件缩放(issue #161): 倍率一变, 信息栏列宽与窗口下限都要跟着重算。
         // 订阅放在这里(而不是构造函数)才能保证晚于基类的订阅: 基类 FluentWindow 在
         // SourceInitialized 里订阅同一事件、只负责重施 LayoutTransform; 先变换、后列宽,
@@ -2061,7 +2062,9 @@ public partial class PlayerWindow : PlayerSurface
         // 这里同步做(宿主窗口与 HwndHost 子类都已就绪), 拿不到句柄时后续 Vout/Playing 守护还会再调。
         if (!_closing) ApplyVideoBackdropTint();
         // 宿主 HWND 此时已建好：创建 libmpv 引擎并兑现加载前挂起的起播请求（见 PlayerWindow.Mpv.cs）。
+        TraceOpenMark("mpv-init-start");
         InitMpvOnLoaded();
+        TraceOpenMark("mpv-ready");
         // 不重复启动: 新窗口第一次打开时 PlayerService 已经先调过 PlayVideo(→LoadVideoAsync),
         // Loaded 事件随后才到。没有这个闸门就会跑两遍详情/取流/测速, 甚至
         // "先远端起播、下完再切本地"二次重启(起播慢的隐藏原因之一)。
@@ -2114,6 +2117,7 @@ public partial class PlayerWindow : PlayerSurface
     private async Task LoadVideoAsync(long cid = 0, PlaybackPrefetchSession? prefetch = null)
     {
         if (string.IsNullOrEmpty(_currentBvid)) return;
+        var loadToken = prefetch?.Token ?? CancellationToken.None;
 
         // 自动连播: 先判"这次换片是连播自己接上的, 还是用户手动换的"。
         // 手动换 ⇒ 旧队列作废重开。必须放在这里(加载最开头): 后面 ApplySeason 要据此建连播链。
@@ -2149,8 +2153,9 @@ public partial class PlayerWindow : PlayerSurface
                 ? await prefetch.DetailTask
                 : await Svc.Api.GetVideoAsync(_currentBvid);
             tDetail = sw.ElapsedMilliseconds;
+            TraceOpenMark("detail-ready");
             // 加载期间用户可能已经关掉窗口/换了片, 此时不能再碰任何 UI/原生对象
-            if (_closing || gen != _loadGen) return;
+            if (_closing || gen != _loadGen || loadToken.IsCancellationRequested) return;
             if (detail == null)
             {
                 // 现在 err 会带真实原因(接口码/异常), 不用再写死一句猜测的话
@@ -2192,14 +2197,14 @@ public partial class PlayerWindow : PlayerSurface
             _ = LoadVideoShotAsync(gen, ResolveShotAid(), _currentCid);
             _ownerMid = detail.OwnerMid;
             _ownerName = detail.Owner;
-            UpdateUiFromDetail(detail);
+            UpdateUiFromDetail(detail, loadToken);
             if (_isListenMode) UpdateListenPlayerInfo();
             // 上/下一个视频: 详情到手、cid 已确定 ⇒ 这一条真的打开了, 记进历史。
             // 放在这里而不是方法开头: 详情取不到 / 视频已删这些失败分支不该进历史。
             NoteHistoryOpened(PlayerHistoryEntry.ForVideo(
                 _currentBvid, _currentCid, detail.Title, _bangumi));
             // 标签: 与字幕/相关视频同款, 后台取, 不挡起播(失败静默, 见 LoadVideoTagsAsync)
-            _ = LoadVideoTagsAsync(gen, _currentBvid);
+            _ = LoadVideoTagsAsync(gen, _currentBvid, loadToken);
             // 合集数据在详情里就已经解析好了(见 ApiClient.GetVideoAsync), 这里零额外请求。
             // 放在 UpdateUiFromDetail 之后: 它要用刚设好的 _currentCid/_aid 来定位"当前是第几集"。
             // 番剧(PGC)的分集表不在 view 接口里, 由选集页带进来(见 BuildBangumiSeason);
@@ -2248,7 +2253,7 @@ public partial class PlayerWindow : PlayerSurface
             // 用的是刚定下来的 cid, 且不 await —— 轨道列表/章节晚几秒到完全没关系
             // (本来就该等画面出来), 绝不能挡在起播前面。
             // 传本代次 gen: 连点两个视频时, 慢的那个响应不能盖到新视频上。
-            _ = LoadPlayerInfoAsync(gen);
+            _ = LoadPlayerInfoAsync(gen, loadToken);
 
             SetLoadingText("正在获取播放地址…");
             // 默认请求 1080P(qn=80), B 站会按登录态/大会员返回实际可用的清晰度（可能已在预取阶段起飞）。
@@ -2269,7 +2274,8 @@ public partial class PlayerWindow : PlayerSurface
             var lastPlayMs = fetched?.LastPlayMs ?? 0;
             var lastPlayCid = fetched?.LastPlayCid ?? 0;
             tPlayUrl = sw.ElapsedMilliseconds;
-            if (_closing || gen != _loadGen) return;
+            TraceOpenMark("playurl-ready");
+            if (_closing || gen != _loadGen || loadToken.IsCancellationRequested) return;
             // 不判成败直接拿 main 往下走的话, 取不到地址时 main 是 null, 一路走到
             // BuildMedia(null) 才炸, 只剩一句语焉不详的"打开失败"。
             // 所以把 API 层给的原因直接透出去(见 ApiClient.GetPlayUrlAsync 的说明)。
@@ -2423,7 +2429,7 @@ public partial class PlayerWindow : PlayerSurface
             }
             UpdateListenButtonState();
             // 加载弹幕 + 查询点赞/关注/收藏状态(用于按钮状态切换)
-            _ = LoadDanmakuAsync(_currentCid);
+            _ = LoadDanmakuAsync(_currentCid, gen, loadToken);
             _ = RefreshLikeStateAsync();
             _ = RefreshFollowStateAsync();
             _ = RefreshFavStateAsync();
@@ -2469,6 +2475,7 @@ public partial class PlayerWindow : PlayerSurface
             }
             // 每次起一条新 input 都换代次：旧 input 排队中的事件不会写到新片身上。
             _mediaEpoch++;
+            TraceOpenMark("playmedia-submit");
             // 新 input 起来后, 上一轮还在静默期里排队的 seek 目标已经过时。
             _queuedSeekMs = -1;
             _queuedSeekQuietUntil = 0;
@@ -2736,7 +2743,7 @@ public partial class PlayerWindow : PlayerSurface
         return "";
     }
 
-    private void UpdateUiFromDetail(VideoDetail detail)
+    private void UpdateUiFromDetail(VideoDetail detail, CancellationToken ct = default)
     {
         // 多P 时标题后面挂上"当前这一段":
         // 40 段的纪录片每段标题都一样("克拉克son's农场 1-5季"), 不标出来根本分不清
@@ -2783,7 +2790,7 @@ public partial class PlayerWindow : PlayerSurface
         UpdateDescFold();
 
         // 相关视频: 与详情一起取, 走后台, 不挡起播(见 LoadRelatedAsync 的代次闸门)
-        _ = LoadRelatedAsync(detail.Bvid);
+        _ = LoadRelatedAsync(detail.Bvid, ct);
 
         UpdateButtonState();
         // 切换视频时重置各操作按钮状态(随后的异步查询会刷新为真实值)

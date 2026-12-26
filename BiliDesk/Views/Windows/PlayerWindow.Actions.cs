@@ -94,11 +94,13 @@ public partial class PlayerWindow : PlayerSurface
     private async Task RefreshLikeStateAsync()
     {
         if (_aid <= 0 || !Svc.Session.HasLogin) return;
-        var (ok, _, liked) = await Svc.Api.HasLikedAsync(_aid);
+        var aid = _aid;
+        var (ok, _, liked) = await Svc.Api.HasLikedAsync(aid);
+        if (_closing || _aid != aid) return;
         // 查不到就保持原状(别把按钮图标刷成"未赞"), 但把原因记一笔便于排查
         if (!ok) WritePlayerDebug($"\n[HasLiked] 查询失败 aid={_aid}\n");
         else _isLiked = liked;
-        if (!_closing) UpdateActionCounts();
+        UpdateActionCounts();
     }
 
     /// <summary>
@@ -113,10 +115,12 @@ public partial class PlayerWindow : PlayerSurface
     private async Task RefreshCoinStateAsync()
     {
         if (_aid <= 0 || !Svc.Session.HasLogin || _isLocalPlayback || _isLive) return;
-        var (ok, _, coins) = await Svc.Api.GetCoinCountAsync(_aid);
+        var aid = _aid;
+        var (ok, _, coins) = await Svc.Api.GetCoinCountAsync(aid);
+        if (_closing || _aid != aid) return;
         if (!ok) { WritePlayerDebug($"\n[Coined] 查询失败 aid={_aid}\n"); return; }
         _isCoined = coins > 0;
-        if (!_closing) UpdateActionCounts();
+        UpdateActionCounts();
     }
 
     private async void OnLikeClick(object sender, RoutedEventArgs e)
@@ -129,11 +133,15 @@ public partial class PlayerWindow : PlayerSurface
         if (ConsumeLikePressCancel()) return;
         if (!Svc.Session.HasLogin) { Svc.Toast.Show("点赞需要先登录"); return; }
         if (string.IsNullOrEmpty(_currentBvid)) return;
-        // 按当前状态切换: 已赞 -> 取消, 未赞 -> 点赞
-        var (ok, err) = await Svc.Api.LikeVideoAsync(_currentBvid, !_isLiked);
+        // 按发起时的 aid / 状态切换；换片后旧响应绝不能改新片的按钮与计数。
+        var aid = _aid;
+        var wasLiked = _isLiked;
+        var target = !wasLiked;
+        var (ok, err) = await Svc.Api.LikeVideoAsync(_currentBvid, target);
         if (ok)
         {
-            _isLiked = !_isLiked;
+            if (_closing || _aid != aid) return;
+            _isLiked = target;
             _likeCount = Math.Max(0, _likeCount + (_isLiked ? 1 : -1));
             UpdateActionCounts();
             // 弹一下(设计稿 v4: 点赞是全栏最高频的动作, 反馈比别的按钮重一档)

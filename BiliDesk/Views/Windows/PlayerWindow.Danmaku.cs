@@ -1253,9 +1253,10 @@ public partial class PlayerWindow : PlayerSurface
         => lastSentTime > currentSeconds + DanmakuCursorToleranceSec
         || nextTime < currentSeconds - DanmakuCursorToleranceSec;
 
-    private async Task LoadDanmakuAsync(long cid)
+    private async Task LoadDanmakuAsync(long cid, int gen, CancellationToken ct = default)
     {
         if (cid <= 0) return;
+        if (_closing || gen != _loadGen || ct.IsCancellationRequested) return;
         try
         {
             // 传视频总时长, 让接口只拉真正需要的分段(6 分钟一段), 长视频不再白拉几十个请求。
@@ -1264,25 +1265,33 @@ public partial class PlayerWindow : PlayerSurface
             // 保证整条时间轴上都有弹幕。
             var durationSec = _totalMs > 0 ? (int)(_totalMs / 1000) : 0;
             var max = DanmakuQuota.MaxForDuration(durationSec);
-            var list = await Svc.Api.GetDanmakuAsync(cid, durationSec, max);
+            var list = await Svc.Api.GetDanmakuAsync(cid, durationSec, max, ct);
+            // 代次闸门：换片/关窗/新点击取消后，旧片的弹幕绝不能再覆盖新片。
+            if (_closing || ct.IsCancellationRequested || gen != _loadGen || cid != _currentCid) return;
+            // 过滤放到后台线程（长视频上限 2 万条，不能整批压在 UI 上遍历/分配）。
+            var filtered = await Task.Run(() => ApplyDanmakuFilter(list).ToList(), ct);
+            if (_closing || ct.IsCancellationRequested || gen != _loadGen || cid != _currentCid) return;
             await Dispatcher.InvokeAsync(() =>
             {
-                if (_closing) return;
+                if (_closing || ct.IsCancellationRequested || gen != _loadGen || cid != _currentCid) return;
                 // 原始列表按时间排好序存下来, 供后续"改过滤设置立即重算"使用。
                 // 接口返回的已经按时间排好(见 GetDanmakuAsync), 不必再 OrderBy 复制一份。
                 _danmakuRaw.Clear();
                 _danmakuRaw.AddRange(list);
 
                 _danmaku.Clear();
-                _danmaku.AddRange(ApplyDanmakuFilter(_danmakuRaw));
+                _danmaku.AddRange(filtered);
                 // 本机发送成功的弹幕不在接口返回里(视频弹幕没有回推通道),
                 // 重新加载/重算过滤后必须把它们并回时间轴, 否则"自己发的那条"会凭空消失。
                 MergeMyDanmaku();
-                _indexInLib = 0;
+                // 对齐到当前播放时间，而不是从 0 开始补发整段历史。
+                var cur = 0.0;
+                try { if (_mpv != null) cur = Math.Max(0, EngineTimeMs / 1000.0); } catch { }
+                _indexInLib = LowerBound(_danmaku, cur);
                 ResetLanes();
             });
         }
-        catch { /* 静默 */ }
+        catch { /* 静默（取消/换片很正常） */ }
     }
 
     /// <summary>

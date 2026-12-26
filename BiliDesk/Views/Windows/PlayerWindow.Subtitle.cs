@@ -92,9 +92,10 @@ public partial class PlayerWindow : PlayerSurface
     /// gen 用调用方的加载代次而不是自己的: 两者都必须跟着"这次换片"走,
     /// 用户连点两个视频时, 慢的那个响应不能盖到新视频上。
     /// </summary>
-    private async Task LoadPlayerInfoAsync(int gen)
+    private async Task LoadPlayerInfoAsync(int gen, CancellationToken externalToken = default)
     {
         var token = BeginSubtitleFetch();
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, externalToken);
         _subtitleTracks.Clear();
         _subtitleCues.Clear();
         _subtitleError = "";
@@ -109,8 +110,8 @@ public partial class PlayerWindow : PlayerSurface
         try
         {
             var (_, _, tracks, needLogin, chapters) = await Svc.Api.GetPlayerInfoAsync(
-                _currentBvid, _currentCid, token);
-            if (_closing || gen != _loadGen || token.IsCancellationRequested) return;
+                _currentBvid, _currentCid, linked.Token);
+            if (_closing || gen != _loadGen || token.IsCancellationRequested || externalToken.IsCancellationRequested) return;
             _subtitleLoadingTracks = false;
             _subtitleNeedsLogin = needLogin;
             _subtitleTracks.AddRange(tracks);
