@@ -135,6 +135,7 @@
         <!-- 关注 UP 列表专用 ListBox 样式: 打开虚拟化, 关掉 ListBox 自带选中高亮。
              关注数可达数千, 必须虚拟化, 否则会一次性创建几千个行控件/头像卡死 UI 线程。 -->
         <Style x:Key="FollowUserListStyle" TargetType="ListBox">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -171,6 +172,7 @@
         <!-- 右栏动态流 ListBox: 默认动态卡虚拟化(卡片墙用另一个 ListBox + CardWallPanel,
              因为 CardWallPanel 本身不虚拟化, 由 VM 限制最多 300 条)。 -->
         <Style x:Key="FeedListStyle" TargetType="ListBox">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />

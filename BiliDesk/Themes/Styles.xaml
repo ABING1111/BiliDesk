@@ -34,6 +34,19 @@
         <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
     </Style>
 
+    <!-- 滚动容器 / 列表容器自身的键盘焦点虚线框关掉。
+         这些容器默认 Focusable=True 且带着系统 FocusVisualStyle: 页面里的卡片是
+         Focusable=False 的 Border, 点卡片后 WPF 会把焦点落到最近的可聚焦祖先(ScrollViewer /
+         ListBox)上; 从播放器按 Esc 回来时焦点归还给它们, 而"最后一次输入是键盘"会触发
+         ShowKeyboardCues, 于是整个内容区被画上一圈虚线框(见首页推荐流/各列表页)。
+         只关焦点样式、不动 Focusable: 键盘滚动等行为保持不变, 只是不再画那圈虚线。 -->
+    <Style TargetType="ScrollViewer">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    </Style>
+    <Style TargetType="ListBox">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    </Style>
+
     <!-- 页面大标题 -->
     <Style x:Key="PageTitleStyle" TargetType="TextBlock">
         <Setter Property="FontSize" Value="{DynamicResource Fs280}" />
@@ -2460,6 +2473,8 @@
            三个名字是 ScrollViewer 认模板的硬约定, 缺一个滚轮/拖动就失效(见 WheelScroll);
            Maximum/ViewportSize/Value 的绑定也一个不能少 —— 滑块位置全由它们算。 -->
     <Style x:Key="OverlayScrollViewerStyle" TargetType="ScrollViewer">
+        <!-- 显式 x:Key 样式不继承上面的隐式 ScrollViewer 样式, 焦点虚线框要自己关 -->
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ScrollViewer">

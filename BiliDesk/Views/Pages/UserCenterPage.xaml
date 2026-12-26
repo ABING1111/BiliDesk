@@ -19,6 +19,7 @@
     <UserControl.Resources>
         <!-- 动态卡列表: 虚拟化 + 关掉 ListBox 自带选中高亮(与 UserSpacePage 的 SpaceDynamicListStyle 同款) -->
         <Style x:Key="CenterDynamicListStyle" TargetType="ListBox">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -48,6 +49,7 @@
 
         <!-- 用户列表(关注 / 粉丝): 同样虚拟化 —— 关注 2790+ 时不虚拟化会直接卡死 -->
         <Style x:Key="CenterUserListStyle" TargetType="ListBox">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />

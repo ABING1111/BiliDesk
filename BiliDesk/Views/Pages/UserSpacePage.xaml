@@ -58,6 +58,7 @@
 
         <!-- 图文 Tab 的动态卡列表: 去掉 ListBox 自带选中高亮, 打开虚拟化。 -->
         <Style x:Key="SpaceDynamicListStyle" TargetType="ListBox">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
