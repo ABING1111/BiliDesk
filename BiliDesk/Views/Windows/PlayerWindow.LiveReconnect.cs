@@ -8,7 +8,7 @@ using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
     // ------------------------------------------------------------ 直播断流自动重连(issue #146)
     //

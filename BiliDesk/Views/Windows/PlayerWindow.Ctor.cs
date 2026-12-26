@@ -23,7 +23,7 @@ using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
 
     public PlayerWindow() : this("") { }
@@ -59,6 +59,8 @@ public partial class PlayerWindow : FluentWindow
         Closed += OnClosed;
         Loaded += OnLoaded;
         PreviewKeyDown += OnPreviewKeyDown;
+        // 单窗口模式顶栏空白处拖动主窗口/双击最大化(独立窗口由 WindowChrome 处理)
+        TopBar.MouseLeftButtonDown += OnTopBarMouseLeftButtonDown;
         // 松开 → 时结束"长按倍速"(见 OnPreviewKeyUp)
         PreviewKeyUp += OnPreviewKeyUp;
         // 切窗口时兜底结束所有"按住才成立"的加速态(见 OnPlayerDeactivated)
@@ -146,7 +148,7 @@ public partial class PlayerWindow : FluentWindow
         // Closed 晚于视频区的 Up(70ms), 记时间窗不会生效。
         // 与上面入口按钮的"再点收起"不同: 那条路记收起时刻用的是 IsOpen 的依赖属性变更回调
         // (与赋值同步触发, 不等 Closed 事件), 正是为了绕开 Closed 迟到的问题。
-        // 主题无需在此订阅: FluentWindow 基类已监听 ThemeChanged 并重建窗体 chrome,
+        // 主题无需在此订阅: PlayerSurface 基类已监听 ThemeChanged 并重建窗体 chrome,
         // 播放器自身的 DynamicResource 会随之自动刷新; 多订阅一次且不退订会让窗口无法被 GC 回收。
         // 弹幕设置(全局): 初始化运行时状态, 并订阅设置页的变更
         _danmakuOn = Svc.Settings.DanmakuEnabled;

@@ -8,7 +8,7 @@ using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
     // ------------------------------------------------------------ 信息栏「N 人正在看」
     //

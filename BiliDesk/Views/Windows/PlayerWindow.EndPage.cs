@@ -30,7 +30,7 @@ namespace BiliDesk.Views;
 /// 修改 EndOverlay.Visibility 只有 <see cref="ShowEndPage"/> / <see cref="HideEndPage"/> 两个入口:
 /// 不要裸赋值, 否则每加一个状态(控制栏、光标、背景图)都要同步所有调用点, 必然漏。
 /// </summary>
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
     /// <summary>播完页是否正显示在屏幕上(所有"该不该让手势/滚轮穿透"的判断都用它)。</summary>
     private bool _endPageVisible;

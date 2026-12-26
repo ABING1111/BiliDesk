@@ -14,7 +14,7 @@ using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
     // ------------------------------------------------------------ 跳过赞助片段(SponsorBlock)
 

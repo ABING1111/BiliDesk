@@ -23,7 +23,7 @@ using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
     // ------------------------------------------------------------ 进度条拖动
 

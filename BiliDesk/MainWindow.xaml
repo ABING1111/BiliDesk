@@ -63,6 +63,10 @@
 
 
 
+    <!-- 最外层: 主界面(参与软件缩放) + 单窗口模式的播放器层(不参与主界面缩放)。
+         播放器视图一旦放进 PlayerHost 就永不换父容器; 前景/后台/全屏/小窗只改这一层的布局属性,
+         避免 HwndHost 重建原生句柄、libmpv 的 wid 失效。 -->
+    <Grid x:Name="OuterRoot">
     <Grid x:Name="RootGrid" Background="{DynamicResource AppBackgroundBrush}"
           helpers:Responsive.Source="True" helpers:Responsive.Enable="True">
 
@@ -552,5 +556,11 @@
                 </Grid>
             </Border>
         </Grid>
+    </Grid>
+
+    <!-- 单窗口模式的播放器宿主: 固定在主窗口里, 不创建独立顶层窗口。 -->
+    <ContentControl x:Name="PlayerHost" Visibility="Collapsed" Panel.ZIndex="70"
+                    Focusable="False"
+                    HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
     </Grid>
 </views:FluentWindow>

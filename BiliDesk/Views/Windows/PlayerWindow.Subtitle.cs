@@ -13,7 +13,7 @@ using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
     // ------------------------------------------------------------ 字幕全链路
     //
@@ -416,7 +416,7 @@ public partial class PlayerWindow : FluentWindow
                 AddExtension = true,
                 OverwritePrompt = true
             };
-            if (dialog.ShowDialog(this) != true) return;
+            if (dialog.ShowDialog(HostWindow) != true) return;
 
             var path = dialog.FileName;
             // 手填 .txt / .srt 时以文件扩展名为准, 避免保存出后缀和内容对不上的文件。

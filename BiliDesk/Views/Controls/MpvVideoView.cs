@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
+using BiliDesk.Helpers;
 
 namespace BiliDesk.Views.Controls;
 
@@ -76,6 +77,14 @@ public sealed class MpvVideoView : HwndHost, IDisposable
         _hwnd = CreateWindowEx(0, "Static", "", WsChild | WsVisible | WsClipChildren | WsClipSiblings,
             0, 0, 0, 0, hwndParent.Handle, IntPtr.Zero, GetModuleHandle(null), IntPtr.Zero);
         if (_hwnd == IntPtr.Zero) throw new InvalidOperationException("MpvVideoView: 创建原生宿主窗口失败。");
+        // 系统 "Static" 窗口的默认类背景是白色: HwndHost 一挂上来就会先刷一帧白底,
+        // 打开/关闭播放器(以及加载遮罩淡入、宿主重排)时视频区就会闪出一整块白色页面。
+        // 必须在返回句柄前就把宿主窗口(和 HwndHost 父窗口)的类背景刷治成近黑底 ——
+        // 不能等 Loaded 回调或首帧/Vout 再补, 那时白底已经画到屏幕上了。
+        // 这里只能改类背景刷, 不能在这里子类化窗口过程: HwndHost 随后还会用自己的
+        // HwndSubclass 包一层, 提前子类化会让两层的 previous 互相指向对方, 形成递归;
+        // 细粒度子类化交给 Loaded 之后的 VideoBackdropInterop.EnsureLetterboxVideoHost。
+        VideoBackdropInterop.PaintClassBackgroundLetterbox(_hwnd);
         return new HandleRef(this, _hwnd);
     }
 

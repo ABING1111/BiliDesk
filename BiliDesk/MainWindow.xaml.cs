@@ -63,6 +63,7 @@ public partial class MainWindow : FluentWindow
         _vm.PageChanged += OnPageChanged;
         Svc.Toast.Shown += ShowToast;
         // 鼠标侧键(拇指键) = 页面「返回 / 前进」。挂在窗口的隧道路由上, 不会被页面里的控件吃掉。
+        PreviewMouseDown += RecordPlayerOpenOrigin;
         PreviewMouseDown += OnPreviewMouseDown;
 
         // 分区面板: 3 列数据, 每列 10 个分区(来源与生成说明见 PartitionCatalog)
@@ -118,6 +119,8 @@ public partial class MainWindow : FluentWindow
     /// </summary>
     private void OnRefreshKey(object sender, KeyEventArgs e)
     {
+        // 单窗口模式播放器在前台: F5 属于播放器页面(播放器不处理刷新), 不能拿主页面刷新逻辑顶掉。
+        if (ShouldSkipMainWindowInput) return;
         // 设置页正在录制新快捷键时, 不能把这次按键当成"刷新"用掉 ——
         // 用户完全可能把某个播放器动作改成 F5(主窗口的处理器比捕获框先收到隧道事件)。
         if (ShortcutBox.IsAnyCapturing) return;
@@ -293,6 +296,8 @@ public partial class MainWindow : FluentWindow
     /// </summary>
     private void OnPreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
+        // 单窗口模式的播放器在前台时, 侧键返回由播放器视图自己按"评论详情→全屏→小窗→关闭"逐层处理。
+        if (ShouldSkipMainWindowInput) return;
         // 侧键映射可在设置里关闭或改成别的鼠标键(见 Helpers.SideKeyNavigationPolicy)。
         // 每次鼠标按下都现读配置: 改完设置立刻生效, 不需要重启/事件广播。
         var binding = SideKeyNavigationPolicy.Resolve(
@@ -404,6 +409,7 @@ public partial class MainWindow : FluentWindow
     /// </summary>
     private void OnBackKeyDown(object sender, KeyEventArgs e)
     {
+        if (ShouldSkipMainWindowInput) return;
         if (e.Key != Key.Escape || e.Handled) return;
         if (_dynamicDetailOpen) return;
         if (Keyboard.FocusedElement is TextBox { IsReadOnly: false }) return;
@@ -495,11 +501,17 @@ public partial class MainWindow : FluentWindow
             if (!Services.Playback.PlayerRuntime.HasLivePlayers) MemoryTrim.RequestIdleRelease(windowVisible: false);
             return;
         }
+        // 真正退出/关闭主窗口: 单窗口模式下没有独立 PlayerWindow 会自动收到 Closing,
+        // 必须显式停掉内嵌播放器的原生引擎与缓存, 否则进程退出时资源无主。
+        Svc.Player.CloseEmbeddedForExit();
         base.OnClosing(e);
     }
 
     private void OnPageChanged()
     {
+        // 单窗口模式下点左侧导航: 正在前台播放的播放器转入后台继续播放, 主界面露出目标页。
+        if (IsEmbeddedPlayerForeground && _embeddedView != null)
+            BackgroundEmbeddedPlayer(_embeddedView);
         // 任何一次导航都意味着"离开内嵌页" —— 点导航栏里的任意一项(包括当前项)都会回到导航页,
         // 所以这里先无条件关掉它, 不要去猜用户想不想要那个覆盖层留着。
         HideEmbedded();
@@ -532,6 +544,10 @@ public partial class MainWindow : FluentWindow
         // 清掉正文链接可能留下的鼠标捕获: 只读 RichTextBox 点击 @提及后捕获常留在原评论的文本框上,
         // 打开内嵌页后不清掉, 之后点主窗口任何位置都会被重定向回那个链接(返回按钮也点不动)。
         MouseCaptureGuard.ReleaseFromRichTextLinks();
+
+        // 单窗口模式下从播放器点 UP 主主页/合集等: 先让播放器转入后台(继续播放),
+        // 这里打开内嵌页; 从内嵌页一路返回时再回到播放器。
+        PrepareEmbeddedPageOverPlayer();
 
         // 先把当前内嵌页压栈: 从 UP 主页点进合集详情后, 返回要回到 UP 主页而不是一路退到导航页。
         // 只有"从导航页第一次打开"时才清空历史。
@@ -570,6 +586,12 @@ public partial class MainWindow : FluentWindow
     {
         if (_embeddedHistory.Count == 0)
         {
+            // 内嵌页是从单窗口播放器点进来的 ⇒ 返回先回到仍在后台播放的播放器。
+            if (TryReturnToEmbeddedPlayer())
+            {
+                HideEmbeddedHost();
+                return;
+            }
             HideEmbedded();
             return;
         }
@@ -629,6 +651,13 @@ public partial class MainWindow : FluentWindow
 
     /// <summary>关掉内嵌层, 露出之前的导航页。导航切换走这里, 返回走 <see cref="GoBackEmbedded"/>。</summary>
     public void HideEmbedded()
+    {
+        ClearEmbeddedReturnToPlayer();
+        HideEmbeddedHost();
+    }
+
+    /// <summary>只收起内嵌页图层/清返回栈; 是否回到播放器由调用方决定。</summary>
+    private void HideEmbeddedHost()
     {
         // 收起内嵌层 = 整段内嵌浏览结束, 历史一并清掉(下个入口重新开始)
         _embeddedHistory.Clear();
@@ -1146,6 +1175,7 @@ public partial class MainWindow : FluentWindow
 
     private void OnDynamicDetailKeyDown(object sender, KeyEventArgs e)
     {
+        if (ShouldSkipMainWindowInput) return;
         // 设置页录制快捷键时, Esc 用于取消录制, 不能顺手把动态详情关掉
         if (ShortcutBox.IsAnyCapturing) return;
         if (e.Key != Key.Escape || !_dynamicDetailOpen) return;
@@ -1313,6 +1343,8 @@ public partial class MainWindow : FluentWindow
     private void OnMainWindowStateChanged(object? sender, EventArgs e)
     {
         if (!_mainPlacementArmed || !IsLoaded) return;
+        // 内嵌播放器全屏借主窗口最大化来盖任务栏, 这不是"用户把主界面最大化了"。
+        if (IsMainPlacementSuppressedForPlayer) return;
 
         if (WindowState == WindowState.Normal)
         {
@@ -1429,6 +1461,7 @@ public partial class MainWindow : FluentWindow
     private void CaptureNormalMainPlacement()
     {
         if (!IsLoaded || WindowState != WindowState.Normal) return;
+        if (IsMainPlacementSuppressedForPlayer) return;
 
         var rect = new PlayerWindowPlacement.PlacementRect(Left, Top, ActualWidth, ActualHeight);
         if (!PlayerWindowPlacement.IsUsable(rect, 100, 100)) return;
@@ -1445,6 +1478,7 @@ public partial class MainWindow : FluentWindow
     private void SaveMainWindowPlacement()
     {
         _mainPlacementTimer?.Stop();
+        if (IsMainPlacementSuppressedForPlayer) return;
         if (!Svc.Settings.RememberMainWindowPlacement) return;
         if (!IsLoaded || WindowState == WindowState.Minimized) return;
 

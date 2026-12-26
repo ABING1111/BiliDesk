@@ -8,7 +8,7 @@ using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
     /// <summary>睡眠定时策略。跨片/跨听视频保持, 窗口关闭时取消。</summary>
     private readonly SleepTimerPolicy _sleepTimer = new();
@@ -28,7 +28,7 @@ public partial class PlayerWindow : FluentWindow
             _sleepTimer.Remaining(DateTime.Now),
             _sleepTimer.Elapsed)
         {
-            Owner = this
+            Owner = HostWindow
         };
         if (dialog.ShowDialog() != true) return;
 

@@ -24,7 +24,7 @@ using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
     private void OnFullscreenClick(object sender, RoutedEventArgs e) => ToggleFullscreen();
 
@@ -687,7 +687,7 @@ public partial class PlayerWindow : FluentWindow
         if (string.IsNullOrEmpty(_currentBvid) || _aid <= 0) return;
         if (_isCoined) { Svc.Toast.Show("这个视频已经投过币了"); return; }
 
-        var dlg = new CoinWindow { Owner = this };
+        var dlg = new CoinWindow { Owner = HostWindow };
         dlg.ShowDialog();
         if (!dlg.Confirmed) return;
         _ = CoinAsync(dlg.Count, dlg.AlsoLike);

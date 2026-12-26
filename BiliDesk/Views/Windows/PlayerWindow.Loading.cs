@@ -25,7 +25,7 @@ using BiliDesk.Views.Controls;
 
 namespace BiliDesk.Views;
 
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
 
     /// <summary>
@@ -1551,6 +1551,7 @@ public partial class PlayerWindow : FluentWindow
         nameof(_danmakuTextEffect),
         nameof(_teardownDone),       // 拆解只做一次
         nameof(_runtimeRegistered),  // 注册计数, 生命周期是窗口而非片源
+        nameof(_entryCoverPending),  // 首轮入场实色覆盖闸: 窗口级瞬态, 首次 HideLoading 后归 false
         // libmpv 引擎的窗口级状态(见 PlayerWindow.Mpv.cs): 创建标记/事件节流游标都是窗口生命周期,
         // 每次 PlayMedia 会显式复位节流游标, 不随换片清单清。
         nameof(_mpvCreationFailed), nameof(_mpvPauseObserved), nameof(_mpvPlayingObserved),
@@ -1961,6 +1962,7 @@ public partial class PlayerWindow : FluentWindow
         Svc.Settings.LayoutChanged += OnLayoutChangedForInfoPanel;
         if (TabIntro != null && TabComments?.IsChecked != true) TabIntro.IsChecked = true;
         UpdateButtonState();
+        ApplySurfaceHostMode();
         // 窗口是复用的: 按当前状态(铺满/常规)同步一次信息栏与窗口最小尺寸
         ApplyInfoPanelState();
         // 窗口大小/位置记忆: 按记忆位置做一次"实体化后的二次定位", 再采一份常规几何。
@@ -2009,15 +2011,10 @@ public partial class PlayerWindow : FluentWindow
         // WM_NCHITTEST 钩子: 让展开态的贴边把手不被系统缩放带吃掉。
         // 必须在这里(Loaded)挂 —— 详见 HookNonClientHitTest 的说明。
         HookNonClientHitTest();
-        // 尽早把视频宿主窗口治成近黑底(不等第一帧/Vout)。
-        // 放在 Loaded 优先级: 此时 VideoView 的模板与原生宿主窗口已经建好;
-        // 拿不到句柄也没关系, Vout/Playing 还会再调(见 StartVideoBackdropFix)。
-        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
-        {
-            if (_closing) return;
-            // 先按当前配色把边带定色(浅色模式要填白), 再刷宿主窗口。
-            ApplyVideoBackdropTint();
-        }));
+        // 在 InitMpvOnLoaded 建 mpv 子窗口**之前**同步把视频宿主窗口子类化并治成近黑底。
+        // 原来排到 DispatcherPriority.Loaded 异步执行, mpv 的渲染子窗口已经先露面了, 首帧前后会擦出浅灰/白底;
+        // 这里同步做(宿主窗口与 HwndHost 子类都已就绪), 拿不到句柄时后续 Vout/Playing 守护还会再调。
+        if (!_closing) ApplyVideoBackdropTint();
         // 宿主 HWND 此时已建好：创建 libmpv 引擎并兑现加载前挂起的起播请求（见 PlayerWindow.Mpv.cs）。
         InitMpvOnLoaded();
         // 不重复启动: 新窗口第一次打开时 PlayerService 已经先调过 PlayVideo(→LoadVideoAsync),
@@ -2800,6 +2797,13 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private int _loadingGen;
 
+    /// <summary>
+    /// 本窗口首轮加载是否还在"入场实色覆盖"阶段(窗口级瞬态, 首次 HideLoading 完成后归 false)。
+    /// 此阶段 LoadingOverlay 保持 Opacity=1 不做淡入: 首次淡入的 130ms 里半透明遮罩会透出
+    /// 原生宿主/mpv 子窗口尚未出帧的浅灰白底, 多窗口模式进播放器那一刻的闪白就是这么来的。
+    /// </summary>
+    private bool _entryCoverPending = true;
+
     /// <summary>遮罩淡入时长</summary>
     private const int LoadingFadeInMs = 130;
 
@@ -2813,9 +2817,16 @@ public partial class PlayerWindow : FluentWindow
         _loadingGen++;
         LoadingText.Text = message;
 
-        if (LoadingOverlay.Visibility != Visibility.Visible)
+        if (_entryCoverPending)
         {
-            // 首次显示: 基准值设 0, 再淡到 1 —— 别"啪"地糊一层黑上来
+            // 入场首轮: 实色立即盖住原生视频区, 不许从透明淡入露出底下灰白底。
+            LoadingOverlay.BeginAnimation(OpacityProperty, null);
+            LoadingOverlay.Opacity = 1;
+            LoadingOverlay.Visibility = Visibility.Visible;
+        }
+        else if (LoadingOverlay.Visibility != Visibility.Visible)
+        {
+            // 播放中再次拉起的缓冲遮罩: 基准值设 0 再淡到 1(底下已有真实视频帧, 不会闪白)。
             LoadingOverlay.Opacity = 0;
             LoadingOverlay.Visibility = Visibility.Visible;
         }
@@ -2823,7 +2834,7 @@ public partial class PlayerWindow : FluentWindow
         // 取"当前透明度"(挂了动画时拿到的是动画值)。已经在 1 上就不重播,
         // 否则每次换文案("获取视频信息"→"获取播放地址")都会闪一下。
         var from = LoadingOverlay.Opacity;
-        if (from < 1)
+        if (from < 1 && !_entryCoverPending)
         {
             // 模态拖动/缩放进行中(遮罩刚被 OnVideoAreaMaskVisibilityChanged 叫回浮层):
             // 不走淡入 —— 淡入这 130ms 里遮罩是半透明的, 会先透出下面没有帧的浅色视频区。
@@ -2891,6 +2902,7 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>真正把遮罩藏起来(同时把基准透明度归零, 下次显示才能从 0 淡入)</summary>
     private void FinishHideLoading()
     {
+        _entryCoverPending = false;
         LoadingOverlay.BeginAnimation(OpacityProperty, null);
         LoadingOverlay.Opacity = 0;
         LoadingOverlay.Visibility = Visibility.Collapsed;

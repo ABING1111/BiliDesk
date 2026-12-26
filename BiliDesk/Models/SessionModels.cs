@@ -189,6 +189,13 @@ public class AppSettings
     public int SubtitleFontPercent { get; set; } = 100;
 
     /// <summary>
+    /// 单窗口模式(默认关): 开启后播放器内嵌在主窗口里, 不再创建独立播放器顶层窗口。
+    /// 关掉则保持原有独立播放器窗口。旧配置没有该字段 ⇒ false, 行为不变。
+    /// 与 Services/SettingsStore.cs 的同名属性是读写契约, 两处必须一致。
+    /// </summary>
+    public bool SingleWindowMode { get; set; }
+
+    /// <summary>
     /// 是否记住播放器窗口大小**和位置**(默认开)。关闭后播放器每次都用 XAML 默认尺寸并居中.
     /// 与 Services/SettingsStore.cs 的同名属性是读写契约, 两处必须一致。
     /// </summary>

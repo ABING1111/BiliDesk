@@ -24,10 +24,23 @@ using BiliDesk.Views.Controls;
 
 namespace BiliDesk.Views;
 
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
 
     // ------------------------------------------------------------ 关闭
+
+    /// <summary>单窗口模式: 窗口边缘属于主窗口, 覆盖层 HWND 跟着宿主可见性明确显隐。</summary>
+    internal void NotifySurfaceVisibilityChanged(bool visible)
+    {
+        if (_closing) return;
+        if (!visible)
+        {
+            ApplyVideoOverlayVisibility(true);
+            return;
+        }
+        SyncVideoOverlayWithVideoView(bringToTop: true);
+        ApplyVideoOverlayVisibility(_isInfoExpand);
+    }
 
     /// <summary>
     /// 把视频覆盖层从屏幕上摘下来。
@@ -92,7 +105,7 @@ public partial class PlayerWindow : FluentWindow
         if (_closing || _videoOverlayIntegrated) return;
         try
         {
-            var ownerHwnd = new WindowInteropHelper(this).Handle;
+            var ownerHwnd = HostHandle;
             var overlayHwnd = new WindowInteropHelper(fw).Handle;
             if (ownerHwnd == IntPtr.Zero) return;
             if (overlayHwnd == IntPtr.Zero)
@@ -191,6 +204,12 @@ public partial class PlayerWindow : FluentWindow
     {
         UnhookVideoOverlayModalGuard();
         UnhookOverlayWindowPosPin();
+        // 单窗口模式的非客户区钩子挂在主窗口 HwndSource 上: 不摘掉会留住已关闭的播放器视图。
+        if (_nonClientHookSource != null)
+        {
+            try { _nonClientHookSource.RemoveHook(NonClientHitTestHook); } catch { }
+            _nonClientHookSource = null;
+        }
         if (!_videoOverlayLayoutHooked) return;
         _videoOverlayLayoutHooked = false;
         VideoView.LayoutUpdated -= OnVideoOverlayLayoutChanged;
@@ -214,7 +233,7 @@ public partial class PlayerWindow : FluentWindow
     {
         try
         {
-            var source = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
+            var source = HwndSource.FromHwnd(HostHandle);
             if (source == null || ReferenceEquals(source, _videoOverlayModalGuardSource)) return;
             UnhookVideoOverlayModalGuard();
             _videoOverlayModalGuardSource = source;
@@ -457,7 +476,7 @@ public partial class PlayerWindow : FluentWindow
         try
         {
             var dpi = VisualTreeHelper.GetDpi(this);
-            var transform = vv.TransformToAncestor(this);
+            var transform = vv.TransformToAncestor(HostWindow);
             var origin = transform.Transform(new Point(0, 0));
             var end = transform.Transform(new Point(w, h));
             return VideoOverlayGeometry.TryClientRect(
@@ -826,7 +845,6 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     protected override void OnModalResizeStarted()
     {
-        base.OnModalResizeStarted();
         if (_closing || !IsLoaded) return;
         if (HitTestResizeEdge() == 0) return;
         _modalResizeInProgress = true;

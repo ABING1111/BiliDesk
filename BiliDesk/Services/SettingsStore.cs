@@ -514,6 +514,13 @@ public class SettingsStore
     public const int SubtitleFontMaxPercent = 160;
 
     /// <summary>
+    /// 单窗口模式(默认关): 开启后播放器内嵌在主窗口里, 不再创建独立播放器顶层窗口。
+    /// 关掉则保持原有独立播放器窗口。下一次起播时生效。
+    /// 与 <see cref="Models.AppSettings.SingleWindowMode"/> 是读写契约。
+    /// </summary>
+    public bool SingleWindowMode { get; set; }
+
+    /// <summary>
     /// 是否记住播放器窗口大小和位置(默认开)。
     /// 关掉后: 播放器每次打开都用 XAML 里的默认 1280×760 并按 CenterScreen 居中,
     /// 也不再写盘。位置与大小共用这一个开关(用户心智是同一件事)。
@@ -788,6 +795,13 @@ public class SettingsStore
     /// 关掉时保留已记录的值(下次再开还能沿用), 只是不再读取/写入 ——
     /// 用户重新打开开关不会突然回到默认尺寸。
     /// </summary>
+    public void SetSingleWindowMode(bool value)
+    {
+        if (SingleWindowMode == value) return;
+        SingleWindowMode = value;
+        Save();
+    }
+
     public void SetRememberPlayerWindowSize(bool value)
     {
         if (RememberPlayerWindowSize == value) return;
@@ -1307,6 +1321,7 @@ public class SettingsStore
         // AppSettings 的初始化值就是"开启 + 尚未记过尺寸(0)", 不需要版本兼容。
         // 宽高必须夹取/丢弃: 手改配置可能塞进负数或离谱值, 直接拿去设 Width 会让窗口
         // 开到屏幕外或抛异常。非法值统一归 0(= 用 XAML 默认尺寸)。
+        SingleWindowMode = s.SingleWindowMode;
         RememberPlayerWindowSize = s.RememberPlayerWindowSize;
         PlayerWindowWidth = IsValidPlayerWindowSize(s.PlayerWindowWidth, PlayerWindowMinWidth, PlayerWindowMaxWidth)
             ? s.PlayerWindowWidth : 0;
@@ -1579,6 +1594,7 @@ public class SettingsStore
         SubtitleEnabled = SubtitleEnabled,
         SubtitleLan = SubtitleLan,
         SubtitleFontPercent = SubtitleFontPercent,
+        SingleWindowMode = SingleWindowMode,
         RememberPlayerWindowSize = RememberPlayerWindowSize,
         PlayerWindowWidth = PlayerWindowWidth,
         PlayerWindowHeight = PlayerWindowHeight,

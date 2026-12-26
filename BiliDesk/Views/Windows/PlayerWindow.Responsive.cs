@@ -19,7 +19,7 @@ namespace BiliDesk.Views;
 /// 为什么是"断点 + 改 Visibility"而不是 VisualState: 与 SetChapterCompact 同一套手法 ——
 /// 播放器是纯 code-behind, 顶栏与控制栏都不在 MVVM 里。断点按实际布局宽度量出, 不要随意调。
 /// </summary>
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
     // ------------------------------------------------------------ ① 信息栏自动收起
 
@@ -76,7 +76,7 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private void RelaxMinWidthForEdgeResize(int hitTest)
     {
-        if (_closing || !IsLoaded) return;
+        if (IsEmbeddedSurface || _closing || !IsLoaded) return;
         // 只处理能改变宽度的边/角(上/下边只改高度, 放宽宽度下限没有意义)
         if (hitTest is not (HtLeft or HtRight or HtTopLeft or HtTopRight or HtBottomLeft or HtBottomRight))
             return;

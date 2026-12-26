@@ -96,5 +96,13 @@ public partial class WindowButtons : UserControl
     private void NotifyStateTransitionStarting()
         => (_win as IWindowStateTransitionAware)?.OnWindowStateTransitionStarting();
 
-    private void OnCloseClick(object sender, RoutedEventArgs e) => _win?.Close();
+    private void OnCloseClick(object sender, RoutedEventArgs e)
+    {
+        // 单窗口模式: 顶栏的关闭键只退出播放器会话, 不能把整个主窗口一起关掉/收进托盘。
+        if (CloseOverride != null) { CloseOverride(); return; }
+        _win?.Close();
+    }
+
+    /// <summary>非空时接管关闭键(单窗口模式下由播放器视图用来只关播放器、不动主窗口)。</summary>
+    public Action? CloseOverride { get; set; }
 }

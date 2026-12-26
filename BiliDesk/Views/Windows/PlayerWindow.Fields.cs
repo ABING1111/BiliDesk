@@ -31,7 +31,7 @@ namespace BiliDesk.Views;
 /// 原生视频播放器窗口 (LibVLC 内核): 不再使用 WebView2, 视频流由 B 站 playurl 接口获取
 /// 周边 UI 仍然是 WPF 原生(标题/UP 主卡片/点赞/收藏/评论/弹幕层), 视觉与应用主题一致
 /// </summary>
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
     /// <summary>
     /// 播放器只让右侧信息栏参与全局软件缩放: 视频画面与顶栏都保持原尺寸。

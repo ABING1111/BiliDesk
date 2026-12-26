@@ -27,7 +27,7 @@ namespace BiliDesk.Views;
 ///   登记在 <c>PersistentFields</c> 而不是 <c>PerMediaStateFields</c>, 由 <see cref="EnsureAutoPlaySession"/>
 ///   在每次加载开头显式决定"继续还是重开"。
 /// </summary>
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
     /// <summary>连播队列里的一项(多P 视频的一个分P、合集/番剧的一集, 或一条相关视频)。</summary>
     private sealed class AutoPlayEntry

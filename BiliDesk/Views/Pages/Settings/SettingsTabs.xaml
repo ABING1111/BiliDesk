@@ -689,9 +689,27 @@
                  组间用胶囊标题 + 分隔线隔开。 -->
             <Border Style="{StaticResource SettingsCardStyle}">
                 <StackPanel>
-                    <!-- 组一: 画质(卡片首组, 顶部只留一点内边距; 胶囊样式见 Styles.xaml) -->
-                    <ContentControl Content="画质" Style="{StaticResource SettingsGroupHeaderStyle}"
+                    <!-- 组一: 播放方式(单窗口/窗口记忆) -->
+                    <ContentControl Content="播放方式" Style="{StaticResource SettingsGroupHeaderStyle}"
                                     Margin="0,10,0,2" />
+
+                    <!-- 单窗口模式: 播放器内嵌在主窗口里, 不再另建播放器顶层窗口。
+                         默认关, 保持原有独立播放器窗口; 下一次起播时生效。 -->
+                    <Grid Style="{StaticResource SettingsRowStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="单窗口模式" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="{Binding SingleWindowModeHint}"
+                                       Style="{StaticResource SettingsRowDescStyle}" />
+                        </StackPanel>
+                        <CheckBox Grid.Column="1" Style="{StaticResource SettingsToggleStyle}"
+                                  VerticalAlignment="Center"
+                                  IsChecked="{Binding SingleWindowMode, Mode=TwoWay}" />
+                    </Grid>
+                    <Border Style="{StaticResource SettingsRowDivider}" />
 
                     <!-- 播放器窗口大小/位置记忆。
                          关闭后播放器每次都回到 XAML 的默认 1280×760 并居中, 也不再写盘。 -->
@@ -728,6 +746,9 @@
                                   IsChecked="{Binding RememberMainWindowPlacement, Mode=TwoWay}" />
                     </Grid>
                     <Border Style="{StaticResource SettingsRowDivider}" />
+
+                    <ContentControl Content="画质" Style="{StaticResource SettingsGroupHeaderStyle}"
+                                    Margin="0,4,0,2" />
 
                     <Grid Style="{StaticResource SettingsRowStyle}">
                         <Grid.ColumnDefinitions>

@@ -6,7 +6,7 @@ using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
     /// <summary>
     /// 在线历史换片时的滚动位置快照。换片会清空相关视频，如果直接清，

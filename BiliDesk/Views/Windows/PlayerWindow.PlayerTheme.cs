@@ -22,7 +22,7 @@ namespace BiliDesk.Views;
 /// 写 <c>Button.Foreground</c> 对字形无效(见 UpdateAlwaysOnTopButton 的说明)。
 /// 全屏 / 小窗时顶栏整个收起, 这颗按钮自然不可见。
 /// </summary>
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
     /// <summary>太阳(E706 Sunny): 当前是浅色播放器主题。</summary>
     private const string PlayerThemeLightGlyph = "\uE706";

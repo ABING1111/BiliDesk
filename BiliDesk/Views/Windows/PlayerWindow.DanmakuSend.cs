@@ -25,7 +25,7 @@ namespace BiliDesk.Views;
 /// 回退/重播时会再次经过这个时间点, 那条弹幕应该照常出现并保持高亮,
 /// 而不是"只在上屏那一次存在"。
 /// </summary>
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
     /// <summary>
     /// 本机发送成功、已经补进时间轴的弹幕(按发送顺序)。

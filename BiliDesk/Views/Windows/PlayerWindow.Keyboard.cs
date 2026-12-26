@@ -23,7 +23,7 @@ using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
 
     // ------------------------------------------------------------ 键盘
@@ -148,6 +148,63 @@ public partial class PlayerWindow : FluentWindow
             default:
                 return false;
         }
+    }
+
+    /// <summary>
+    /// 宿主形态差异(单窗口 vs 独立窗口)的顶栏接线: 返回主界面按钮与窗口关闭键语义。
+    /// 在 Loaded 时调用一次, 此时视图已经挂到宿主上。
+    /// </summary>
+    private void ApplySurfaceHostMode()
+    {
+        if (BtnPlayerBack != null)
+            BtnPlayerBack.Visibility = IsEmbeddedSurface ? Visibility.Visible : Visibility.Collapsed;
+        if (PlayerWindowButtons != null)
+        {
+            PlayerWindowButtons.CloseOverride = IsEmbeddedSurface ? new Action(() => Close()) : null;
+            PlayerWindowButtons.ToolTip = IsEmbeddedSurface ? "关闭播放器" : null;
+        }
+    }
+
+    /// <summary>单窗口模式顶栏「返回主界面」: 播放器转入后台继续播放, 主窗口恢复之前页面。</summary>
+    private void OnPlayerBackClick(object sender, RoutedEventArgs e)
+    {
+        if (_closing || !IsEmbeddedSurface) return;
+        if (IsCommentDetailOpen) { CloseCommentDetail(); return; }
+        if (_isFullscreen) { HandleBackRequest(); return; }
+        if (_isMiniWindow) { ExitMiniWindow(); return; }
+        if (_isInfoExpand) { HandleBackRequest(); return; }
+        if (_isFillWindow) { HandleBackRequest(); return; }
+        Hide();
+    }
+
+    /// <summary>
+    /// 单窗口模式顶栏空白处: 左键拖动主窗口、双击切换最大化(独立窗口由 WindowChrome 原生处理)。
+    /// 按钮等交互控件自己会吃掉 MouseLeftButtonDown,  bubbled 到这里只剩余空白区域。
+    /// </summary>
+    private void OnTopBarMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!IsEmbeddedSurface || _closing || _isFullscreen || _isMiniWindow) return;
+        if (e.ChangedButton != MouseButton.Left) return;
+        if (IsInteractiveAncestor(e.OriginalSource as DependencyObject)) return;
+
+        var host = HostWindow;
+        if (host.WindowState == WindowState.Maximized && e.ClickCount == 2)
+            host.WindowState = WindowState.Normal;
+        else if (e.ClickCount == 2)
+            host.WindowState = WindowState.Maximized;
+        else
+            host.DragMove();
+        e.Handled = true;
+    }
+
+    private static bool IsInteractiveAncestor(DependencyObject? source)
+    {
+        for (var d = source; d != null; d = VisualTreeHelper.GetParent(d))
+        {
+            if (d is ButtonBase or TextBoxBase or Slider) return true;
+            if (ReferenceEquals(d, source)) continue;
+        }
+        return false;
     }
 
     /// <summary>

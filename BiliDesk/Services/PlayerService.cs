@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
@@ -9,36 +10,42 @@ using BiliDesk.Views;
 namespace BiliDesk.Services;
 
 /// <summary>
-/// 原生播放器窗口管理(LibVLC 内核): 复用同一个窗口, 切换视频不重新加载 LibVLC。
+/// 播放器会话管理(libmpv 内核): 全应用同时只有一个播放会话。
+/// 默认使用独立 <see cref="PlayerWindowFrame"/> 窗口; 开启设置「单窗口模式」后
+/// 把同一个 <see cref="PlayerWindow"/> 视图挂进 <see cref="MainWindow"/> 的播放器层,
+/// 不再创建任何独立播放器顶层窗口。
 /// </summary>
 public class PlayerService
 {
     private PlayerWindow? _window;
+    private PlayerWindowFrame? _frame;
+    private bool _embedded;
+    private int _playStartGen;
+    private bool _playStartPending;
 
-    /// <summary>
-    /// 播放器窗口的"存在/播放状态/标题"发生了变化。
-    /// 主窗口右下角的「播放页」按钮订阅它来显示/隐藏自己、启停声波律动。
-    /// 事件只在 UI 线程发: 值来自 PlayerWindow 的 UI 派发体, 订阅方可以直接摸控件。
-    /// </summary>
+    /// <summary>播放器状态/宿主要变化/前台可见性变了。主窗口「播放页」入口订阅它。</summary>
     public event Action? StateChanged;
 
-    /// <summary>当前是否持有一个可以唤回的播放器窗口(已开始关闭的不算)。</summary>
+    /// <summary>当前是否持有一个可以唤回的播放器会话(已开始关闭的不算)。</summary>
     public bool HasPlayer => _window is { IsClosing: false };
+
+    /// <summary>当前会话是否为单窗口内嵌模式。</summary>
+    public bool IsEmbeddedMode => _embedded && _window is { IsClosing: false };
+
+    /// <summary>内嵌播放器当前是否正在主窗口前景显示(不是后台播放, 也不是内嵌小窗)。</summary>
+    public bool IsEmbeddedPlayerForeground => IsEmbeddedMode && MainWindowOrNull?.IsEmbeddedPlayerForeground == true;
+
+    internal PlayerWindow? EmbeddedViewOrNull => IsEmbeddedMode ? _window : null;
 
     /// <summary>播放器是否存在且真的在播放。低频读取, 不要放在逐帧路径里。</summary>
     public bool IsPlaying => HasPlayer && _window!.IsPlaying;
 
-    /// <summary>
-    /// 当前视频标题(已去掉窗口标题里的 " - BiliDesk" 后缀)。
-    /// 换集时 PlayerWindow 会改自己的 Title, 这里按需读取, 不额外维护一份副本。
-    /// </summary>
     public string? CurrentTitle
     {
         get
         {
             var title = _window?.Title;
             if (string.IsNullOrWhiteSpace(title)) return null;
-            // 视频详情还没回来时窗口还是 XAML 里的默认标题, 不要把它当成视频标题显示。
             if (title == "BiliDesk 播放器") return null;
 
             const string suffix = " - BiliDesk";
@@ -48,33 +55,12 @@ public class PlayerService
         }
     }
 
-    /// <summary>
-    /// 指定的播放器窗口是否仍是当前被复用的那个。
-    /// 旧窗口关闭时用它判断"是否已经有新窗口接管", 避免把焦点抢回主窗口、
-    /// 把刚打开的新播放器挤到后台(表现上就像"点了视频又立刻退出")。
-    /// </summary>
     public bool IsCurrent(PlayerWindow window) => ReferenceEquals(_window, window);
 
-    /// <summary>
-    /// 播放视频(复用窗口)。
-    ///
-    /// <paramref name="bangumi"/>: 番剧选集页把整季分集表带进来。
-    /// 播放器据此在信息栏里给出「选集」入口与"播完自动下一集"。
-    /// 普通视频传 null ⇒ 自动清掉上一个番剧的选集上下文。
-    /// <paramref name="page"/>: 链接里带 <c>?p=N</c> 时指定分P 序号。
-    /// 0 = 默认第一个 P。
-    /// </summary>
     public void PlayVideo(string bvid, string? title = null, BiliDesk.Models.BangumiPlaylist? bangumi = null,
         int page = 0)
         => Play(title, win => win.PlayVideo(bvid, bangumi, page));
 
-    /// <summary>
-    /// 「播放全部」: 按给定顺序连续播放整份清单。
-    ///
-    /// 视频列表由页面构造(见 <see cref="Helpers.PlayAllQueue"/>), 这里只负责
-    /// 复用播放器窗口并把整份队列递进去。起播第一条, 之后由播放器内部的强制连播队列
-    /// 依次接上(不受「自动连播」开关影响, 见 PlayerWindow.Autoplay.cs)。
-    /// </summary>
     public void PlayAll(IReadOnlyList<VideoItem> videos)
     {
         if (videos == null || videos.Count == 0) return;
@@ -82,40 +68,22 @@ public class PlayerService
         Play(title, win => win.PlayAll(videos));
     }
 
-    /// <summary>
-    /// 播放视频并定位到某条评论(消息页卡片里点「回复」时用)。
-    /// 播放器起播后会自动切到评论页、找到这条评论并弹出回复输入框。
-    /// </summary>
-    /// <param name="commentRpid">要定位/回复的那条评论 rpid</param>
-    /// <param name="rootRpid">该评论所在线程的根评论 rpid(与 commentRpid 相同表示它本身是根评论)</param>
     public void PlayVideoAndFocusComment(string bvid, long commentRpid, long rootRpid, string? title = null)
         => Play(title, win => win.PlayVideoAndFocusComment(bvid, commentRpid, rootRpid));
 
-    /// <summary>
-    /// 打开直播间(首页「直播」tab 用)。复用同一个播放器窗口, 走"直播"分支:
-    /// 不查视频详情、不加载弹幕、不查三连状态、不上报历史进度。
-    /// </summary>
     public void PlayLive(long roomId, string? title = null)
         => Play(title, win => win.PlayLive(roomId, title));
 
-    /// <summary>
-    /// 播放本地文件(离线缓存页用)。同样复用播放器窗口, 只是走"本地文件"分支:
-    /// 不查接口、不上报历史; 若下载时保存了弹幕/字幕/分轨音轨, 会一并加载。
-    /// </summary>
     public void PlayLocalFile(string path, string? title = null)
         => Play(title, win => win.PlayLocalFile(path));
 
-    /// <summary>
-    /// 播放**已下载**的离线文件: 与 <see cref="PlayLocalFile"/> 相同, 但会读下载记录里的
-    /// 随包弹幕/字幕/分轨音轨。离线缓存页的「播放」入口走这里。
-    /// </summary>
     public void PlayDownloadedFile(string path, string? title = null)
         => Play(title, win => win.PlayDownloadedFile(path));
 
     /// <summary>
     /// 把已有播放器叫回前台(「播放页」按钮的唯一动作)。
-    /// 最小化 → 还原; 被别的窗口盖住 → Activate + SetForegroundWindow。
-    /// 只在用户点击这类前台手势里调用, 不做任何轮询/抢焦点。
+    /// 内嵌模式: 收起主界面/内嵌页, 把播放器层重新显示并激活主窗口; 若在小窗里先还原。
+    /// 独立模式: 还原最小化 + Activate + SetForegroundWindow。
     /// </summary>
     public void ActivateCurrent()
     {
@@ -124,55 +92,155 @@ public class PlayerService
 
         try
         {
-            if (win.WindowState == WindowState.Minimized)
-                win.WindowState = WindowState.Normal;
-            if (!win.IsVisible) win.Show();
-            win.Activate();
+            if (_embedded)
+            {
+                var main = MainWindowOrNull;
+                if (main == null) return;
+                ShowEmbeddedPlayer(win, restoreMini: true);
+                var mainHwnd = new WindowInteropHelper(main).Handle;
+                if (mainHwnd != IntPtr.Zero) SetForegroundWindow(mainHwnd);
+                return;
+            }
 
-            var hwnd = new WindowInteropHelper(win).Handle;
+            if (_frame == null) return;
+            _frame.RequestShow(win);
+            var hwnd = new WindowInteropHelper(_frame).Handle;
             if (hwnd != IntPtr.Zero) SetForegroundWindow(hwnd);
         }
         catch
         {
-            // 窗口正在拆解时可能已经不可用 —— 用户再点一次即可, 不弹错误框
+            // 会话正在拆解时可能已经不可用 —— 用户再点一次即可
         }
     }
 
-    /// <summary>
-    /// 三种播放入口的共同外壳: 取(或新建)播放器窗口 → 交给具体分支起播 → 设标题。
-    ///
-    /// 复用闸门(<see cref="GetOrCreateWindow"/>)是这里最要紧的部分, 集中在这一处,
-    /// 避免某个入口漏掉复用逻辑(点了视频又立刻退出)。
-    ///
-    /// 入口不再带 <c>coverUrl</c> 参数: 窗口标题只用到 title, 那个参数从不参与行为,
-    /// 会让人误以为播放器拿得到封面。别再加回来。
-    /// </summary>
+    private MainWindow? MainWindowOrNull
+        => SvcWindow.Main ?? Application.Current?.MainWindow as MainWindow;
+
     private void Play(string? title, Action<PlayerWindow> start)
     {
-        var win = GetOrCreateWindow();
+        // 单窗口内嵌模式: 先跑一段 UI 空闲的封面展开动画(不让构造播放器的同步重活把它卡在半路),
+        // 展开到位后用静帧过渡层盖住视频区再构造/挂载播放器, 首帧渲染完成后撤掉过渡层。
+        var main = MainWindowOrNull;
+        if (Helpers.SingleWindowModePolicy.ShouldUseEmbeddedSurface(
+                Svc.Settings.SingleWindowMode, main is { IsLoaded: true }) && main != null)
+        {
+            if (_playStartPending) main.CancelPlayerOpenTransition();
+            if (main.TryBeginPlayerOpenTransitionEarly())
+            {
+                var gen = ++_playStartGen;
+                _playStartPending = true;
+                _ = PlayAfterExpandTransitionAsync(gen, main, title, start);
+                return;
+            }
+        }
+
+        main?.CancelPlayerOpenTransition();
+        _playStartGen++;
+        _playStartPending = false;
+        ExecutePlayStart(title, start);
+    }
+
+    private async System.Threading.Tasks.Task PlayAfterExpandTransitionAsync(
+        int gen, MainWindow main, string? title, Action<PlayerWindow> start)
+    {
+        try
+        {
+            // 第一段: UI 线程空闲, 让封面平滑放大到视频区(不在缩放中途插入 400ms 的构造阻塞)。
+            await main.WaitForPlayerOpenExpandAsync();
+
+            if (gen != _playStartGen) return; // 被更新的点击取代, 不执行旧起播
+            _playStartPending = false;
+            if (App.IsExiting || main.Dispatcher.HasShutdownStarted || !main.IsLoaded)
+            {
+                main.CancelPlayerOpenTransition();
+                return;
+            }
+
+            // 第二段: 过渡层以铺满视频区的近黑卡片静帧盖在上面, 下面创建/挂载播放器并起播。
+            ExecutePlayStart(title, start);
+
+            // 真实视图就位后, 把真实的顶栏 + 右栏按 1:1 静止快照交叉渐变替换骨架占位(工具列不缩放),
+            // 等渐变完成、下方真实播放器首帧也已渲染后再撤过渡层, 避免信息栏突然蹦出来。
+            await main.CrossfadeRevealChromeToRealViewAsync(0, 170);
+            await main.Dispatcher.InvokeAsync(static () => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+            if (gen == _playStartGen) main.CancelPlayerOpenTransition();
+        }
+        catch
+        {
+            try { main.CancelPlayerOpenTransition(); } catch { }
+        }
+    }
+
+    private void ExecutePlayStart(string? title, Action<PlayerWindow> start)
+    {
+        var win = GetOrCreateSurface();
         if (win == null) return;
 
         start(win);
         if (!string.IsNullOrEmpty(title)) win.Title = title + " - BiliDesk";
-        // 新窗口/换片后立即广播一次: 主窗口的入口不必等 Playing 事件才出现,
-        // 标题也在这时已经写好(按钮的 ToolTip 会读 CurrentTitle)。
         StateChanged?.Invoke();
     }
 
-    private PlayerWindow? GetOrCreateWindow()
+    private PlayerWindow? GetOrCreateSurface()
     {
-        // 关键: 正在关闭的窗口不能复用。
-        // 关闭流程是"先隐藏窗口 -> 后台拆解原生资源 -> 最后才真正 Close()"。
-        // 这段窗口期内 IsLoaded 仍为 true, 如果直接复用, 拆解结束时的 Close() 会把
-        // 刚打开的新视频一起关掉 —— 表现为"点了视频又立刻自动退出"。
-        if (_window is { IsLoaded: true } reuse && !reuse.IsClosing)
+        var main = MainWindowOrNull;
+        var wantEmbedded = Helpers.SingleWindowModePolicy.ShouldUseEmbeddedSurface(
+            Svc.Settings.SingleWindowMode, main is { IsLoaded: true });
+
+        if (wantEmbedded)
         {
-            if (reuse.WindowState == WindowState.Minimized)
-                reuse.WindowState = WindowState.Normal;
-            reuse.Activate();
-            return reuse;
+            if (_window is { IsClosing: false } reuse && _embedded && ReferenceEquals(main!.EmbeddedPlayer, reuse))
+            {
+                ShowEmbeddedPlayer(reuse, restoreMini: true);
+                return reuse;
+            }
+            if (_window != null) CloseForModeSwitch();
+            return CreateEmbedded(main!);
         }
 
+        if (_window is { IsClosing: false } reuseStandalone && !_embedded &&
+            _frame is { IsLoaded: true } frame)
+        {
+            frame.RequestShow(reuseStandalone);
+            return reuseStandalone;
+        }
+        if (_window != null) CloseForModeSwitch();
+        return CreateStandalone();
+    }
+
+    private void CloseForModeSwitch()
+    {
+        // 旧会话进入 _closing 后立刻不可复用; 完整原生拆解在后台完成。
+        // 它的 Closed/FinishEmbeddedPlayerClose 都带引用判等, 不会动到随后创建的新会话。
+        try { _window?.Close(); } catch { }
+    }
+
+    private PlayerWindow? CreateStandalone()
+    {
+        PlayerWindow win;
+        PlayerWindowFrame frame;
+        try
+        {
+            win = new PlayerWindow();
+            frame = new PlayerWindowFrame(win);
+        }
+        catch (Exception ex)
+        {
+            App.ReportError(ex);
+            Svc.Toast.Show("播放器初始化失败: " + ex.Message);
+            return null;
+        }
+
+        WireSession(win, embedded: false);
+        _window = win;
+        _frame = frame;
+        _embedded = false;
+        frame.Show();
+        return win;
+    }
+
+    private PlayerWindow? CreateEmbedded(MainWindow main)
+    {
         PlayerWindow win;
         try
         {
@@ -180,29 +248,79 @@ public class PlayerService
         }
         catch (Exception ex)
         {
-            // LibVLC 原生库初始化失败时构造函数会抛异常, 这里兜住避免整个应用崩掉
             App.ReportError(ex);
             Svc.Toast.Show("播放器初始化失败: " + ex.Message);
             return null;
         }
 
-        // 播放/暂停变化 → 转发给主窗口的「播放页」按钮。
-        // 旧窗口晚到的事件不能影响新窗口: 所有出口都再确认一次引用。
+        WireSession(win, embedded: true);
+        _window = win;
+        _frame = null;
+        _embedded = true;
+        main.ShowEmbeddedPlayer(win);
+        return win;
+    }
+
+    private void WireSession(PlayerWindow win, bool embedded)
+    {
         win.PlaybackStateChanged += () =>
         {
             if (ReferenceEquals(_window, win)) StateChanged?.Invoke();
         };
 
-        // 只在引用仍指向自己时才清空, 避免旧窗口的 Closed 把新窗口的引用一起置空
         win.Closed += (_, _) =>
         {
             if (!ReferenceEquals(_window, win)) return;
             _window = null;
+            _frame = null;
+            _embedded = false;
             StateChanged?.Invoke();
         };
-        _window = win;
-        win.Show();
-        return win;
+    }
+
+    /// <summary>内嵌宿主把播放器切到后台/小窗/还原后通知「播放页」按钮刷新显隐。</summary>
+    public void NotifyPresentationChanged() => StateChanged?.Invoke();
+
+    /// <summary>内嵌模式: 把播放器层重新显示到主窗口前台(必要时先退出内嵌小窗)。</summary>
+    public void ShowEmbeddedPlayer(PlayerWindow view, bool restoreMini)
+    {
+        if (!_embedded || !ReferenceEquals(_window, view) || view.IsClosing) return;
+        var main = MainWindowOrNull;
+        if (main == null || !main.HasEmbeddedPlayer(view)) return;
+        if (restoreMini && view.IsMiniWindowActive) view.ExitMiniWindowForRestore();
+        main.ShowEmbeddedPlayer(view);
+        StateChanged?.Invoke();
+    }
+
+    /// <summary>内嵌模式关闭请求: 第一次进入后台拆解, 拆解完成后摘除播放器层并通知视图 Closed。</summary>
+    public void CloseEmbeddedPlayer(PlayerWindow view)
+    {
+        if (!_embedded || !ReferenceEquals(_window, view)) return;
+        var args = new CancelEventArgs();
+        if (!view.HandleClosingRequest(args)) return;
+        var main = MainWindowOrNull;
+        if (main != null) main.FinishEmbeddedPlayerClose(view);
+        else view.NotifyClosed();
+    }
+
+    /// <summary>主窗口真正关闭/退出时同步释放内嵌播放器的原生资源(进程退出不等待异步拆解)。</summary>
+    public void CloseEmbeddedForExit()
+    {
+        if (!_embedded || _window == null) return;
+        var win = _window;
+        try
+        {
+            win.ShutdownForExit();
+            if (ReferenceEquals(_window, win))
+            {
+                var main = MainWindowOrNull;
+                _window = null;
+                _embedded = false;
+                if (main != null) main.FinishEmbeddedPlayerClose(win);
+                else win.NotifyClosed();
+            }
+        }
+        catch { /* 退出路径不再抛 */ }
     }
 
     [DllImport("user32.dll")]

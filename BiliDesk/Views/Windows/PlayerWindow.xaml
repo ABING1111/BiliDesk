@@ -1,25 +1,12 @@
-﻿<views:FluentWindow x:Class="BiliDesk.Views.PlayerWindow"
+﻿<views:PlayerSurface x:Class="BiliDesk.Views.PlayerWindow"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:views="clr-namespace:BiliDesk.Views"
              xmlns:controls="clr-namespace:BiliDesk.Views.Controls"
              xmlns:helpers="clr-namespace:BiliDesk.Helpers"
              xmlns:behaviors="clr-namespace:BiliDesk.Helpers"
-             xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-             Title="BiliDesk 播放器" Width="1280" Height="760"
-             MinWidth="840" MinHeight="600" WindowStartupLocation="CenterScreen"
-             WindowStyle="None" ResizeMode="CanResize" UseLayoutRounding="True">
-    <!--
-        顶栏(标题 + 全屏): 系统标题栏已去掉, 最右边是自绘的最小化/最大化/关闭按钮;
-        Esc 仍可关播放器。WindowChrome 的 CaptionHeight 就是顶栏高度(44): 这块既能拖动窗口、
-        双击最大化, 又参与布局; 里面的控件都要标 IsHitTestVisibleInChrome="True" 才点得到。
-    -->
-    <shell:WindowChrome.WindowChrome>
-        <shell:WindowChrome CaptionHeight="44" ResizeBorderThickness="6"
-                            CornerRadius="0" GlassFrameThickness="0,0,0,1"
-                            UseAeroCaptionButtons="False" />
-    </shell:WindowChrome.WindowChrome>
-    <views:FluentWindow.Resources>
+             xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework">
+    <views:PlayerSurface.Resources>
         <!-- ============ 三连 / 评论图标(B 站官方 SVG 的路径数据) ============
              WPF 不认 SVG, 所以把 svg 里 <path d="..."> 的数据原样搬进来当几何资源。
 
@@ -1458,7 +1445,7 @@
             <Setter Property="VerticalAlignment" Value="Bottom" />
         </Style>
 
-</views:FluentWindow.Resources>
+</views:PlayerSurface.Resources>
     <!-- 根底色: 常规状态挂 AppBackgroundBrush, 跟主题与窗口背景材质走 —— 顶栏与右侧信息栏都在它上面,
          材质开启时各自再叠一层 AppBackgroundBrush, 两层叠出半透明色调(视频区被原生宿主盖住, 不受影响)。
          全屏时 ApplyFullscreenLayout 会把它切成纯黑 —— 窗口自身 Background 在这层网格底下,
@@ -1488,9 +1475,20 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <TextBlock x:Name="TitleText" Grid.Column="0" FontSize="{DynamicResource Fs130}" FontWeight="SemiBold"
-                           Margin="0,0,14,0" VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis" Text="播放器" />
+                <DockPanel Grid.Column="0" LastChildFill="True">
+                    <!-- 单窗口模式: 返回主界面但让播放器转入后台继续播放; 独立窗口模式隐藏。 -->
+                    <Button x:Name="BtnPlayerBack" DockPanel.Dock="Left"
+                            Style="{StaticResource BareIconButtonStyle}" Width="34" Height="34"
+                            Visibility="Collapsed" ToolTip="返回主界面（后台继续播放）"
+                            Click="OnPlayerBackClick"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                        <TextBlock Text="&#xE72B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                   FontSize="16" />
+                    </Button>
+                    <TextBlock x:Name="TitleText" FontSize="{DynamicResource Fs130}" FontWeight="SemiBold"
+                               Margin="8,0,14,0" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" Text="播放器" />
+                </DockPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                     <!-- 「听视频」入口: 与右边三颗窗口按钮同一种控件 —— 34×34 透明方按钮 + 17px
@@ -1614,7 +1612,7 @@
                          顶栏底色跟着主题走(浅色主题是浅底), 所以这里用控件的默认色 ——
                          IconBrush 取 TextPrimaryBrush、悬停取 ControlFillHoverBrush, 深浅都对得上;
                          关闭键悬停固定为危险红(#C42B1C) + 白叉, 不跟主题强调色走。 -->
-                    <controls:WindowButtons Margin="8,0,0,0" />
+                    <controls:WindowButtons x:Name="PlayerWindowButtons" Margin="8,0,0,0" />
                 </StackPanel>
             </Grid>
         </Border>
@@ -2010,10 +2008,12 @@
 
                             <!-- 加载遮罩: 轮换颜文字 + 文案(颜文字由后台定时器驱动, 见 ShowLoading)。
                                  不保留转圈动画, 只让颜文字带淡入淡出/位移过渡地轮播。
-                                 底色固定深色, 文字用浅色。 -->
+                                 底色固定深色, 文字用浅色。
+                                 初始就必须 Visible + Opacity=1: 独立窗口没有单窗口外层快照盖着, 若从 Collapsed/透明开始,
+                                 Show() 到建 mpv 子窗口之间会露原生宿主未出帧的浅灰/白底(进播放器那一刻闪白)。 -->
                             <Border x:Name="LoadingOverlay"
                                     Background="{DynamicResource PlayerChromeVideoBackdropBrush}"
-                                    Visibility="Collapsed">
+                                    Visibility="Visible" Opacity="1">
                                 <Border.Resources>
                                     <!-- 加载遮罩固定深底：文字固定为浅色，别跟浅色组件配色变深字 -->
                                     <SolidColorBrush x:Key="PlayerChromeTextTertiaryBrush" Color="#99FFFFFF" />
@@ -4859,4 +4859,4 @@
             </Grid>
         </Grid>
     </Grid>
-</views:FluentWindow>
+</views:PlayerSurface>

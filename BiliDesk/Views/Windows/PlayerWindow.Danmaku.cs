@@ -24,7 +24,7 @@ using BiliDesk.Views.Controls;
 
 namespace BiliDesk.Views;
 
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
 
     // ------------------------------------------------------------ 弹幕显示区域
@@ -232,7 +232,7 @@ public partial class PlayerWindow : FluentWindow
         var ht = HitTestResizeEdge();
         if (ht == 0) return false;
 
-        var hwnd = new WindowInteropHelper(this).Handle;
+        var hwnd = HostHandle;
         if (hwnd == IntPtr.Zero) return false;
 
         // 必须在进入原生缩放循环之前放宽窗口下限: 循环会在第一次 WM_GETMINMAXINFO 时
@@ -261,7 +261,7 @@ public partial class PlayerWindow : FluentWindow
     private int HitTestResizeEdge()
     {
         if (!GetCursorPos(out var pt)) return 0;
-        var hwnd = new WindowInteropHelper(this).Handle;
+        var hwnd = HostHandle;
         if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out var r)) return 0;
 
         var scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
@@ -901,7 +901,7 @@ public partial class PlayerWindow : FluentWindow
                 })
                 .ToList();
             var saved = await DownloadActions.ShowAndDownloadAsync(
-                bvid, _currentCid, VideoTitleText.Text, _currentQn, this, _coverUrl,
+                bvid, _currentCid, VideoTitleText.Text, _currentQn, HostWindow, _coverUrl,
                 episodes.Count > 1 ? episodes : null, _currentCid);
             if (_closing) return;
             // 期间用户可能已经换片: 只给"还是当前这条"的按钮点绿

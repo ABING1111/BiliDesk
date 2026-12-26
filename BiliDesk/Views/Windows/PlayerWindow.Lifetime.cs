@@ -23,11 +23,24 @@ using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
 
-    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    /// <summary>
+    /// 关闭请求统一入口(独立窗口的 Closing 与单窗口模式的关闭按钮共用)。
+    /// 返回 false = 已取消本次同步关闭并转入后台拆解; true = 可以真正关闭/摘除视图。
+    /// </summary>
+    internal bool HandleClosingRequest(System.ComponentModel.CancelEventArgs e)
     {
+        // 内嵌全屏直接关闭: 先按正常路径退出全屏, 把主窗口状态/caption/底色还原,
+        // 不能带着全屏态直接摘播放器。
+        if (IsEmbeddedSurface && _isFullscreen)
+        {
+            BeginPlacementTransition();
+            _isFullscreen = false;
+            ApplyFullscreen(false);
+        }
+
         // 必须在最前面: 下面会把全屏态(WindowStyle/WindowState)还原成普通窗口,
         // 之后再读几何就变成了还原后的值, 记忆会失效。
         SavePlayerWindowPlacement();
@@ -120,21 +133,20 @@ public partial class PlayerWindow : FluentWindow
             // 评论正文里的 @链接会留下鼠标捕获。窗口 Hide() 之后捕获仍在
             // 这段隐藏期(后台拆解约 1 秒)里有效, 此时点主窗口会被重定向回播放器里那条链接。
             // 关闭先从本窗口收掉, 不碰其它窗口正在进行的拖动。
-            MouseCaptureGuard.ReleaseFrom(this);
+            MouseCaptureGuard.ReleaseFrom(HostWindow);
 
             // 先把覆盖层摘掉再隐藏窗口, 否则底部控制栏会以残影形式留在屏幕上
             DetachVideoOverlay();
 
-            // 从全屏态直接关闭时, 先摘掉"无边框 + 最大化"这个组合。
-            // 该状态下窗口句柄的清理容易不干净(参见 Esc 分支里的同款处理),
-            // 反复"全屏打开 -> 直接关闭"会累积成残留窗口/句柄, 也是原生访问违例的温床。
-            if (WindowStyle == WindowStyle.None)
+            // 独立窗口从全屏态直接关闭时, 先摘掉"无边框 + 最大化"这个组合。
+            // 内嵌模式绝不能走这里: 窗口样式属于主窗口, 改坏会让主界面失去无边框自绘标题栏。
+            if (!IsEmbeddedSurface && WindowStyle == WindowStyle.None)
             {
                 try
                 {
                     // 进全屏时 WS_CAPTION 被摘掉了(盖任务栏用, 见 ApplyFullscreenLayout):
                     // 这里要切成 SingleBorderWindow, 必须先把样式位补回来, 否则系统标题栏缺失。
-                    DwmInterop.RestoreCaption(this);
+                    DwmInterop.RestoreCaption(HostWindow);
                     WindowStyle = WindowStyle.SingleBorderWindow;
                     WindowState = WindowState.Normal;
                 }
@@ -142,13 +154,14 @@ public partial class PlayerWindow : FluentWindow
             }
 
             // 立刻隐藏, 感知上就是"秒关"; 拆解过程在后台继续
+            // (内嵌模式的 RequestHide 只收起播放器层, 不会隐藏主窗口)。
             Hide();
 
             _ = TeardownAndCloseAsync();
-            return;
+            return false;
         }
 
-        base.OnClosing(e);
+        return true;
     }
 
     /// <summary>
@@ -187,12 +200,36 @@ public partial class PlayerWindow : FluentWindow
         try { Close(); } catch { /* 应用可能已在退出 */ }
     }
 
+    /// <summary>
+    /// 主窗口真正退出时的同步拆解路径: 进程不会等后台 Task, 必须在 UI 线程把原生引擎/浮层/
+    /// 播放缓存直接释放干净。只允许 PlayerService 在应用退出流程调用一次。
+    /// </summary>
+    internal void ShutdownForExit()
+    {
+        if (_teardownDone) return;
+        _closing = true;
+        _teardownDone = true;
+        StopLiveDanmaku();
+        StopDanmakuClock();
+        StopAllTimers();
+        try { HideProgressDragHint(); } catch { }
+        try { HideVolumePctHint(); } catch { }
+        try { DetachVideoOverlay(); } catch { }
+        var engine = _mpv;
+        _mpv = null;
+        try { engine?.Stop(); } catch { }
+        try { VideoView?.Dispose(); } catch { }
+        try { engine?.Dispose(); } catch { }
+        try { _playCacheSession?.Dispose(); } catch { }
+        _playCacheSession = null;
+    }
+
     private void OnClosed(object? sender, EventArgs e)
     {
         _closing = true;
         // 兜底: 正常路径已经在 OnClosing 里收过, 这里覆盖构造中途失败等非正常关闭路径。
         UnhookVideoOverlayLayoutSync();
-        MouseCaptureGuard.ReleaseFrom(this);
+        MouseCaptureGuard.ReleaseFrom(HostWindow);
         // 弹出式评论卡片是播放器的附属窗: 播放器关闭时一并关掉(owned 窗也会自动关, 这里显式兜底)
         CloseCommentCard();
         // 后台合流任务要停: 窗口都没了, 下完也没地方切(而且它还在往磁盘写)
@@ -265,6 +302,7 @@ public partial class PlayerWindow : FluentWindow
         {
             try { (System.Windows.Application.Current?.MainWindow)?.Activate(); } catch { }
         }
+        DetachHost();
     }
 
     /// <summary>

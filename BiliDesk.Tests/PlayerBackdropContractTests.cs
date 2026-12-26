@@ -40,6 +40,7 @@ public class PlayerBackdropContractTests
     private static string NativeSource() => Read("BiliDesk", "Helpers", "VideoBackdropInterop.cs");
     private static string FullscreenSource() => Read("BiliDesk", "Views", "Windows", "PlayerWindow.Fullscreen.cs");
     private static string PlayerXaml() => Read("BiliDesk", "Views", "Windows", "PlayerWindow.xaml");
+    private static string MpvVideoViewSource() => Read("BiliDesk", "Views", "Controls", "MpvVideoView.cs");
 
     private static string ColorOf(string xaml, string key)
     {
@@ -57,6 +58,23 @@ public class PlayerBackdropContractTests
                 $"{name}: PlayerChromeVideoBackdropBrush 必须是固定近黑 #010101（不再有浅色背景模式）");
             Assert.Equal("141418", ColorOf(xaml, "PlayerChromeListenSurfaceBrush"));
         }
+    }
+
+    [Fact]
+    public void 视频宿主窗口创建时就是近黑底()
+    {
+        // HwndHost 的 Static 宿主默认白底: 必须一创建(返回句柄前)就把类背景刷设成近黑,
+        // 否则打开/关闭播放器时视频区会先闪一帧白色页面。
+        var src = MpvVideoViewSource();
+        var start = src.IndexOf("BuildWindowCore", StringComparison.Ordinal);
+        Assert.True(start >= 0);
+        var end = src.IndexOf("return new HandleRef", start, StringComparison.Ordinal);
+        Assert.True(end > start);
+        var build = src.Substring(start, end - start);
+        Assert.Contains("PaintClassBackgroundLetterbox(_hwnd)", build);
+        // 不能在 BuildWindowCore 里子类化: HwndHost 随后还会包一层 HwndSubclass,
+        // 两层互相指 previous 会递归栈溢出; 子类化留给 EnsureLetterboxVideoHost。
+        Assert.DoesNotContain("VideoBackdropInterop.EnsureLetterboxVideoHost(", build);
     }
 
     [Fact]
@@ -107,6 +125,58 @@ public class PlayerBackdropContractTests
         Assert.DoesNotContain("PlayerSurfaceBrush", player);
         Assert.Contains("<Border x:Name=\"TopBar\" Grid.Row=\"0\" Background=\"{DynamicResource AppBackgroundBrush}\"", player);
         Assert.Contains("<Grid x:Name=\"InfoPanel\" Grid.Column=\"1\" Background=\"{DynamicResource AppBackgroundBrush}\">", player);
+    }
+
+    [Fact]
+    public void 首轮加载遮罩从第一帧就是不透明实色且不做淡入()
+    {
+        var player = PlayerXaml();
+        // 多窗口(独立窗口)模式没有外层过渡快照盖住: 初始 Collapsed / Opacity=0 会让原生宿主未出帧时的灰白底露出来。
+        Assert.Contains("<Border x:Name=\"LoadingOverlay\"", player);
+        Assert.Matches(
+            @"<Border\s+x:Name=""LoadingOverlay""[\s\S]*?Visibility=""Visible""\s+Opacity=""1""",
+            player);
+
+        var loading = Read("BiliDesk", "Views", "Windows", "PlayerWindow.Loading.cs");
+        Assert.Contains("_entryCoverPending", loading);
+        Assert.Contains("LoadingOverlay.Opacity = 1;", loading);
+        Assert.Contains("if (from < 1 && !_entryCoverPending)", loading);
+        // 首轮入场标志必须在自检清单登记, 否则 DEBUG 自检会报未归类字段
+        Assert.Contains("nameof(_entryCoverPending)", loading);
+    }
+
+    [Fact]
+    public void 建mpv引擎前先同步刷原生近黑底()
+    {
+        var loading = Read("BiliDesk", "Views", "Windows", "PlayerWindow.Loading.cs");
+        var start = loading.IndexOf("private async void OnLoaded", StringComparison.Ordinal);
+        Assert.True(start >= 0);
+        var end = loading.IndexOf("InitMpvOnLoaded();", start, StringComparison.Ordinal);
+        Assert.True(end > start);
+        var prefix = loading.Substring(start, end - start);
+        Assert.Contains("ApplyVideoBackdropTint();", prefix);
+        Assert.DoesNotContain("BeginInvoke(DispatcherPriority.Loaded", prefix);
+    }
+
+    [Fact]
+    public void 单窗口入场动画只缩放封面视频区且不用托管缓动回调()
+    {
+        var transition = Read("BiliDesk", "MainWindow.PlayerTransition.cs");
+        // 右栏(含右下角工具列)与顶栏绝不能塞进缩放容器: 容器块里只允许放静态封面图
+        var cStart = transition.IndexOf("var container = new Grid", StringComparison.Ordinal);
+        var cEnd = transition.IndexOf("root.Children.Add(container);", cStart, StringComparison.Ordinal);
+        Assert.True(cStart >= 0 && cEnd > cStart);
+        var block = transition.Substring(cStart, cEnd - cStart);
+        Assert.Contains("container.Children.Add(cardCover);", block);
+        Assert.DoesNotContain("VisualBrush", block);
+        Assert.DoesNotContain("InfoPanel", block);
+        Assert.DoesNotContain("TopBar", block);
+        // 自定义 EasingFunctionBase 会走 UI 线程托管回调; 只用简单 DoubleAnimation + 内置缓动
+        Assert.DoesNotContain("EasingFunctionBase", transition);
+        Assert.Contains("container.Children.Add(cardCover);", transition);
+        // 右栏不再空半秒后突然出现: 先有固定位置骨架占位, 再把真实 TopBar/InfoPanel 以静止快照淡入替换
+        Assert.Contains("BuildPlayerChromePlaceholder", transition);
+        Assert.Contains("CrossfadeRevealChromeToRealViewAsync", transition);
     }
 
     [Fact]

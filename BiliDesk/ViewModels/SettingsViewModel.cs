@@ -1552,6 +1552,28 @@ public class SettingsViewModel : ObservableObject
         ? "已登录, 按账号等级取流, 此开关不参与"
         : "未登录也能看 1080P; 关闭后回到 360P/480P";
 
+    // ----------------- 单窗口模式 -----------------
+
+    /// <summary>
+    /// 单窗口模式(默认关): 播放器内嵌到主窗口, 不再另开播放器顶层窗口。
+    /// 开关在下一次起播时生效; 已打开的播放器不受影响。
+    /// </summary>
+    public bool SingleWindowMode
+    {
+        get => Svc.Settings.SingleWindowMode;
+        set
+        {
+            if (value == Svc.Settings.SingleWindowMode) return;
+            Svc.Settings.SetSingleWindowMode(value);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SingleWindowModeHint));
+        }
+    }
+
+    public string SingleWindowModeHint => Svc.Settings.SingleWindowMode
+        ? "播放器在主窗口内打开, 不另建窗口; 点「返回」可后台继续播放, 右下角「播放页」回到播放器"
+        : "播放器使用独立窗口; 开启后视频/直播/本地播放都内嵌到主窗口, 下一次打开视频时生效";
+
     // ----------------- 播放器窗口大小记忆 -----------------
 
     /// <summary>

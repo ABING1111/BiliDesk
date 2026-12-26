@@ -25,7 +25,7 @@ using BiliDesk.Views.Controls;
 
 namespace BiliDesk.Views;
 
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
     // ------------------------------------------------------------ 评论区的空降时间点
 

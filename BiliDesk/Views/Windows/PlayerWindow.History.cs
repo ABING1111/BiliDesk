@@ -27,7 +27,7 @@ namespace BiliDesk.Views;
 /// 分P / 切清晰度这类"还是这一条"的重新打开只更新当前条目, 不新增历史
 /// (见 <see cref="PlayerHistoryEntry.SameVideo"/>)。
 /// </summary>
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
     /// <summary>
     /// "正在为历史导航换片"的闸门, 与 <see cref="_switchingSeasonEpisode"/> 同款理由:

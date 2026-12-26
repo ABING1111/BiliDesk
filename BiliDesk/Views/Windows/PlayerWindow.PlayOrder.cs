@@ -25,7 +25,7 @@ namespace BiliDesk.Views;
 ///   两者下标一一对应 ⇒ 当前播放下标 == `_autoPlayVideoCursor`(详见 PlayAll 的说明)。
 ///   跳转时只改游标, 不重建队列, 因此后续仍然按原顺序推进。
 /// </summary>
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
     /// <summary>
     /// 本次「播放全部」的完整清单(含正在播的第一条), 面板的唯一数据源。

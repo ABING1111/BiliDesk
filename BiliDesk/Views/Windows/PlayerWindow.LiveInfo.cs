@@ -13,7 +13,7 @@ using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
     // ------------------------------------------------------------ 直播间主播信息
     //
@@ -196,7 +196,7 @@ public partial class PlayerWindow : FluentWindow
         var mid = _liveRoomInfo?.AnchorUid ?? _ownerMid;
         if (mid <= 0) return;
 
-        var dispatcher = new NavigationDispatcher(this);
+        var dispatcher = new NavigationDispatcher(HostWindow);
         dispatcher.OpenUserSpace(mid.ToString());
         e.Handled = true;
     }

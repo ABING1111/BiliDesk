@@ -8,7 +8,7 @@ using BiliDesk.Utils;
 
 namespace BiliDesk.Views;
 
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
     // ------------------------------------------------------------ 播放中途卡顿的自愈
     //

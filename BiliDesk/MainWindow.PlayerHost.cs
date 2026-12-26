@@ -1,0 +1,385 @@
+using System;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using BiliDesk.Services;
+using BiliDesk.Views;
+
+namespace BiliDesk;
+
+/// <summary>
+/// 单窗口模式: 主窗口作为 <see cref="PlayerWindow"/> 视图的内嵌宿主。
+/// 播放器层 PlayerHost 固定在 OuterRoot 里, 不随全屏/小窗/切页更换父容器,
+/// 避免 HwndHost 重建原生句柄。播放器业务代码仍只通过 IPlayerSurfaceHost 与这里交互。
+/// </summary>
+public partial class MainWindow : IPlayerSurfaceHost
+{
+    private PlayerWindow? _embeddedView;
+    private bool _embeddedMiniActive;
+    private Rect _embeddedMiniRect;
+    private string _embeddedSurfaceTitle = "";
+    private double _embeddedMinWidth = 840;
+    private double _embeddedMinHeight = 600;
+    private double _embeddedWidth = double.NaN;
+    private double _embeddedHeight = double.NaN;
+    private double _embeddedLeft;
+    private double _embeddedTop;
+    private bool _embeddedTopmostSaved;
+    private bool _savedMainTopmost;
+    private bool _embeddedReturnToPlayer;
+    private bool _suppressMainPlacementForPlayerChrome;
+
+    /// <summary>内嵌播放器全屏切换主窗口期间, 主窗口自己的几何记忆暂停, 不把全屏态/过渡态写进设置。</summary>
+    internal bool IsMainPlacementSuppressedForPlayer =>
+        _suppressMainPlacementForPlayerChrome || _embeddedView?.IsFullscreenActive == true;
+
+    /// <summary>软件缩放只作用于主界面 RootGrid; 播放器自己只缩放 InfoPanel, 不能双重缩放。</summary>
+    protected override FrameworkElement? ScaleRoot => RootGrid;
+
+    // 主窗口的拖动/缩放与标题栏系统命令同样驱动内嵌播放器的材质避让与几何稳定期。
+    protected override void OnModalResizeStarted()
+    {
+        base.OnModalResizeStarted();
+        if (_embeddedView != null && PlayerHost.Visibility == Visibility.Visible && !_embeddedMiniActive)
+            _embeddedView.NotifyModalResizeStarted();
+    }
+
+    protected override void OnModalMoveResizeEnded()
+    {
+        base.OnModalMoveResizeEnded();
+        if (_embeddedView != null && PlayerHost.Visibility == Visibility.Visible && !_embeddedMiniActive)
+            _embeddedView.NotifyModalMoveResizeEnded();
+    }
+
+    protected override void OnWindowStateTransitionStarting()
+    {
+        base.OnWindowStateTransitionStarting();
+        _embeddedView?.NotifyWindowStateTransitionStarting();
+    }
+
+    public Window HostWindow => this;
+    bool IPlayerSurfaceHost.IsEmbedded => true;
+    IntPtr IPlayerSurfaceHost.HostHandle => new WindowInteropHelper(this).Handle;
+
+    string IPlayerSurfaceHost.SurfaceTitle
+    {
+        get => _embeddedSurfaceTitle;
+        set => _embeddedSurfaceTitle = value ?? "";
+    }
+
+    double IPlayerSurfaceHost.SurfaceLeft
+    {
+        get => _embeddedMiniActive ? _embeddedMiniRect.X : _embeddedLeft;
+        set
+        {
+            _embeddedLeft = value;
+            if (_embeddedMiniActive) UpdateEmbeddedMiniRect(new Rect(value, _embeddedMiniRect.Y, _embeddedMiniRect.Width, _embeddedMiniRect.Height));
+        }
+    }
+
+    double IPlayerSurfaceHost.SurfaceTop
+    {
+        get => _embeddedMiniActive ? _embeddedMiniRect.Y : _embeddedTop;
+        set
+        {
+            _embeddedTop = value;
+            if (_embeddedMiniActive) UpdateEmbeddedMiniRect(new Rect(_embeddedMiniRect.X, value, _embeddedMiniRect.Width, _embeddedMiniRect.Height));
+        }
+    }
+
+    double IPlayerSurfaceHost.SurfaceWidth
+    {
+        get => _embeddedMiniActive ? _embeddedMiniRect.Width : (PlayerHost.ActualWidth > 0 ? PlayerHost.ActualWidth : ActualWidth);
+        set
+        {
+            _embeddedWidth = value;
+            if (_embeddedMiniActive) UpdateEmbeddedMiniRect(new Rect(_embeddedMiniRect.X, _embeddedMiniRect.Y, value, _embeddedMiniRect.Height));
+        }
+    }
+
+    double IPlayerSurfaceHost.SurfaceHeight
+    {
+        get => _embeddedMiniActive ? _embeddedMiniRect.Height : (PlayerHost.ActualHeight > 0 ? PlayerHost.ActualHeight : ActualHeight);
+        set
+        {
+            _embeddedHeight = value;
+            if (_embeddedMiniActive) UpdateEmbeddedMiniRect(new Rect(_embeddedMiniRect.X, _embeddedMiniRect.Y, _embeddedMiniRect.Width, value));
+        }
+    }
+
+    double IPlayerSurfaceHost.SurfaceMinWidth { get => _embeddedMinWidth; set => _embeddedMinWidth = value; }
+    double IPlayerSurfaceHost.SurfaceMinHeight { get => _embeddedMinHeight; set => _embeddedMinHeight = value; }
+    WindowState IPlayerSurfaceHost.SurfaceState { get => WindowState; set => WindowState = value; }
+    WindowStyle IPlayerSurfaceHost.SurfaceStyle { get => WindowStyle; set { /* 主窗口边框始终归主窗口自己管理 */ } }
+    bool IPlayerSurfaceHost.SurfaceTopmost
+    {
+        get => Topmost;
+        // 原主界面本来就置顶时, 播放器取消置顶只是取消"播放器加的置顶", 不能把主界面原来的置顶一起抹掉。
+        set => Topmost = value || (_embeddedTopmostSaved && _savedMainTopmost);
+    }
+    Rect IPlayerSurfaceHost.SurfaceRestoreBounds => RestoreBounds;
+
+    bool IPlayerSurfaceHost.MaximizeCoversTaskbar
+    {
+        get => MaximizeCoversTaskbar;
+        set
+        {
+            MaximizeCoversTaskbar = value;
+            if (value)
+            {
+                _suppressMainPlacementForPlayerChrome = true;
+            }
+            else
+            {
+                // 退全屏的状态还原在同一个调用栈里同步完成; 等这一轮消息收尾再恢复主窗口几何采集。
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
+                {
+                    if (_embeddedView is not { IsFullscreenActive: true })
+                        _suppressMainPlacementForPlayerChrome = false;
+                }));
+            }
+        }
+    }
+    bool IPlayerSurfaceHost.SuppressAcrylicActivationSwap { get => SuppressAcrylicActivationSwap; set => SuppressAcrylicActivationSwap = value; }
+    bool IPlayerSurfaceHost.BackdropSuspended => BackdropSuspended;
+    bool IPlayerSurfaceHost.IsBackdropMaterialActive => IsBackdropMaterialActive;
+    void IPlayerSurfaceHost.SetBackdropSuspended(bool suspended) => SetBackdropSuspended(suspended);
+    void IPlayerSurfaceHost.ApplyChrome() => ApplyChrome();
+
+    bool IPlayerSurfaceHost.IsSurfaceVisibleToUser =>
+        IsVisible && WindowState != WindowState.Minimized && PlayerHost.Visibility == Visibility.Visible;
+
+    void IPlayerSurfaceHost.RequestShow(PlayerSurface view)
+    {
+        if (view is PlayerWindow player) Svc.Player.ShowEmbeddedPlayer(player, restoreMini: true);
+    }
+
+    void IPlayerSurfaceHost.RequestHide(PlayerSurface view)
+    {
+        if (view is not PlayerWindow player || !ReferenceEquals(_embeddedView, player)) return;
+        CancelPlayerOpenTransition();
+        if (_embeddedMiniActive) ExitEmbeddedMiniHost(foreground: false);
+        else
+        {
+            PlayerHost.Visibility = Visibility.Collapsed;
+            ResetPlayerHostLayout();
+            RootGrid.Visibility = Visibility.Visible;
+        }
+        player.NotifySurfaceVisibilityChanged(false);
+        Svc.Player.NotifyPresentationChanged();
+    }
+
+    void IPlayerSurfaceHost.RequestClose(PlayerSurface view)
+    {
+        if (view is PlayerWindow player) Svc.Player.CloseEmbeddedPlayer(player);
+    }
+
+    // ------------------------------------------------------------ 供 PlayerService 使用的宿主入口
+
+    internal bool IsEmbeddedPlayerForeground =>
+        _embeddedView != null && PlayerHost.Visibility == Visibility.Visible && !_embeddedMiniActive;
+
+    internal bool IsEmbeddedMiniActive => _embeddedMiniActive;
+    internal Rect EmbeddedMiniRect => _embeddedMiniRect;
+    internal bool HasEmbeddedPlayer(PlayerWindow view) => ReferenceEquals(PlayerHost.Content, view);
+    internal PlayerWindow? EmbeddedPlayer => _embeddedView;
+
+    internal void ShowEmbeddedPlayer(PlayerWindow view)
+    {
+        if (!_embeddedTopmostSaved)
+        {
+            _savedMainTopmost = Topmost;
+            _embeddedTopmostSaved = true;
+        }
+
+        var wasForeground = PlayerHost.Visibility == Visibility.Visible &&
+                            RootGrid.Visibility == Visibility.Collapsed && !_embeddedMiniActive;
+        // PlayerService.Play 可能已经提前把封面展开动画跑起来了: 这时保留过渡窗口继续跑,
+        // 只把真实播放器切到它下面初始化与呈现; 其他重入路径才取消旧动画重来。
+        var keepEarlyTransition = _playerRevealOverlay != null && !wasForeground && !_embeddedMiniActive;
+        if (!keepEarlyTransition) CancelPlayerOpenTransition();
+        if (!ReferenceEquals(_embeddedView, view))
+        {
+            _embeddedView = view;
+            view.AttachHost(this);
+            // 视图构造期已按"独立窗口"记下了待兑现的最大化状态; 内嵌主窗口时绝不能把它兑现到主窗口上。
+            view.PrepareForEmbeddedHost();
+            PlayerHost.Content = view;
+        }
+        // 从主界面(含后台播放唤回/内嵌页返回)进入播放器时播卡片展开动画;
+        // 已在前台/从内嵌小窗还原不重复播。过渡层盖在上方, 真实播放器在下方完成布局与加载遮罩首帧。
+        if (!wasForeground && !_embeddedMiniActive)
+        {
+            if (keepEarlyTransition)
+            {
+                RevealEmbeddedPlayerForeground(view, wasForeground);
+                return;
+            }
+            if (TryBeginPlayerOpenTransition(view))
+            {
+                RevealEmbeddedPlayerForeground(view, wasForeground);
+                // 直接恢复已存在视图的路径: 视图已经在下方, 趁封面缩放的后段把真实顶栏/右栏淡入替换骨架。
+                _ = CrossfadeRevealChromeToRealViewAsync(90, 180);
+                return;
+            }
+        }
+        RevealEmbeddedPlayerForeground(view, wasForeground);
+    }
+
+    /// <summary>把播放器层切到主窗口前台(布局/显隐/焦点)。打开动画会把这一步推迟到快照盖住窗口之后再调用。</summary>
+    private void RevealEmbeddedPlayerForeground(PlayerWindow view, bool wasForeground)
+    {
+        _embeddedMiniActive = false;
+        ResetPlayerHostLayout();
+        RootGrid.Visibility = Visibility.Collapsed;
+        PlayerHost.Visibility = Visibility.Visible;
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        view.NotifySurfaceVisibilityChanged(true);
+        Activate();
+        // 焦点原先可能停在已被收起的主页面控件上; 不把键盘焦点交给播放器视图, 空格/方向键/F 都会失效。
+        if (!wasForeground)
+        {
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(() =>
+            {
+                if (ReferenceEquals(_embeddedView, view) && IsEmbeddedPlayerForeground)
+                    view.Focus();
+            }));
+        }
+        Svc.Player.NotifyPresentationChanged();
+    }
+
+    internal void BackgroundEmbeddedPlayer(PlayerWindow view)
+    {
+        if (!ReferenceEquals(_embeddedView, view)) return;
+        CancelPlayerOpenTransition();
+        if (_embeddedMiniActive)
+        {
+            ExitEmbeddedMiniHost(foreground: false);
+        }
+        else
+        {
+            PlayerHost.Visibility = Visibility.Collapsed;
+            ResetPlayerHostLayout();
+            RootGrid.Visibility = Visibility.Visible;
+            view.NotifySurfaceVisibilityChanged(false);
+        }
+        Svc.Player.NotifyPresentationChanged();
+    }
+
+    /// <summary>后台播放器被「播放页」/ 内部返回唤回前台。返回 false 表示当前没有可唤回的内嵌会话。</summary>
+    internal bool TryShowBackgroundEmbeddedPlayer()
+    {
+        if (_embeddedView == null || Svc.Player.EmbeddedViewOrNull is not { } view || !ReferenceEquals(view, _embeddedView))
+            return false;
+        Svc.Player.ShowEmbeddedPlayer(view, restoreMini: true);
+        return true;
+    }
+
+    /// <summary>视图完成原生拆解后, 由 PlayerService 调用: 摘掉内容、恢复主界面、恢复主窗口置顶状态。</summary>
+    internal void FinishEmbeddedPlayerClose(PlayerWindow view)
+    {
+        CancelPlayerOpenTransition();
+        if (ReferenceEquals(PlayerHost.Content, view))
+        {
+            PlayerHost.Content = null;
+            PlayerHost.Visibility = Visibility.Collapsed;
+            ResetPlayerHostLayout();
+            RootGrid.Visibility = Visibility.Visible;
+        }
+        if (ReferenceEquals(_embeddedView, view))
+        {
+            _embeddedView = null;
+            _embeddedMiniActive = false;
+            if (_embeddedTopmostSaved)
+            {
+                _embeddedTopmostSaved = false;
+                Topmost = _savedMainTopmost;
+            }
+        }
+        view.NotifyClosed();
+        Svc.Player.NotifyPresentationChanged();
+    }
+
+    private void ResetPlayerHostLayout()
+    {
+        _embeddedMiniActive = false;
+        PlayerHost.HorizontalAlignment = HorizontalAlignment.Stretch;
+        PlayerHost.VerticalAlignment = VerticalAlignment.Stretch;
+        PlayerHost.Width = double.NaN;
+        PlayerHost.Height = double.NaN;
+        PlayerHost.Margin = new Thickness(0);
+        Panel.SetZIndex(PlayerHost, 70);
+    }
+
+    // ------------------------------------------------------------ 内嵌小窗(悬浮在主窗口内, 不弹出独立窗口)
+
+    internal void EnterEmbeddedMiniHost(Rect rect)
+    {
+        _embeddedMiniActive = true;
+        _embeddedMiniRect = rect;
+        RootGrid.Visibility = Visibility.Visible;
+        PlayerHost.HorizontalAlignment = HorizontalAlignment.Left;
+        PlayerHost.VerticalAlignment = VerticalAlignment.Top;
+        PlayerHost.Width = rect.Width;
+        PlayerHost.Height = rect.Height;
+        PlayerHost.Margin = new Thickness(rect.X, rect.Y, 0, 0);
+        Panel.SetZIndex(PlayerHost, 90);
+        if (_embeddedView != null) _embeddedView.NotifySurfaceVisibilityChanged(true);
+        Svc.Player.NotifyPresentationChanged();
+    }
+
+    internal void UpdateEmbeddedMiniRect(Rect rect)
+    {
+        _embeddedMiniRect = rect;
+        if (!_embeddedMiniActive) return;
+        PlayerHost.Width = rect.Width;
+        PlayerHost.Height = rect.Height;
+        PlayerHost.Margin = new Thickness(rect.X, rect.Y, 0, 0);
+    }
+
+    internal void ExitEmbeddedMiniHost(bool foreground)
+    {
+        _embeddedMiniActive = false;
+        ResetPlayerHostLayout();
+        if (foreground)
+        {
+            RootGrid.Visibility = Visibility.Collapsed;
+            PlayerHost.Visibility = Visibility.Visible;
+            if (_embeddedView != null) _embeddedView.NotifySurfaceVisibilityChanged(true);
+        }
+        else
+        {
+            PlayerHost.Visibility = Visibility.Collapsed;
+            RootGrid.Visibility = Visibility.Visible;
+            if (_embeddedView != null) _embeddedView.NotifySurfaceVisibilityChanged(false);
+        }
+        Svc.Player.NotifyPresentationChanged();
+    }
+
+    // ------------------------------------------------------------ 播放器打开内嵌页 / 返回
+
+    /// <summary>ShowEmbeddedPage 开头调用: 若当前是播放器前景, 让播放器转入后台并记下"返回时回到播放器"。</summary>
+    private void PrepareEmbeddedPageOverPlayer()
+    {
+        if (IsEmbeddedPlayerForeground && _embeddedView != null)
+        {
+            BackgroundEmbeddedPlayer(_embeddedView);
+            _embeddedReturnToPlayer = true;
+        }
+    }
+
+    /// <summary>内嵌页返回栈为空时: 如果它最初是从播放器点进来的, 回到仍存活的内嵌播放器。</summary>
+    private bool TryReturnToEmbeddedPlayer()
+    {
+        if (!_embeddedReturnToPlayer) return false;
+        if (!TryShowBackgroundEmbeddedPlayer()) return false;
+        _embeddedReturnToPlayer = false;
+        return true;
+    }
+
+    private void ClearEmbeddedReturnToPlayer() => _embeddedReturnToPlayer = false;
+
+    /// <summary>主界面快捷键/侧键: 播放器前景时由播放器视图处理, 主窗口必须让路。</summary>
+    internal bool ShouldSkipMainWindowInput => IsEmbeddedPlayerForeground;
+}

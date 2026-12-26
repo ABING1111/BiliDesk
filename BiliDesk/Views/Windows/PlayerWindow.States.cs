@@ -23,7 +23,7 @@ using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
     /// <summary>
     /// 查询该视频当前的收藏状态。
@@ -155,7 +155,7 @@ public partial class PlayerWindow : FluentWindow
 
             // 模态弹窗(Owner 指向播放器): 播放器若正在关窗, 不再开新窗
             if (_closing) return;
-            var picker = new FavFolderPickerWindow(folders, _videoTitle) { Owner = this };
+            var picker = new FavFolderPickerWindow(folders, _videoTitle) { Owner = HostWindow };
             picker.ShowDialog();
             // 弹窗是模态的, 但播放器/自动连播仍可能在它开着的时候换片 ——
             // 换过片就把这次勾选丢掉, 别提交到新视频上。
@@ -242,7 +242,7 @@ public partial class PlayerWindow : FluentWindow
     {
         if (_ownerMid <= 0) return;
         // 打开原生 UP 主主页(新窗口)
-        var dispatcher = new NavigationDispatcher(this);
+        var dispatcher = new NavigationDispatcher(HostWindow);
         dispatcher.OpenUserSpace(_ownerMid.ToString());
     }
 
@@ -255,7 +255,7 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>右键 UP 主头像 → 查看大图</summary>
     private void OnViewUpAvatar(object sender, RoutedEventArgs e)
         => MediaActions.ShowImage(_ownerFace,
-            string.IsNullOrEmpty(_ownerName) ? "UP 主头像" : _ownerName + " 的头像", this);
+            string.IsNullOrEmpty(_ownerName) ? "UP 主头像" : _ownerName + " 的头像", HostWindow);
 
     /// <summary>右键 UP 主头像 → 保存到本地</summary>
     private async void OnDownloadUpAvatar(object sender, RoutedEventArgs e)

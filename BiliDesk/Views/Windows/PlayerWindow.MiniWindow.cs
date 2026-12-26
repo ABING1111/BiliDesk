@@ -12,7 +12,7 @@ using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
     // ------------------------------------------------------------ 小窗模式(issue #127)
     //
@@ -60,6 +60,17 @@ public partial class PlayerWindow : FluentWindow
 
     private void OnMiniWindowClick(object sender, RoutedEventArgs e) => ToggleMiniWindow();
 
+    /// <summary>当前是否停在小窗(内嵌模式用来判断「播放页」唤回时要不要先还原)。</summary>
+    internal bool IsMiniWindowActive => _isMiniWindow;
+
+    /// <summary>内嵌模式由「播放页」入口唤回: 先退出小窗再显示完整播放器。</summary>
+    internal void ExitMiniWindowForRestore()
+    {
+        if (_isMiniWindow) ExitMiniWindow();
+    }
+
+    private MainWindow? EmbeddedMainWindow => IsEmbeddedSurface ? HostWindow as MainWindow : null;
+
     private void ToggleMiniWindow()
     {
         if (_closing) return;
@@ -88,7 +99,8 @@ public partial class PlayerWindow : FluentWindow
         // 退出全屏可能把窗口还原成最大化(进全屏前就是最大化, 见 ApplyFullscreenLayout 的说明),
         // 而下面要直接写 Width/Height/Left/Top —— 那些值在最大化窗口上不生效, 小窗会停在
         // 整屏尺寸。"最大化 → 点小窗"这条直达路径同理, 所以这里必须先落回 Normal。
-        if (WindowState == WindowState.Maximized) WindowState = WindowState.Normal;
+        // 单窗口模式不能把主窗口还原: 小窗是主窗口里的悬浮层, 主窗口原本最大化就继续最大化。
+        if (!IsEmbeddedSurface && WindowState == WindowState.Maximized) WindowState = WindowState.Normal;
 
         // 详情栏展开与小窗互斥: 小窗里信息栏整个 Collapsed,
         // 带着展开态进去只会留下"视频列 0 宽 + 面板不可见"的空窗口。
@@ -120,10 +132,20 @@ public partial class PlayerWindow : FluentWindow
         MiniWindowDragEdge.Visibility = Visibility.Visible;
         UpdateMiniWindowButton();
 
-        Width = target.Value.Width;
-        Height = target.Value.Height;
-        Left = target.Value.Left;
-        Top = target.Value.Top;
+        var embeddedMain = EmbeddedMainWindow;
+        if (embeddedMain != null)
+        {
+            // 单窗口模式: 不缩主窗口, 只把播放器层缩成主窗口内的一颗悬浮小窗。
+            embeddedMain.EnterEmbeddedMiniHost(new Rect(target.Value.Left, target.Value.Top,
+                target.Value.Width, target.Value.Height));
+        }
+        else
+        {
+            Width = target.Value.Width;
+            Height = target.Value.Height;
+            Left = target.Value.Left;
+            Top = target.Value.Top;
+        }
         WritePlacementLog("enter-mini",
             $"=({Left:0.##},{Top:0.##},{Width:0.##},{Height:0.##})");
 
@@ -163,7 +185,10 @@ public partial class PlayerWindow : FluentWindow
         // 最小尺寸回到常规那一档(840×600), 同样必须排在还原尺寸之前
         ApplyInfoPanelState();
         UpdateMiniWindowButton();
-        RestoreNormalPlacementAfterMini();
+        if (IsEmbeddedSurface && EmbeddedMainWindow is { } embeddedMain)
+            embeddedMain.ExitEmbeddedMiniHost(foreground: true);
+        else
+            RestoreNormalPlacementAfterMini();
 
         // 还原后的几何要等稳定期结束才允许被重新采(此时采到的就是刚还原的这份, 结果一致)
         StartVideoBackdropFix();
@@ -212,7 +237,10 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>这次的小窗几何若可用, 记进 <see cref="s_lastMiniRect"/>(下次进小窗复用)。</summary>
     private void RememberMiniWindowRect()
     {
-        var rect = new PlayerWindowPlacement.PlacementRect(Left, Top, ActualWidth, ActualHeight);
+        var rect = IsEmbeddedSurface && EmbeddedMainWindow is { } main
+            ? new PlayerWindowPlacement.PlacementRect(main.EmbeddedMiniRect.X, main.EmbeddedMiniRect.Y,
+                main.EmbeddedMiniRect.Width, main.EmbeddedMiniRect.Height)
+            : new PlayerWindowPlacement.PlacementRect(Left, Top, ActualWidth, ActualHeight);
         if (PlayerWindowPlacement.IsUsable(rect, MiniWindowMinWidth, MiniWindowMinHeight))
             s_lastMiniRect = rect;
     }
@@ -225,6 +253,22 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private PlayerWindowPlacement.PlacementRect? ComputeMiniWindowTarget()
     {
+        if (IsEmbeddedSurface && EmbeddedMainWindow is { } embeddedHost)
+        {
+            // 单窗口模式: 主窗口客户区就是这颗小窗的"工作区", 位置/尺寸都用主窗口 DIP 坐标。
+            var hostW = embeddedHost.ActualWidth;
+            var hostH = embeddedHost.ActualHeight;
+            if (hostW <= 0 || hostH <= 0) return null;
+            var localAreas = new List<PlayerWindowPlacement.PlacementRect>
+            {
+                new(0, 0, hostW, hostH)
+            };
+            var currentLocal = new PlayerWindowPlacement.PlacementRect(0, 0, hostW, hostH);
+            return PlayerWindowPlacement.ComputeMiniWindowRect(
+                localAreas, currentLocal, s_lastMiniRect,
+                MiniWindowWidthRatio, MiniWindowMinWidth, MiniWindowMinHeight, MiniWindowMaxWidth, MiniWindowMargin);
+        }
+
         var dpi = VisualTreeHelper.GetDpi(this);
         var scaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1;
         var scaleY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1;
@@ -324,14 +368,16 @@ public partial class PlayerWindow : FluentWindow
         // 已经在拖(激活补偿与上边缘自己的按下可能先后各调一次): 不叠第二个定时器
         if (_miniDragTimer != null) return;
         if (!GetCursorPos(out var origin)) return;
-        var hwnd = new WindowInteropHelper(this).Handle;
+        var hwnd = HostHandle;
         if (hwnd == IntPtr.Zero) return;
 
         var dpi = VisualTreeHelper.GetDpi(this);
         var scaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1;
         var scaleY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1;
-        var startPxLeft = (int)Math.Round(Left * scaleX);
-        var startPxTop = (int)Math.Round(Top * scaleY);
+        var embeddedHost = EmbeddedMainWindow;
+        var embeddedStart = embeddedHost?.EmbeddedMiniRect ?? Rect.Empty;
+        var startPxLeft = (int)Math.Round((embeddedHost != null ? embeddedStart.X : Left) * scaleX);
+        var startPxTop = (int)Math.Round((embeddedHost != null ? embeddedStart.Y : Top) * scaleY);
         var lastPxLeft = int.MinValue;
         var lastPxTop = int.MinValue;
 
@@ -356,6 +402,17 @@ public partial class PlayerWindow : FluentWindow
             if (x == lastPxLeft && y == lastPxTop) return;   // 光标没动: 不必再挪一次窗口
             lastPxLeft = x;
             lastPxTop = y;
+            if (embeddedHost != null)
+            {
+                // 单窗口模式: 只移动主窗口里的播放器层, 不能 SetWindowPos 挪主窗口。
+                var r = embeddedHost.EmbeddedMiniRect;
+                var nx = (x - startPxLeft) / scaleX + embeddedStart.X;
+                var ny = (y - startPxTop) / scaleY + embeddedStart.Y;
+                nx = Math.Clamp(nx, 0, Math.Max(0, embeddedHost.ActualWidth - r.Width));
+                ny = Math.Clamp(ny, 0, Math.Max(0, embeddedHost.ActualHeight - r.Height));
+                embeddedHost.UpdateEmbeddedMiniRect(new Rect(nx, ny, r.Width, r.Height));
+                return;
+            }
             // 同时改 x/y 的一次调用。WPF 的 Left/Top 会跟着 WM_MOVE 自己更新(与拖边缘缩放同一条路)。
             SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
         };

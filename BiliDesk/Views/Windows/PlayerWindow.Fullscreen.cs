@@ -23,7 +23,7 @@ using BiliDesk.Services.Playback;
 
 namespace BiliDesk.Views;
 
-public partial class PlayerWindow : FluentWindow
+public partial class PlayerWindow : PlayerSurface
 {
     private void ToggleFullscreen()
     {
@@ -110,7 +110,7 @@ public partial class PlayerWindow : FluentWindow
             // 尺寸铺满还不够: Windows 外壳只对"无标题栏样式 + 铺满显示器"的窗口做全屏判定(自动藏任务栏)。
             // SourceInitialized 里为系统动画补回的 WS_CAPTION 必须在这里摘掉, 否则任务栏照样浮在全屏画面上;
             // 退全屏时由下面的对称分支补回来, 系统动画不受影响。
-            DwmInterop.SuppressCaptionForFullscreen(this);
+            DwmInterop.SuppressCaptionForFullscreen(HostWindow);
             // 开关改完必须逼窗口重新走一次最大化: WM_GETMINMAXINFO 只在窗口开始最大化/移动/缩放时发一次,
             // 已处于 Maximized 的窗口再改开关不生效(表现就是"全屏进去了, 任务栏还在")。先退成 Normal 再最大化即可。
             if (WindowState == WindowState.Maximized) WindowState = WindowState.Normal;
@@ -167,12 +167,12 @@ public partial class PlayerWindow : FluentWindow
                 // 最大化态下 SyncCaptionForAcrylic 不补 WS_CAPTION(它只在 Normal 补), 而全屏期间这个样式位是摘掉的
                 // (见 SuppressCaptionForFullscreen): 不补回来 DWM 的还原/最小化过渡动画会消失,
                 // 还会被外壳当成全屏窗口(任务栏贴边弹出失效, 见 issue #65)。
-                DwmInterop.RestoreCaption(this);
+                DwmInterop.RestoreCaption(HostWindow);
             }
             // 窗口状态还原之后要再同步一次 WS_CAPTION: 上面那次 ApplyChrome 跑在"还是 Maximized"的时刻,
             // 而"没开亚克力时补回 WS_CAPTION"只在 Normal 下做, 不在还原后补这一下, 退全屏会永久丢掉
             // 系统最小化/最大化过渡动画(开亚克力时这一句是空操作: 那条路要的是"保持摘掉")。
-            DwmInterop.SyncCaptionForAcrylic(this);
+            DwmInterop.SyncCaptionForAcrylic(HostWindow);
 
             // 信息栏直接到位, 不再淡入 —— 全屏切换整体没有任何过渡动画了。
             // 顺手把可能的残留动画摘掉并归位, 免得哪天有人给它加动画时被这里顶掉。
@@ -201,6 +201,7 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>当前是否处于全屏(顶栏已收起、右侧信息栏已收成 0 宽)</summary>
     private bool _isFullscreen;
+    internal bool IsFullscreenActive => _isFullscreen;
 
     /// <summary>
     /// 进全屏之前窗口是不是"常规最大化" —— 退出全屏时据此还原窗口状态。
@@ -614,6 +615,7 @@ public partial class PlayerWindow : FluentWindow
     private void ApplyVideoOverlayVisibility(bool hide)
     {
         if (_closing) return;
+        hide = hide || !IsSurfaceShownToUser;
         try
         {
             var fw = _overlayKeyboardWindow ?? VideoView.ForegroundWindow;
@@ -701,7 +703,7 @@ public partial class PlayerWindow : FluentWindow
         if (_closing || !IsLoaded) return;
         RefreshInfoPanelAutoCollapse(ActualWidth, widthShrinking: false);
         ApplyInfoPanelState();
-        if (!_isFullscreen && !_isFillWindow && !_isMiniWindow
+        if (!IsEmbeddedSurface && !_isFullscreen && !_isFillWindow && !_isMiniWindow
             && !_isInfoExpand && !_isInfoAutoCollapsed
             && WindowState == WindowState.Normal
             && ActualWidth < MinWidth)
@@ -800,7 +802,8 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private void ApplyRememberedPlayerWindowPlacement()
     {
-        if (!Svc.Settings.RememberPlayerWindowSize) return;
+        // 单窗口模式的主窗口几何由主界面自己记忆, 播放器不能把 MainWindow 的尺寸/位置写进播放器配置。
+        if (IsEmbeddedSurface || !Svc.Settings.RememberPlayerWindowSize) return;
         var w = Svc.Settings.PlayerWindowWidth;
         var h = Svc.Settings.PlayerWindowHeight;
         if (w <= 0 || h <= 0) return;
@@ -893,6 +896,13 @@ public partial class PlayerWindow : FluentWindow
     /// 构造函数里订阅, 我们在 PlayerWindow 构造函数里订阅 ⇒ 天然更晚): 基类那一步会做
     /// ClampInitialSizeToWorkArea 与补 WS_CAPTION, 都该在"真正的窗口状态"定下来之前跑。
     /// </summary>
+    /// <summary>构造期按独立窗口读出的"待兑现最大化"等状态, 在挂进主窗口前清掉。</summary>
+    internal void PrepareForEmbeddedHost()
+    {
+        _restoreMaximizedPending = false;
+        _rememberedPlacement = null;
+    }
+
     private void OnPlayerSourceInitialized(object? sender, EventArgs e)
     {
         if (!_restoreMaximizedPending) return;
@@ -917,7 +927,7 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private void ReapplyRememberedPlacementAfterRealized()
     {
-        if (!Svc.Settings.RememberPlayerWindowSize) return;
+        if (IsEmbeddedSurface || !Svc.Settings.RememberPlayerWindowSize) return;
         if (_rememberedPlacement is not { } target) return;
 
         // 只重写位置: 尺寸已在构造时按屏幕夹过, 这里再写会把小屏上的夹取结果顶回去。
@@ -932,12 +942,12 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>核对"套用后的物理位置"是否就是目标位置; 偏差过大时校正一次。</summary>
     private void VerifyAppliedPlacement()
     {
-        if (_closing || !IsLoaded) return;
+        if (IsEmbeddedSurface || _closing || !IsLoaded) return;
         if (_isFullscreen || _isFillWindow || _isMiniWindow || WindowState != WindowState.Normal) return;
 
         if (_rememberedPlacement is { } target)
         {
-            var hwnd = new WindowInteropHelper(this).Handle;
+            var hwnd = HostHandle;
             if (hwnd != IntPtr.Zero && GetWindowRect(hwnd, out var rect))
             {
                 var dpi = VisualTreeHelper.GetDpi(this);
@@ -965,7 +975,7 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private void EnsureVisibleOnScreen()
     {
-        var hwnd = new WindowInteropHelper(this).Handle;
+        var hwnd = HostHandle;
         if (hwnd == IntPtr.Zero) return;
 
         var screen = System.Windows.Forms.Screen.FromHandle(hwnd);
@@ -1006,7 +1016,7 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private bool IsNormalStateForPlacement()
     {
-        return IsLoaded && !_closing && !_isFullscreen && !_isFillWindow && !_isMiniWindow
+        return !IsEmbeddedSurface && IsLoaded && !_closing && !_isFullscreen && !_isFillWindow && !_isMiniWindow
             && !_isInfoExpand && !_isInfoAutoCollapsed
             && !_placementSettling
             && WindowState == WindowState.Normal
@@ -1037,12 +1047,15 @@ public partial class PlayerWindow : FluentWindow
         OnPlayerResizedForBackdrop();
         // 顶栏的窄窗降级(听视频/上一条/下一条/铺满窗口): 纯 Visibility, 与几何无关。
         ApplyTopBarCompaction(e.NewSize.Width);
+        // 单窗口模式没有"独立播放器窗口几何"可采/可记: 只保留上面的响应式布局与材质避让。
+        if (IsEmbeddedSurface) return;
         if (_placementSettling) { ArmPlacementSettleTimer(); return; }
         CaptureNormalPlacement();
     }
 
     private void OnPlayerLocationChanged(object? sender, EventArgs e)
     {
+        if (IsEmbeddedSurface) return;
         if (_placementSettling) { ArmPlacementSettleTimer(); return; }
         CaptureNormalPlacement();
     }
@@ -1083,7 +1096,12 @@ public partial class PlayerWindow : FluentWindow
     private void OnPlacementSettleTick(object? sender, EventArgs e)
     {
         _placementSettleTimer?.Stop();
-        if (_closing) return;
+        if (_closing || IsEmbeddedSurface)
+        {
+            _placementSettling = false;
+            _hasPlacementSettleSample = false;
+            return;
+        }
 
         // 全屏/最大化/铺满/小窗/详情栏展开/自动收起态没有"常规几何"可采: 退出这些状态时会重新进稳定期。
         if (WindowState != WindowState.Normal || _isFullscreen || _isFillWindow || _isMiniWindow
@@ -1136,7 +1154,7 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private void PersistNormalPlacement()
     {
-        if (!_hasNormalPlacement || !Svc.Settings.RememberPlayerWindowSize) return;
+        if (IsEmbeddedSurface || !_hasNormalPlacement || !Svc.Settings.RememberPlayerWindowSize) return;
         Svc.Settings.SetPlayerWindowPlacement(
             _normalPlacement.Width, _normalPlacement.Height,
             _normalPlacement.Left, _normalPlacement.Top);
@@ -1154,7 +1172,8 @@ public partial class PlayerWindow : FluentWindow
         _windowPlacementSaved = true;
         // 小窗里直接关窗: 小窗自己的几何先记进进程内缓存(下次进小窗复用), 再走常规几何的落盘
         if (_isMiniWindow) RememberMiniWindowRect();
-        if (!Svc.Settings.RememberPlayerWindowSize) return;
+        // 单窗口模式绝不读写独立播放器的窗口记忆设置。
+        if (IsEmbeddedSurface || !Svc.Settings.RememberPlayerWindowSize) return;
 
         // 常规态关闭: 先按当前值补采一次(覆盖"程序改了几何但没发事件"的边角情况)。
         CaptureNormalPlacement();
@@ -1210,9 +1229,8 @@ public partial class PlayerWindow : FluentWindow
     /// 而全屏本身也是"最大化", 再采会把全屏尺寸记进去。
     /// 任何状态变化之后都进稳定期 —— 系统还原动画期间的坐标不能采。
     /// </summary>
-    protected override void OnStateChanged(EventArgs e)
+    protected override void NotifyWindowStateChanged()
     {
-        base.OnStateChanged(e);
         if (!IsLoaded || _closing) return;
 
         WritePlacementLog("state", $"={WindowState} fullscreen={_isFullscreen} fill={_isFillWindow}");
@@ -1270,7 +1288,6 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     protected override void OnModalMoveResizeEnded()
     {
-        base.OnModalMoveResizeEnded();
         // 拖动结束: 尺寸已经定了, 延迟把材质挂回去(期间 SizeChanged 还会续期)。
         _modalResizeInProgress = false;
         ResumeBackdropAfterResize();
@@ -1356,7 +1373,7 @@ public partial class PlayerWindow : FluentWindow
         if (_closing || _nonClientHookSource != null) return;
         try
         {
-            var hwnd = new WindowInteropHelper(this).Handle;
+            var hwnd = HostHandle;
             if (hwnd == IntPtr.Zero) return;
             var src = HwndSource.FromHwnd(hwnd);
             if (src == null) return;
@@ -1374,7 +1391,8 @@ public partial class PlayerWindow : FluentWindow
         // 同一次拖动再也缩不动(循环已缓存 840 的 min track; 详见 RelaxMinWidthForEdgeResize)。
         if (msg == WmNcLButtonDown)
         {
-            RelaxMinWidthForEdgeResize(wParam.ToInt32() & 0xFFFF);
+            // 单窗口模式: 窗口边缘属于主窗口, 不能把主窗口的最小宽度临时放宽到 320。
+            if (!IsEmbeddedSurface) RelaxMinWidthForEdgeResize(wParam.ToInt32() & 0xFFFF);
             return IntPtr.Zero;   // 不吞: 继续交给 DefWindowProc 走原生缩放
         }
 

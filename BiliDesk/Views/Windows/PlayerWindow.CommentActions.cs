@@ -25,7 +25,7 @@ using BiliDesk.Views.Windows;
 
 namespace BiliDesk.Views;
 
-public partial class PlayerWindow : FluentWindow, ICommentCardHost
+public partial class PlayerWindow : PlayerSurface, ICommentCardHost
 {
     // ------------------------------------------------------------ 头像跳转 / 踩 / 回复 / 详情页发表
 
@@ -43,7 +43,7 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
             Svc.Toast.Show("没拿到 TA 的 UID, 打不开主页");
             return;
         }
-        new NavigationDispatcher(this).OpenUserSpace(item.Mid.ToString());
+        new NavigationDispatcher(HostWindow).OpenUserSpace(item.Mid.ToString());
     }
 
     /// <summary>
@@ -64,11 +64,11 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
         {
             var urls = new List<string>(c.Pictures.Count);
             foreach (var p in c.Pictures) urls.Add(p.Url);
-            MediaActions.ShowImage(urls, c.Pictures.IndexOf(pic), title: "评论图片", owner: this);
+            MediaActions.ShowImage(urls, c.Pictures.IndexOf(pic), title: "评论图片", owner: HostWindow);
             return;
         }
 
-        MediaActions.ShowImage(pic.Url, title: "评论图片", owner: this);
+        MediaActions.ShowImage(pic.Url, title: "评论图片", owner: HostWindow);
     }
 
     /// <summary>
@@ -371,7 +371,7 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
         var body = mine
             ? "确定删除这条评论吗？删除后无法恢复。"
             : "你是本视频的 UP 主，确定删除这条评论吗？删除后无法恢复。";
-        if (!ConfirmDialog.Show(body, "删除评论", "删除", owner: dialogOwner ?? this)) return;
+        if (!ConfirmDialog.Show(body, "删除评论", "删除", owner: dialogOwner ?? HostWindow)) return;
 
         var aidAtStart = _aid;
         item.DeleteBusy = true;
@@ -841,7 +841,7 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
         var win = _commentCardWindow;
         if (win == null)
         {
-            win = new CommentCardWindow(item, this, this);
+            win = new CommentCardWindow(item, this, HostWindow);
             win.Closed += (_, _) =>
             {
                 if (ReferenceEquals(_commentCardWindow, win)) _commentCardWindow = null;
@@ -1056,7 +1056,7 @@ public partial class PlayerWindow : FluentWindow, ICommentCardHost
     void ICommentCardHost.OpenUserSpace(long mid)
     {
         if (_closing || mid <= 0) return;
-        new NavigationDispatcher(this).OpenUserSpace(mid.ToString());
+        new NavigationDispatcher(HostWindow).OpenUserSpace(mid.ToString());
     }
 
 }

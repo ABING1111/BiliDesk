@@ -99,7 +99,12 @@ public partial class PlayerFab : UserControl
         var hasPlayer = BiliDesk.Svc.Player.HasPlayer;
         _isPlaying = hasPlayer && BiliDesk.Svc.Player.IsPlaying;
 
-        if (hasPlayer)
+        // 单窗口模式: 当前不在主窗口前台(已切到后台/小窗)时显示「播放页」入口; 独立窗口保持原行为。
+        var embedded = BiliDesk.Svc.Player.IsEmbeddedMode;
+        var visible = hasPlayer && BiliDesk.Svc.Player.IsEmbeddedPlayerForeground;
+        var shouldShow = Helpers.SingleWindowModePolicy.ShouldShowPlayerFab(hasPlayer, embedded, visible);
+
+        if (shouldShow)
         {
             if (!_shown)
             {
