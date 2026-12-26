@@ -293,7 +293,7 @@ public static class DwmInterop
     /// 唯一官方开放、且观感差异明显的就是"用哪种材质"。所以把 <c>DWMWA_SYSTEMBACKDROP_TYPE</c>
     /// 这个选择器开放给用户, 见 BackdropMaterial。枚举值直接就是 DWMSBT_* 的取值, 不做映射。
     /// </summary>
-    /// <param name="material">要下发的材质; <see cref="BackdropMaterial.None"/> 表示不申请材质(全透明)</param>
+    /// <param name="material">要下发的材质(仅云母/云母Alt/None; 已移除的亚克力传入时按 None 处理)</param>
     /// <returns>true 表示该窗口已按此材质设置好(调用方据此决定窗口底色)</returns>
     public static bool SetAcrylicBackdrop(Window window, BackdropMaterial material)
     {
@@ -302,6 +302,8 @@ public static class DwmInterop
             if (!IsWindows11) return false;
             var hwnd = GetHwnd(window);
             if (hwnd == IntPtr.Zero) return false;
+            // 亚克力已移除: 任何遗留调用都不会把 DWMSBT=Acrylic 下发给 DWM。
+            if (material == BackdropMaterial.Acrylic) material = BackdropMaterial.None;
 
             // 无材质 == 关闭: 复用下面"关闭"那条路(玻璃边距还原、材质置 None)
             var on = material != BackdropMaterial.None;

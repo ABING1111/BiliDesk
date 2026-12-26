@@ -98,9 +98,12 @@ public class SettingsSearchTests
     [Fact]
     public void 会折叠的行指向常驻行()
     {
-        // 亚克力透明度只在"亚克力"材质下可见, 定位要落到常驻的「窗口背景材质」
-        var entry = SettingsSearchCatalog.All.Single(e => e.Title == "亚克力透明度 · 浅色");
-        Assert.Equal("窗口背景材质", entry.LocateTitle);
+        // 胶囊底衬等条件显隐的行, 定位要落到常驻行(LocateTitle 与标题不同)
+        var redirected = SettingsSearchCatalog.All
+            .Where(e => !e.IsShortcutEntry && e.LocateTitle != e.Title)
+            .ToList();
+        Assert.NotEmpty(redirected);
+        Assert.Contains(redirected, e => e.LocateTitle == "弹幕外观");
     }
 
     /// <summary>

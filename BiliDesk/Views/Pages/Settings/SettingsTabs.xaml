@@ -182,14 +182,45 @@
                     </Grid>
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
-                    <!-- 主题色。这块不是"一行"能装下的(调色盘 150 高), 用竖排布局,
-                         但标题/描述与行标题同一套字号。 -->
+                    <!-- 主题色: 调色盘与色板放进同一张卡片里, 左大色盘 + 右预览/色板/操作 -->
                     <StackPanel Style="{StaticResource SettingsRowStyle}">
+                        <StackPanel.Resources>
+                            <Style x:Key="AccentSwatchButton" TargetType="Button">
+                                <Setter Property="Width" Value="38" />
+                                <Setter Property="Height" Value="38" />
+                                <Setter Property="Margin" Value="0,0,4,0" />
+                                <Setter Property="Cursor" Value="Hand" />
+                                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                                <Setter Property="Background" Value="Transparent" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="Button">
+                                            <Grid Width="38" Height="38">
+                                                <Ellipse x:Name="HoverRing" Width="34" Height="34"
+                                                         Stroke="{DynamicResource AccentBrush}" StrokeThickness="2"
+                                                         Opacity="0" IsHitTestVisible="False" />
+                                                <Ellipse x:Name="Dot" Width="24" Height="24"
+                                                         Fill="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                                         Stroke="{DynamicResource InputBorderBrush}" StrokeThickness="1" />
+                                            </Grid>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="HoverRing" Property="Opacity" Value="0.75" />
+                                                </Trigger>
+                                                <Trigger Property="IsPressed" Value="True">
+                                                    <Setter TargetName="Dot" Property="Opacity" Value="0.7" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </StackPanel.Resources>
+
                         <TextBlock Text="主题色" Style="{StaticResource SettingsRowTitleStyle}" />
-                        <TextBlock Text="按钮、选中项、链接等强调色。默认是 B 站粉, 也可以跟随系统或自己调一个"
+                        <TextBlock Text="按钮、选中项、链接等强调色。默认 B 站粉, 也可以跟随系统, 或从色板与调色盘自定义"
                                    Style="{StaticResource SettingsRowDescStyle}" />
 
-                        <!-- 来源三选一(分段单选保留: 三个来源是并列关系, 下拉反而多一步) -->
                         <Border HorizontalAlignment="Left" Background="{DynamicResource InputBackgroundBrush}"
                                 CornerRadius="9" Padding="3" Margin="0,12,0,0">
                             <StackPanel Orientation="Horizontal">
@@ -205,32 +236,79 @@
                             </StackPanel>
                         </Border>
 
-                        <Grid Margin="0,14,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="250" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <!-- 拖动起止由代码后置接到 VM 上(见 SettingsPage.OnLoaded) -->
-                            <controls:ColorPalette x:Name="Palette" Height="150"
-                                                   IsEnabled="{Binding CanEditAccent}"
-                                                   Color="{Binding AccentPickerColor, Mode=TwoWay}" />
-                            <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Top">
-                                <!-- 预览永远引实际生效的 AccentBrush, 与全应用一致 -->
-                                <Border Width="46" Height="46" CornerRadius="10"
-                                        HorizontalAlignment="Left"
-                                        Background="{DynamicResource AccentBrush}"
-                                        BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1" />
-                                <TextBox Width="104" Margin="0,12,0,0" HorizontalAlignment="Left"
-                                         Style="{StaticResource FluentTextBoxStyle}"
-                                         IsEnabled="{Binding CanEditAccent}"
-                                         Text="{Binding AccentColor, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                         ToolTip="也可以直接填 HEX, 例如 #7C4DFF" />
-                                <Button Content="恢复默认" Style="{StaticResource SubtleButtonStyle}"
-                                        Margin="0,10,0,0" Padding="12,5" HorizontalAlignment="Left"
-                                        Command="{Binding ResetAccentCommand}"
-                                        IsEnabled="{Binding IsDefaultAccent, Converter={StaticResource InvBool}}" />
-                            </StackPanel>
-                        </Grid>
+                        <Border Margin="0,14,0,0" Padding="18" CornerRadius="14"
+                                Background="{DynamicResource CardBackgroundBrush}"
+                                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="304" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <!-- 拖动起止由代码后置接到 VM 上(见 SettingsPage.OnLoaded 的 HookPalette) -->
+                                <controls:ColorPalette x:Name="Palette" Grid.Column="0" Height="184"
+                                                       IsEnabled="{Binding CanEditAccent}"
+                                                       Color="{Binding AccentPickerColor, Mode=TwoWay}" />
+
+                                <Grid Grid.Column="1" Margin="22,0,0,0" VerticalAlignment="Center">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+
+                                    <!-- 预览 + HEX -->
+                                    <StackPanel Grid.Row="0" Orientation="Horizontal">
+                                        <!-- 预览永远引实际生效的 AccentBrush, 与全应用一致 -->
+                                        <Border Width="54" Height="54" CornerRadius="13"
+                                                Background="{DynamicResource AccentBrush}"
+                                                BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1" />
+                                        <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock Text="HEX 色值" Style="{StaticResource SettingsRowDescStyle}" Margin="0,0,0,4" />
+                                            <TextBox Width="118" HorizontalAlignment="Left"
+                                                     Style="{StaticResource FluentTextBoxStyle}"
+                                                     IsEnabled="{Binding CanEditAccent}"
+                                                     Text="{Binding AccentColor, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                     ToolTip="也可以直接填 HEX, 例如 #7C4DFF" />
+                                        </StackPanel>
+                                    </StackPanel>
+
+                                    <!-- 精选色板: 单击即应用(点预设色会自动切到自定义, 默认粉回到默认) -->
+                                    <StackPanel Grid.Row="1" Margin="0,14,0,0">
+                                        <TextBlock Text="精选色板" Style="{StaticResource SettingsRowDescStyle}" Margin="0,0,0,4" />
+                                        <WrapPanel>
+                                            <Button Style="{StaticResource AccentSwatchButton}" Tag="#FB7299" ToolTip="B 站粉"
+                                                    Command="{Binding AccentPresetCommand}" CommandParameter="#FB7299" />
+                                            <Button Style="{StaticResource AccentSwatchButton}" Tag="#00AEEC" ToolTip="天蓝"
+                                                    Command="{Binding AccentPresetCommand}" CommandParameter="#00AEEC" />
+                                            <Button Style="{StaticResource AccentSwatchButton}" Tag="#20B486" ToolTip="青绿"
+                                                    Command="{Binding AccentPresetCommand}" CommandParameter="#20B486" />
+                                            <Button Style="{StaticResource AccentSwatchButton}" Tag="#8B6CF5" ToolTip="藕紫"
+                                                    Command="{Binding AccentPresetCommand}" CommandParameter="#8B6CF5" />
+                                            <Button Style="{StaticResource AccentSwatchButton}" Tag="#FF8A3D" ToolTip="橘橙"
+                                                    Command="{Binding AccentPresetCommand}" CommandParameter="#FF8A3D" />
+                                            <Button Style="{StaticResource AccentSwatchButton}" Tag="#E5484D" ToolTip="朱红"
+                                                    Command="{Binding AccentPresetCommand}" CommandParameter="#E5484D" />
+                                            <Button Style="{StaticResource AccentSwatchButton}" Tag="#F5B82E" ToolTip="琥珀黄"
+                                                    Command="{Binding AccentPresetCommand}" CommandParameter="#F5B82E" />
+                                            <Button Style="{StaticResource AccentSwatchButton}" Tag="#3B6EF6" ToolTip="靛蓝"
+                                                    Command="{Binding AccentPresetCommand}" CommandParameter="#3B6EF6" />
+                                        </WrapPanel>
+                                    </StackPanel>
+
+                                    <!-- 操作行 -->
+                                    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,10,0,0">
+                                        <Button Content="恢复默认" Style="{StaticResource SubtleButtonStyle}"
+                                                Padding="14,6" HorizontalAlignment="Left"
+                                                Command="{Binding ResetAccentCommand}"
+                                                IsEnabled="{Binding IsDefaultAccent, Converter={StaticResource InvBool}}" />
+                                        <TextBlock Text="拖动色块实时预览, 点色板快速配色"
+                                                   Style="{StaticResource SettingsRowDescStyle}"
+                                                   VerticalAlignment="Center" Margin="8,0,0,0" />
+                                    </StackPanel>
+                                </Grid>
+                            </Grid>
+                        </Border>
                     </StackPanel>
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
@@ -347,21 +425,10 @@
                     </StackPanel>
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
-                    <!-- 窗口背景材质: 四种材质平级(无 / 亚克力 / 云母 / 云母Alt), 选"无"就是关闭
-                         (云母不是亚克力, 不该做成开关的子选项)。系统没有任何 API 能改模糊半径
-                         (DWM 写死的常量), 只开放"用哪种材质", 所以给的是材质选择而不是模糊度滑杆。
-                         详见 BackdropMaterial。 -->
+                    <!-- 窗口背景材质: 无 / 云母 / 云母Alt 三选一, 选"无"就是关闭(亚克力已移除)。
+                         材质走 DWMWA_SYSTEMBACKDROP_TYPE, 详见 BackdropMaterial。 -->
                     <StackPanel Style="{StaticResource SettingsRowStyle}">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="窗口背景材质" Style="{StaticResource SettingsRowTitleStyle}" />
-                            <!-- "实验性"标记: 与标题同一行的浅色小胶囊, 不抢标题的视觉重心 -->
-                            <Border Background="{DynamicResource AccentSoftFillStrongBrush}"
-                                    CornerRadius="6" Padding="6,1" Margin="8,0,0,0"
-                                    VerticalAlignment="Center">
-                                <TextBlock Text="实验性" FontSize="{DynamicResource Fs105}"
-                                           Foreground="{DynamicResource AccentTextStrongBrush}" />
-                            </Border>
-                        </StackPanel>
+                        <TextBlock Text="窗口背景材质" Style="{StaticResource SettingsRowTitleStyle}" />
                         <TextBlock Text="{Binding AcrylicMaterialHint}"
                                    Style="{StaticResource SettingsRowDescStyle}" />
                         <Border HorizontalAlignment="Left" Background="{DynamicResource InputBackgroundBrush}"
@@ -371,9 +438,6 @@
                                              Content="无"
                                              IsChecked="{Binding IsMaterialNone, Mode=TwoWay}" />
                                 <RadioButton GroupName="BackdropMaterialGroup" Style="{StaticResource SegmentRadioStyle}"
-                                             Content="亚克力" Margin="6,0,0,0"
-                                             IsChecked="{Binding IsMaterialAcrylic, Mode=TwoWay}" />
-                                <RadioButton GroupName="BackdropMaterialGroup" Style="{StaticResource SegmentRadioStyle}"
                                              Content="云母" Margin="6,0,0,0"
                                              IsChecked="{Binding IsMaterialMica, Mode=TwoWay}" />
                                 <RadioButton GroupName="BackdropMaterialGroup" Style="{StaticResource SegmentRadioStyle}"
@@ -382,53 +446,6 @@
                             </StackPanel>
                         </Border>
                     </StackPanel>
-
-                    <!-- 亚克力透明度: 只在选中亚克力时显示 —— 云母不透明(只采样壁纸),
-                         调"页面底不透明度"没有实际效果。 -->
-                    <Border Style="{StaticResource SettingsRowDivider}"
-                            Visibility="{Binding IsTransparentMaterial, Converter={StaticResource BoolToVis}}" />
-
-                    <!-- 亚克力透明度调节(浅色主题): 只在亚克力开启时显示。
-                         排版与"弹幕显示区域"那行一致: 说明行里带数值, 右侧是固定 240 宽的
-                         SettingsSliderStyle 滑杆。 -->
-                    <Grid Style="{StaticResource SettingsRowStyle}"
-                          Visibility="{Binding IsTransparentMaterial, Converter={StaticResource BoolToVis}}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="240" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="亚克力透明度 · 浅色" Style="{StaticResource SettingsRowTitleStyle}" />
-                            <TextBlock Text="{Binding AcrylicOpacityLightText}"
-                                       Style="{StaticResource SettingsRowDescStyle}" />
-                        </StackPanel>
-                        <Slider Grid.Column="1" Style="{StaticResource SettingsSliderStyle}"
-                                Width="240" VerticalAlignment="Center"
-                                Minimum="{Binding AcrylicOpacityLightMin}" Maximum="{Binding AcrylicOpacityLightMax}"
-                                IsSnapToTickEnabled="True" TickFrequency="5"
-                                Value="{Binding AcrylicOpacityLight, Mode=TwoWay}" />
-                    </Grid>
-
-                    <!-- 亚克力透明度调节(深色主题): 同上, 深浅两套值可分别调 -->
-                    <Border Style="{StaticResource SettingsRowDivider}"
-                            Visibility="{Binding IsTransparentMaterial, Converter={StaticResource BoolToVis}}" />
-                    <Grid Style="{StaticResource SettingsRowStyle}"
-                          Visibility="{Binding IsTransparentMaterial, Converter={StaticResource BoolToVis}}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="240" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="亚克力透明度 · 深色" Style="{StaticResource SettingsRowTitleStyle}" />
-                            <TextBlock Text="{Binding AcrylicOpacityDarkText}"
-                                       Style="{StaticResource SettingsRowDescStyle}" />
-                        </StackPanel>
-                        <Slider Grid.Column="1" Style="{StaticResource SettingsSliderStyle}"
-                                Width="240" VerticalAlignment="Center"
-                                Minimum="{Binding AcrylicOpacityDarkMin}" Maximum="{Binding AcrylicOpacityDarkMax}"
-                                IsSnapToTickEnabled="True" TickFrequency="5"
-                                Value="{Binding AcrylicOpacityDark, Mode=TwoWay}" />
-                    </Grid>
 
                     <Border Style="{StaticResource SettingsRowDivider}" />
 

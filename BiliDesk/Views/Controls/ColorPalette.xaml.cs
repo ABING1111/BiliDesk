@@ -67,22 +67,22 @@ public partial class ColorPalette : UserControl
     {
         InitializeComponent();
         Loaded += (_, _) => SyncMarkers();
-        // 圆角裁剪:
-        // 内层 Border 的 CornerRadius 只圆它自己的底, **不会裁剪子元素** ——
-        // 里面的渐变 Rectangle 实际渲染出来是直角, 圆角框被四个直角盖住等于没有。
-        // 在 SizeChanged 时按最新尺寸生成圆角 RectangleGeometry 裁到内容上。
-        SvHost.SizeChanged += (_, _) => ApplyRoundedClip(SvHost, SvClipRadius);
-        HueHost.SizeChanged += (_, _) => ApplyRoundedClip(HueHost, HueClipRadius);
+        // 圆角裁剪只裁内层色面, 不裁带游标的宿主 —— 游标停在纯白/纯黑角或色相两端时也能完整显示。
+        SvSurface.SizeChanged += (_, _) => ApplyRoundedClip(SvSurface, SvClipRadius);
+        HueSurface.SizeChanged += (_, _) => ApplyRoundedClip(HueSurface, HueClipRadius);
+        // 游标用显式 ClipToBounds 关掉, 避免任何默认裁剪干扰
+        SvHost.ClipToBounds = false;
+        HueHost.ClipToBounds = false;
     }
 
-    /// <summary>色块的圆角半径(与外层 CornerRadius=8 的内缘一致)</summary>
-    private const double SvClipRadius = 7;
-    /// <summary>色相条的圆角半径</summary>
-    private const double HueClipRadius = 5;
+    /// <summary>色面内圆角半径(与外层 CornerRadius=12 减 1px 边框一致)</summary>
+    private const double SvClipRadius = 11;
+    /// <summary>胶囊色相条内圆角半径(CornerRadius=15 减 1px)</summary>
+    private const double HueClipRadius = 14;
 
-    private static void ApplyRoundedClip(System.Windows.UIElement host, double radius)
+    private static void ApplyRoundedClip(System.Windows.FrameworkElement fe, double radius)
     {
-        if (host is not System.Windows.FrameworkElement fe) return;
+        if (fe == null) return;
         var w = fe.ActualWidth;
         var h = fe.ActualHeight;
         if (w <= 0 || h <= 0) return;
@@ -124,7 +124,10 @@ public partial class ColorPalette : UserControl
 
         var hh = HueHost.ActualHeight;
         if (hh > 0)
+        {
+            Canvas.SetLeft(HueMarker, (HueHost.ActualWidth - HueMarker.Width) / 2);
             Canvas.SetTop(HueMarker, _h / 360.0 * hh - HueMarker.Height / 2);
+        }
     }
 
     /// <summary>窗口尺寸变化时游标要跟着重新定位(百分比没变, 但像素位置变了)</summary>

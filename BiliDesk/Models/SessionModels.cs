@@ -379,24 +379,19 @@ public class AppSettings
     /// </summary>
     public bool AcrylicBackground { get; set; }
 
-    /// <summary>
-    /// 亚克力背景透明度——浅色主题(默认 30, 可调 0~50, 范围见 SettingsStore.AcrylicOpacityLightMin)。
-    /// 数值越小越透明, 越大越不透明。只影响"页面底/侧边栏"这两层的透明度, 不影响卡片/浮层等实色块。
-    /// 默认值/范围与 Services/SettingsStore.cs 的同名属性是读写契约, 两处必须一致。
-    /// </summary>
+    // 以下为旧亚克力透明度遗留字段: 亚克力已整体移除, 仅为 JSON 兼容保留。
+
+    /// <summary>旧亚克力浅色透明度遗留字段(不再使用)。</summary>
     public int AcrylicOpacityLight { get; set; } = 30;
 
-    /// <summary>
-    /// 亚克力背景透明度——深色主题(默认 50, 可调 30~70, 范围见 SettingsStore.AcrylicOpacityDarkMin)。
-    /// 深色底本身就更暗, 默认稍不透明一档。
-    /// </summary>
+    /// <summary>旧亚克力深色透明度遗留字段(不再使用)。</summary>
     public int AcrylicOpacityDark { get; set; } = 50;
 
     /// <summary>
     /// 窗口背景材质(唯一的开关 + 变体选择, 与云母/云母Alt 平级)。
     ///   · None(1)   = 不用任何材质(普通纯色背景) —— 这就是"关闭"
     ///   · Mica(2)   = 云母(不透明, 只采样壁纸)
-    ///   · Acrylic(3)= 亚克力(半透明磨砂, 实时透出桌面)
+    ///   · Acrylic(3)= 已移除, 读到时迁移为 Mica
     ///   · MicaAlt(4)= 云母 Alt
     ///
     /// 为什么是可空的: 老配置里根本没有这个字段, 而枚举默认值恰好是 None ——

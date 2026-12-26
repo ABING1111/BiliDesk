@@ -41,12 +41,12 @@ public class SettingsStore
     public ImageViewerTheme ImageViewerTheme { get; set; } = ImageViewerTheme.FollowApp;
 
     /// <summary>
-    /// 窗口背景材质的可选定值(设置页那四个胶囊; 顺序就是界面顺序)。
+    /// 窗口背景材质的可选定值(设置页那三个胶囊; 顺序就是界面顺序)。亚克力已移除, 只保留无 / 云母 / 云母 Alt。
     /// "无"放在第一个: 它等价于关闭背景材质, 便于找到关闭项。
     /// </summary>
     public static readonly BackdropMaterial[] MaterialChoices =
     {
-        BackdropMaterial.None, BackdropMaterial.Acrylic, BackdropMaterial.Mica, BackdropMaterial.MicaAlt
+        BackdropMaterial.None, BackdropMaterial.Mica, BackdropMaterial.MicaAlt
     };
 
     /// <summary>
@@ -61,6 +61,9 @@ public class SettingsStore
     /// 保证两者不可能不一致。
     /// </summary>
     public bool AcrylicBackground => AcrylicMaterial != BackdropMaterial.None;
+
+    // ---- 以下为已移除的亚克力滑杆遗留字段(亚克力整体下架, 界面与运行时不再读取) ----
+    // 仅为旧 settings.json 读写与 Snapshot 兼容保留, 新代码不要引用。
 
     /// <summary>
     /// 亚克力透明度——浅色主题的可调范围(0~50)。
@@ -1126,11 +1129,12 @@ public class SettingsStore
             : ImageViewerTheme.FollowApp;
 
         // 材质迁移: 新配置带 AcrylicMaterial(可空) ⇒ 校验合法性后直接用;
-        // 老配置没有这个字段(null) ⇒ 按旧 boolean 推导: true → Acrylic, false → None。
-        // 少了这条迁移, 老配置会出现"开着的被关掉, 或没开的被打开"。
-        AcrylicMaterial = s.AcrylicMaterial is { } m && Enum.IsDefined(typeof(BackdropMaterial), m)
+        // 老配置没有这个字段(null) ⇒ 按旧 boolean 推导: true 原本指亚克力, false → None。
+        // 亚克力已整体移除: 凡是推导出/存了 Acrylic 的一律改落到云母 Mica, 不会残留亚克力设置。
+        var storedMaterial = s.AcrylicMaterial is { } m && Enum.IsDefined(typeof(BackdropMaterial), m)
             ? m
             : (s.AcrylicBackground ? BackdropMaterial.Acrylic : BackdropMaterial.None);
+        AcrylicMaterial = storedMaterial == BackdropMaterial.Acrylic ? BackdropMaterial.Mica : storedMaterial;
 
         // 必须按当前范围夹取: 老配置里可能存在范围外的值,
         // 不夹的话滑杆会显示成贴着左端、而实际透明度比下限还透 —— 观感与数值对不上。
@@ -2084,16 +2088,17 @@ public class SettingsStore
     }
 
     /// <summary>
-    /// 切换窗口背景材质并落盘, 广播给所有已打开的窗口。
-    /// 这一个方法同时承担"开关 + 变体选择"(四种材质平级): 传 <see cref="BackdropMaterial.None"/> 就是关闭。
+    /// 切换窗口背景材质并落盘, 广播给所有已打开的窗口(可选: 无 / 云母 / 云母 Alt)。
+    /// 这一个方法同时承担"开关 + 变体选择": 传 <see cref="BackdropMaterial.None"/> 就是关闭。
     /// 不要另设单独的开关入口 —— 两个入口并存迟早出现"开关说开、材质说无"的矛盾。
     /// 必须走事件(不能只改资源字典): 材质要动窗口的原生合成属性(DWM),
     /// 每个窗口都得自己重下一次。
     /// </summary>
     public void SetAcrylicMaterial(BackdropMaterial material)
     {
-        // 非法枚举值挡在这里: 否则会下发一个 DWM 不认识的 DWMSBT, 材质静默不生效
+        // 非法枚举值挡在这里; 已下架的亚克力统一折算为云母, 防止外部/旧调用方把它挂回来。
         if (!Enum.IsDefined(typeof(BackdropMaterial), material)) return;
+        if (material == BackdropMaterial.Acrylic) material = BackdropMaterial.Mica;
         if (AcrylicMaterial == material) return;
         AcrylicMaterial = material;
         Save();

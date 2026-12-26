@@ -260,7 +260,10 @@ public enum BackdropMaterial
     /// </summary>
     Mica = 2,
 
-    /// <summary>亚克力(Acrylic, 3) —— 默认。真·半透明磨砂, 实时透出桌面内容。</summary>
+    /// <summary>
+    /// 亚克力(Acrylic, 3) —— 已整体移除, 界面不再提供、运行时不再下发。
+    /// 枚举值仅为兼容旧配置 JSON 反序列化保留; 读到它会迁移为 <see cref="Mica"/>。
+    /// </summary>
     Acrylic = 3,
 
     /// <summary>云母 Alt / 标签页材质(Tabbed, 4)。同样是壁纸基调的不透明材质, 层次比云母更平。</summary>

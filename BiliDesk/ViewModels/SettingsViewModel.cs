@@ -409,6 +409,15 @@ public class SettingsViewModel : ObservableObject
     /// <summary>恢复默认的 B 站粉</summary>
     public ICommand ResetAccentCommand { get; }
 
+    /// <summary>精选色板命令: 参数为 HEX 色值, 直接复用 <see cref="AccentColor"/> setter 走完整落盘与状态刷新</summary>
+    public ICommand AccentPresetCommand { get; }
+
+    private void ApplyAccentPreset(object? parameter)
+    {
+        if (parameter is not string hex || string.IsNullOrWhiteSpace(hex)) return;
+        AccentColor = hex;
+    }
+
     public AppTheme ThemeMode
     {
         get => Svc.Theme.Mode;
@@ -518,14 +527,12 @@ public class SettingsViewModel : ObservableObject
         _ => "跟随上面的「应用主题」; 浅色主题下查看器是浅色, 深色主题下是深色"
     };
 
-    // ---------------- 窗口背景材质(四选一) ----------------
+    // ---------------- 窗口背景材质(无 / 云母 / 云母Alt 三选一) ----------------
     //
-    // 四种材质平级: 无 / 亚克力 / 云母 / 云母Alt, 选"无"就是关闭。云母不是亚克力, 不该挂在
-    // 亚克力开关下面。提供的是材质选择而不是"模糊度"滑杆: 系统没有改模糊半径的 API
-    // (模糊是 DWM 写死的内部常量, 唯一办法是注入 dwm.exe hook 私有符号, 普通应用做不到),
-    // 官方开放的只有"用哪种材质"(DWMWA_SYSTEMBACKDROP_TYPE), 详见 Models.BackdropMaterial。
+    // 亚克力已整体移除, 只保留云母家族(云母 Alt 作为云母变体保留)。选"无"就是关闭。
+    // 材质下发走 DWMWA_SYSTEMBACKDROP_TYPE, 详见 Models.BackdropMaterial。
     //
-    // 四个 bool 投影的写法与"主题色来源"那一组一致:
+    // 三个 bool 投影的写法与"主题色来源"那一组一致:
     // RadioButton 组切换时 WPF 会先把旧项 IsChecked 写 false, TwoWay 绑定会把 false 也送进
     // setter —— 所以 setter 只处理 true(`if (!value || ...) return;`),
     // 无条件处理 false 会把刚选中的那一项立刻盖回去(表现为"点了没反应")。
@@ -535,13 +542,6 @@ public class SettingsViewModel : ObservableObject
     {
         get => Svc.Settings.AcrylicMaterial == BackdropMaterial.None;
         set { if (!value || IsMaterialNone) return; ApplyMaterial(BackdropMaterial.None); }
-    }
-
-    /// <summary>材质: 亚克力(半透明磨砂, 实时透出桌面)</summary>
-    public bool IsMaterialAcrylic
-    {
-        get => Svc.Settings.AcrylicMaterial == BackdropMaterial.Acrylic;
-        set { if (!value || IsMaterialAcrylic) return; ApplyMaterial(BackdropMaterial.Acrylic); }
     }
 
     /// <summary>材质: 云母(不透明, 只采样壁纸)</summary>
@@ -558,84 +558,25 @@ public class SettingsViewModel : ObservableObject
         set { if (!value || IsMaterialMicaAlt) return; ApplyMaterial(BackdropMaterial.MicaAlt); }
     }
 
-    /// <summary>
-    /// 当前**是否用到了半透明材质**(亚克力) —— 只有它为 true 时, 下面那两条透明度滑杆才有意义。
-    /// 云母是不透明的(只采样壁纸), 对它调"页面底不透明度"没有实际效果,
-    /// 所以 UI 上要把滑杆折叠掉, 免得调了半天发现没反应。
-    /// </summary>
-    public bool IsTransparentMaterial => Svc.Settings.AcrylicMaterial == BackdropMaterial.Acrylic;
-
     private void ApplyMaterial(BackdropMaterial material)
     {
         Svc.Settings.SetAcrylicMaterial(material);
-        // 四个投影都要通知: 组里被取消选中的那一项也得跟着刷新
+        // 三个投影都要通知: 组里被取消选中的那一项也得跟着刷新
         OnPropertyChanged(nameof(IsMaterialNone));
-        OnPropertyChanged(nameof(IsMaterialAcrylic));
         OnPropertyChanged(nameof(IsMaterialMica));
         OnPropertyChanged(nameof(IsMaterialMicaAlt));
         OnPropertyChanged(nameof(AcrylicMaterialHint));
-        // 透明度滑杆的显隐跟着"是不是半透明材质"走
-        OnPropertyChanged(nameof(IsTransparentMaterial));
     }
 
     /// <summary>当前材质对应的说明(用户一眼知道这个材质是透还是不透)</summary>
     /// 云母的说明要提到"壁纸色调由程序自己算": 不少机器上 DWM 的云母
     /// 会退化成纯灰白(见 Helpers/DesktopTint 的说明), 只靠系统材质会以为"没生效"。
-    /// 颜色由程序自己保证, 说明里讲清楚这一点。
     public string AcrylicMaterialHint => Svc.Settings.AcrylicMaterial switch
     {
-        BackdropMaterial.Acrylic => "亚克力: 半透明磨砂, 实时透出桌面内容；窗口失焦时改用主题底色(系统限制)",
         BackdropMaterial.Mica => "云母: 取壁纸色调染在窗口底色上(不透明, 不透出后面的窗口)",
         BackdropMaterial.MicaAlt => "云母 Alt: 与云母同源, 色调更淡、层次更平",
         _ => "不使用材质: 窗口用主题纯色背景"
     };
-
-    /// <summary>
-    /// 亚克力透明度——浅色主题(默认 30, 可调 0~50)。数值越小越透明, 越大越不透明。
-    /// 改透明度与开关一样要走存储层落盘 + 广播, 所有窗口立即重设背景。
-    /// </summary>
-    public int AcrylicOpacityLight
-    {
-        get => Svc.Settings.AcrylicOpacityLight;
-        set
-        {
-            if (value == Svc.Settings.AcrylicOpacityLight) return;
-            Svc.Settings.SetAcrylicOpacityLight(value);
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(AcrylicOpacityLightText));
-        }
-    }
-
-    /// <summary>浅色透明度滑杆下方那行说明(与"弹幕显示区域"同款: 数值写进描述行)</summary>
-    public string AcrylicOpacityLightText => $"页面底不透明度 {AcrylicOpacityLight}%";
-
-    // 滑杆上下限直接取存储层的常量(单一来源): 以后改范围只动 SettingsStore 一处,
-    // XAML 不用跟着改 —— 否则"滑杆能拉到 100 但 setter 夹回 70"会让滑杆自己弹回去。
-    /// <summary>浅色透明度滑杆下限</summary>
-    public double AcrylicOpacityLightMin => SettingsStore.AcrylicOpacityLightMin;
-    /// <summary>浅色透明度滑杆上限</summary>
-    public double AcrylicOpacityLightMax => SettingsStore.AcrylicOpacityLightMax;
-
-    /// <summary>亚克力透明度——深色主题(默认 50, 可调 30~70)</summary>
-    public int AcrylicOpacityDark
-    {
-        get => Svc.Settings.AcrylicOpacityDark;
-        set
-        {
-            if (value == Svc.Settings.AcrylicOpacityDark) return;
-            Svc.Settings.SetAcrylicOpacityDark(value);
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(AcrylicOpacityDarkText));
-        }
-    }
-
-    /// <summary>深色透明度滑杆下方那行说明</summary>
-    public string AcrylicOpacityDarkText => $"页面底不透明度 {AcrylicOpacityDark}%";
-
-    /// <summary>深色透明度滑杆下限</summary>
-    public double AcrylicOpacityDarkMin => SettingsStore.AcrylicOpacityDarkMin;
-    /// <summary>深色透明度滑杆上限</summary>
-    public double AcrylicOpacityDarkMax => SettingsStore.AcrylicOpacityDarkMax;
 
     // ---------------- 界面字体 ----------------
     //
@@ -2836,6 +2777,7 @@ public class SettingsViewModel : ObservableObject
 
         // 恢复默认 = 落回空串(存"没自定义过", 而不是存 "#FB7299" —— 这样默认色以后调了会跟着变)
         ResetAccentCommand = new RelayCommand(() => AccentColor = "");
+        AccentPresetCommand = new RelayCommand(ApplyAccentPreset);
 
         // 设置项搜索: 结果卡片里每一行带自己的 entry 当 CommandParameter
         ActivateSearchHitCommand = new RelayCommand(

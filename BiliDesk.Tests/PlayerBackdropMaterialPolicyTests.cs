@@ -56,10 +56,11 @@ public class PlayerBackdropMaterialPolicyTests
     {
         var fluent = FluentWindow();
         Assert.DoesNotContain("AllowBackdropMaterial", fluent);
-        Assert.Contains("var wantAcrylic = !_backdropSuspended &&", fluent);
+        // 亚克力已移除: 窗口层只申请云母, 不再出现 wantAcrylic / BackdropMaterial.Acrylic 分支
+        Assert.DoesNotContain("wantAcrylic", fluent);
+        Assert.DoesNotContain("BackdropMaterial.Acrylic", fluent);
         Assert.Contains("var wantMica = !_backdropSuspended &&", fluent);
         Assert.Contains("if (_backdropSuspended)", fluent);
-        Assert.Contains("!Svc.Settings.AcrylicBackground || _backdropSuspended", fluent);
 
         Assert.DoesNotContain("AllowBackdropMaterial", PlayerFields());
     }

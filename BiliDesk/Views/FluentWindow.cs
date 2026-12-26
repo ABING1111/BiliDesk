@@ -169,32 +169,19 @@ public class FluentWindow : Window, IWindowStateTransitionAware
             var dark = ThemeService.Instance.IsDark;
             DwmInterop.SetDarkTitleBar(this, dark);
 
-            // 亚克力(实验性)与"禁用云母"共用 DWMWA_SYSTEMBACKDROP_TYPE, 所以必须在这里一次决定:
-            // 开亚克力时不去禁云母(会被覆盖), 关亚克力时按规矩禁掉 Mica。两处各写一遍必然互相打架。
-            // 亚克力只对自绘边框窗口生效: SetAcrylicBackdrop 对没有 WindowChrome 的系统标准窗口返回 false ——
-            // 那种窗口要把客户区当普通内容画, 不能扩展玻璃(否则整个内容区被 DWM 当非客户区压黑)。
-            // 所以必须先看返回值再决定窗口底色: 只有亚克力真的启用了才能把窗口背景设成透明
-            // (透明靠底下的 DWM 合成层兜住); 失败时若也设透明, 客户区没有任何底色 —— 直接黑。
-            //
-            // 三种材质的窗口底色策略必须分开:
-            //   ① 亚克力  = 半透明: 窗口底色必须透明, 否则材质被盖住(等于没开)
-            //   ② 云母/Alt = 不透明(只采样一次壁纸): 窗口底色要透明露出材质, 页面层用 70% 的
-            //      AppBackgroundBrush 压成柔和的底; 若窗口底给实色, 材质被整个盖住, 选了云母却毫无变化
-            //   ③ 无材质  = 实色底
-            // 云母必须单独一个分支: 照常申请材质且不能调 DisableMica, 否则刚开的云母会被关掉。
+            // 背景材质在这里一次决定(只保留无材质 / 云母 / 云母 Alt, 亚克力已移除):
+            //   · 云母/Alt = 申请 DWM 材质(DWMWA_SYSTEMBACKDROP_TYPE=2/4) + 窗口底透明露出材质,
+            //     页面层用 AppBackgroundBrush 压一层壁纸色调; 失焦时 DWM 会回落成灰, 按激活态换实色底。
+            //   · 无材质 / 窗口不支持材质(无 WindowChrome 的标准窗口) = DisableMica + 主题实色底。
+            // 材质分支必须取 SetAcrylicBackdrop 的返回值(真挂上了才算), 否则标准窗口拿不到材质
+            // 又设成透明底会直接露出桌面。
             var material = Svc.Settings.AcrylicMaterial;
             // 临时停用(播放器在 resize 期间, 见 SetBackdropSuspended)按"无材质"走:
             // 玻璃区与 backdrop 都必须收掉, 窗口落回普通不透明实色底。
-            var wantAcrylic = !_backdropSuspended &&
-                              Svc.Settings.AcrylicBackground && material == BackdropMaterial.Acrylic;
             var wantMica = !_backdropSuspended &&
                            Svc.Settings.AcrylicBackground &&
                            material is BackdropMaterial.Mica or BackdropMaterial.MicaAlt;
 
-            // 两个材质分支都必须取返回值 —— 返回值 = 这个窗口的材质到底有没有真的挂上。
-            // 判据必须是返回值而不是 `wantMica`/`wantAcrylic`(那两个只表示设置里选了哪种材质):
-            // 系统标准窗口(无 WindowChrome, 如投币窗/收藏夹选择窗)下发材质前就 return false,
-            // 若照旧记成 true, 窗口底会被设成全透明, 70% 不透明的页面底之外直接透出桌面壁纸。
             var materialOn = false;
             if (_backdropSuspended)
             {
@@ -203,43 +190,27 @@ public class FluentWindow : Window, IWindowStateTransitionAware
                 // "材质类型"关掉, 但玻璃区仍在 —— 窗口仍然是个玻璃窗口, HwndHost 照样闪。
                 DwmInterop.SetAcrylicBackdrop(this, BackdropMaterial.None);
             }
-            else if (wantAcrylic)
-                materialOn = DwmInterop.SetAcrylicBackdrop(this, material);
             else if (wantMica)
-                // 云母: 照样把材质下发给 DWM —— 这一步就是"启用云母"。
-                // 这里绝不能调 DisableMica, 那样等于把刚要开的云母又关掉。
+                // 云母: 照常下发给 DWM, 这里绝不能调 DisableMica, 那样等于把刚要开的云母又关掉。
                 materialOn = DwmInterop.SetAcrylicBackdrop(this, material);
 
             // 存的是"材质是否真的挂上了"(不只是设置项): 后面靠它决定窗口底透明还是实色。
-            // 同时覆盖亚克力与云母 —— 两者都用窗口底透明, 所以失焦时都要改实色底
-            // (否则 DWM 会把材质回落成灰)。
             _acrylicActive = materialOn;
 
-            // 只有材质真的挂上了的窗口才走透明底(见上面 materialOn): 系统标准窗口(投币/收藏夹选择/
-            // 登录/浏览器/更新提示)拿不到材质, 走到下面的 else 分支拿实色底, 不会出现"没材质却全透明"。
-            // 云母与亚克力的差别只在页面层: 亚克力下页面底要压得很透(让磨砂质感透上来),
-            // 云母下页面底保持 70% 就够。"发灰"不是靠窗口底不透明解决的 —— 真正要防的是失焦时
-            // DWM 自己把材质回落成灰, 那由 UpdateAcrylicWindowBase 按激活态处理, 与这里无关。
             if (_acrylicActive)
             {
-                // 窗口底透明, 让 DWM 的合成层露出来, 页面那层再叠上去。
-                // 失焦时不能还透明 —— 理由见 UpdateAcrylicWindowBase。
                 // 窗口还没显示时按"激活"处理: ApplyChrome 跑在 SourceInitialized(Show 之前),
-                // 那一刻 IsActive 还是 false, 照它给底色会让刚打开的窗口被涂成实色, 等 OnActivated
-                // 再变回透明 —— 观感是窗口亮起来时闪一下实色底。
-                // 这里不做淡入(animate: false): 它是主题/开关变化与启动路径, 要即时到位。
+                // 那一刻 IsActive 还是 false, 照它给实色底会让刚打开的窗口闪一下实色底。
                 UpdateAcrylicWindowBase(IsVisible ? IsActive : true, animate: false);
             }
             else
             {
-                // 没开材质(无材质 / 亚克力没开 / 该窗口不支持材质): 一律回落普通实色背景。
-                // 这里才轮到 DisableMica: 材质的选择在函数开头已经统一决定了,
-                // 只在确实要关时禁 —— 否则会把刚开的云母一起禁掉。resize 临时停用材质时也要禁。
-                if (!Svc.Settings.AcrylicBackground || _backdropSuspended)
-                    DwmInterop.DisableMica(this);
-                // 与 SetAcrylicBackdrop 里那次 HideNonClientDecorations 必须成对:
-                // 材质开启时我们让 DWM 不画 caption 底与 1px 边框; 关掉材质后客户区不再是玻璃区,
-                // 若不还原, 那条 caption 会以 DWM 的默认浅灰重新出现 —— 深色主题下就是窗口顶端一道白边。
+                // 无材质 / 材质没挂上 / resize 临时停用: 关掉 DWM 材质并落回普通实色背景。
+                // 同时把 GlassFrameThickness 从 -1 收回到 (0,0,0,1), 防止从云母切回无材质时残留整窗玻璃区。
+                DwmInterop.SetAcrylicBackdrop(this, BackdropMaterial.None);
+                DwmInterop.DisableMica(this);
+                // 与 HideNonClientDecorations 对称: 材质关掉后把 caption/边框颜色交还给系统默认,
+                // 否则深色主题下窗口顶端会出现一条 DWM 默认浅灰 caption。
                 DwmInterop.RestoreNonClientDecorations(this);
                 // 必须先卸掉动画载体: 否则那个笔刷上还挂着 ColorAnimation,
                 // 会在后台继续按旧目标改色(表现是主题切换后底色又自己跳一下)。

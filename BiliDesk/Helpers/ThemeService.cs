@@ -880,24 +880,18 @@ public class ThemeService
     }
 
     /// <summary>
-    /// 按当前材质给"页面基底 / 侧边栏 / 卡片 / 浮层"这一整套配色做覆盖。
+    /// 按当前材质给"页面基底 / 侧边栏"做配色覆盖(亚克力已移除, 只覆盖云母 / 云母 Alt)。
     ///
-    /// 三条根因决定了这里的做法:
+    /// 两条根因决定了这里的做法:
     ///   ① 云母在多数机器上会被 DWM 退化成纯灰白(如 243,243,243), 与页面底色同色 ⇒ 看不出效果。
     ///      修法: 自己算一份壁纸色调染到页面底上(<see cref="DesktopTint"/>)。
     ///   ② 页面底被叠了两层(MainWindow.RootGrid 与每个页面都写 AppBackgroundBrush),
-    ///      合成不透明度是 1-(1-a)² 而不是 a ⇒ 下发的 alpha 一律按 a = 1-sqrt(1-target) 反解,
-    ///      让滑杆上的数字等于屏幕上的实际不透明度。
-    ///   ③ 亚克力的基准色是中性灰(约 211), 页面底也是灰(#ECEDEF) ⇒ 灰压灰发脏;
-    ///      浅色主题下用白提亮(白压灰不会变脏)。
+    ///      合成不透明度是 1-(1-a)² 而不是 a ⇒ 下发的 alpha 一律按 a = 1-sqrt(1-target) 反解。
     ///
-    /// 适用面(四种材质各一套, 别再合并):
-    ///   · None      → 色板原值(纯色, 不涉及材质)
-    ///   · Mica/Alt  → 页面底 = 壁纸色调提亮; 卡片/浮层仍用色板值(材质是"底", 卡片要浮起来)
-    ///   · Acrylic   → 页面底 = 白(按滑杆反解后的 alpha); 实色块压暗一档(否则白卡在白底上糊成一片)
+    ///   · None / 其它 → 色板原值(不写覆盖项)
+    ///   · Mica/Alt   → 页面底/侧边栏 = 壁纸色调提亮; 卡片/浮层仍用色板值(材质是"底", 卡片要浮起来)
     ///
     /// 返回的是"覆盖项": 没列出的键由调用方回落到色板原值。
-    /// 这也正好让"关掉材质"变成一个空字典 —— 不需要记旧值, 也不需要逐个还原。
     /// </summary>
     private Dictionary<string, Color> ComputeSurfaceColors()
     {
@@ -908,124 +902,27 @@ public class ThemeService
         // 透出壁纸正是想要的效果; 浮层面板底下是文字列表, 透出来就是"一团糊字"。
         // 别因为"要跟着压暗"把它加进来。
         var material = Svc.Settings.AcrylicMaterial;
-        if (!Svc.Settings.AcrylicBackground || material == BackdropMaterial.None)
-        {
-            // 关掉材质: 不写任何覆盖项 —— 调用方回落到色板里的原值
+        // 亚克力已整体移除: 非云母材质一律不写覆盖项, 调用方自然回落到色板原值。
+        if (!Svc.Settings.AcrylicBackground || material is not (BackdropMaterial.Mica or BackdropMaterial.MicaAlt))
             return into;
-        }
 
-        // ============ 云母 / 云母 Alt ============
         // 页面底与侧边栏上**壁纸色调**(提亮后的), 其余实色块保持色板原值。
         // 为什么只动这两层: 云母是"底色材质", 它的意义就是让大面积留白带上壁纸色;
-        // 卡片/输入框/浮层是"浮在底上的实体", 跟着变色反而会让整屏糊成一片
-        // (它们还要与卡片里的白字/封面形成层次)。
-        // 不透明度取"反解后的 70%"(两层叠完正好 70%): 太透会露出 DWM 那块灰白基色,
-        // 太实又白压一层把色调闷掉。
-        if (material is BackdropMaterial.Mica or BackdropMaterial.MicaAlt)
-        {
-            // 云母Alt 比云母"层次更平"(系统文档的原话), 这里让它更透一点、色调更淡一点
-            var alt = material == BackdropMaterial.MicaAlt;
-            var target = alt ? 0.66 : 0.74;
-            var chroma = IsDark ? DesktopTint.DarkChroma : DesktopTint.LightChroma;
-            // 云母Alt 的层次"更平", 色度收一点, 两种云母才看得出区别
-            var tint = IsDark
-                ? WithAlpha(DesktopTint.TintedBase(0.13, alt ? chroma * 0.8 : chroma), ToOverlayAlpha(target))
-                : WithAlpha(DesktopTint.TintedBase(0.93, alt ? chroma * 0.8 : chroma), ToOverlayAlpha(target));
-
-            into["AppBackgroundBrush"] = tint;
-            // 侧边栏比页面底略透一档(它本来就该更"贴"材质)
-            into["SideBarBackgroundBrush"] = WithAlpha(
-                IsDark ? DesktopTint.TintedBase(0.13, chroma) : DesktopTint.TintedBase(0.93, chroma),
-                ToOverlayAlpha(alt ? 0.50 : 0.58));
-
-            // 其余键保持色板原值: 这里没写它们, 调用方自然回落。
-            return into;
-        }
-
-        // ============ 亚克力 ============
-        // 页面底压到很低的不透明度(让材质透出来); 实色块压暗一档(白卡压在白底上会糊成一片)。
-        // 透明度可由用户在设置里分开调节浅色/深色, 侧边栏比页面底更透明一档。
-        // 用户给的是目标不透明度(屏幕上该看到多少), 而下发的 alpha 必须反解掉"双叠"
-        // (见方法头"根因二"): a = 1 - sqrt(1 - target)。
-        var target2 = Math.Clamp(
-            (IsDark ? Svc.Settings.AcrylicOpacityDark : Svc.Settings.AcrylicOpacityLight) / 100.0, 0, 1);
-
-        // 页面底必须真的很透, 这是亚克力的全部意义。
-        // 浅色主题发闷的真正来源是那层灰(DWM 亚克力约 211), 要用颜色(改成白)解决,
-        // 不能靠提高不透明度。页面底取白, 亮度高、色度极低(带一点点壁纸倾向)。
-        // 不设下限/上限: 滑杆 0 就是 0(最通透), 100 就是 100(最实)。
-        var acrylicBase = IsDark
-            ? DesktopTint.TintedBase(0.30, 0.055)
-            : DesktopTint.TintedBase(0.985, 0.030);
-
-        // 滑杆数值直接就是目标不透明度, 不做任何映射 —— 双叠由 ToOverlayAlpha 反解(见其说明)。
-        var alpha = ToOverlayAlpha(target2);
-        // 侧边栏比页面底**更透一档**: 导航栏本来就该更"贴"材质, 但不能透成全透明
-        // (那样左侧会直接看到桌面, 文字压不住)。差值随用户给的通透程度缩放。
-        var sidebarTarget = Math.Clamp(target2 * 0.75, 0.12, 0.96);
-        var sidebarAlpha = ToOverlayAlpha(sidebarTarget);
-
-        into["AppBackgroundBrush"] = WithAlpha(acrylicBase, alpha);
-        into["SideBarBackgroundBrush"] = WithAlpha(acrylicBase, sidebarAlpha);
-
-        // 卡片(动态卡/缓存页卡/聊天气泡/播放器 UP 卡等): 亚克力下也半透明,
-        // 比板块面板更实一档(alpha + 38): 卡片是内容主体, 太透文字会发飘。
-        // 默认滑杆档下合成不透明度约 5 成(浅)/7 成(深), 材质透得出、卡片仍比面板"浮"一层。
-        // 封面图本身不透明, 不受影响。
-        // 视频卡/番剧卡没有卡片底(封面+文字直接衬在页面底上), 天然不受这里影响。
-        // 浮在内容上的弹层(ComboBox 下拉/收藏夹折叠浮层)与开关圆点不能跟着透,
-        // 它们已改绑 FlyoutBackgroundBrush(恒不透明), 见 Styles.xaml / FavoritesPage。
-        // 普通/云母模式: 色板原值(不透明), 这里不写覆盖项时由调用方回落。
-        into["CardBackgroundBrush"] = WithAlpha(acrylicBase, (byte)Math.Min(255, alpha + 38));
-        into["InfoBarBackgroundBrush"] = IsDark
-            ? Color.FromRgb(0x2A, 0x2A, 0x2A)
-            : Color.FromRgb(0xFC, 0xFC, 0xFD);
-
-        // 板块面板(设置页大卡片 / 消息页左栏 / UP 主页头 / 胶囊条): 亚克力下半透明,
-        // 让材质从大面板里透出来。它们直接坐在页面底上, 底下透出的是材质而不是文字列表,
-        // 半透明不会糊字 —— 与合集面板那种"浮在内容上"的浮层(OverlaySurfaceBrush,
-        // 恒不透明)是两回事。
-        // 透明度与页面底同一档(同一个反解后的 alpha): 固定 70% 压在半透明页面底上材质几乎看不见,
-        // 同档后默认滑杆档下合成不透明度约 4 成(浅)/6.5 成(深); 面板比页面底多叠一层、仍然更实。
-        // 滑杆因此同时控制页面底与面板。卡片(CardBackgroundBrush)比面板再实一档, 见上面那组覆盖。
-        into["PanelBackgroundBrush"] = WithAlpha(acrylicBase, alpha);
-
-        // 磨砂浮层(吸顶 Tab 胶囊 / 搜索页类别栏): 浮在滚动内容上, 亚克力下
-        // 要"半透明但不要全透明"(全透糊字、全不透明死白)。
-        // 取比卡片(alpha+38)再实一大档(alpha+130), 并设可读下限 175(≈69%):
-        // 滑杆拧到最透也不会变成玻璃, 拧到最实也只到 235(≈92%), 始终留一点材质透出来。
-        // 默认滑杆档下约 69% —— 封面被压住、标签文字清晰。
-        // 搜索页展开的历史面板不含在内: 那里是词条正文, 用恒不透明的 FlyoutBackgroundBrush。
-        // 普通/云母: 不写覆盖项, 回落到色板原值(实色), 与面板观感一致。
-        var frostedAlpha = (byte)Math.Clamp(alpha + 130, 175, 235);
-        into["FrostedPanelBrush"] = WithAlpha(acrylicBase, frostedAlpha);
-
-        // 浮层/输入框/Toast: 保持不透明(浮层要压住底下内容; 输入框/Toast 接近色板原值)
-        into["InputBackgroundBrush"] = IsDark
-            ? Color.FromRgb(0x2E, 0x2E, 0x2E)
-            : Color.FromRgb(0xF6, 0xF7, 0xF9);
-        into["FlyoutBackgroundBrush"] = IsDark
-            ? Color.FromRgb(0x2E, 0x2E, 0x2E)
-            : Color.FromRgb(0xFC, 0xFC, 0xFD);
-        into["ToastBackgroundBrush"] = IsDark
-            ? Color.FromRgb(0x2E, 0x2E, 0x2E)
-            : Color.FromRgb(0xF6, 0xF7, 0xF9);
-        // 工具列按钮: 亚克力模式下改成半透明, 让它也呈现亚克力质感。
-        // 为什么只能"半透明"而不能真做局部亚克力: DWM 的亚克力是挂在窗口 HWND 上的
-        // 整窗一层材质, WPF 没有 per-element backdrop API —— 元素层面拿不到"自己那块区域的
-        // 背景采样"。唯一可行的近似是留出透明度让底下那层(页面底的亚克力)透上来。
-        // 为什么普通模式不能也跟着半透明: 这排按钮浮在卡片封面(彩色图片)上,
-        // 底色一透就会露出封面图案、图标糊掉(见 Colors.Light.xaml 里 FloatingFill 的说明)。
-        // 悬停/按下要比常态更实(不透明度递增), 交互反馈方向与原"压暗一档"一致。
-        into["FloatingFillBrush"] = IsDark
-            ? Color.FromArgb(0xC7, 0x2A, 0x2A, 0x2A)
-            : Color.FromArgb(0xB3, 0xEC, 0xED, 0xEF);
-        into["FloatingFillHoverBrush"] = IsDark
-            ? Color.FromArgb(0xD9, 0x33, 0x33, 0x33)
-            : Color.FromArgb(0xC7, 0xE2, 0xE4, 0xE7);
-        into["FloatingFillPressedBrush"] = IsDark
-            ? Color.FromArgb(0xEB, 0x3E, 0x3E, 0x3E)
-            : Color.FromArgb(0xD9, 0xD5, 0xD9, 0xDE);
+        // 卡片/输入框/浮层是"浮在底上的实体", 跟着变色反而会让整屏糊成一片。
+        // 不透明度取反解后的目标值(两层叠完正好是 target): 太透会露出 DWM 灰白基色, 太实又闷掉色调。
+        // 云母Alt 比云母"层次更平", 这里让它更透一点、色调更淡一点, 两种云母才看得出区别。
+        var alt = material == BackdropMaterial.MicaAlt;
+        var target = alt ? 0.66 : 0.74;
+        var chroma = IsDark ? DesktopTint.DarkChroma : DesktopTint.LightChroma;
+        into["AppBackgroundBrush"] = WithAlpha(
+            IsDark
+                ? DesktopTint.TintedBase(0.13, alt ? chroma * 0.8 : chroma)
+                : DesktopTint.TintedBase(0.93, alt ? chroma * 0.8 : chroma),
+            ToOverlayAlpha(target));
+        // 侧边栏比页面底略透一档(导航栏本来就该更"贴"材质)
+        into["SideBarBackgroundBrush"] = WithAlpha(
+            IsDark ? DesktopTint.TintedBase(0.13, chroma) : DesktopTint.TintedBase(0.93, chroma),
+            ToOverlayAlpha(alt ? 0.50 : 0.58));
 
         return into;
     }
