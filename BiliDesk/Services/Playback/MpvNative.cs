@@ -99,7 +99,24 @@ internal static class MpvNative
     public static extern int mpv_initialize(IntPtr ctx);
 
     [DllImport(Lib, CallingConvention = Cc)]
-    public static extern void mpv_terminate_destroy(IntPtr ctx);
+    private static extern void mpv_terminate_destroy(IntPtr ctx);
+
+    public static void Destroy(IntPtr ctx)
+    {
+        if (ctx == IntPtr.Zero) return;
+        MpvNativeDestructor(ctx);
+    }
+
+    public static void TerminateDestroy(IntPtr ctx)
+    {
+        if (ctx != IntPtr.Zero) mpv_terminate_destroy(ctx);
+    }
+
+    [DllImport(Lib, CallingConvention = Cc, EntryPoint = "mpv_destroy")]
+    private static extern void MpvNativeDestructor(IntPtr ctx);
+
+    [DllImport(Lib, CallingConvention = Cc)]
+    public static extern void mpv_wakeup(IntPtr ctx);
 
     [DllImport(Lib, CallingConvention = Cc)]
     private static extern int mpv_set_option_string(IntPtr ctx, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, [MarshalAs(UnmanagedType.LPUTF8Str)] string data);
@@ -110,6 +127,65 @@ internal static class MpvNative
     private static extern int mpv_set_property_string(IntPtr ctx, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, [MarshalAs(UnmanagedType.LPUTF8Str)] string data);
 
     public static int SetPropertyString(IntPtr ctx, string name, string data) => mpv_set_property_string(ctx, name, data);
+
+    [DllImport(Lib, CallingConvention = Cc)]
+    private static extern int mpv_set_property_async(IntPtr ctx, ulong replyUserdata,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string name, MpvFormat format, IntPtr data);
+
+    /// <summary>
+    /// 异步写属性。data 由 libmpv 在函数返回前拷贝，非托管 UTF-8 缓冲可立即释放。
+    /// 入队即返回，不拿 mpv 核心锁（见 client.h / client.c 的 mp_dispatch_enqueue）。
+    /// </summary>
+    public static int SetPropertyStringAsync(IntPtr ctx, ulong replyUserdata, string name, string data)
+    {
+        // MPV_FORMAT_STRING 的 data 参数是 char**（指向 char* 的指针），不是裸 char*；
+        // mpv_set_property_string 内部也是取 &str 传入。写成裸指针会被 mpv 解引用成野地址。
+        var str = Marshal.StringToCoTaskMemUTF8(data ?? "");
+        var arg = Marshal.AllocHGlobal(IntPtr.Size);
+        try
+        {
+            Marshal.WriteIntPtr(arg, str);
+            return mpv_set_property_async(ctx, replyUserdata, name, MpvFormat.String, arg);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(arg);
+            Marshal.FreeCoTaskMem(str);
+        }
+    }
+
+    [DllImport(Lib, CallingConvention = Cc)]
+    private static extern int mpv_get_property_async(IntPtr ctx, ulong replyUserdata,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string name, MpvFormat format);
+
+    /// <summary>异步读属性（结果通过 MPV_EVENT_GET_PROPERTY_REPLY 回来），绝不阻塞 UI/事件线程。</summary>
+    public static int GetPropertyAsync(IntPtr ctx, ulong replyUserdata, string name, MpvFormat format)
+        => mpv_get_property_async(ctx, replyUserdata, name, format);
+
+    [DllImport(Lib, CallingConvention = Cc)]
+    private static extern int mpv_command_async(IntPtr ctx, ulong replyUserdata, IntPtr args);
+
+    /// <summary>异步发命令；参数在调用内被 libmpv 解析拷贝，返回后立即释放非托管内存。</summary>
+    public static int CommandAsync(IntPtr ctx, ulong replyUserdata, params string[] args)
+    {
+        var ptrs = new IntPtr[args.Length];
+        var arr = Marshal.AllocHGlobal(IntPtr.Size * (args.Length + 1));
+        try
+        {
+            for (var i = 0; i < args.Length; i++)
+                ptrs[i] = Marshal.StringToCoTaskMemUTF8(args[i] ?? "");
+            for (var i = 0; i < args.Length; i++)
+                Marshal.WriteIntPtr(arr, i * IntPtr.Size, ptrs[i]);
+            Marshal.WriteIntPtr(arr, args.Length * IntPtr.Size, IntPtr.Zero);
+            return mpv_command_async(ctx, replyUserdata, arr);
+        }
+        finally
+        {
+            for (var i = 0; i < ptrs.Length; i++)
+                if (ptrs[i] != IntPtr.Zero) Marshal.FreeCoTaskMem(ptrs[i]);
+            Marshal.FreeHGlobal(arr);
+        }
+    }
 
     [DllImport(Lib, CallingConvention = Cc)]
     private static extern IntPtr mpv_get_property_string(IntPtr ctx, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);

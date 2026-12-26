@@ -181,7 +181,7 @@ public partial class PlayerWindow
         return ids;
     }
 
-    /// <summary>选音轨：id &lt; 0 表示禁用（aid=no）；返回是否生效（写后直接读 aid 核对）。</summary>
+    /// <summary>选音轨：id &lt; 0 表示禁用（aid=no）。异步保序下发，不再在 UI 同步回读 aid。</summary>
     private bool EngineSetAudioTrack(int id)
     {
         var e = _mpv;
@@ -189,10 +189,7 @@ public partial class PlayerWindow
         try
         {
             var wire = id < 0 ? "no" : id.ToString(CultureInfo.InvariantCulture);
-            if (e.SetAudioTrack(wire) < 0) return false;
-            var applied = e.GetPropertyString("aid");
-            if (id < 0) return string.IsNullOrWhiteSpace(applied) || string.Equals(applied, "no", StringComparison.OrdinalIgnoreCase);
-            return string.Equals(applied?.Trim(), wire, StringComparison.Ordinal);
+            return e.SetAudioTrack(wire) >= 0;
         }
         catch { return false; }
     }
@@ -255,6 +252,10 @@ public partial class PlayerWindow
             });
             _mpv = engine;
             HookMpvEvents(engine);
+            engine.OperationFailed += msg =>
+            {
+                try { WritePlayerDebug(msg + "\n"); } catch { }
+            };
             var failures = engine.OptionFailures;
             WritePlayerDebug(
                 $"[mpv] engine initialized host=0x{host.ToInt64():X} optionFailures=[{string.Join("; ", failures)}]\n");
@@ -330,19 +331,19 @@ public partial class PlayerWindow
         };
         engine.VideoReconfig += () =>
         {
-            // 原 Vout 事件（LibVLC 线程触发）：先同步刷一次宿主窗口类背景，再回 UI 线程揭黑层 + 起守护。
-            if (_closing) return;
-            try
-            {
-                var hwnd = FindVideoStaticWindow();
-                if (hwnd != IntPtr.Zero) VideoBackdropInterop.PaintClassBackgroundLetterbox(hwnd);
-            }
-            catch { }
+            // 原生窗口操作统一回 UI 线程做：本回调跑在 mpv 事件线程上，绝不在跨线程这里
+            // 直接找 HWND / 改窗口类背景（事件线程后续还要处理 Load/EndFile 等关键事件）。
             try
             {
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     if (_closing) return;
+                    try
+                    {
+                        var hwnd = FindVideoStaticWindow();
+                        if (hwnd != IntPtr.Zero) VideoBackdropInterop.PaintClassBackgroundLetterbox(hwnd);
+                    }
+                    catch { }
                     RestoreVideoAreaBackground();
                     StartVideoBackdropFix();
                 }));

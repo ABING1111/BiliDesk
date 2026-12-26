@@ -129,7 +129,15 @@ public abstract class PlayerSurface : UserControl, IWindowStateTransitionAware
     internal void NotifyDeactivated() => Deactivated?.Invoke(this, EventArgs.Empty);
     internal void NotifyStateChanged() => NotifyWindowStateChanged();
     internal void NotifyLocationChanged() => LocationChanged?.Invoke(this, EventArgs.Empty);
-    internal void NotifyClosed() => Closed?.Invoke(this, EventArgs.Empty);
+    private bool _closedNotified;
+
+    /// <summary>Closed 只触发一次：旧内嵌视图被新会话顶替后，拆解完成与宿主 Close 可能先后各通知一次。</summary>
+    internal void NotifyClosed()
+    {
+        if (_closedNotified) return;
+        _closedNotified = true;
+        Closed?.Invoke(this, EventArgs.Empty);
+    }
     internal void NotifyWindowStateTransitionStarting() => OnWindowStateTransitionStarting();
     internal void NotifyModalResizeStarted() => OnModalResizeStarted();
     internal void NotifyModalMoveResizeEnded() => OnModalMoveResizeEnded();

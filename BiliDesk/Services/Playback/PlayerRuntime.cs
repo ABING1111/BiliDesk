@@ -12,7 +12,12 @@ public static class PlayerRuntime
 
     public static bool HasLivePlayers => Volatile.Read(ref _livePlayers) > 0;
 
-    public static void RegisterPlayer() => Interlocked.Increment(ref _livePlayers);
+    public static void RegisterPlayer()
+    {
+        Interlocked.Increment(ref _livePlayers);
+        // 关窗排下的重载 GC 若还没跑，立刻取消；正在跑的 Collect 也会再检查 HasLivePlayers 并降级。
+        Helpers.MemoryTrim.CancelPendingRelease();
+    }
 
     public static void UnregisterPlayer() => Interlocked.Decrement(ref _livePlayers);
 

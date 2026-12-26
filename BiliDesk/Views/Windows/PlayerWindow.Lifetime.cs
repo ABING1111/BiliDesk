@@ -32,6 +32,15 @@ public partial class PlayerWindow : PlayerSurface
     /// </summary>
     internal bool HandleClosingRequest(System.ComponentModel.CancelEventArgs e)
     {
+        // 拆解已完成：放行真正的 Close()（宿主据此摘除视图/关窗）。
+        if (_teardownDone) return true;
+        // 已经进入后台拆解：再次 Esc/点 X/切模式触发的重复关闭请求只取消，绝不再起第二条拆解任务。
+        if (_closing)
+        {
+            e.Cancel = true;
+            return false;
+        }
+
         // 内嵌全屏直接关闭: 先按正常路径退出全屏, 把主窗口状态/caption/底色还原,
         // 不能带着全屏态直接摘播放器。
         if (IsEmbeddedSurface && _isFullscreen)
@@ -171,33 +180,29 @@ public partial class PlayerWindow : PlayerSurface
     /// </summary>
     private async Task TeardownAndCloseAsync()
     {
+        // 一开始就把引擎从字段上摘掉（局部变量持有）：拆解期间的心跳/回调/重复关闭看不到正在释放的原生对象。
         var engine = _mpv;
-
-        // 顺序：先 Stop（后台线程，mpv_terminate 可能等待解码/输出线程退出），
-        // 再在 UI 线程释放宿主控件（含 ForegroundWindow 浮层），最后后台 Dispose 引擎。
-        if (engine != null)
-        {
-            await Task.Run(() =>
-            {
-                try { engine.Stop(); } catch { /* 可能已经停了 */ }
-            });
-        }
-
-        // 回到 UI 线程释放控件（DependencyObject 只能在 UI 线程操作）
-        try { VideoView.Content = null; } catch { }
-        // 释放 VideoView 自己持有的原生宿主窗口 + ForegroundWindow
-        try { VideoView.Dispose(); } catch { }
-
-        if (engine != null)
-        {
-            await Task.Run(() =>
-            {
-                try { engine.Dispose(); } catch { }
-            });
-        }
         _mpv = null;
 
+        // 顺序：先在后台把 mpv 核心/事件线程/VO 收干净（quit → SHUTDOWN → terminate），
+        // 再回 UI 线程销毁 HwndHost/覆盖层（不能在 VO 还挂在 wid 上时先毁宿主 HWND）。
+        if (engine != null)
+        {
+            await Task.Run(() =>
+            {
+                try { engine.Dispose(); } catch { /* 拆解失败不拦关窗 */ }
+            });
+        }
+        if (_closing)
+        {
+            // 回到 UI 线程释放控件（DependencyObject 只能在 UI 线程操作）
+            try { VideoView.Content = null; } catch { }
+            try { VideoView.Dispose(); } catch { }
+        }
+
         _teardownDone = true;
+        // 不依赖宿主是否还认这个旧视图：先自行通知 Closed（幂等），保证退订/注销/清资源一定发生一次。
+        try { NotifyClosed(); } catch { /* 应用可能已在退出 */ }
         try { Close(); } catch { /* 应用可能已在退出 */ }
     }
 
@@ -218,11 +223,16 @@ public partial class PlayerWindow : PlayerSurface
         try { DetachVideoOverlay(); } catch { }
         var engine = _mpv;
         _mpv = null;
-        try { engine?.Stop(); } catch { }
+        // 进程退出路径绝不能在 UI 线程等 mpv 终止（quit 异步，后台 dispose 不挡退出）
+        if (engine != null)
+        {
+            try { engine.Command("quit"); } catch { }
+            _ = Task.Run(() => { try { engine.Dispose(); } catch { } });
+        }
         try { VideoView?.Dispose(); } catch { }
-        try { engine?.Dispose(); } catch { }
-        try { _playCacheSession?.Dispose(); } catch { }
+        var cache = _playCacheSession;
         _playCacheSession = null;
+        if (cache != null) _ = Task.Run(() => { try { cache.Dispose(); } catch { } });
     }
 
     private void OnClosed(object? sender, EventArgs e)
@@ -250,14 +260,15 @@ public partial class PlayerWindow : PlayerSurface
         {
             var engine = _mpv;
             _mpv = null;
-            try { engine?.Stop(); } catch { }
-            try { engine?.Dispose(); } catch { }
-            try { VideoView?.Dispose(); } catch { }
+            // 拆解尚未完成就收到 Closed（异常/构造失败兜底）：不能在 UI 同步 Dispose（会等核心退出），
+            // 丢后台收尾，绝不冻结关闭流程。
+            if (engine != null)
+                _ = Task.Run(() => { try { engine.Dispose(); } catch { } });
         }
-        // 播放缓存(issue #67): 视频窗口关闭 = "整条视频结束", 此时才清掉本窗口的本地缓存。
-        // 放在原生播放器释放之后: 确保代理上不再有在途请求, 再删文件才不会撞占用。
-        try { _playCacheSession?.Dispose(); } catch { /* 清理失败下次启动 Prune */ }
+        // 播放缓存(issue #67): 视频窗口关闭 = "整条视频结束", 清理放后台（含文件锁/递归删目录，不占 UI）。
+        var cacheSession = _playCacheSession;
         _playCacheSession = null;
+        if (cacheSession != null) _ = Task.Run(() => { try { cacheSession.Dispose(); } catch { /* 下次启动 Prune */ } });
         // 播放器窗口存活计数（供 MemoryTrim 避让）：与 [Mpv] 引擎的创建无关，窗口关掉就登记注销。
         if (_runtimeRegistered)
         {

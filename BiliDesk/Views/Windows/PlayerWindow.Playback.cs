@@ -1297,14 +1297,15 @@ public partial class PlayerWindow : PlayerSurface
     }
 
     /// <summary>
-    /// 读已解码/显示帧计数（mpv estimated-frame-number 的直读快照）交给 VoutFreezePolicy；
-    /// 拿不到返回 -1。mpv 不再有 LibVLC MediaStats.DisplayedPictures，两者都是单调计数。
+    /// 读已解码/显示帧计数（mpv estimated-frame-number 的**纯内存快照**，由 mpv 事件线程
+    /// 以低频 mpv_get_property_async 刷新）。UI 线程读快照绝不会碰核心锁。
+    /// 拿不到返回 -1。
     /// </summary>
     private int ReadDisplayedPictures()
     {
         try
         {
-            var f = _mpv?.ReadEstimatedFrameNumber() ?? -1;
+            var f = EngineSnapshot?.EstimatedFrameNumber ?? -1;
             if (f < 0) return -1;
             return f > int.MaxValue ? int.MaxValue : (int)f;
         }
@@ -1424,6 +1425,57 @@ public partial class PlayerWindow : PlayerSurface
 
     // ------------------------------------------------------------ 音频掉线自愈
 
+    /// <summary>软重置选轨后等待观察到的 aid 缓存翻转的最长时间；超时仍未选中才允许全量重建一次。</summary>
+    private const long AudioSoftResetTimeoutMs = 2_500;
+    private const long AudioRebuildCooldownMs = 8_000;
+
+    private long _audioSoftResetAt = -1;
+    private int _audioSoftResetTarget = -1;
+    private int _audioSoftResetGen = -1;
+    private int _audioSoftResetEpoch = -1;
+    private long _lastAudioRebuildAt;
+
+    /// <summary>
+    /// 检查上一拍下发的“重选音轨”是否已被观察到的快照确认。
+    /// 必须等异步属性事件把 aid 写进快照后再判成败 —— 下发后立刻读缓存必然读到旧值，
+    /// 会把正常生效的选轨误判为失败并触发全量重建（越重建越卡、还反复抢核心锁）。
+    /// 返回 true = 本拍由软重置状态机接管，不再跑音频掉线判定。
+    /// </summary>
+    private bool CheckPendingAudioSoftReset(long now)
+    {
+        if (_audioSoftResetAt < 0) return false;
+        if (_closing || _audioSoftResetGen != _loadGen || _audioSoftResetEpoch != _mediaEpoch)
+        {
+            _audioSoftResetAt = -1;
+            _audioSoftResetTarget = -1;
+            return false;
+        }
+
+        var observed = -2;
+        try { observed = EngineAudioTrack; } catch { }
+        if (observed == _audioSoftResetTarget)
+        {
+            WritePlayerDebug(
+                $"[AudioOutage] 软重置确认生效 track={observed} elapsed={now - _audioSoftResetAt}ms\n");
+            _audioSoftResetAt = -1;
+            _audioSoftResetTarget = -1;
+            return false;
+        }
+        if (now - _audioSoftResetAt < AudioSoftResetTimeoutMs) return true;
+
+        var waited = now - _audioSoftResetAt;
+        WritePlayerDebug(
+            $"[AudioOutage] 软重置超时未确认(target={_audioSoftResetTarget} observed={observed} waited={waited}ms) → 重建兜底\n");
+        _audioSoftResetAt = -1;
+        _audioSoftResetTarget = -1;
+        if (!_audioRecoveryInFlight && now - _lastAudioRebuildAt >= AudioRebuildCooldownMs)
+        {
+            _lastAudioRebuildAt = now;
+            _ = RecoverFromAudioAsync(CurrentPlaybackMs());
+        }
+        return true;
+    }
+
     /// <summary>
     /// 每个心跳(降频到 1 秒)采样一次音频状态, 交给 <see cref="AudioOutagePolicy"/> 判定。
     /// 这里是不依赖统计的 音轨数 / aid / 音量 掉线兜底，另加 HealAudioIfDead 的廉价重选;
@@ -1436,6 +1488,9 @@ public partial class PlayerWindow : PlayerSurface
         var now = Environment.TickCount64;
         if (_lastAudioSampleAt >= 0 && now - _lastAudioSampleAt < AudioSampleIntervalMs) return;
         _lastAudioSampleAt = now;
+
+        // 上一拍软重置的选轨：先等异步观察到的 aid 翻转确认，绝不即时直读判死。
+        if (CheckPendingAudioSoftReset(now)) return;
 
         // 顺带补一次"音轨被丢回 -1"的心跳检查: 若播放中途偶发掉轨, 用户会一直没声音
         // 直到下一次拖动。HealAudioIfDead 自身带 1.5s 宽限与"只在播放态查"的闸。
@@ -1472,11 +1527,10 @@ public partial class PlayerWindow : PlayerSurface
             {
                 try
                 {
+                    // 异步写：下一拍从快照看 mpv 是否已对齐，不在本拍要求立即读回。
                     EngineVolume = _volumeCache;
-                    var reconciled = EngineVolume;
-                    if (reconciled == _volumeCache)
-                        WritePlayerDebug(
-                            $"[Audio] 原生音量漂移已校正(native={nativeVolume}, want={_volumeCache})\n");
+                    WritePlayerDebug(
+                        $"[Audio] 请求校正原生音量(native={nativeVolume}, want={_volumeCache})\n");
                 }
                 catch { /* 原生对象可能正在拆解, 下一拍再试 */ }
             }
@@ -1513,19 +1567,19 @@ public partial class PlayerWindow : PlayerSurface
                 DiagnosticsState.Note($"音频掉线自愈: 重选音轨(第 {_audioOutagePolicy.SoftResets} 次)");
                 if (!PerformAudioSoftReset())
                 {
-                    DiagnosticsState.Note("音频掉线自愈: 重选音轨失败，立即重建 input");
-                    _ = RecoverFromAudioAsync(CurrentPlaybackMs());
+                    DiagnosticsState.Note("音频掉线自愈: 重选音轨下发失败，转入重建兜底");
+                    TryScheduleAudioRebuild("软重置下发失败");
                 }
                 break;
 
             case AudioOutageAction.Rebuild:
                 var pos = CurrentPlaybackMs();
                 WritePlayerDebug(
-                    $"[AudioOutage] 音频掉线未恢复(第{_audioOutagePolicy.Rebuilds}次): 重建 input " +
+                    $"[AudioOutage] 音频掉线未恢复(第{_audioOutagePolicy.Rebuilds}次): 请求重建 input " +
                     $"tracks={trackCount} track={audioTrack} volume={nativeVolume} pos={pos} " +
                     $"url={HostOf(CurrentMediaUrl)} {"ao=" + (EngineSnapshot?.CurrentAo ?? "?")}\n");
                 DiagnosticsState.Note($"音频掉线自愈: 重建 input(第 {_audioOutagePolicy.Rebuilds} 次)");
-                _ = RecoverFromAudioAsync(pos);
+                TryScheduleAudioRebuild("policy rebuild");
                 break;
 
             case AudioOutageAction.GiveUp:
@@ -1552,7 +1606,19 @@ public partial class PlayerWindow : PlayerSurface
     /// 永久停在 -1 = 彻底无声(画面/时间/音量都正常, 拖一下进度条触发缓冲后才恢复)。
     /// 所以选回当前真实 track ID; 失败时用回读值核对并立即返回 false 交给重建兜底。
     /// </summary>
-    /// <returns>true = 音轨已恢复选中; false = 没恢复, 调用方应立即重建 input</returns>
+    private void TryScheduleAudioRebuild(string reason)
+    {
+        var now = Environment.TickCount64;
+        if (_audioRecoveryInFlight || now - _lastAudioRebuildAt < AudioRebuildCooldownMs)
+        {
+            WritePlayerDebug($"[AudioOutage] 重建冷却中/已有重建在途, 跳过本轮({reason})\n");
+            return;
+        }
+        _lastAudioRebuildAt = now;
+        _ = RecoverFromAudioAsync(CurrentPlaybackMs());
+    }
+
+    /// <returns>true = 选轨请求已按顺序入队（结果由异步快照稍后确认）；false = 没条件下发</returns>
     private bool PerformAudioSoftReset()
     {
         try
@@ -1566,26 +1632,25 @@ public partial class PlayerWindow : PlayerSurface
             var targetId = current >= 0 ? current : ResolveRecoverableAudioTrackId();
             if (targetId < 0) return false;
 
+            var accepted = true;
             if (current >= 0)
-            {
-                try { EngineSetAudioTrack(AudioTrackSelection.DisableTrackId); } catch { }
-            }
-            var ok = false;
-            try { ok = EngineSetAudioTrack(targetId); } catch { }
-            if (!ok)
-            {
-                // 个别情况下第一次会撞上过渡期: 用同一个真实 ID 再试一次并核对回读值
-                try { ok = EngineSetAudioTrack(targetId); } catch { }
-            }
-            var applied = -2;
-            try { applied = EngineAudioTrack; } catch { }
-            if (!ok || applied < 0)
+                accepted = EngineSetAudioTrack(AudioTrackSelection.DisableTrackId);
+            if (accepted) accepted = EngineSetAudioTrack(targetId);
+            if (!accepted)
             {
                 WritePlayerDebug(
-                    $"[Audio] 重选音轨失败(tracks={trackCount} current={current} target={targetId} " +
-                    $"ok={ok} applied={applied}) → 交给重建兜底\n");
+                    $"[Audio] 重选音轨下发失败(tracks={trackCount} current={current} target={targetId})\n");
                 return false;
             }
+
+            // 只登记期望目标与时间戳；是否生效由下一个心跳读异步观察到的 aid 判定。
+            _audioSoftResetAt = Environment.TickCount64;
+            _audioSoftResetTarget = targetId;
+            _audioSoftResetGen = _loadGen;
+            _audioSoftResetEpoch = _mediaEpoch;
+            WritePlayerDebug(
+                $"[AudioOutage] 已异步重选音轨 current={current} target={targetId} " +
+                $"tracks={trackCount} 等观察确认(≤{AudioSoftResetTimeoutMs}ms)\n");
             return true;
         }
         catch

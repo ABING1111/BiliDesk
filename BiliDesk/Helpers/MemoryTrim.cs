@@ -29,6 +29,23 @@ public static class MemoryTrim
     private static bool _heavy;
 
     /// <summary>
+    /// 新播放器/预览登记时调用：取消还没触发的“关窗重载回收”。
+    /// 单窗口模式关掉播放器后用户立刻停在主界面，100ms~1s 内再点开下一个视频很常见；
+    /// 若不取消，800ms 后的阻塞 GC + LOH 压缩 + EmptyWorkingSet 会正好砸在新播放器首帧上。
+    /// </summary>
+    public static void CancelPendingRelease()
+    {
+        lock (Gate)
+        {
+            if (_pending == null || (!_releaseWorkingSet && !_heavy)) return;
+            try { _pending.Dispose(); } catch { }
+            _pending = null;
+            _releaseWorkingSet = false;
+            _heavy = false;
+        }
+    }
+
+    /// <summary>
     /// 温和回收的内存闸门: 距上次回收之后进程私有内存又涨了这么多才值得再收一次。
     ///
     /// 为什么要有它: <see cref="RequestTrim"/> 挂在每一次切页上, 无条件 <c>GC.Collect(2, Forced)</c> +
@@ -189,6 +206,13 @@ public static class MemoryTrim
     {
         try
         {
+            // 回收真正执行时又已经有播放器/预览起来了（或窗口已可见）：放弃这次阻塞式回收，
+            // 绝不能暂停正在起播/播放的进程。
+            if ((heavy || releaseWorkingSet) && Services.Playback.PlayerRuntime.HasLivePlayers)
+            {
+                heavy = false;
+                releaseWorkingSet = false;
+            }
             if (heavy) CollectBlocking(releaseWorkingSet);
             else
             {
@@ -212,11 +236,8 @@ public static class MemoryTrim
     /// </summary>
     private static void CollectBlocking(bool releaseWorkingSet)
     {
-        // 诊断标记: 这条路径会停住 UI 线程(几百 MB 位图时可达上百毫秒, 机械盘/杀软扫描时更久),
-        // 不打标记的话冻结报告里只会写"(未标记)", 看不出是 GC 还是布局。
-        // 必须包住整段(含 WaitForPendingFinalizers 与 EmptyWorkingSet), 后者同样会停住进程。
-        using var _diagScope = Services.DiagnosticsState.BeginUiOperation(
-            releaseWorkingSet ? "阻塞式内存回收(含交还工作集)" : "阻塞式内存回收");
+        // 注：这条路径运行在线程池线程（不是 UI 线程），不能在后台线程写 BeginUiOperation
+        // 的全局“UI 当前操作”标签，否则会把并发的真实 UI 卡顿错误归因成内存回收。
 
         // 大对象堆(LOH)默认不压缩: 每次解码/下载产生的大块(封面位图、JPEG byte[]、
         // 视频相关的大数组)都走 85KB 以上那条线, 死掉之后堆里留下一个个空洞,

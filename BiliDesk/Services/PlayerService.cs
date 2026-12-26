@@ -292,10 +292,10 @@ public class PlayerService
         StateChanged?.Invoke();
     }
 
-    /// <summary>内嵌模式关闭请求: 第一次进入后台拆解, 拆解完成后摘除播放器层并通知视图 Closed。</summary>
+    /// <summary>拆解完成后的关窗请求：即使新会话已接管播放器字段，也必须把旧视图从宿主清理并让它走完 Closed（幂等）。</summary>
     public void CloseEmbeddedPlayer(PlayerWindow view)
     {
-        if (!_embedded || !ReferenceEquals(_window, view)) return;
+        if (view == null) return;
         var args = new CancelEventArgs();
         if (!view.HandleClosingRequest(args)) return;
         var main = MainWindowOrNull;

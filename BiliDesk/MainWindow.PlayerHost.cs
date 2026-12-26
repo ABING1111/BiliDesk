@@ -298,11 +298,14 @@ public partial class MainWindow : IPlayerSurfaceHost
     /// <summary>视图完成原生拆解后, 由 PlayerService 调用: 摘掉内容、恢复主界面、恢复主窗口置顶状态。</summary>
     internal void FinishEmbeddedPlayerClose(PlayerWindow view)
     {
-        CancelPlayerOpenTransition();
+        var ownsHost = ReferenceEquals(PlayerHost.Content, view);
+        var wasCurrent = ReferenceEquals(_embeddedView, view) || ownsHost;
+        // 旧视图拆解收尾不能取消新会话正在跑的入场过渡。
+        if (wasCurrent) CancelPlayerOpenTransition();
         // 兜底: 若视图在小窗态被直接摘除而未经 RequestHide, 先把主窗口几何/边框还原回去。
-        if (ReferenceEquals(PlayerHost.Content, view) && _embeddedMiniActive)
+        if (ownsHost && _embeddedMiniActive)
             ExitEmbeddedMiniHost(foreground: false);
-        if (ReferenceEquals(PlayerHost.Content, view))
+        if (ownsHost)
         {
             PlayerHost.Content = null;
             PlayerHost.Visibility = Visibility.Collapsed;
@@ -318,6 +321,14 @@ public partial class MainWindow : IPlayerSurfaceHost
             {
                 _embeddedTopmostSaved = false;
                 Topmost = _savedMainTopmost;
+            }
+            // 已经切到独立窗口/新内嵌会话时，宿主显隐归新路径或主界面自己管。
+            if (!ownsHost && PlayerHost.Content == null)
+            {
+                PlayerHost.Visibility = Visibility.Collapsed;
+                ResetPlayerHostLayout();
+                RestoreMainBaseMinSize();
+                RootGrid.Visibility = Visibility.Visible;
             }
         }
         view.NotifyClosed();

@@ -169,7 +169,8 @@ public sealed class VideoPreviewService
                 return;
             }
             _session = session;
-            var rc = session.Load(MpvMediaSource.Progressive(url!));
+            // 预览引擎/渲染在后台线程；Load 的选项/loadfile 也全异步下发，不能把原生调用留在 UI 上。
+            var rc = await Task.Run(() => session.Load(MpvMediaSource.Progressive(url!)));
             if (rc < 0)
             {
                 _session = null;
