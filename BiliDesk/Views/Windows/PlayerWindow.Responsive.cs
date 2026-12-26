@@ -158,9 +158,9 @@ public partial class PlayerWindow : PlayerSurface
     /// 视频区窄于这个宽度时, 控制栏先收起"弹幕区域"和音量滑杆这两个次要项。
     ///
     /// 背景(issue #31): 竖屏副屏 864 DIP, 右栏占 400 后视频只剩 464 DIP;
-    /// 操作行放不下就会挤成一团甚至被裁掉。
-    /// 固定项(播放/时间/音量图标+滑杆/弹幕/弹幕区域/倍速/清晰度/全屏)约 437 DIP,
-    /// 加上面板左右内边距与 14px 外边距, 整条约 465 DIP 才排得开 —— 阈值取 520, 留出字体差异的余量。
+    /// 操作行放不下就会挤成一团甚至被裁掉。现在控制栏虽收窄成居中的悬浮胶囊,
+    /// 但正常档给音量滑杆固定预留了 108px 展开位, 视频区 <520 时仍按原档位先收掉
+    /// 音量滑杆(同时把音量区 Width 从 108 收到 40)与弹幕区域, 保证窄窗不挤。
     /// 用 VideoAreaRoot 的实际宽度判断而不是窗口宽度: 信息栏一收/一展、
     /// 窗口一拖, 视频列宽度都会变, 这个信号最直接。
     /// 上/下一个视频的两颗箭头不归这里管(它们放在顶栏「铺满窗口」右边),
@@ -171,8 +171,6 @@ public partial class PlayerWindow : PlayerSurface
     /// <summary>
     /// 视频区窄于这个宽度时, 再收起「倍速 + 清晰度 + 两条分隔线」。
     ///
-    /// 收掉上述一档后整条仍需约 373 DIP(面板内宽 = 视频区宽 − 28 外边距 − 20 内边距),
-    /// 421 以下放不下; 取 450 留 29 DIP 余量。
     /// 倍速(39)与清晰度(40)是仅有的两个文字按钮, 也是这一档里最宽的两项;
     /// 两条分隔线(各 15)在只剩图标按钮时成了多余的竖线, 一起收掉。
     /// </summary>
@@ -180,17 +178,18 @@ public partial class PlayerWindow : PlayerSurface
 
     /// <summary>
     /// 视频区窄于这个宽度时, 整块音量热区让位。
-    /// 320 宽时控制栏内宽只剩约 270: 播放(30)/时间(≈102)/弹幕(30)/字幕(32)/全屏(30) 约 224,
-    /// 再留一格音量就会挤出去。音量仍可用键盘/系统音量, 这是让"最小窗口"不裁按钮的取舍。
+    /// 音量仍可用键盘 ↑/↓、M 静音或视频区滚轮调节, 这是让"最小窗口"不裁按钮的取舍。
     /// </summary>
     private const double MicroControlBarWidth = 350;
 
-    /// <summary>
-    /// 音量热区的收起态宽度。XAML 里是 72(热区放大便于点击), 但滑杆一收起,
-    /// 那 72 全是空白; 窄窗里压到"图标 + 一点余量"即可。
-    /// </summary>
-    private const double VolumeHoverAreaCompactMinWidth = 40;
-    private const double VolumeHoverAreaNormalMinWidth = 72;
+    /// <summary>正常档音量热区的固定宽度: 提前预留展开滑杆的位置, 展开时外层宽度不变、不推挤按钮。</summary>
+    private const double VolumeHoverAreaReservedWidth = 108;
+
+    /// <summary>窄档收起音量滑杆后, 音量热区只留"图标 + 一点余量"的宽度(原来 XAML 里 MinWidth 压到 40)。</summary>
+    private const double VolumeHoverAreaCompactWidth = 40;
+
+    /// <summary>宽屏下胶囊面板的舒适最小宽度(保留足够进度条行程与左右呼吸间距, 但不铺满全屏)。</summary>
+    private const double ComfortableControlBarMinWidth = 620;
 
     private void OnVideoAreaSizeChanged(object sender, SizeChangedEventArgs e)
     {
@@ -232,6 +231,11 @@ public partial class PlayerWindow : PlayerSurface
     private void ApplyControlBarTiers(double width)
     {
         if (BtnDanmakuArea == null || VolumeSlider == null) return;
+        // MinWidth 不能写死 620: 窄视频区里 WPF 的 MinWidth 会压过父容器可用宽度, 把内层 Border 撑出屏幕。
+        // 夹到「视频区宽 − 20 外边距」以内, 保证窄屏自动退化成贴边的自适应胶囊而不溢出。
+        if (ControlBarPanel != null && width > 0)
+            ControlBarPanel.MinWidth = Math.Min(ComfortableControlBarMinWidth, Math.Max(0, width - 20));
+
         var compact = width > 0 && width < CompactControlBarWidth;
         var tiny = width > 0 && width < TinyControlBarWidth;
         var micro = width > 0 && width < MicroControlBarWidth;
@@ -239,17 +243,16 @@ public partial class PlayerWindow : PlayerSurface
         BtnDanmakuArea.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         VolumeSlider.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         // 窄窗收起滑杆时, 悬停展开出来的那截宿主宽度也要一起归零 ——
-        // 否则滑杆没了, 却留着一块 81px 的空白把后面的按钮顶开。
+        // 否则滑杆没了, 却留着一块空白占着预留位。
         if (compact && VolumeSliderHost != null)
         {
             VolumeSliderHost.BeginAnimation(FrameworkElement.WidthProperty, null);
             VolumeSliderHost.Width = 0;
-            // 滑条都收起了, 悬停百分比卡片不能继续挂在控制栏上
             HideVolumePctHint();
         }
         if (VolumeHoverArea != null)
         {
-            VolumeHoverArea.MinWidth = compact ? VolumeHoverAreaCompactMinWidth : VolumeHoverAreaNormalMinWidth;
+            VolumeHoverArea.Width = compact ? VolumeHoverAreaCompactWidth : VolumeHoverAreaReservedWidth;
             // 极窄: 整块音量让位(理由见 MicroControlBarWidth)。
             VolumeHoverArea.Visibility = micro ? Visibility.Collapsed : Visibility.Visible;
             if (micro)

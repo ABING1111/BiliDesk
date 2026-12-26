@@ -372,9 +372,9 @@ public partial class PlayerWindow : PlayerSurface
     /// <summary>
     /// 吃掉音量热区上的左键。
     ///
-    /// 热区收起时比图标宽(72px, 见 XAML), 那一带是透明的; 不拦的话点击会一路冒泡到
-    /// VideoAreaRoot, 被当成"单击视频"→ 暂停/播放。滑块自己的点击由 Slider 内部处理并标记 Handled,
-    /// 根本走不到这里, 所以不会误伤拖动。
+    /// 热区收起时也比图标宽(正常档固定预留了展开滑杆的 108px, 见 XAML), 那块空白透明;
+    /// 不拦的话点击会一路冒泡到 VideoAreaRoot, 被当成"单击视频"→ 暂停/播放。
+    /// 滑块自己的点击由 Slider 内部处理并标记 Handled, 根本走不到这里, 所以不会误伤拖动。
     /// </summary>
     private void OnVolumeAreaMouseDown(object sender, MouseButtonEventArgs e) => e.Handled = true;
 
@@ -477,8 +477,9 @@ public partial class PlayerWindow : PlayerSurface
 
     private void OnVolumeChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (_mpv == null) return;
         var v = (int)VolumeSlider.Value;
+        if (VolumeIcon != null) VolumeIcon.Text = v > 0 ? "\uE767" : "\uE74F";
+        if (_mpv == null) return;
         // 滑块是用户拖动时的入口, 程序化赋值(SetVolume)也会走到这 —— 同值回写, 无副作用。
         // 必须同步权威值: 否则拖完滑块再滚轮, 基数还是旧缓存(见 _volumeCache 的说明)。
         if (v > 0) _lastNonZeroVolume = v;

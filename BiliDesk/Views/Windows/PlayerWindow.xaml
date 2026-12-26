@@ -2505,7 +2505,11 @@
                             </Border>
 
                             <!-- ============ 播放控制栏 ============
-                                 悬浮圆角面板(四边距 10、圆角 12、半透明底 + 1px 描边), 视频从底下透出,
+                                 底部居中的悬浮胶囊(左右外边距 10、圆角 12、半透明底 + 1px 描边):
+                                 宽屏下最小 620 DIP、按内容略增(窄屏由 Responsive 把 MinWidth 夹到可用宽度内),
+                                 不再横向铺满屏幕 —— 全屏时去掉两端大片无效空白,
+                                 又保留足够宽的进度条拖动行程和左右两组的呼吸间距; 窄窗口放不下时 WPF
+                                 自动把宽度约束在可用宽度内。
                                  即"毛玻璃"观感 —— WPF 的 BlurEffect 只糊自己的内容、视频是 LibVLC 的
                                  HwndHost, 做不出真正的 backdrop-filter, 见上方资源段。
                                  为减轻对画面的侵入: 不用高斯模糊外发光, 整条高度约 62 DIP
@@ -2513,10 +2517,11 @@
                                  颜色全部走 PlayerChrome*, 深/浅两套由设置项 PlayerChromeTheme 决定,
                                  见 Themes/Colors.*.xaml。
                                  进度条压在面板顶部, 3px 细线; 悬停整条加粗到 5px 并浮出圆点。
-                                 布局: 左(播放/时间/音量) —— 弹性空隙 —— 右(弹幕/弹幕区域│倍速/清晰度│全屏);
-                                 图标化后整行约 540 DIP, 窄窗由 OnVideoAreaSizeChanged 收起次要项。 -->
-                            <Grid x:Name="ControlBar" VerticalAlignment="Bottom" Margin="10,0,10,10"
-                                  Background="Transparent" RenderTransformOrigin="0.5,0.5">
+                                 布局: 左(播放/时间/音量) —— 弹性呼吸间距(最小 16) —— 右(弹幕/弹幕区域│倍速/清晰度│全屏);
+                                 音量区固定预留展开滑杆的宽度(108), 悬停向右展开时不顶动两侧按钮。
+                                 窄窗由 OnVideoAreaSizeChanged 收起次要项。 -->
+                            <Grid x:Name="ControlBar" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                                  Margin="10,0,10,10" Background="Transparent" RenderTransformOrigin="0.5,0.5">
                                 <!-- 隐藏/唤出的上滑位移由代码动画(见 HideControls / ShowControls)。
                                      必须是 XAML 里这一份实打实的 TranslateTransform: 代码每次拿它 BeginAnimation,
                                      不能像 PlayActionPop 那样新建 —— 否则动画作用在没挂到元素上的对象上, 什么都不会动。 -->
@@ -2525,7 +2530,7 @@
                                 </Grid.RenderTransform>
 
                                 <!-- 面板本体 -->
-                                <Border CornerRadius="12"
+                                <Border x:Name="ControlBarPanel" CornerRadius="12" MinWidth="620"
                                         Background="{DynamicResource PlayerChromePanelBrush}"
                                         BorderBrush="{DynamicResource PlayerChromePanelBorderBrush}" BorderThickness="1"
                                         Padding="10,7,10,7">
@@ -2682,13 +2687,15 @@
                                             </Canvas>
                                         </Grid>
 
-                                        <!-- 操作行 -->
+                                        <!-- 操作行: 两侧为 Auto 列, 第 3 列是左右两组之间的弹性呼吸间距
+                                             (空列无子元素; 最小 16, 剩余宽度都给它, 用来吸收章节胶囊/时间宽度变化)。 -->
                                         <Grid Margin="0,4,0,0">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" MinWidth="16" />
+                                                <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="Auto" />
@@ -2797,18 +2804,18 @@
                                                 </Popup>
                                             </StackPanel>
 
-                                            <!-- 音量("靠近才展开"): 平时只留喇叭图标, 鼠标进到这块区域再从图标右侧展开滑杆,
-                                                 控制栏本来就挤, 常驻一条 74px 的滑杆占地方。
+                                            <!-- 音量("靠近才展开"): 平时只留喇叭图标, 鼠标进到这块区域再从图标右侧展开滑杆。
                                                  悬停热区是整块 Border(图标 + 滑杆宿主), 展开后鼠标滑到滑杆上仍算"没离开",
                                                  不会刚展开就缩回去。宿主 Border 用 ClipToBounds + 宽度动画: 只动一个
                                                  74px 元素, 且滑杆 0 宽时连命中测试一起被裁掉, 不会留"隐形条"。
-                                                 窄窗(OnVideoAreaSizeChanged)会把滑杆整个收起, 此时悬停也不会展开。
-                                                 MinWidth=72: 收起态让整块热区也占 72px(≈ 展开后滑杆的宽度),
-                                                 鼠标移到图标右侧空白带就展开; 空白带上的左键要吃掉, 否则冒泡到
-                                                 视频区会被当成一次"单击视频"而暂停/播放。 -->
+                                                 外层固定 Width=108(= 左内边距 6 + 图标 ~15 + 宿主展开 83 + 余量), 把展开后的
+                                                 滑杆位置**提前预留**好: 滑杆在预留槽内展开, VolumeHoverArea 自身宽度不变,
+                                                 紧凑胶囊里的两侧按钮也就纹丝不动。窄窗(<520)由 Responsive 把 Width 收到 40
+                                                 并收起滑杆, 此时悬停不再展开。
+                                                 空白热区上的左键要吃掉, 否则冒泡到视频区会被当成一次"单击视频"而暂停/播放。 -->
                                             <Border Grid.Column="2" x:Name="VolumeHoverArea"
                                                     Background="Transparent" VerticalAlignment="Center"
-                                                    MinWidth="72"
+                                                    Width="108"
                                                     Margin="6,0,4,0" Padding="6,8,0,8"
                                                     MouseEnter="OnVolumeAreaMouseEnter"
                                                     MouseLeave="OnVolumeAreaMouseLeave"
@@ -2832,14 +2839,14 @@
                                             </Border>
 
                                             <!-- 发弹幕: 在线点播与直播共用(本地文件隐藏), 见 UpdateDanmakuSendComposer。
-                                                 放在弹性空隙(第 3 列, Width="*")里右对齐, 紧贴弹幕开关 ——
-                                                 不占额外固定宽度, 也不会把右侧那一组按钮顶出去。
+                                                 放在第 4 列(紧接第 3 列的弹性呼吸间距, 右组最左端), 紧贴弹幕开关 ——
+                                                 收起(Collapsed)时整列宽度归零, 不影响左组位置。
                                                  直播全屏/铺满窗口时右侧聊天栏会收起, 这个入口让聊天栏收起时也能发弹幕。
                                                  图标 E724(纸飞机)比铅笔更像"发出去"; 输入面板是视频浮层里的一块
                                                  普通 Border(不是 Popup), 见 DanmakuSendPanel 的说明。 -->
-                                            <Button Grid.Column="3" x:Name="BtnSendDanmaku"
+                                            <Button Grid.Column="4" x:Name="BtnSendDanmaku"
                                                     Style="{StaticResource PlayerIconBtn}"
-                                                    HorizontalAlignment="Right" Margin="0,0,2,0"
+                                                    Margin="0,0,2,0"
                                                     Visibility="Collapsed"
                                                     Click="OnDanmakuSendClick" ToolTip="发弹幕">
                                                 <TextBlock Text="&#xE724;"
@@ -2849,7 +2856,7 @@
 
                                             <!-- 弹幕开关。图标态: 开=接近纯白, 关=压暗(0x99 白),
                                                  由 UpdateDanmakuButton 改图标颜色, 不换文案。 -->
-                                            <Button Grid.Column="4" x:Name="BtnDanmaku" Style="{StaticResource PlayerIconBtn}"
+                                            <Button Grid.Column="5" x:Name="BtnDanmaku" Style="{StaticResource PlayerIconBtn}"
                                                     Click="OnDanmakuToggleClick" ToolTip="开关弹幕 (D)">
                                                 <!-- 图标 + "关闭"斜线: 只靠颜色压暗不够一眼可读,
                                                      关闭时从左上到右下划一道 —— 与"静音"图标同一套语义。 -->
@@ -2868,7 +2875,7 @@
                                                  OnDanmakuSettingsChanged), 控制栏里不摆小字。
                                                  图标自己画(screen + 上方一条区域线): E734 在 Segoe MDL2 里
                                                  是"收藏星", 跟弹幕区域无关。 -->
-                                            <Button Grid.Column="5" x:Name="BtnDanmakuArea" Style="{StaticResource PlayerIconBtn}"
+                                            <Button Grid.Column="6" x:Name="BtnDanmakuArea" Style="{StaticResource PlayerIconBtn}"
                                                     Margin="2,0,0,0" Click="OnDanmakuAreaClick" ToolTip="弹幕显示区域占比">
                                                 <Grid Width="16" Height="14">
                                                     <Path Data="M 1.6,1.6 H 14.4 V 12.4 H 1.6 Z"
@@ -2884,7 +2891,7 @@
                                                  两个字母直接排出来反而最直观、且不依赖字体集是否齐全。
                                                  状态表达与弹幕开关同款: 开=接近纯白无斜线, 关=压暗 + 斜线,
                                                  无字幕=整颗置灰(UpdateSubtitleButton)。 -->
-                                            <Button Grid.Column="6" x:Name="BtnSubtitle" Style="{StaticResource PlayerIconBtn}"
+                                            <Button Grid.Column="7" x:Name="BtnSubtitle" Style="{StaticResource PlayerIconBtn}"
                                                     Margin="2,0,0,0" Click="OnSubtitleClick" ToolTip="字幕">
                                                 <Grid Width="16" Height="16">
                                                     <TextBlock x:Name="SubtitleBtnText" Text="CC"
@@ -2980,13 +2987,13 @@
 
                                             <!-- 分隔线(加了名字以便窄窗里与倍速/清晰度一起收起:
                                                  只剩图标按钮时它们就成了多余的竖线)。 -->
-                                            <Border x:Name="ControlBarSep1" Grid.Column="7"
+                                            <Border x:Name="ControlBarSep1" Grid.Column="8"
                                                     Width="1" Height="16" Background="{DynamicResource PlayerChromeDividerBrush}"
                                                     Margin="7,0,7,0" VerticalAlignment="Center" />
 
                                             <!-- 倍速: 点开弹层选预设或输入自定义值(0.25x ~ 4.0x)。
                                                  文字按钮保留 —— 当前倍速必须一眼可读, 图标表达不了 "1.5x"。 -->
-                                            <Button Grid.Column="8" x:Name="SpeedBtn" Style="{StaticResource PlayerGhostTextBtn}"
+                                            <Button Grid.Column="9" x:Name="SpeedBtn" Style="{StaticResource PlayerGhostTextBtn}"
                                                     Click="OnSpeedClick" ToolTip="设置播放速度">
                                                 <TextBlock x:Name="SpeedText" Text="1.0x" Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" />
                                             </Button>
@@ -3035,7 +3042,7 @@
                                             </Popup>
 
                                             <!-- 清晰度: 文字按钮(1080P / 4K / 直播 / 本地 都必须可读) -->
-                                            <Button Grid.Column="9" x:Name="BtnQuality" Style="{StaticResource PlayerGhostTextBtn}"
+                                            <Button Grid.Column="10" x:Name="BtnQuality" Style="{StaticResource PlayerGhostTextBtn}"
                                                     Margin="2,0,0,0" Click="OnQualityClick" ToolTip="切换清晰度">
                                                 <TextBlock x:Name="QualityText" Text="1080P" Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}" />
                                             </Button>
@@ -3051,7 +3058,7 @@
                                                 </Border>
                                             </Popup>
 
-                                            <Border x:Name="ControlBarSep2" Grid.Column="10"
+                                            <Border x:Name="ControlBarSep2" Grid.Column="11"
                                                     Width="1" Height="16" Background="{DynamicResource PlayerChromeDividerBrush}"
                                                     Margin="7,0,7,0" VerticalAlignment="Center" />
 
@@ -3059,7 +3066,7 @@
                                                  字形与提示由 UpdateFullscreenButton 按 _isFullscreen 切换:
                                                  常规 = E740(向外双箭头, "进入全屏"); 全屏 = E73F(向内双箭头, "退出全屏")。
                                                  同一个按钮点两下是进出, 字形不变的话用户看不出再点会怎样。 -->
-                                            <Button Grid.Column="11" x:Name="BtnFullscreen2" Style="{StaticResource PlayerIconBtn}"
+                                            <Button Grid.Column="12" x:Name="BtnFullscreen2" Style="{StaticResource PlayerIconBtn}"
                                                     Click="OnFullscreenClick" ToolTip="全屏 (F)">
                                                 <TextBlock x:Name="FullscreenGlyph" Text="&#xE740;"
                                                            FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"

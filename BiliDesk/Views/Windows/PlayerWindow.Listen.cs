@@ -292,6 +292,7 @@ public partial class PlayerWindow : PlayerSurface
         // 否则两套控制同时存在既重复又容易让用户点到旧的清晰度/弹幕按钮。
         if (ControlBar != null)
             ControlBar.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        if (on) HideVolumePctHint();
 
         // 字幕层在聆听态由歌词区代替; 退出时由 RefreshSubtitleNow 的下一跳心跳恢复。
         if (BtnListen != null)

@@ -808,6 +808,7 @@ public partial class PlayerWindow : PlayerSurface
         if (_controlsHidden || _closing) return;
         _controlsHidden = true;
         _controlsHideTimer?.Stop();
+        HideVolumePctHint();
         ControlBar.IsHitTestVisible = false;   // 隐形时不能再吃视频区的点击/滚轮
         // 播完页上必须保留箭头: 整页都是可点内容, 把指针设成 None 等于"摸黑点卡片"。
         // (ShowEndPage 也是把光标设成 Arrow; 这里不特判会在自动收起那一刻把指针藏掉。)
