@@ -97,8 +97,9 @@ public partial class PlayerWindow : PlayerSurface
     /// <see cref="Services.BiliMediaRouter"/> 传进来 —— 具体 cid 要等详情回来才知道,
     /// 所以这里只记下序号, 由 <see cref="LoadVideoAsync"/> 解析。
     /// </param>
-    public void PlayVideo(string bvid, BangumiPlaylist? bangumi = null, int page = 0)
-        => PlayVideoCore(bvid, bangumi, 0, 0, page);
+    public void PlayVideo(string bvid, BangumiPlaylist? bangumi = null, int page = 0,
+        VideoItem? seed = null, PlaybackPrefetchSession? prefetch = null)
+        => PlayVideoCore(bvid, bangumi, 0, 0, page, seed, prefetch);
 
     /// <summary>
     /// 播放视频并定位到某条评论(消息页卡片点「回复」时调用)。
@@ -130,7 +131,8 @@ public partial class PlayerWindow : PlayerSurface
     /// 重新写入, 否则会被重置清掉。
     /// </summary>
     private void PlayVideoCore(string bvid, BangumiPlaylist? bangumi,
-        long focusRpid, long focusRootRpid, int page = 0)
+        long focusRpid, long focusRootRpid, int page = 0, VideoItem? seed = null,
+        PlaybackPrefetchSession? prefetch = null)
     {
         if (_closing || string.IsNullOrEmpty(bvid)) return;
         if (bvid == _currentBvid && EngineIsPlaying)
@@ -168,7 +170,11 @@ public partial class PlayerWindow : PlayerSurface
         _pendingFocusRpid = focusRpid;
         _pendingFocusRootRpid = focusRootRpid;
         _pendingPage = page > 0 ? page : 0;
-        _ = LoadVideoAsync();
+        // 卡片已有的标题/UP/播放量等先填进右栏：详情回来前不会再显示“视频标题”或上一片残留。
+        ApplyVideoSeed(seed);
+        if (prefetch != null && !string.Equals(prefetch.Bvid, _currentBvid, StringComparison.Ordinal))
+            prefetch = null;
+        _ = LoadVideoAsync(0, prefetch);
     }
 
     // ------------------------------------------------------------ 简介折叠 + 相关视频
@@ -951,6 +957,33 @@ public partial class PlayerWindow : PlayerSurface
         _upAvatarGen++;
         // 粉丝/获赞统计同理: 不作废的话, 上一位 UP 的数字会写在直播/本地文件那一行上。
         _upStatsGen++;
+
+        // 头图/标题/UP/统计是上一条视频的可见内容：换片瞬间先刷回中性占位，
+        // 本片卡片种子（ApplyVideoSeed）或新详情随后覆盖。之前只清后备字段不刷可见控件，
+        // 复用视图会一直挂着上一条的标题/UP/头像直到新详情回来。
+        try
+        {
+            if (TitleText != null) TitleText.Text = "视频标题";
+            if (VideoTitleText != null) VideoTitleText.Text = "视频标题";
+            if (UpNameText != null) UpNameText.Text = "UP 主";
+            if (UpDescText != null) UpDescText.Text = "";
+            if (ViewCountText != null) ViewCountText.Text = "--";
+            if (DanmakuCountText != null) DanmakuCountText.Text = "--";
+            if (PubDateText != null) PubDateText.Text = "";
+            _upAvatarBitmap = null;
+            if (UpAvatarBox != null)
+                UpAvatarBox.Background = TryFindResource("AccentSoftFillBrush") as Brush ?? Brushes.Transparent;
+            if (UpAvatarFallback != null) UpAvatarFallback.Visibility = Visibility.Visible;
+            if (DescText != null)
+            {
+                DescText.Segments = null;
+                DescText.Text = "";
+            }
+            _descHasContent = false;
+            _descExpanded = false;
+            UpdateDescFold();
+        }
+        catch { /* 控件尚未初始化时忽略 */ }
 
         _indexInLib = 0;
         // 换片: 软解恢复的"稳定播放时长"重新计(见 NoteStablePlayback)。
@@ -2044,7 +2077,41 @@ public partial class PlayerWindow : PlayerSurface
     /// 分P 是同一个 bvid 切成几段, 换段只换 cid(见 SwitchToPageAsync),
     /// 所以这里用参数传, 不去改 _currentBvid —— 改了会把弹幕/历史/三连的归属整个搞错。
     /// </summary>
-    private async Task LoadVideoAsync(long cid = 0)
+    /// <summary>把主界面卡片已有信息先落到右栏（详情网络请求回来前占位真实数据，不闪默认/上一片）。</summary>
+    private void ApplyVideoSeed(VideoItem? seed)
+    {
+        if (_closing || seed == null) return;
+        if (!string.IsNullOrWhiteSpace(seed.Title))
+        {
+            var title = seed.Title;
+            TitleText.Text = title;
+            VideoTitleText.Text = title;
+            _videoTitle = title;
+        }
+        if (!string.IsNullOrWhiteSpace(seed.Author)) UpNameText.Text = seed.Author;
+        if (seed.ViewCount > 0) ViewCountText.Text = VideoItem.FormatCount(seed.ViewCount);
+        if (seed.DanmakuCount > 0) DanmakuCountText.Text = VideoItem.FormatCount(seed.DanmakuCount);
+        if (seed.Pubdate > 0)
+            PubDateText.Text = DateTimeOffset.FromUnixTimeSeconds(seed.Pubdate).LocalDateTime.ToString("yyyy-MM-dd");
+        if (!string.IsNullOrWhiteSpace(seed.AuthorFace))
+        {
+            _ownerFace = seed.AuthorFace!;
+            _ = LoadUpAvatarAsync(_ownerFace);
+        }
+    }
+
+    /// <summary>后台准备极短片本地缓存：只服务下次打开命中，绝不挡本次起播/切源。</summary>
+    private static void StartShortVideoCacheInBackground(string bvid, int qn, DashStreams spec)
+    {
+        _ = Task.Run(async () =>
+        {
+            try { await ShortVideoCache.PrepareAsync(bvid, qn, spec, CancellationToken.None).ConfigureAwait(false); }
+            catch { /* 后台缓存失败不影响播放，下次再试 */ }
+        });
+    }
+
+
+    private async Task LoadVideoAsync(long cid = 0, PlaybackPrefetchSession? prefetch = null)
     {
         if (string.IsNullOrEmpty(_currentBvid)) return;
 
@@ -2066,13 +2133,21 @@ public partial class PlayerWindow : PlayerSurface
         var sw = Stopwatch.StartNew();
         long tDetail = 0, tPlayUrl = 0, tRemux = 0, tSponsor = 0;
 
+        // 显式 cid（分P/合集切集）时，取流与详情并行：playurl 先回来也先起播，详情随后补右栏。
+        Task<PlayUrlPrefetchResult>? explicitPlayTask = null;
+        if (prefetch == null && cid > 0)
+            explicitPlayTask = PlaybackPrefetchSession.FetchPlayUrlAsync(_currentBvid, cid, _currentQn);
+
         ShowLoading("正在获取视频信息…");
         FailOverlay.Visibility = Visibility.Collapsed;
         // 换片先把标签收掉: 新视频的 tag 要等接口回来, 不能停在上一片上面
         ClearVideoTags();
         try
         {
-            var (detailOk, detailErr, detail) = await Svc.Api.GetVideoAsync(_currentBvid);
+            // 单窗口模式点击时已在 T=0 预取详情；这里直接复用同一个 Task，不重复请求。
+            var (detailOk, detailErr, detail) = prefetch != null
+                ? await prefetch.DetailTask
+                : await Svc.Api.GetVideoAsync(_currentBvid);
             tDetail = sw.ElapsedMilliseconds;
             // 加载期间用户可能已经关掉窗口/换了片, 此时不能再碰任何 UI/原生对象
             if (_closing || gen != _loadGen) return;
@@ -2102,6 +2177,16 @@ public partial class PlayerWindow : PlayerSurface
             }
             _currentCid = resolvedCid > 0 ? resolvedCid : detail.Cid;
             _aid = detail.Aid;
+            // 取流 Task 在详情一到就立即确定为当前 cid 的同一份：
+            // 预取会话里的 Task 可能早在点击时/详情完成时已起飞；显式 cid 用提前并行的那份；其余现发后台 Task。
+            var playFetchTask = prefetch != null && _currentCid > 0
+                ? prefetch.GetOrStartPlayUrl(_currentCid)
+                : null;
+            if (playFetchTask == null && explicitPlayTask != null && _currentCid == cid)
+                playFetchTask = explicitPlayTask;
+            playFetchTask ??= _currentCid > 0
+                ? PlaybackPrefetchSession.FetchPlayUrlAsync(_currentBvid, _currentCid, _currentQn)
+                : null;
             // 进度条悬停预览: 与后面的取流并行去拉快照, 不 await、不挡起播;
             // 失败静默(没有预览而已)。用当前代次 gen, 换片后旧响应自动作废。
             _ = LoadVideoShotAsync(gen, ResolveShotAid(), _currentCid);
@@ -2166,11 +2251,23 @@ public partial class PlayerWindow : PlayerSurface
             _ = LoadPlayerInfoAsync(gen);
 
             SetLoadingText("正在获取播放地址…");
-            // 默认请求 1080P(qn=80), B 站会按登录态/大会员返回实际可用的清晰度
-            var (playOk, playErr, main, backups, durMs, qualities, actualQn, audioUrl, remux,
-                 lastPlayMs, lastPlayCid, _, _) =
-                await Svc.Api.GetPlayUrlAsync(_currentBvid, _currentCid, _currentQn,
-                    Svc.Settings.PreferredAudioTier, needFullQualityMenu: true);
+            // 默认请求 1080P(qn=80), B 站会按登录态/大会员返回实际可用的清晰度（可能已在预取阶段起飞）。
+            PlayUrlPrefetchResult? fetched = null;
+            if (playFetchTask != null)
+            {
+                try { fetched = await playFetchTask; } catch { fetched = null; }
+            }
+            var playOk = fetched?.Ok ?? false;
+            var playErr = fetched?.Err;
+            var main = fetched?.Main;
+            var backups = fetched?.Backups ?? new List<string>();
+            var durMs = fetched?.DurMs ?? 0;
+            var qualities = fetched?.Qualities ?? new List<(int qn, string label)>();
+            var actualQn = fetched?.ActualQn ?? 0;
+            var audioUrl = fetched?.AudioUrl;
+            var remux = fetched?.Remux;
+            var lastPlayMs = fetched?.LastPlayMs ?? 0;
+            var lastPlayCid = fetched?.LastPlayCid ?? 0;
             tPlayUrl = sw.ElapsedMilliseconds;
             if (_closing || gen != _loadGen) return;
             // 不判成败直接拿 main 往下走的话, 取不到地址时 main 是 null, 一路走到
@@ -2215,8 +2312,10 @@ public partial class PlayerWindow : PlayerSurface
             // 误当成首 P 去命中缓存。
             var isFirstPage = _currentCid == detail.Cid;
             var local = isFirstPage ? ShortVideoCache.TryGet(_currentBvid, actualQn) : null;
+            // 极短片未命中缓存时不再让首帧等最多 2.5s 下载合流：立即远端 DASH 起播，
+            // 后台悄悄把本地文件备好供下次命中（不在播放中热切输入源，避开换源花屏/音画不同步）。
             if (local == null && isFirstPage && ShortVideoCache.WorthCaching(remux))
-                local = await PrepareShortVideoAsync(remux!, actualQn);
+                StartShortVideoCacheInBackground(_currentBvid, actualQn, remux!);
             tRemux = sw.ElapsedMilliseconds;
             if (_closing || gen != _loadGen) return;
 

@@ -572,7 +572,7 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
             return;
         }
 
-        Svc.Player.PlayVideo(v.Bvid, v.Title);
+        Svc.Player.PlayVideo(v.Bvid, v.Title, seed: v);
     }
 
     private void OnClick(object sender, MouseButtonEventArgs e)

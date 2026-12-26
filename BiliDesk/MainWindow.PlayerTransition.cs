@@ -1,5 +1,4 @@
 using System;
-using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -7,7 +6,6 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using BiliDesk.Helpers;
 using BiliDesk.Views;
@@ -16,45 +14,41 @@ using BiliDesk.Views.Controls;
 namespace BiliDesk;
 
 /// <summary>
-/// 单窗口模式: 从主界面切到播放器时的入场过渡(仿 iOS 从卡片展开 App)。
+/// 单窗口模式: 从主界面切到播放器时的轻量入场过渡。
 ///
-/// 为什么分两段, 而不是动画跑到一半时同步 new PlayerWindow():
-///   实测本应用窗口里 WPF 的 RenderTransform 动画在 UI 线程同步阻塞(构造大 XAML ~200ms +
-///   建 mpv 引擎 ~130ms)期间不会推进屏幕上的变换, 会卡在半路, 阻塞结束后又瞬间跳满 —— 观感就是卡。
-///   所以:
-///     第一段(UI 完全空闲, ~380ms): 只缩放"点击卡片封面 + 近黑视频底"到视频区矩形,
-///       简单 From/To DoubleAnimation(CubicEase), 屏幕上每帧连续推进。
-///     顶栏/右侧信息栏(含右下角工具列)从不参与缩放: 动画一开始就用固定在最终位置的实色外框/骨架
-///     迅速盖住上一页残留内容; 第二段真实视图挂载起播后, 再把真实的顶栏+右栏按 1:1 静止快照淡入替换骨架,
-///     渐变完成、下方真实播放器首帧也就绪后才撤过渡层 —— 右栏不会先空半秒再突然蹦出来。
+/// 关键原则（2026-12-27 重做）:
+///   · 不再对整窗/整棵播放器视图做 RenderTargetBitmap 截图（高 DPI 下每张几十 MB，同步光栅化会直接卡帧并制造 LOH GC）；
+///   · 不再额外创建顶层临时 Window；过渡层就是 OuterRoot 内的普通 Grid 覆盖层；
+///   · 封面直接用被点卡片已解码的封面图源缩放；右栏只放少量 Border 搭的骨架；
+///   · 第一段只做封面展开（~260ms），此时 PlayerService 已经在并行预取详情/取流；
+///   · 真实播放器挂载并回填卡片种子信息后，整层短淡出（~120ms）露出真实视图，不截任何位图。
 /// </summary>
 public partial class MainWindow
 {
-    private Window? _playerRevealOverlay;
+    private Grid? _playerRevealOverlay;
     private FrameworkElement? _playerRevealContainer;
-    private Image? _playerRevealCardCover;
-    private Image? _playerRevealRealChromeImage;
     private ScaleTransform? _playerRevealScale;
     private TranslateTransform? _playerRevealTranslate;
     private DispatcherTimer? _playerRevealFallback;
+    private DispatcherTimer? _playerRevealClipTimer;
     private TaskCompletionSource<bool>? _playerRevealExpandTcs;
     private TaskCompletionSource<bool>? _playerRevealChromeTcs;
-    private DispatcherTimer? _playerRevealClipTimer;
 
-    // 最近一次主界面点击的起始矩形(OuterRoot 坐标系)与圆角 —— 点击处理时记下, 打开播放器时消费。
+    // 最近一次主界面点击的起始矩形 + 已解码封面源（两者都来自已存在的卡片，不新渲染任何位图）。
     private Rect? _playerOpenClickRect;
     private double _playerOpenClickRadius = 8;
     private long _playerOpenClickAt;
+    private ImageSource? _playerOpenCoverSource;
 
-    private static readonly TimeSpan PlayerOpenTransitionDuration = TimeSpan.FromMilliseconds(380);
-    private static readonly TimeSpan PlayerOpenCoverFadeDuration = TimeSpan.FromMilliseconds(280);
+    private static readonly TimeSpan PlayerOpenTransitionDuration = TimeSpan.FromMilliseconds(260);
+    private static readonly TimeSpan PlayerOpenCoverFadeDuration = TimeSpan.FromMilliseconds(220);
     private const int PlayerOpenClickFreshMs = 2500;
-    private const int PlayerRevealFallbackMs = 900;
+    private const int PlayerRevealFallbackMs = 1200;
     private const double PlayerTopBarHeight = 44;
 
     /// <summary>
-    /// 记下"从哪儿点开的播放器": 视频卡片取封面方块(CoverCard), 其它按钮/列表项取自身矩形,
-    /// 都不是就给鼠标附近一个小方块。只在主界面可见时记, 播放器前台/内嵌页里不覆盖。
+    /// 记下"从哪儿点开的播放器": 视频卡片取封面方块(CoverCard)，其它按钮/列表项取自身矩形，
+    /// 都不是就给鼠标附近一个小方块。只在主界面可见时记，播放器前台/内嵌页里不覆盖。
     /// </summary>
     private void RecordPlayerOpenOrigin(object sender, MouseButtonEventArgs e)
     {
@@ -66,12 +60,19 @@ public partial class MainWindow
         {
             FrameworkElement? target = null;
             var radius = 10.0;
+            ImageSource? coverSource = null;
             for (var d = e.OriginalSource as DependencyObject; d != null; d = NextParent(d))
             {
                 if (d is VideoCard card)
                 {
                     target = card.FindName("CoverCard") as FrameworkElement ?? card;
                     radius = 8;
+                    // 直接复用卡片当前已解码的封面位图（CoverBox.Background 是 ImageBrush），零截图成本。
+                    if (card.FindName("CoverBox") is Border coverBox &&
+                        coverBox.Background is ImageBrush { ImageSource: { } src })
+                    {
+                        coverSource = src;
+                    }
                     break;
                 }
                 if (d is ButtonBase button)
@@ -97,6 +98,7 @@ public partial class MainWindow
                 {
                     rect = SmallTileAround(e.GetPosition(OuterRoot));
                     radius = 16;
+                    coverSource = null;
                 }
             }
             else
@@ -108,10 +110,12 @@ public partial class MainWindow
             _playerOpenClickRect = ClampToClient(rect, OuterRoot.ActualWidth, OuterRoot.ActualHeight);
             _playerOpenClickRadius = Math.Max(4, Math.Min(radius, 28));
             _playerOpenClickAt = Environment.TickCount64;
+            _playerOpenCoverSource = coverSource;
         }
         catch
         {
             _playerOpenClickRect = null;
+            _playerOpenCoverSource = null;
         }
     }
 
@@ -140,10 +144,7 @@ public partial class MainWindow
            && !_embeddedMiniActive
            && OuterRoot.ActualWidth > 1 && OuterRoot.ActualHeight > 1;
 
-    /// <summary>
-    /// 提前起动画入口(PlayerService.Play 在创建播放器视图之前调用):
-    /// 只跑封面缩放这一段; 缩放完成后由 PlayerService 再执行视图创建/起播并撤掉过渡层。
-    /// </summary>
+    /// <summary>提前起动画入口(PlayerService.Play 在创建播放器视图之前调用)。</summary>
     internal bool TryBeginPlayerOpenTransitionEarly()
     {
         if (_playerRevealOverlay != null) return true;
@@ -158,226 +159,138 @@ public partial class MainWindow
     {
         if (!CanAnimatePlayerOpen() || _playerRevealOverlay != null) return false;
 
-        BitmapSource? snapshot;
-        Brush backdrop;
         try
         {
-            snapshot = CaptureClientSnapshot();
-            backdrop = ResolveWindowBackdropBrush();
-        }
-        catch
-        {
-            return false;
-        }
-        if (snapshot == null) return false;
+            var w = OuterRoot.ActualWidth;
+            var h = OuterRoot.ActualHeight;
+            var (startRect, startRadius) = ResolvePlayerOpenStart(w, h);
+            var targetRect = view != null
+                ? ResolveVideoRectFromView(view, w, h) ?? EstimateTargetVideoRect(w, h)
+                : EstimateTargetVideoRect(w, h);
+            var solidChromeBg = ResolveSolidChromeBackdropBrush();
+            var coverSource = _playerOpenCoverSource;
 
-        var w = OuterRoot.ActualWidth;
-        var h = OuterRoot.ActualHeight;
-        var dpi = VisualTreeHelper.GetDpi(this);
-        var scaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1;
-        var scaleY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1;
-        var origin = PointToScreen(new Point(0, 0));
-
-        var (startRect, startRadius) = ResolvePlayerOpenStart(w, h);
-        var targetRect = view != null
-            ? ResolveVideoRectFromView(view, w, h) ?? EstimateTargetVideoRect(w, h)
-            : EstimateTargetVideoRect(w, h);
-        var cardSource = CropSnapshot(snapshot, startRect, scaleX, scaleY);
-
-        var root = new Grid { Width = w, Height = h, Background = backdrop };
-        var pageImage = new Image
-        {
-            Source = snapshot,
-            Stretch = Stretch.Fill,
-            Width = w,
-            Height = h,
-            IsHitTestVisible = false,
-        };
-        RenderOptions.SetBitmapScalingMode(pageImage, BitmapScalingMode.LowQuality);
-        root.Children.Add(pageImage);
-
-        // 视频区最终位置的近黑实底(直角): 垫在缩放卡片下面, 前 90ms 快速淡入。
-        // 这样圆角缺口或缩放尾段的细缝透出来的都是视频底色 #010101, 绝不会透出上一页卡片/文字。
-        var videoFloor = new Border
-        {
-            Width = targetRect.Width,
-            Height = targetRect.Height,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(targetRect.X, targetRect.Y, 0, 0),
-            Background = new SolidColorBrush(Color.FromRgb(1, 1, 1)),
-            Opacity = 0,
-            IsHitTestVisible = false,
-        };
-        root.Children.Add(videoFloor);
-
-        // 缩放容器里只有封面图和 #010101 底色 —— 没有右栏、没有工具列、没有顶栏。
-        var sx = Math.Max(0.01, startRect.Width / targetRect.Width);
-        var sy = Math.Max(0.01, startRect.Height / targetRect.Height);
-        var container = new Grid
-        {
-            Width = targetRect.Width,
-            Height = targetRect.Height,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Top,
-            RenderTransformOrigin = new Point(0, 0),
-            Background = new SolidColorBrush(Color.FromRgb(1, 1, 1)),
-        };
-        // 起始视觉圆角精确等于点击卡片圆角(startRadius / scale); 非等比缩放下 X/Y 分别补偿。
-        container.Clip = new RectangleGeometry(
-            new Rect(0, 0, targetRect.Width, targetRect.Height),
-            Math.Max(1, startRadius / sx),
-            Math.Max(1, startRadius / sy));
-
-        if (cardSource != null)
-        {
-            var cardCover = new Image
+            // 根覆盖层：就是普通 WPF Grid，挂进 OuterRoot，不创建第二个顶层窗口。
+            var root = new Grid
             {
-                Source = cardSource,
-                Stretch = Stretch.Fill,
+                Width = w,
+                Height = h,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+                Background = solidChromeBg,
+                IsHitTestVisible = false,
+                ClipToBounds = true,
+            };
+            Panel.SetZIndex(root, 100);
+
+            // 视频区最终位置的近黑底（直角），垫在缩放卡片下面，缩放尾段/圆角缺口只露近黑。
+            var videoFloor = new Border
+            {
                 Width = targetRect.Width,
                 Height = targetRect.Height,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(targetRect.X, targetRect.Y, 0, 0),
+                Background = new SolidColorBrush(Color.FromRgb(1, 1, 1)),
+                Opacity = 0,
                 IsHitTestVisible = false,
             };
-            RenderOptions.SetBitmapScalingMode(cardCover, BitmapScalingMode.LowQuality);
-            container.Children.Add(cardCover);
-            _playerRevealCardCover = cardCover;
-        }
+            root.Children.Add(videoFloor);
 
-        var scale = new ScaleTransform(sx, sy);
-        var translate = new TranslateTransform(startRect.X, startRect.Y);
-        var transform = new TransformGroup();
-        transform.Children.Add(scale);
-        transform.Children.Add(translate);
-        container.RenderTransform = transform;
-        root.Children.Add(container);
-
-        // 静止外框图层(顶栏 + 右栏骨架): 从动画早期就盖住上一页残留内容; 位置与尺寸都是最终布局值, 不参与缩放。
-        var chromeBackdrop = ResolveSolidChromeBackdropBrush();
-        var chromeGrid = BuildPlayerChromePlaceholder(w, h, targetRect, chromeBackdrop);
-        root.Children.Add(chromeGrid);
-
-        // 真实 chrome 快照图层: 视图就绪后只画 TopBar 与 InfoPanel(不含视频区/缩放容器), 1:1 淡入盖住骨架。
-        var realChromeImage = new Image
-        {
-            Stretch = Stretch.Fill,
-            Width = w,
-            Height = h,
-            Opacity = 0,
-            IsHitTestVisible = false,
-        };
-        RenderOptions.SetBitmapScalingMode(realChromeImage, BitmapScalingMode.LowQuality);
-        root.Children.Add(realChromeImage);
-
-        var overlay = new Window
-        {
-            Title = "BiliDesk",
-            WindowStyle = WindowStyle.None,
-            AllowsTransparency = false,
-            Background = backdrop,
-            ResizeMode = ResizeMode.NoResize,
-            ShowInTaskbar = false,
-            ShowActivated = false,
-            Focusable = false,
-            WindowStartupLocation = WindowStartupLocation.Manual,
-            Content = root,
-            Left = origin.X / scaleX,
-            Top = origin.Y / scaleY,
-            Width = w,
-            Height = h,
-            Topmost = Topmost,
-        };
-        // 显式落原生 GWLP_HWNDPARENT(Owner): WPF 在 ShowActivated=false 下有时只存托管 Owner 不写原生属主,
-        // 导致过渡层被当成无主独立顶层窗口(EnumWindows GW_OWNER=0)。落原生属主后它始终跟随主窗口 Z 序与生命周期。
-        overlay.SourceInitialized += (_, _) =>
-        {
-            try
+            // 缩放容器里只有封面图 + 近黑底：没有右栏、没有工具列、没有顶栏。
+            var sx = Math.Max(0.01, startRect.Width / targetRect.Width);
+            var sy = Math.Max(0.01, startRect.Height / targetRect.Height);
+            var container = new Grid
             {
-                var ovHwnd = new System.Windows.Interop.WindowInteropHelper(overlay).Handle;
-                var ownerHwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
-                if (ovHwnd != IntPtr.Zero && ownerHwnd != IntPtr.Zero)
-                    SetWindowLongPtrW(ovHwnd, -8, ownerHwnd);
+                Width = targetRect.Width,
+                Height = targetRect.Height,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+                RenderTransformOrigin = new Point(0, 0),
+                Background = new SolidColorBrush(Color.FromRgb(1, 1, 1)),
+            };
+            container.Clip = new RectangleGeometry(
+                new Rect(0, 0, targetRect.Width, targetRect.Height),
+                Math.Max(1, startRadius / sx),
+                Math.Max(1, startRadius / sy));
+
+            if (coverSource != null)
+            {
+                var cardCover = new Image
+                {
+                    Source = coverSource,
+                    Stretch = Stretch.Fill,
+                    Width = targetRect.Width,
+                    Height = targetRect.Height,
+                    IsHitTestVisible = false,
+                };
+                RenderOptions.SetBitmapScalingMode(cardCover, BitmapScalingMode.LowQuality);
+                container.Children.Add(cardCover);
             }
-            catch { /* 失败不影响过渡层关闭兜底 */ }
-        };
-        try { overlay.Owner = this; } catch { /* 主窗口句柄还没就绪时退化为无主窗口 */ }
 
-        _playerRevealOverlay = overlay;
-        _playerRevealContainer = container;
-        _playerRevealRealChromeImage = realChromeImage;
-        _playerRevealScale = scale;
-        _playerRevealTranslate = translate;
-        // 提前起播路径需要把"封面已展开"这件事交给 PlayerService 做第二阶段; 直接播放已存在视图的路径自己收尾。
-        _playerRevealExpandTcs = view == null
-            ? new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously)
-            : null;
+            var scale = new ScaleTransform(sx, sy);
+            var translate = new TranslateTransform(startRect.X, startRect.Y);
+            var transform = new TransformGroup();
+            transform.Children.Add(scale);
+            transform.Children.Add(translate);
+            container.RenderTransform = transform;
+            root.Children.Add(container);
 
-        try
-        {
-            overlay.Show();
+            // 静止外框骨架（顶栏 + 右栏）：位置尺寸都是最终值，不参与缩放；从 T=0 就直接盖住旧页面。
+            var chromeGrid = BuildPlayerChromePlaceholder(w, h, targetRect, solidChromeBg);
+            chromeGrid.Opacity = 1;
+            root.Children.Add(chromeGrid);
+
+            OuterRoot.Children.Add(root);
+            _playerRevealOverlay = root;
+            _playerRevealContainer = container;
+            _playerRevealScale = scale;
+            _playerRevealTranslate = translate;
+            _playerRevealExpandTcs = view == null
+                ? new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously)
+                : null;
+            _playerOpenCoverSource = null;
+
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            var scaleXAnim = new DoubleAnimation(sx, 1, PlayerOpenTransitionDuration) { EasingFunction = ease };
+            var scaleYAnim = new DoubleAnimation(sy, 1, PlayerOpenTransitionDuration) { EasingFunction = ease };
+            if (view == null)
+                scaleXAnim.Completed += (_, _) => CompletePlayerOpenExpand();
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleXAnim);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleYAnim);
+            translate.BeginAnimation(TranslateTransform.XProperty,
+                new DoubleAnimation(startRect.X, targetRect.X, PlayerOpenTransitionDuration) { EasingFunction = ease });
+            translate.BeginAnimation(TranslateTransform.YProperty,
+                new DoubleAnimation(startRect.Y, targetRect.Y, PlayerOpenTransitionDuration) { EasingFunction = ease });
+            videoFloor.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(80))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            });
+
+            // 130ms 后撤掉圆角裁剪，尾段四边与顶栏/右栏/窗口底完全贴平。
+            _playerRevealClipTimer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(130) };
+            var clipOverlay = root;
+            _playerRevealClipTimer.Tick += (_, _) =>
+            {
+                _playerRevealClipTimer?.Stop();
+                _playerRevealClipTimer = null;
+                if (ReferenceEquals(clipOverlay, _playerRevealOverlay)) container.Clip = null;
+            };
+            _playerRevealClipTimer.Start();
+
+            _playerRevealFallback ??= new DispatcherTimer(DispatcherPriority.Background);
+            _playerRevealFallback.Interval = TimeSpan.FromMilliseconds(PlayerRevealFallbackMs);
+            _playerRevealFallback.Tick -= OnPlayerRevealFallbackTick;
+            _playerRevealFallback.Tick += OnPlayerRevealFallbackTick;
+            _playerRevealFallback.Stop();
+            _playerRevealFallback.Start();
+            return true;
         }
         catch
         {
-            CancelPlayerOpenTransition();
+            try { CancelPlayerOpenTransition(); } catch { }
             return false;
         }
-
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        var scaleXAnim = new DoubleAnimation(sx, 1, PlayerOpenTransitionDuration) { EasingFunction = ease };
-        if (view == null)
-            scaleXAnim.Completed += (_, _) => CompletePlayerOpenExpand();
-        else
-            scaleXAnim.Completed += (_, _) => FinishPlayerRevealOverlay(overlay);
-
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleXAnim);
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty,
-            new DoubleAnimation(sy, 1, PlayerOpenTransitionDuration) { EasingFunction = ease });
-        translate.BeginAnimation(TranslateTransform.XProperty,
-            new DoubleAnimation(startRect.X, targetRect.X, PlayerOpenTransitionDuration) { EasingFunction = ease });
-        translate.BeginAnimation(TranslateTransform.YProperty,
-            new DoubleAnimation(startRect.Y, targetRect.Y, PlayerOpenTransitionDuration) { EasingFunction = ease });
-
-        if (_playerRevealCardCover != null)
-        {
-            _playerRevealCardCover.BeginAnimation(OpacityProperty,
-                new DoubleAnimation(1, 0, PlayerOpenCoverFadeDuration)
-                {
-                    BeginTime = TimeSpan.FromMilliseconds(50),
-                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn },
-                });
-        }
-
-        // 视频区近黑底在前 90ms 淡入; 130ms 后撤掉圆角裁剪, 让尾段与交接阶段的四边完全贴平顶栏/右栏/窗口底。
-        videoFloor.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(90))
-        {
-            BeginTime = TimeSpan.FromMilliseconds(10),
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-        });
-
-        _playerRevealClipTimer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(130) };
-        var clipOverlay = overlay;
-        _playerRevealClipTimer.Tick += (_, _) =>
-        {
-            _playerRevealClipTimer?.Stop();
-            _playerRevealClipTimer = null;
-            if (ReferenceEquals(clipOverlay, _playerRevealOverlay)) container.Clip = null;
-        };
-        _playerRevealClipTimer.Start();
-
-        // 外框占位在动画一开始就用 140ms 快速淡入: 右侧立刻变成播放器的信息栏底, 不再留着上一页卡片等半秒。
-        chromeGrid.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140))
-        {
-            BeginTime = TimeSpan.FromMilliseconds(15),
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-        });
-
-        _playerRevealFallback ??= new DispatcherTimer(DispatcherPriority.Background);
-        _playerRevealFallback.Interval = TimeSpan.FromMilliseconds(PlayerRevealFallbackMs);
-        _playerRevealFallback.Tick -= OnPlayerRevealFallbackTick;
-        _playerRevealFallback.Tick += OnPlayerRevealFallbackTick;
-        _playerRevealFallback.Stop();
-        _playerRevealFallback.Start();
-        return true;
     }
 
     private Brush ResolveSolidChromeBackdropBrush()
@@ -395,7 +308,7 @@ public partial class MainWindow
         return brush;
     }
 
-    /// <summary>搭一个轻量的播放器外框骨架(顶栏 + 右栏底 + 几条占位条), 只用少量 Border, 不碰缩放。</summary>
+    /// <summary>轻量骨架（顶栏 + 右栏底 + 几条占位条）：只用少量 Border，不碰缩放、不截图。</summary>
     private static Grid BuildPlayerChromePlaceholder(double w, double h, Rect videoRect, Brush solidBg)
     {
         var rightX = videoRect.Right;
@@ -422,8 +335,6 @@ public partial class MainWindow
         var divider = SkeletonBrush("DividerBrush", Color.FromArgb(0x30, 0x80, 0x80, 0x80));
         var accent = SkeletonBrush("AccentBrush", Color.FromRgb(0xFB, 0x72, 0x99));
 
-        // 顶栏(不用 BorderThickness: WPF 的 Border.Background 不铺边框那 1px, 半透明分隔线会漏出底下的旧页面快照;
-        // 实色底铺满整格, 分隔线画成内部子元素叠在实色底上)
         var topBorder = new Border
         {
             Width = w,
@@ -465,7 +376,6 @@ public partial class MainWindow
                 Background = solidBg,
             };
             var stack = new StackPanel { Margin = new Thickness(20, 16, 20, 0) };
-            // tab 行(一实一淡, 提示简介/评论结构)
             var tabRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 20) };
             tabRow.Children.Add(new Border { Width = 36, Height = 14, CornerRadius = new CornerRadius(4), Background = accent, Opacity = 0.85, Margin = new Thickness(0, 0, 22, 0) });
             tabRow.Children.Add(new Border { Width = 36, Height = 14, CornerRadius = new CornerRadius(4), Background = fill, VerticalAlignment = VerticalAlignment.Center });
@@ -499,107 +409,49 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// 把真实视图的 TopBar 与 InfoPanel 渲染成一张 1:1 静止快照, 以透明度渐变替换骨架占位。
-    /// 视频区保持透明, 底下仍是缩放好的深色视频位(下面是真实播放器的加载遮罩), 工具列不会被缩放。
+    /// 真实视图已挂载（且右栏已填入当前片的种子信息/骨架）后，把过渡覆盖层做一次短淡出。
+    /// 不截任何位图、不强制 UpdateLayout、不等待网络详情；过渡层只是 Opacity 1→0。
     /// </summary>
     internal async Task CrossfadeRevealChromeToRealViewAsync(int beginDelayMs, int durationMs)
     {
         var overlay = _playerRevealOverlay;
-        var chromeImage = _playerRevealRealChromeImage;
-        var view = _embeddedView;
-        if (overlay == null || chromeImage == null || view == null || view.IsClosing) return;
+        if (overlay == null) return;
 
+        // 进入第二阶段：兜底计时从这一刻重新计时，旧计时不能半路砍掉淡出。
+        if (_playerRevealFallback != null)
+        {
+            _playerRevealFallback.Stop();
+            _playerRevealFallback.Interval = TimeSpan.FromMilliseconds(Math.Max(200, beginDelayMs + durationMs + 500));
+            _playerRevealFallback.Start();
+        }
+
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _playerRevealChromeTcs = tcs;
         try
         {
-            var w = OuterRoot.ActualWidth;
-            var h = OuterRoot.ActualHeight;
-            if (w <= 1 || h <= 1) return;
-
-            // 简介/评论面板刚切 tab 会自己跑 170ms 的 Opacity 0→1 + 上浮入场(PlayContentTabEnter);
-            // 若不先归到终态, 此刻截到的正文是半透明的, 等过渡层关掉又会再亮一遍。直接落到终态,
-            // 由外面这层 170ms 的 chrome 整体交叉渐变来承担平滑过渡。
-            foreach (var panelName in new[] { "IntroPanel", "CommentsPanel" })
+            var anim = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(Math.Max(1, durationMs)))
             {
-                if (view.FindName(panelName) is FrameworkElement panel &&
-                    panel.Visibility == Visibility.Visible && panel.IsLoaded)
-                {
-                    panel.BeginAnimation(UIElement.OpacityProperty, null);
-                    panel.Opacity = 1;
-                    if (panel.RenderTransform is TranslateTransform tt)
-                    {
-                        tt.BeginAnimation(TranslateTransform.YProperty, null);
-                        tt.Y = 0;
-                    }
-                }
-            }
-            view.UpdateLayout();
-
-            var dpi = VisualTreeHelper.GetDpi(this);
-            var scaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1;
-            var scaleY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1;
-            var pw = (int)Math.Ceiling(w * scaleX);
-            var ph = (int)Math.Ceiling(h * scaleY);
-
-            // 用 RenderTargetBitmap 整树截一次(ScrollViewer/详情内容才能完整截出; 单画子元素 VisualBrush 会漏 ScrollViewer 内容),
-            // 再只裁出 TopBar 与 InfoPanel 两块贴到实色底上, 视频区保持透明交给底下的缩放视频位。
-            var fullShot = new RenderTargetBitmap(pw, ph, 96 * scaleX, 96 * scaleY, PixelFormats.Pbgra32);
-            fullShot.Render(view);
-            fullShot.Freeze();
-
-            var solidChromeBg = ResolveSolidChromeBackdropBrush();
-            var dv = new DrawingVisual();
-            using (var dc = dv.RenderOpen())
+                BeginTime = TimeSpan.FromMilliseconds(Math.Max(0, beginDelayMs)),
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut },
+            };
+            anim.Completed += (_, _) =>
             {
-                DrawRevealChromeRegion(dc, view, view.FindName("TopBar") as FrameworkElement, solidChromeBg, fullShot, scaleX, scaleY);
-                DrawRevealChromeRegion(dc, view, view.FindName("InfoPanel") as FrameworkElement, solidChromeBg, fullShot, scaleX, scaleY);
-            }
-            var bitmap = new RenderTargetBitmap(pw, ph, 96 * scaleX, 96 * scaleY, PixelFormats.Pbgra32);
-            bitmap.Render(dv);
-            bitmap.Freeze();
-            chromeImage.Source = bitmap;
+                if (ReferenceEquals(tcs, _playerRevealChromeTcs)) _playerRevealChromeTcs = null;
+                if (ReferenceEquals(overlay, _playerRevealOverlay)) FinishPlayerRevealOverlay(overlay);
+                tcs.TrySetResult(true);
+            };
+            overlay.BeginAnimation(UIElement.OpacityProperty, anim);
         }
         catch
         {
+            if (ReferenceEquals(overlay, _playerRevealOverlay)) FinishPlayerRevealOverlay(overlay);
+            tcs.TrySetResult(true);
             return;
         }
 
-        if (!ReferenceEquals(overlay, _playerRevealOverlay)) return;
-        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _playerRevealChromeTcs = tcs;
-
-        var anim = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(durationMs))
-        {
-            BeginTime = TimeSpan.FromMilliseconds(beginDelayMs),
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut },
-        };
-        anim.Completed += (_, _) =>
-        {
-            if (ReferenceEquals(tcs, _playerRevealChromeTcs)) _playerRevealChromeTcs = null;
-            tcs.TrySetResult(true);
-        };
-        chromeImage.BeginAnimation(OpacityProperty, anim);
-
-        // Completed 正常情况下 170ms 左右触发; 兜底最多多等 250ms, 绝不让过渡层卡住不退。
-        await Task.WhenAny(tcs.Task, Task.Delay(durationMs + beginDelayMs + 250));
-    }
-
-    private static void DrawRevealChromeRegion(
-        DrawingContext dc, Visual relativeTo, FrameworkElement? element, Brush solidBg,
-        BitmapSource fullShot, double scaleX, double scaleY)
-    {
-        if (element == null || !element.IsVisible || element.ActualWidth <= 1 || element.ActualHeight <= 1) return;
-        var rect = element.TransformToAncestor(relativeTo)
-            .TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
-        if (rect.IsEmpty || rect.Width <= 1 || rect.Height <= 1) return;
-        dc.DrawRectangle(solidBg, null, rect);
-
-        var px = Math.Max(0, (int)Math.Round(rect.X * scaleX));
-        var py = Math.Max(0, (int)Math.Round(rect.Y * scaleY));
-        var cw = Math.Min(fullShot.PixelWidth - px, (int)Math.Round(rect.Width * scaleX));
-        var ch = Math.Min(fullShot.PixelHeight - py, (int)Math.Round(rect.Height * scaleY));
-        if (cw <= 0 || ch <= 0) return;
-        var crop = new CroppedBitmap(fullShot, new Int32Rect(px, py, cw, ch));
-        dc.DrawImage(crop, new Rect(rect.X, rect.Y, cw / scaleX, ch / scaleY));
+        // Completed 正常在 begin+duration 左右触发；兜底最多多等 400ms，绝不让过渡层卡住不退。
+        await Task.WhenAny(tcs.Task, Task.Delay(Math.Max(0, beginDelayMs) + Math.Max(1, durationMs) + 400));
+        if (ReferenceEquals(overlay, _playerRevealOverlay)) FinishPlayerRevealOverlay(overlay);
     }
 
     private (Rect Rect, double Radius) ResolvePlayerOpenStart(double w, double h)
@@ -624,12 +476,13 @@ public partial class MainWindow
     {
         try
         {
-            if (view.FindName("VideoView") is not FrameworkElement vv ||
-                vv.ActualWidth <= 1 || vv.ActualHeight <= 1) return null;
-            // 视图若已挂上可视树按实际位置; 尚未布局时返回 null 走估算。
-            var pt = vv.TransformToVisual(OuterRoot).Transform(new Point(0, 0));
-            if (double.IsFinite(pt.X) && double.IsFinite(pt.Y))
-                return new Rect(pt.X, pt.Y, vv.ActualWidth, vv.ActualHeight);
+            if (view.FindName("VideoView") is FrameworkElement vv &&
+                vv.ActualWidth > 1 && vv.ActualHeight > 1)
+            {
+                var pt = vv.TransformToVisual(OuterRoot).Transform(new Point(0, 0));
+                if (double.IsFinite(pt.X) && double.IsFinite(pt.Y))
+                    return new Rect(pt.X, pt.Y, vv.ActualWidth, vv.ActualHeight);
+            }
         }
         catch { }
         return null;
@@ -657,15 +510,12 @@ public partial class MainWindow
         _playerRevealChromeTcs = null;
         chromeTcs?.TrySetResult(true);
         _playerRevealContainer = null;
-        _playerRevealCardCover = null;
-        _playerRevealRealChromeImage = null;
         _playerRevealScale = null;
         _playerRevealTranslate = null;
     }
 
     private void CompletePlayerOpenExpand()
     {
-        // 兜底定时器不停: 第二段构造播放器与 chrome 交叉渐变期间万一卡住, 900ms 兜底仍会收掉过渡层。
         var tcs = _playerRevealExpandTcs;
         _playerRevealExpandTcs = null;
         tcs?.TrySetResult(true);
@@ -681,12 +531,17 @@ public partial class MainWindow
         FinishPlayerRevealOverlay(_playerRevealOverlay);
     }
 
-    private void FinishPlayerRevealOverlay(Window overlay)
+    private void FinishPlayerRevealOverlay(Grid overlay)
     {
         if (!ReferenceEquals(overlay, _playerRevealOverlay)) return;
         ResetPlayerRevealFields();
         _playerRevealOverlay = null;
-        try { overlay.Close(); } catch { /* 主窗口可能已经把属主窗口一起关了 */ }
+        try
+        {
+            overlay.BeginAnimation(UIElement.OpacityProperty, null);
+            OuterRoot.Children.Remove(overlay);
+        }
+        catch { /* 主窗口可能已关闭 */ }
         ScheduleFocusPlayerAfterOverlayClosed();
     }
 
@@ -705,68 +560,23 @@ public partial class MainWindow
         }));
     }
 
-    /// <summary>立刻结束入场过渡并撤掉过渡窗口(第二阶段切换完成、切后台、关闭、退出都走这里)。</summary>
+    /// <summary>立刻结束入场过渡并撤掉覆盖层（切后台、关闭、退出、新点击顶掉旧过渡都走这里）。</summary>
     internal void CancelPlayerOpenTransition()
     {
-        ResetPlayerRevealFields();
         var overlay = _playerRevealOverlay;
+        ResetPlayerRevealFields();
         _playerRevealOverlay = null;
         if (overlay != null)
         {
-            try { overlay.Close(); } catch { /* 已随主窗口关闭 */ }
+            try
+            {
+                overlay.BeginAnimation(UIElement.OpacityProperty, null);
+                OuterRoot.Children.Remove(overlay);
+            }
+            catch { /* 已随主窗口关闭 */ }
             ScheduleFocusPlayerAfterOverlayClosed();
         }
     }
-
-    private BitmapSource? CaptureClientSnapshot()
-    {
-        var w = OuterRoot.ActualWidth;
-        var h = OuterRoot.ActualHeight;
-        if (w <= 1 || h <= 1) return null;
-
-        var dpi = VisualTreeHelper.GetDpi(this);
-        var scaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1;
-        var scaleY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1;
-        var pw = (int)Math.Ceiling(w * scaleX);
-        var ph = (int)Math.Ceiling(h * scaleY);
-        if (pw <= 0 || ph <= 0) return null;
-
-        var bitmap = new RenderTargetBitmap(pw, ph, 96 * scaleX, 96 * scaleY, PixelFormats.Pbgra32);
-        bitmap.Render(OuterRoot);
-        bitmap.Freeze();
-        return bitmap;
-    }
-
-    private static BitmapSource? CropSnapshot(BitmapSource snapshot, Rect dipRect, double scaleX, double scaleY)
-    {
-        try
-        {
-            var x = (int)Math.Round(dipRect.X * scaleX);
-            var y = (int)Math.Round(dipRect.Y * scaleY);
-            var cw = (int)Math.Round(dipRect.Width * scaleX);
-            var ch = (int)Math.Round(dipRect.Height * scaleY);
-            x = Math.Max(0, Math.Min(x, snapshot.PixelWidth - 1));
-            y = Math.Max(0, Math.Min(y, snapshot.PixelHeight - 1));
-            cw = Math.Max(1, Math.Min(cw, snapshot.PixelWidth - x));
-            ch = Math.Max(1, Math.Min(ch, snapshot.PixelHeight - y));
-
-            var source = new CroppedBitmap(snapshot, new Int32Rect(x, y, cw, ch));
-            var copy = new RenderTargetBitmap(cw, ch, 96 * scaleX, 96 * scaleY, PixelFormats.Pbgra32);
-            var dv = new DrawingVisual();
-            using (var dc = dv.RenderOpen())
-                dc.DrawImage(source, new Rect(0, 0, cw, ch));
-            copy.Render(dv);
-            copy.Freeze();
-            return copy;
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
-    private static extern IntPtr SetWindowLongPtrW(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
 
     private Brush ResolveWindowBackdropBrush()
     {

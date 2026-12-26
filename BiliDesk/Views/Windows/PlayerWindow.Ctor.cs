@@ -27,7 +27,10 @@ public partial class PlayerWindow : PlayerSurface
 {
 
     public PlayerWindow() : this("") { }
-    public PlayerWindow(string bvid)
+    public PlayerWindow(string bvid) : this(bvid, embeddedHint: false) { }
+    /// <summary>单窗口内嵌专用：跳过独立窗口的几何记忆/最小尺寸套用（挂载后由 MainWindow 宿主统一管）。</summary>
+    internal PlayerWindow(bool embeddedHint) : this("", embeddedHint) { }
+    private PlayerWindow(string bvid, bool embeddedHint)
     {
         // 诊断标记: 建一个播放器窗口要解析 393KB 的 XAML + 初始化原生库,
         // 是已知最慢的 UI 路径之一。冻结看门狗靠这个标记判断"卡在哪"
@@ -43,12 +46,10 @@ public partial class PlayerWindow : PlayerSurface
         // XAML 的 MinWidth=840 会先把记忆尺寸夹在 840, 面板 600 + 视频 320 放不下,
         // 面板右侧会被窗口边缘切掉。OnLoaded 里的 ApplyInfoPanelState 会再同步一次。
         RightColumn.Width = new GridLength(InfoPanelColumnWidth);
-        MinWidth = NormalWindowMinWidth;
-        // 窗口大小/位置记忆: 必须在 Show() 之前套用,
-        // 否则会先按 XAML 的 1280×760 闪一下再跳成记忆尺寸。SizeChanged/LocationChanged 用来
-        // 持续记录"最后一次常规状态"的几何(全屏/最大化/铺满期间不记), 关闭时统一落盘
-        // (见 SavePlayerWindowPlacement)。
-        ApplyRememberedPlayerWindowPlacement();
+        if (!embeddedHint) MinWidth = NormalWindowMinWidth;
+        // 窗口大小/位置记忆: 必须在 Show() 之前套用, 否则会先按 XAML 的 1280×760 闪一下再跳成记忆尺寸。
+        // 单窗口内嵌模式跳过硬套：它的几何归主窗口，之前先套再撤销纯属多做一遍布局。
+        if (!embeddedHint) ApplyRememberedPlayerWindowPlacement();
         // 窗口实体化(HWND 建好、几何已落到窗口上)之后再兑现"上次是最大化"。
         // 构造期就设 Maximized 会让 WPF 把 RestoreBounds 记成整块工作区 —— 双击标题栏
         // 还原时窗口只是从"最大化"变成"同样大的窗口", 看起来毫无反应。详见

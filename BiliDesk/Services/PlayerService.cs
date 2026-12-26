@@ -22,6 +22,7 @@ public class PlayerService
     private bool _embedded;
     private int _playStartGen;
     private bool _playStartPending;
+    private PlaybackPrefetchSession? _activePrefetch;
 
     /// <summary>播放器状态/宿主要变化/前台可见性变了。主窗口「播放页」入口订阅它。</summary>
     public event Action? StateChanged;
@@ -58,8 +59,16 @@ public class PlayerService
     public bool IsCurrent(PlayerWindow window) => ReferenceEquals(_window, window);
 
     public void PlayVideo(string bvid, string? title = null, BiliDesk.Models.BangumiPlaylist? bangumi = null,
-        int page = 0)
-        => Play(title, win => win.PlayVideo(bvid, bangumi, page));
+        int page = 0, BiliDesk.Models.VideoItem? seed = null)
+    {
+        // 点击瞬间(T=0)就开始详情/取流预取，与封面展开、视图构造、mpv 初始化并行；旧点击的预取作废。
+        _activePrefetch?.Cancel();
+        var prefetch = string.IsNullOrWhiteSpace(bvid)
+            ? null
+            : PlaybackPrefetchSession.Start(bvid, page, bangumi, seed);
+        _activePrefetch = prefetch;
+        Play(title, win => win.PlayVideo(bvid, bangumi, page, seed, prefetch), prefetch);
+    }
 
     public void PlayAll(IReadOnlyList<VideoItem> videos)
     {
@@ -116,10 +125,15 @@ public class PlayerService
     private MainWindow? MainWindowOrNull
         => SvcWindow.Main ?? Application.Current?.MainWindow as MainWindow;
 
-    private void Play(string? title, Action<PlayerWindow> start)
+    private void Play(string? title, Action<PlayerWindow> start, PlaybackPrefetchSession? prefetch = null)
     {
-        // 单窗口内嵌模式: 先跑一段 UI 空闲的封面展开动画(不让构造播放器的同步重活把它卡在半路),
-        // 展开到位后用静帧过渡层盖住视频区再构造/挂载播放器, 首帧渲染完成后撤掉过渡层。
+        if (prefetch == null)
+        {
+            _activePrefetch?.Cancel();
+            _activePrefetch = null;
+        }
+        // 单窗口内嵌模式: 先跑一段封面展开动画(此时预取网络已在飞)，展开到位后构造/挂载播放器，
+        // 过渡覆盖层只做短淡出露出真实视图，不再截整窗位图。
         var main = MainWindowOrNull;
         if (Helpers.SingleWindowModePolicy.ShouldUseEmbeddedSurface(
                 Svc.Settings.SingleWindowMode, main is { IsLoaded: true }) && main != null)
@@ -129,7 +143,7 @@ public class PlayerService
             {
                 var gen = ++_playStartGen;
                 _playStartPending = true;
-                _ = PlayAfterExpandTransitionAsync(gen, main, title, start);
+                _ = PlayAfterExpandTransitionAsync(gen, main, title, start, prefetch);
                 return;
             }
         }
@@ -141,32 +155,38 @@ public class PlayerService
     }
 
     private async System.Threading.Tasks.Task PlayAfterExpandTransitionAsync(
-        int gen, MainWindow main, string? title, Action<PlayerWindow> start)
+        int gen, MainWindow main, string? title, Action<PlayerWindow> start,
+        PlaybackPrefetchSession? prefetch)
     {
         try
         {
-            // 第一段: UI 线程空闲, 让封面平滑放大到视频区(不在缩放中途插入 400ms 的构造阻塞)。
+            // 第一段: 只让封面平滑展开(UI 空闲)，详情/取流由预取会话在后台并行跑。
             await main.WaitForPlayerOpenExpandAsync();
 
-            if (gen != _playStartGen) return; // 被更新的点击取代, 不执行旧起播
+            if (gen != _playStartGen)
+            {
+                prefetch?.Cancel();
+                return; // 被更新的点击取代, 不执行旧起播
+            }
             _playStartPending = false;
             if (App.IsExiting || main.Dispatcher.HasShutdownStarted || !main.IsLoaded)
             {
+                prefetch?.Cancel();
                 main.CancelPlayerOpenTransition();
                 return;
             }
 
-            // 第二段: 过渡层以铺满视频区的近黑卡片静帧盖在上面, 下面创建/挂载播放器并起播。
+            // 第二段: 骨架覆盖层仍盖着旧页面，下面创建/挂载播放器并起播；真实视图挂载后
+            // 只做短淡出露出真实视图（种子信息/骨架已在期间就位），不截任何位图。
             ExecutePlayStart(title, start);
 
-            // 真实视图就位后, 把真实的顶栏 + 右栏按 1:1 静止快照交叉渐变替换骨架占位(工具列不缩放),
-            // 等渐变完成、下方真实播放器首帧也已渲染后再撤过渡层, 避免信息栏突然蹦出来。
-            await main.CrossfadeRevealChromeToRealViewAsync(0, 170);
+            await main.CrossfadeRevealChromeToRealViewAsync(0, 120);
             await main.Dispatcher.InvokeAsync(static () => { }, System.Windows.Threading.DispatcherPriority.Loaded);
             if (gen == _playStartGen) main.CancelPlayerOpenTransition();
         }
         catch
         {
+            prefetch?.Cancel();
             try { main.CancelPlayerOpenTransition(); } catch { }
         }
     }
@@ -244,7 +264,7 @@ public class PlayerService
         PlayerWindow win;
         try
         {
-            win = new PlayerWindow();
+            win = new PlayerWindow(embeddedHint: true);
         }
         catch (Exception ex)
         {

@@ -437,7 +437,8 @@ public partial class PlayerWindow : PlayerSurface
             _isLive = false;
             _liveRoomId = 0;
             ResetForNewMedia();
-            await LoadVideoAsync();
+            // ep.Cid 已知：传进去让 view 与 playurl 从一开始就并行。
+            await LoadVideoAsync(ep.Cid);
         }
         finally
         {
