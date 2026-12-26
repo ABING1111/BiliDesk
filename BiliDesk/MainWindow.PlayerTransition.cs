@@ -40,7 +40,7 @@ public partial class MainWindow
     private long _playerOpenClickAt;
     private ImageSource? _playerOpenCoverSource;
 
-    private static readonly TimeSpan PlayerOpenTransitionDuration = TimeSpan.FromMilliseconds(260);
+    private static readonly TimeSpan PlayerOpenTransitionDuration = TimeSpan.FromMilliseconds(170);
     private static readonly TimeSpan PlayerOpenCoverFadeDuration = TimeSpan.FromMilliseconds(220);
     private const int PlayerOpenClickFreshMs = 2500;
     private const int PlayerRevealFallbackMs = 1200;

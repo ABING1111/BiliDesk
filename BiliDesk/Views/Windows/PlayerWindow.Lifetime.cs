@@ -207,6 +207,67 @@ public partial class PlayerWindow : PlayerSurface
     }
 
     /// <summary>
+    /// 单窗口关闭时进入休眠而不是销毁视图：停掉引擎/计时器/订阅外的播放状态，但保留整棵已模板化、
+    /// 已渲染过的 PlayerWindow 视觉树。下次打开复用同一视图，避免每次新建 400KB XAML 后首帧布局/呈现卡顿。
+    /// </summary>
+    internal Task HibernateForReuseAsync()
+    {
+        if (_teardownDone) return Task.CompletedTask;
+        _closing = true;
+        // 作废所有在飞回调（旧详情/评论/自动连播/弹幕不能写进休眠视图）。
+        _loadGen++;
+        _mediaEpoch++;
+        _upAvatarGen++;
+        _upStatsGen++;
+        _commentListVersion++;
+        try { CancelRemuxPrefetch(); } catch { }
+        try { CancelSponsorFetch(); } catch { }
+        try { CancelSubtitleFetch(); } catch { }
+        try { StopLiveDanmaku(); } catch { }
+        try { StopDanmakuClock(); } catch { }
+        try { HideLoading(); } catch { }
+        try { StopAllTimers(); } catch { }
+
+        var engine = _mpv;
+        _mpv = null;
+        _pendingPlay = null;
+        if (_runtimeRegistered)
+        {
+            _runtimeRegistered = false;
+            Services.Playback.PlayerRuntime.UnregisterPlayer();
+        }
+        if (engine == null) return Task.CompletedTask;
+        return Task.Run(() => { try { engine.Dispose(); } catch { } });
+    }
+
+    /// <summary>启动期暖视图：已由 MainWindow 在 RootGrid 下方完成首次布局/渲染，这里只暂停计时器与存活登记。</summary>
+    internal void ParkPrewarmed()
+    {
+        _closing = false;
+        _teardownDone = false;
+        try { StopAllTimers(); } catch { }
+        if (_runtimeRegistered)
+        {
+            _runtimeRegistered = false;
+            Services.Playback.PlayerRuntime.UnregisterPlayer();
+        }
+    }
+
+    /// <summary>从暖池恢复：只重置生命周期闸门/存活登记/进度计时，其余由新一次 PlayVideo 的 Reset/OnLoaded 重建。</summary>
+    internal void ReviveFromHibernate()
+    {
+        _closing = false;
+        _teardownDone = false;
+        _pendingPlay = null;
+        if (!_runtimeRegistered)
+        {
+            _runtimeRegistered = true;
+            Services.Playback.PlayerRuntime.RegisterPlayer();
+        }
+        _progressTimer?.Start();
+    }
+
+    /// <summary>
     /// 主窗口真正退出时的同步拆解路径: 进程不会等后台 Task, 必须在 UI 线程把原生引擎/浮层/
     /// 播放缓存直接释放干净。只允许 PlayerService 在应用退出流程调用一次。
     /// </summary>

@@ -125,6 +125,8 @@ public abstract class PlayerSurface : UserControl, IWindowStateTransitionAware
     private void OnHostLocationChanged(object? sender, EventArgs e) => LocationChanged?.Invoke(this, EventArgs.Empty);
     private void OnHostDpiChanged(object sender, DpiChangedEventArgs e) => DpiChanged?.Invoke(this, e);
 
+    internal bool IsAttachedTo(IPlayerSurfaceHost host) => ReferenceEquals(_host, host);
+
     internal void NotifySourceInitialized() => SourceInitialized?.Invoke(this, EventArgs.Empty);
     internal void NotifyDeactivated() => Deactivated?.Invoke(this, EventArgs.Empty);
     internal void NotifyStateChanged() => NotifyWindowStateChanged();

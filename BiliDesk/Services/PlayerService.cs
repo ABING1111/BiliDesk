@@ -23,6 +23,8 @@ public class PlayerService
     private int _playStartGen;
     private bool _playStartPending;
     private PlaybackPrefetchSession? _activePrefetch;
+    private PlayerWindow? _warmEmbedded;
+    private Task? _warmHibernateTask;
 
     /// <summary>播放器状态/宿主要变化/前台可见性变了。主窗口「播放页」入口订阅它。</summary>
     public event Action? StateChanged;
@@ -169,6 +171,12 @@ public class PlayerService
         {
             // 第一段: 只让封面平滑展开(UI 空闲)，详情/取流由预取会话在后台并行跑。
             await main.WaitForPlayerOpenExpandAsync();
+            // 暖视图上一次休眠的引擎还没拆完时，等它几十毫秒（动画已盖住界面）再复用同一视图。
+            if (_warmHibernateTask is { IsCompleted: false } pendingWarm)
+            {
+                try { await pendingWarm; } catch { }
+                if (gen != _playStartGen) { prefetch?.Cancel(); return; }
+            }
             PlayerWindow.TraceOpenMark("expand-done");
 
             if (gen != _playStartGen)
@@ -225,6 +233,18 @@ public class PlayerService
                 return reuse;
             }
             if (_window != null) CloseForModeSwitch();
+            // 暖视图池：优先复用上一次关闭后休眠的同一 PlayerWindow（已模板化/已渲染过）。
+            if (_warmEmbedded is { } warm)
+            {
+                _warmEmbedded = null;
+                _window = warm;
+                _frame = null;
+                _embedded = true;
+                warm.ReviveFromHibernate();
+                PlayerWindow.TraceOpenMark("warm-reuse");
+                main!.ShowEmbeddedPlayer(warm);
+                return warm;
+            }
             return CreateEmbedded(main!);
         }
 
@@ -328,13 +348,52 @@ public class PlayerService
         StateChanged?.Invoke();
     }
 
+    /// <summary>启动预热一个已挂载且渲染过的内嵌 PlayerWindow，供首次打开直接复用；失败静默回退普通创建。</summary>
+    internal void PrewarmEmbeddedView()
+    {
+        if (!Svc.Settings.SingleWindowMode || _warmEmbedded != null || _window != null) return;
+        var main = MainWindowOrNull;
+        if (main == null || !main.IsLoaded) return;
+        try
+        {
+            PlayerWindow.TraceOpenStart("prewarm", "(startup)");
+            var view = new PlayerWindow(embeddedHint: true);
+            view.AttachHost(main);
+            view.PrepareForEmbeddedHost();
+            main.ParkWarmPlayer(view);
+            view.ParkPrewarmed();
+            _warmEmbedded = view;
+            _warmHibernateTask = Task.CompletedTask;
+            PlayerWindow.TraceOpenMark("prewarm-mounted");
+        }
+        catch (Exception ex)
+        {
+            PlayerWindow.TraceOpenMark("prewarm-failed " + ex.GetType().Name + ": " + ex.Message);
+            _warmEmbedded = null;
+            _warmHibernateTask = null;
+        }
+    }
+
     /// <summary>拆解完成后的关窗请求：即使新会话已接管播放器字段，也必须把旧视图从宿主清理并让它走完 Closed（幂等）。</summary>
     public void CloseEmbeddedPlayer(PlayerWindow view)
     {
         if (view == null) return;
+        var main = MainWindowOrNull;
+        // 单窗口普通关闭：休眠保留视图进暖池，下次打开复用；只在当前会话、主窗口正常且没退出时走这条。
+        if (main != null && Svc.Settings.SingleWindowMode && !App.IsExiting
+            && _embedded && ReferenceEquals(_window, view) && !view.IsClosing)
+        {
+            _window = null;
+            _frame = null;
+            _embedded = false;
+            _warmEmbedded = view;
+            _warmHibernateTask = view.HibernateForReuseAsync();
+            main.HibernateEmbeddedPlayer(view);
+            StateChanged?.Invoke();
+            return;
+        }
         var args = new CancelEventArgs();
         if (!view.HandleClosingRequest(args)) return;
-        var main = MainWindowOrNull;
         if (main != null) main.FinishEmbeddedPlayerClose(view);
         else view.NotifyClosed();
     }
@@ -342,6 +401,12 @@ public class PlayerService
     /// <summary>主窗口真正关闭/退出时同步释放内嵌播放器的原生资源(进程退出不等待异步拆解)。</summary>
     public void CloseEmbeddedForExit()
     {
+        if (_warmEmbedded is { } warm)
+        {
+            _warmEmbedded = null;
+            _warmHibernateTask = null;
+            try { warm.ShutdownForExit(); } catch { }
+        }
         if (!_embedded || _window == null) return;
         var win = _window;
         try

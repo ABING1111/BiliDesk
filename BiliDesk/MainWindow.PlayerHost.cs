@@ -199,6 +199,7 @@ public partial class MainWindow : IPlayerSurfaceHost
 
     internal void ShowEmbeddedPlayer(PlayerWindow view)
     {
+        PlayerHost.IsHitTestVisible = true;
         if (!_embeddedTopmostSaved)
         {
             _savedMainTopmost = Topmost;
@@ -219,9 +220,13 @@ public partial class MainWindow : IPlayerSurfaceHost
         if (!ReferenceEquals(_embeddedView, view))
         {
             _embeddedView = view;
-            view.AttachHost(this);
-            // 视图构造期已按"独立窗口"记下了待兑现的最大化状态; 内嵌主窗口时绝不能把它兑现到主窗口上。
-            view.PrepareForEmbeddedHost();
+            // 暖视图已经挂在同一宿主且做过内嵌准备：复用时不重复 Attach/Prepare（省一轮几何/宿主状态同步）。
+            if (!view.IsAttachedTo(this))
+            {
+                view.AttachHost(this);
+                // 视图构造期已按"独立窗口"记下了待兑现的最大化状态; 内嵌主窗口时绝不能把它兑现到主窗口上。
+                view.PrepareForEmbeddedHost();
+            }
             PlayerHost.Content = view;
         }
         // 从主界面(含后台播放唤回/内嵌页返回)进入播放器时播卡片展开动画;
@@ -293,6 +298,54 @@ public partial class MainWindow : IPlayerSurfaceHost
             return false;
         Svc.Player.ShowEmbeddedPlayer(view, restoreMini: true);
         return true;
+    }
+
+    /// <summary>启动预热：把 PlayerWindow 挂在主界面下层真实渲染一次（用户看到的是不透明 RootGrid），
+    /// 首次点击直接复用同一视图，把 430KB XAML 的模板展开/首次布局/首帧渲染成本移出点击路径。</summary>
+    internal void ParkWarmPlayer(PlayerWindow view)
+    {
+        _embeddedView = null;
+        _embeddedMiniActive = false;
+        PlayerHost.Content = view;
+        PlayerHost.HorizontalAlignment = HorizontalAlignment.Stretch;
+        PlayerHost.VerticalAlignment = VerticalAlignment.Stretch;
+        PlayerHost.Width = double.NaN;
+        PlayerHost.Height = double.NaN;
+        PlayerHost.Margin = new Thickness(0);
+        PlayerHost.IsHitTestVisible = false;
+        PlayerHost.Visibility = Visibility.Visible;
+        Panel.SetZIndex(PlayerHost, -1);
+        RootGrid.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>单窗口关闭时把已休眠视图从宿主摘下（不触发 Closed/销毁），保留对象给下次打开复用。</summary>
+    internal void HibernateEmbeddedPlayer(PlayerWindow view)
+    {
+        var ownsHost = ReferenceEquals(PlayerHost.Content, view);
+        var wasCurrent = ReferenceEquals(_embeddedView, view) || ownsHost;
+        if (wasCurrent) CancelPlayerOpenTransition();
+        if (ownsHost && _embeddedMiniActive)
+            ExitEmbeddedMiniHost(foreground: false);
+        try { view.NotifySurfaceVisibilityChanged(false); } catch { }
+        if (ownsHost)
+        {
+            PlayerHost.Content = null;
+            PlayerHost.Visibility = Visibility.Collapsed;
+            ResetPlayerHostLayout();
+            RestoreMainBaseMinSize();
+            RootGrid.Visibility = Visibility.Visible;
+        }
+        if (ReferenceEquals(_embeddedView, view))
+        {
+            _embeddedView = null;
+            _embeddedMiniActive = false;
+            if (_embeddedTopmostSaved)
+            {
+                _embeddedTopmostSaved = false;
+                Topmost = _savedMainTopmost;
+            }
+        }
+        Svc.Player.NotifyPresentationChanged();
     }
 
     /// <summary>视图完成原生拆解后, 由 PlayerService 调用: 摘掉内容、恢复主界面、恢复主窗口置顶状态。</summary>
