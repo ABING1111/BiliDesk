@@ -99,7 +99,8 @@ public partial class PlayerWindow : PlayerSurface
         // 退出全屏可能把窗口还原成最大化(进全屏前就是最大化, 见 ApplyFullscreenLayout 的说明),
         // 而下面要直接写 Width/Height/Left/Top —— 那些值在最大化窗口上不生效, 小窗会停在
         // 整屏尺寸。"最大化 → 点小窗"这条直达路径同理, 所以这里必须先落回 Normal。
-        // 单窗口模式不能把主窗口还原: 小窗是主窗口里的悬浮层, 主窗口原本最大化就继续最大化。
+        // 单窗口模式不在前面先还原: 留给 EnterEmbeddedMiniHost 先记下"最大化"与常规矩形快照, 再落 Normal 缩成小窗,
+        // 这样退出小窗能把主窗口还原回最大化(而不是普通窗口)。
         if (!IsEmbeddedSurface && WindowState == WindowState.Maximized) WindowState = WindowState.Normal;
 
         // 详情栏展开与小窗互斥: 小窗里信息栏整个 Collapsed,
@@ -128,14 +129,15 @@ public partial class PlayerWindow : PlayerSurface
         // 信息栏收起 + 最小尺寸放到小窗那一档。必须排在改尺寸之前:
         // MinWidth 还是 840 的话, 下面那句 Width = 430 会被最小尺寸顶住。
         ApplyInfoPanelState();
-        MiniWindowBar.Visibility = Visibility.Visible;
+        // 右上角小窗栏只在鼠标移到视频区域上时显示, 其余时间隐藏(见 UpdateMiniWindowBarVisibility)。
+        MiniWindowBar.Visibility = Visibility.Collapsed;
         MiniWindowDragEdge.Visibility = Visibility.Visible;
         UpdateMiniWindowButton();
 
         var embeddedMain = EmbeddedMainWindow;
         if (embeddedMain != null)
         {
-            // 单窗口模式: 不缩主窗口, 只把播放器层缩成主窗口内的一颗悬浮小窗。
+            // 单窗口模式: 收起主界面 RootGrid, 把主窗口自身缩成置顶 16:9 小窗(不建第二个顶层窗口)。
             embeddedMain.EnterEmbeddedMiniHost(new Rect(target.Value.Left, target.Value.Top,
                 target.Value.Width, target.Value.Height));
         }
@@ -146,6 +148,8 @@ public partial class PlayerWindow : PlayerSurface
             Left = target.Value.Left;
             Top = target.Value.Top;
         }
+        UpdateMiniWindowBarVisibility();
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdateMiniWindowBarVisibility));
         WritePlacementLog("enter-mini",
             $"=({Left:0.##},{Top:0.##},{Width:0.##},{Height:0.##})");
 
@@ -237,10 +241,8 @@ public partial class PlayerWindow : PlayerSurface
     /// <summary>这次的小窗几何若可用, 记进 <see cref="s_lastMiniRect"/>(下次进小窗复用)。</summary>
     private void RememberMiniWindowRect()
     {
-        var rect = IsEmbeddedSurface && EmbeddedMainWindow is { } main
-            ? new PlayerWindowPlacement.PlacementRect(main.EmbeddedMiniRect.X, main.EmbeddedMiniRect.Y,
-                main.EmbeddedMiniRect.Width, main.EmbeddedMiniRect.Height)
-            : new PlayerWindowPlacement.PlacementRect(Left, Top, ActualWidth, ActualHeight);
+        // 两种宿主下小窗都是独立桌面矩形: 单窗口时 Left/Top/Width/Height 已映射到主窗口自身几何。
+        var rect = new PlayerWindowPlacement.PlacementRect(Left, Top, Width, Height);
         if (PlayerWindowPlacement.IsUsable(rect, MiniWindowMinWidth, MiniWindowMinHeight))
             s_lastMiniRect = rect;
     }
@@ -250,25 +252,10 @@ public partial class PlayerWindow : PlayerSurface
     /// (规则与多屏/屏外兜底见 <see cref="PlayerWindowPlacement.ComputeMiniWindowRect"/>)。
     /// 工作区是主屏 DPI 的物理像素, 这里按本窗口当前所在显示器的 DPI 换算 ——
     /// 混合缩放的多屏上副屏会有小误差, 与 EnsureVisibleOnScreen 同一个近似。
+    /// 单窗口模式同样用显示器工作区(主窗口本身缩成小窗落在桌面上, 不再困在主界面内部)。
     /// </summary>
     private PlayerWindowPlacement.PlacementRect? ComputeMiniWindowTarget()
     {
-        if (IsEmbeddedSurface && EmbeddedMainWindow is { } embeddedHost)
-        {
-            // 单窗口模式: 主窗口客户区就是这颗小窗的"工作区", 位置/尺寸都用主窗口 DIP 坐标。
-            var hostW = embeddedHost.ActualWidth;
-            var hostH = embeddedHost.ActualHeight;
-            if (hostW <= 0 || hostH <= 0) return null;
-            var localAreas = new List<PlayerWindowPlacement.PlacementRect>
-            {
-                new(0, 0, hostW, hostH)
-            };
-            var currentLocal = new PlayerWindowPlacement.PlacementRect(0, 0, hostW, hostH);
-            return PlayerWindowPlacement.ComputeMiniWindowRect(
-                localAreas, currentLocal, s_lastMiniRect,
-                MiniWindowWidthRatio, MiniWindowMinWidth, MiniWindowMinHeight, MiniWindowMaxWidth, MiniWindowMargin);
-        }
-
         var dpi = VisualTreeHelper.GetDpi(this);
         var scaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1;
         var scaleY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1;
@@ -281,10 +268,12 @@ public partial class PlayerWindow : PlayerSurface
                 wa.Left / scaleX, wa.Top / scaleY, wa.Width / scaleX, wa.Height / scaleY));
         }
 
+        var hostWin = HostWindowOrNull;
         var current = new PlayerWindowPlacement.PlacementRect(
-            Left, Top,
-            ActualWidth > 0 ? ActualWidth : Width,
-            ActualHeight > 0 ? ActualHeight : Height);
+            hostWin?.Left ?? Left,
+            hostWin?.Top ?? Top,
+            hostWin != null && hostWin.ActualWidth > 0 ? hostWin.ActualWidth : Width,
+            hostWin != null && hostWin.ActualHeight > 0 ? hostWin.ActualHeight : Height);
 
         return PlayerWindowPlacement.ComputeMiniWindowRect(
             areas, current, s_lastMiniRect,
@@ -313,7 +302,22 @@ public partial class PlayerWindow : PlayerSurface
 
     /// <summary>指针是否停在右上角小窗栏的按钮上。</summary>
     private bool IsPointerOnMiniBar =>
-        _isMiniWindow && MiniWindowBar != null && MiniWindowBar.IsMouseOver;
+        _isMiniWindow && MiniWindowBar != null && MiniWindowBar.Visibility == Visibility.Visible && MiniWindowBar.IsMouseOver;
+
+    /// <summary>
+    /// 小窗右上角按钮栏(还原/关闭)只在鼠标移到视频播放区域上时出现, 移出视频区即隐藏。
+    /// 按钮栏本身是 VideoAreaRoot 的子元素, 光标移到按钮上时 VideoAreaRoot.IsMouseOver 仍为 true,
+    /// 不会"指针刚移上按钮就把它藏掉"。由 OnVideoAreaMouseMove / OnVideoAreaMouseLeave 调用。
+    /// </summary>
+    private void UpdateMiniWindowBarVisibility()
+    {
+        if (MiniWindowBar == null) return;
+        var target = _isMiniWindow && VideoAreaRoot != null && VideoAreaRoot.IsMouseOver
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        if (MiniWindowBar.Visibility != target)
+            MiniWindowBar.Visibility = target;
+    }
 
     /// <summary>
     /// 指针是否停在整条上边缘拖动带上(它是小窗的"标题栏", 见 XAML 的 MiniWindowDragEdge)。
@@ -340,7 +344,7 @@ public partial class PlayerWindow : PlayerSurface
     /// 开始拖动小窗: 每 8ms 读一次光标位置, 让窗口跟着走, 左键松开即停。
     ///
     /// 用途就是"边打游戏边看", 所以必须同时成立两件事:
-    ///   ① 别的窗口在前台时也拖得动 —— 浮层窗口被点击激活的那一刻由
+    ///   ① 别的窗口在前台时也拖得动 —— 小窗被点击激活的那一刻由
     ///      <see cref="OnOverlayActivated"/> 补调本方法(那次点击不会派发成 MouseDown);
     ///   ② 不能卡住界面。
     ///
@@ -350,7 +354,7 @@ public partial class PlayerWindow : PlayerSurface
     /// 代价只是拖动时没有系统的窗口吸附(Win+方向键仍可用)。
     ///
     /// 光标位置与按键状态都读 Win32 的实时值(GetCursorPos / GetAsyncKeyState), 不用 WPF 的
-    /// Mouse.LeftButton: 后者是 WPF 处理过鼠标消息之后的记录值 —— 指针一旦移出播放器窗口
+    /// Mouse.LeftButton: 后者是 WPF 处理过鼠标消息之后的记录值 —— 指针一旦移出小窗窗口
     /// (压到游戏窗口上), 鼠标消息就不再送到本线程, 那个值会永远停在"按着", 窗口跟着光标甩不掉。
     ///
     /// 节拍是这里的关键: 16ms 的 Input 优先级定时器在视频播放时被忙的 UI 线程挤到帧后,
@@ -360,7 +364,8 @@ public partial class PlayerWindow : PlayerSurface
     ///     松手立刻 <c>timeEndPeriod(1)</c> 还原(只在按住这一小段时间生效);
     ///   · 每拍只发一次 <c>SetWindowPos</c>(同时改 x/y): 分成 Left/Top 两次等于每拍移动窗口
     ///     两次(浮层也跟着动两次), 而且能看到"先横后竖"的抖。
-    /// 移动用物理像素算: 起点换算一次, 之后直接 SetWindowPos, 不再每拍 DIP→px 取整。
+    /// 移动用物理像素算: 起点直接取 GetWindowRect 物理坐标, 之后直接 SetWindowPos 挪小窗宿主顶层窗口
+    /// (独立模式是 PlayerWindowFrame, 单窗口模式就是主窗口自身), 不夹在原主界面范围内, 可跨屏任意拖动。
     /// </summary>
     private void BeginMiniWindowDrag()
     {
@@ -369,15 +374,10 @@ public partial class PlayerWindow : PlayerSurface
         if (_miniDragTimer != null) return;
         if (!GetCursorPos(out var origin)) return;
         var hwnd = HostHandle;
-        if (hwnd == IntPtr.Zero) return;
+        if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out var startRect)) return;
 
-        var dpi = VisualTreeHelper.GetDpi(this);
-        var scaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1;
-        var scaleY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1;
-        var embeddedHost = EmbeddedMainWindow;
-        var embeddedStart = embeddedHost?.EmbeddedMiniRect ?? Rect.Empty;
-        var startPxLeft = (int)Math.Round((embeddedHost != null ? embeddedStart.X : Left) * scaleX);
-        var startPxTop = (int)Math.Round((embeddedHost != null ? embeddedStart.Y : Top) * scaleY);
+        var startPxLeft = startRect.Left;
+        var startPxTop = startRect.Top;
         var lastPxLeft = int.MinValue;
         var lastPxTop = int.MinValue;
 
@@ -387,34 +387,29 @@ public partial class PlayerWindow : PlayerSurface
         {
             Interval = TimeSpan.FromMilliseconds(MiniDragIntervalMs),
         };
-        timer.Tick += (_, _) =>
+        void MoveToCursor()
         {
-            // 左键松开 / 已退出小窗 / 窗口正在关: 拖动结束
-            if (_closing || !_isMiniWindow || (GetAsyncKeyState(VkLButton) & AsyncKeyPressed) == 0)
-            {
-                StopMiniWindowDrag();
-                return;
-            }
             if (!GetCursorPos(out var pt)) return;
-
             var x = startPxLeft + (pt.X - origin.X);
             var y = startPxTop + (pt.Y - origin.Y);
             if (x == lastPxLeft && y == lastPxTop) return;   // 光标没动: 不必再挪一次窗口
             lastPxLeft = x;
             lastPxTop = y;
-            if (embeddedHost != null)
-            {
-                // 单窗口模式: 只移动主窗口里的播放器层, 不能 SetWindowPos 挪主窗口。
-                var r = embeddedHost.EmbeddedMiniRect;
-                var nx = (x - startPxLeft) / scaleX + embeddedStart.X;
-                var ny = (y - startPxTop) / scaleY + embeddedStart.Y;
-                nx = Math.Clamp(nx, 0, Math.Max(0, embeddedHost.ActualWidth - r.Width));
-                ny = Math.Clamp(ny, 0, Math.Max(0, embeddedHost.ActualHeight - r.Height));
-                embeddedHost.UpdateEmbeddedMiniRect(new Rect(nx, ny, r.Width, r.Height));
-                return;
-            }
             // 同时改 x/y 的一次调用。WPF 的 Left/Top 会跟着 WM_MOVE 自己更新(与拖边缘缩放同一条路)。
             SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
+        }
+
+        timer.Tick += (_, _) =>
+        {
+            // 左键松开 / 已退出小窗 / 窗口正在关: 拖动结束
+            if (_closing || !_isMiniWindow || (GetAsyncKeyState(VkLButton) & AsyncKeyPressed) == 0)
+            {
+                // 松手可能赶在上一次 8ms 节拍之后: 收尾按最终光标位置再落一次, 不停在松手前的上一帧
+                if (!_closing && _isMiniWindow) MoveToCursor();
+                StopMiniWindowDrag();
+                return;
+            }
+            MoveToCursor();
         };
         _miniDragTimer = timer;
         timer.Start();

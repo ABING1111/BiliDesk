@@ -3222,8 +3222,8 @@
                                  小窗里顶栏是收起的(整颗窗口只剩视频), 窗口控件分两处:
                                  整条上边缘(MiniWindowDragEdge)负责拖动, 这条小栏只负责还原 + 关闭。
                                  放在 ControlBar 之后: 两者同在浮层窗口里, 后声明的盖在前面。
-                                 不参与控制栏的"播放时自动隐藏": 它是窗口控件, 跟着藏起来的话窗口就拖不动也关不掉
-                                 (ShouldHideControls 只管 ControlBar)。
+                                 显隐只看鼠标是否在视频区域上(见 UpdateMiniWindowBarVisibility), 不走控制栏的 1.8s 定时器;
+                                 拖动由上边缘 MiniWindowDragEdge 负责, 不依赖这条小栏一直可见。
                                  配色写死深色: 它永远压在视频画面上, 跟主题走会在浅色主题下变成浅字压亮画面。
                                  Cursor="Arrow": HideControls 会把 VideoAreaRoot 的指针设成 None,
                                  小窗栏自己不盖一层的话, 指针停在它上面也会消失。 -->

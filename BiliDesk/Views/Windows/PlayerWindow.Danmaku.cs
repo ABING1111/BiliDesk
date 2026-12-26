@@ -707,6 +707,8 @@ public partial class PlayerWindow : PlayerSurface
         if (_isFastForwarding) CancelFastForward();
         // 离开视频区: 满足自动收起条件(播放中 / 缓冲中 / 全屏暂停等)时直接藏, 普通窗口暂停保持常显
         if (ShouldHideControls()) HideControls();
+        // 小窗右上角按钮只在悬停视频区域时出现, 离开视频区立即收起
+        UpdateMiniWindowBarVisibility();
     }
 
     // ------------------------------------------------------------ 控制栏自动隐藏
@@ -733,6 +735,8 @@ public partial class PlayerWindow : PlayerSurface
         if (_controlsHidden) ShowControls();
         if (ShouldHideControls()) StartControlsHideCountdown();
         else _controlsHideTimer?.Stop();
+        // 小窗右上角按钮随鼠标进入视频区域显示、移出隐藏(不受 1.8s 定时器影响)
+        UpdateMiniWindowBarVisibility();
         // 靠近窗口边缘时把指针换成缩放箭头(见 UpdateVideoAreaResizeCursor)
         UpdateVideoAreaResizeCursor();
         // 悬停在带空降时间点的弹幕上时换成手型(见 UpdateDanmakuTimestampCursor)

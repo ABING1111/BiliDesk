@@ -491,6 +491,14 @@ public partial class MainWindow : FluentWindow
     {
         // 必须放在"关闭到托盘"分支之前: 那条路会 Cancel 这次关闭, 但关闭窗口本身仍应记住位置。
         SaveMainWindowPlacement();
+        // 小窗播放期间主窗口本身就是那颗小窗: Alt+F4 / 任务栏关闭按「关闭小窗播放器」处理,
+        // 与小窗右上角 × 一致(收起小窗并回到主界面), 不误触发整程序最小化到托盘或退出。
+        if (!App.IsExiting && _embeddedMiniActive && _embeddedView != null)
+        {
+            e.Cancel = true;
+            Svc.Player.CloseEmbeddedPlayer(_embeddedView);
+            return;
+        }
         if (!App.IsExiting && Svc.Settings.CloseToTray)
         {
             e.Cancel = true;
@@ -1433,7 +1441,7 @@ public partial class MainWindow : FluentWindow
     /// <summary>几何/最大化状态变化 → (重新)启动落盘定时器。首次定位期间由 <see cref="_mainPlacementArmed"/> 挡住。</summary>
     private void QueueMainWindowPlacementSave()
     {
-        if (!_mainPlacementArmed) return;
+        if (!_mainPlacementArmed || IsMainPlacementSuppressedForPlayer) return;
         if (!Svc.Settings.RememberMainWindowPlacement) return;
         // 最小化时几何与状态都不可信(最小化前可能就是最大化), 不入队。
         if (!IsLoaded || WindowState == WindowState.Minimized) return;

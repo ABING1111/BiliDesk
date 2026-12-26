@@ -13,7 +13,7 @@ public static class SingleWindowModePolicy
 
     /// <summary>
     /// 「播放页」入口显隐: 有播放会话, 且要么是独立窗口模式(保持原行为), 要么内嵌播放器不在前台。
-    /// 内嵌模式后台播放/内嵌小窗时仍应显示, 点一下回到完整播放页。
+    /// 内嵌模式后台播放时显示, 点一下回到完整播放页; 小窗期间主界面整体收起, FAB 随主界面一起隐藏。
     /// </summary>
     public static bool ShouldShowPlayerFab(bool hasPlayer, bool embeddedMode, bool embeddedForeground)
         => hasPlayer && (!embeddedMode || !embeddedForeground);

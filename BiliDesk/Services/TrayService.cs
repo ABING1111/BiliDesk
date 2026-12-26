@@ -251,6 +251,9 @@ public class TrayService : IDisposable
             // SvcWindow.Main 是我们显式登记的主窗口, 比 Application.MainWindow 可靠
             // (后者是 WPF 按"第一个创建的窗口"自动指认的)
             if (SvcWindow.Main is not Window win) return;
+            // 小窗期间主窗口就是那枚置顶小窗: 明确要「显示主界面」时先还原并退回主界面页面。
+            if (win is MainWindow { IsEmbeddedMiniActive: true } mainMini)
+                mainMini.RestoreMainUiFromMini();
             if (win.WindowState == WindowState.Minimized)
                 win.WindowState = WindowState.Normal;
             win.Show();
