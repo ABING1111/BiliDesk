@@ -12,6 +12,12 @@ public enum DownloadOutput
 
     /// <summary>视频/音频各存一个 .m4s, 不封装(片源结构不认识时的兜底, 也能保留原始轨道)</summary>
     Separate = 1,
+
+    /// <summary>只下载 DASH 音轨并封装成标准 .m4a(嵌入标题/UP 主/封面等标签), 不下载视频流</summary>
+    AudioOnly = 2,
+
+    /// <summary>只保存视频封面原图(不请求/下载音视频流; 同一稿件多选分 P 也只存一张)</summary>
+    CoverOnly = 3,
 }
 
 /// <summary>一档**视频轨道**(同一清晰度下不同编码是不同轨道)。</summary>
@@ -41,6 +47,10 @@ public sealed class DownloadAudioOption
     public AudioTier Tier { get; init; }
     public string Label { get; init; } = "";
     public long Bandwidth { get; init; }
+
+    /// <summary>按码率与时长估算的字节数(仅音频下载的进度分母; 0 = 无法估算)</summary>
+    public long EstimatedBytes { get; init; }
+
     public List<string> Urls { get; init; } = new();
 
     public string DisplayText => string.IsNullOrWhiteSpace(Label)
@@ -228,6 +238,15 @@ public sealed class VideoDownloadRequest
     /// <summary>是否随包保存字幕 SRT。</summary>
     public bool SaveSubtitles { get; init; } = true;
 
+    /// <summary>是否随包额外保存同名封面图片(仅音频嵌入标签的封面不受此项控制)。</summary>
+    public bool SaveCover { get; init; } = true;
+
+    /// <summary>UP 主昵称(写入音频标签 ©ART; 未知时由下载窗/下载器补查)。</summary>
+    public string OwnerName { get; init; } = "";
+
+    /// <summary>稿件发布时间(Unix 秒, 用于 ©day 年份标签; 0 = 未知)。</summary>
+    public long Pubdate { get; init; }
+
     /// <summary>任务标识(用于断点续传索引; 空 = 由下载器按内容生成)。</summary>
     public string TaskId { get; init; } = "";
 
@@ -349,5 +368,31 @@ public static class DownloadSelection
         var code = (codec ?? "").Trim();
         if (code.Length == 0) return label;
         return label.Length == 0 ? code : label + " " + code;
+    }
+
+    /// <summary>保存格式在下拉框里的显示文案(下载窗与设置页共用, 避免两处字符串漂移)。</summary>
+    public static string LabelOfOutput(DownloadOutput output) => output switch
+    {
+        DownloadOutput.Separate => "音视频分轨",
+        DownloadOutput.AudioOnly => "仅音频 (.m4a)",
+        DownloadOutput.CoverOnly => "仅封面图片",
+        _ => "合并 MP4",
+    };
+
+    /// <summary>下拉框显示文案 → 保存格式(未知文案回落默认合并 MP4)。</summary>
+    public static DownloadOutput OutputOfLabel(string? label) => label switch
+    {
+        "音视频分轨" => DownloadOutput.Separate,
+        "仅音频 (.m4a)" => DownloadOutput.AudioOnly,
+        "仅封面图片" => DownloadOutput.CoverOnly,
+        _ => DownloadOutput.MuxedMp4,
+    };
+
+    /// <summary>仅音频文件的文件名标签(如 192K / 无损, 或用户选的音质文案)。</summary>
+    public static string BuildAudioLabel(AudioTier tier, string? audioOptionLabel)
+    {
+        if (!string.IsNullOrWhiteSpace(audioOptionLabel) && audioOptionLabel != "单流(无独立音轨)")
+            return audioOptionLabel.Trim();
+        return AudioPreference.ShortLabelOf(tier);
     }
 }

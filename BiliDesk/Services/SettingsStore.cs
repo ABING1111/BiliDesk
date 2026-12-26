@@ -159,7 +159,10 @@ public class SettingsStore
     /// <summary>下载时是否随包保存字幕(默认开)。</summary>
     public bool DownloadSaveSubtitles { get; set; } = true;
 
-    /// <summary>下载保存格式: 0 = 合并 MP4(默认), 1 = 音视频分轨。</summary>
+    /// <summary>下载时是否随包保存同名封面图片(默认开)。</summary>
+    public bool DownloadSaveCover { get; set; } = true;
+
+    /// <summary>下载保存格式: 0 = 合并 MP4(默认), 1 = 音视频分轨, 2 = 仅音频 m4a, 3 = 仅封面。</summary>
     public DownloadOutput DownloadOutput { get; set; } = DownloadOutput.MuxedMp4;
 
     /// <summary>弹幕开关(全局)</summary>
@@ -1174,8 +1177,9 @@ public class SettingsStore
         // 下载附属文件与格式: 老配置缺字段 ⇒ 保持初始化值(全开 / 合并 MP4)。
         DownloadSaveDanmaku = s.DownloadSaveDanmaku;
         DownloadSaveSubtitles = s.DownloadSaveSubtitles;
-        DownloadOutput = s.DownloadOutput is DownloadOutput.Separate
-            ? DownloadOutput.Separate
+        DownloadSaveCover = s.DownloadSaveCover;
+        DownloadOutput = Enum.IsDefined(typeof(DownloadOutput), s.DownloadOutput)
+            ? s.DownloadOutput
             : DownloadOutput.MuxedMp4;
 
         // 弹幕各项: 老配置缺字段时靠属性初始化值拿到默认(true / 25), 不需要版本兼容。
@@ -1541,6 +1545,7 @@ public class SettingsStore
         DownloadDir = DownloadDir,
         DownloadSaveDanmaku = DownloadSaveDanmaku,
         DownloadSaveSubtitles = DownloadSaveSubtitles,
+        DownloadSaveCover = DownloadSaveCover,
         DownloadOutput = DownloadOutput,
         DanmakuEnabled = DanmakuEnabled,
         DanmakuAreaPercent = DanmakuAreaPercent,

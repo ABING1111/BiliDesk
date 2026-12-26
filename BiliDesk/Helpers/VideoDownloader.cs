@@ -54,9 +54,14 @@ public static class VideoDownloader
             return null;
         }
 
+        var isAudioOnly = req.Output == DownloadOutput.AudioOnly;
         // 多选时只有"当前这一集"带地址, 其它集在下载前按同一 qn/编码/音质重新解析。
         // CDN 直链有时效, 下载前现取也能避免排队久了地址过期。
-        if (req.NeedsResolve || (!req.UseMuxed && (req.VideoUrls.Count == 0 || req.AudioUrls.Count == 0)))
+        // 仅音频模式只需要音轨地址; UseMuxed 单流不含独立音轨地址, 也交给 Resolve 再确认一次。
+        var urlsMissing = isAudioOnly
+            ? req.AudioUrls.Count == 0
+            : req.VideoUrls.Count == 0 || req.AudioUrls.Count == 0;
+        if (req.NeedsResolve || (!req.UseMuxed && urlsMissing) || (isAudioOnly && req.UseMuxed))
         {
             var resolved = await ResolveRequestAsync(req);
             if (resolved == null) return null;
@@ -73,7 +78,7 @@ public static class VideoDownloader
         var path = !string.IsNullOrEmpty(existingRecord?.TargetPath) &&
                    !File.Exists(existingRecord!.TargetPath)
             ? existingRecord.TargetPath
-            : BuildTargetPath(name, req.QualityLabel);
+            : BuildTargetPath(name, req.QualityLabel, isAudioOnly ? ".m4a" : ".mp4");
         // 临时名带唯一后缀: 同一个视频同时下多档时, .part 也会撞名。
         // 断点续传要求临时名稳定, 所以用任务 id 而不是每次随机 ——
         // 同一条任务重试/重启后仍能找到上次的 .part。
@@ -89,12 +94,15 @@ public static class VideoDownloader
             EpisodeIndex = req.EpisodeIndex,
             Qn = req.Qn,
             CodecLabel = req.CodecLabel,
-            QualityLabel = req.QualityLabel,
+            QualityLabel = isAudioOnly ? "" : req.QualityLabel,
             AudioTier = req.AudioTier,
             Output = req.Output,
             SaveDanmaku = req.SaveDanmaku,
             SaveSubtitles = req.SaveSubtitles,
+            SaveCover = req.SaveCover,
             Cover = req.Cover,
+            OwnerName = req.OwnerName,
+            Pubdate = req.Pubdate,
             DurationMs = req.DurationMs,
             TargetPath = path,
             CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
@@ -116,6 +124,11 @@ public static class VideoDownloader
         {
             ct.ThrowIfCancellationRequested();
             job.SetPhase(DownloadPhase.Downloading);
+
+            if (isAudioOnly)
+            {
+                return await DownloadAudioOnlyCoreAsync(req, path, part, record, job, ct);
+            }
 
             if (req.UseMuxed || req.Output == DownloadOutput.Separate && req.VideoUrls.Count == 0)
             {
@@ -238,7 +251,7 @@ public static class VideoDownloader
                         merged = true;
                         FinishSuccess(record, videoPath, req, job, name, usedFallback: false,
                             audioPath: audioPath);
-                        await WriteSidecarsAsync(videoPath, req);
+                        await WriteSidecarsAsync(videoPath, req, audioPath);
                         return videoPath;
                     }
 
@@ -320,6 +333,7 @@ public static class VideoDownloader
     /// </summary>
     private static async Task<VideoDownloadRequest?> ResolveRequestAsync(VideoDownloadRequest req)
     {
+        var isAudioOnly = req.Output == DownloadOutput.AudioOnly;
         var (ok, err, options) = await Svc.Api.GetDownloadOptionsAsync(
             req.Bvid, req.Cid, req.Title, req.DurationMs);
         if (!ok || options == null)
@@ -328,12 +342,48 @@ public static class VideoDownloader
             return null;
         }
 
+        var audioOption = DownloadSelection.PickAudio(options.Audios, req.AudioTier);
+        if (isAudioOnly)
+        {
+            if (audioOption == null || audioOption.Urls.Count == 0)
+            {
+                Svc.Toast.Show("这个视频没有可单独下载的 DASH 音轨, 无法下载音频");
+                return null;
+            }
+            return new VideoDownloadRequest
+            {
+                TaskId = req.TaskId,
+                Bvid = req.Bvid,
+                Cid = req.Cid,
+                Title = req.Title,
+                PartTitle = req.PartTitle,
+                EpisodeIndex = req.EpisodeIndex,
+                Qn = req.Qn,
+                CodecLabel = req.CodecLabel,
+                QualityLabel = DownloadSelection.BuildAudioLabel(audioOption.Tier, audioOption.DisplayText),
+                AudioTier = audioOption.Tier,
+                Output = req.Output,
+                SaveDanmaku = false,
+                SaveSubtitles = false,
+                SaveCover = req.SaveCover,
+                UseMuxed = false,
+                VideoUrls = new List<string>(),
+                AudioUrls = new List<string>(audioOption.Urls),
+                DurationMs = options.DurationMs,
+                EstimatedBytes = audioOption.EstimatedBytes,
+                EstimatedAudioBytes = audioOption.EstimatedBytes,
+                Cover = req.Cover,
+                OwnerName = req.OwnerName,
+                Pubdate = req.Pubdate,
+                OpenFolderWhenDone = req.OpenFolderWhenDone
+            };
+        }
+
         var videoTrack = options.VideoTracks
             .Where(t => t.Qn == req.Qn && string.Equals(t.CodecLabel, req.CodecLabel, StringComparison.Ordinal))
             .FirstOrDefault()
             ?? options.VideoTracks.FirstOrDefault(t => t.Qn == req.Qn)
             ?? DownloadSelection.PickDefaultTrack(options.VideoTracks, req.Qn);
-        var audioOption = DownloadSelection.PickAudio(options.Audios, req.AudioTier);
 
         return new VideoDownloadRequest
         {
@@ -350,6 +400,7 @@ public static class VideoDownloader
             Output = req.Output,
             SaveDanmaku = req.SaveDanmaku,
             SaveSubtitles = req.SaveSubtitles,
+            SaveCover = req.SaveCover,
             UseMuxed = options.UseMuxed,
             VideoUrls = options.UseMuxed
                 ? new List<string>()
@@ -363,8 +414,135 @@ public static class VideoDownloader
             EstimatedVideoBytes = videoTrack?.EstimatedVideoBytes ?? 0,
             EstimatedAudioBytes = videoTrack?.EstimatedAudioBytes ?? 0,
             Cover = req.Cover,
+            OwnerName = req.OwnerName,
+            Pubdate = req.Pubdate,
             OpenFolderWhenDone = req.OpenFolderWhenDone
         };
+    }
+
+    /// <summary>
+    /// 仅音频下载主体: 只拉 DASH 音轨到 .a.part(复用断点/暂停/取消语义), 再纯拷贝转成标准 .m4a
+    /// 并把标题、UP 主、封面等标签一次写进 moov。失败保留 .a.part 供「继续」续传。
+    /// 在 DownloadAsync 的 try/catch 内调用, 取消与意外异常由外层统一收尾。
+    /// </summary>
+    private static async Task<string?> DownloadAudioOnlyCoreAsync(
+        VideoDownloadRequest req, string path, string part,
+        DownloadTaskRecord record, DownloadProgressService.Job job, CancellationToken ct)
+    {
+        if (req.AudioUrls.Count == 0)
+        {
+            Svc.Toast.Show("缺少可用的音轨地址, 无法下载音频");
+            MarkFailed(record, "缺少可用的音轨地址");
+            return null;
+        }
+
+        var aPart = part + ".a.part";
+        var coverTask = AudioTagCoverLoader.LoadForTagAsync(req.Cover, ct);
+        var tagMetaTask = LoadTagMetadataAsync(req, ct);
+
+        var aResult = await ResumableTransfer.DownloadAsync(
+            Http, req.AudioUrls, aPart, RefererOf(req.Bvid),
+            new ResumableTransfer.Checkpoint
+            {
+                Bytes = record.AudioBytes,
+                ETag = string.IsNullOrEmpty(record.AudioETag) ? null : record.AudioETag
+            },
+            (done, total) => job.Report(done, total),
+            0, req.EstimatedBytes, ct,
+            etag => PersistCheckpoint(record, video: false, etag));
+
+        if (aResult.Cancelled) throw new OperationCanceledException(ct);
+        if (!aResult.Ok)
+        {
+            Svc.Toast.Show("音频下载失败: " + (aResult.Error ?? "所有音轨线路都不可用"));
+            MarkFailed(record, aResult.Error);
+            return null;
+        }
+
+        record.AudioBytes = aResult.Bytes;
+        record.Bytes = aResult.Bytes;
+        record.AudioETag = aResult.ETag ?? record.AudioETag;
+        DownloadQueueStore.Instance.Upsert(record);
+
+        job.SetPhase(DownloadPhase.Merging);
+        ct.ThrowIfCancellationRequested();
+
+        var (owner, coverUrl, pubdate) = await tagMetaTask;
+        var coverBytes = coverTask.Status == TaskStatus.RanToCompletion ? coverTask.Result : null;
+        if (coverBytes == null && !string.IsNullOrEmpty(coverUrl) &&
+            !string.Equals(coverUrl, req.Cover, StringComparison.Ordinal))
+        {
+            coverBytes = await AudioTagCoverLoader.LoadForTagAsync(coverUrl, CancellationToken.None);
+        }
+
+        record.OwnerName = string.IsNullOrWhiteSpace(record.OwnerName) ? owner : record.OwnerName;
+        record.Pubdate = record.Pubdate > 0 ? record.Pubdate : pubdate;
+
+        var tagTitle = string.IsNullOrWhiteSpace(req.PartTitle)
+            ? req.Title
+            : $"{req.Title} - {req.PartTitle}";
+        string? year = null;
+        var effectivePubdate = req.Pubdate > 0 ? req.Pubdate : pubdate;
+        if (effectivePubdate > 0)
+        {
+            try { year = DateTimeOffset.FromUnixTimeSeconds(effectivePubdate).LocalDateTime.ToString("yyyy"); }
+            catch { /* 时间戳异常则不写年份 */ }
+        }
+        var comment = $"https://www.bilibili.com/video/{req.Bvid}" +
+                      (req.EpisodeIndex > 1 ? $"?p={req.EpisodeIndex}" : "");
+        var tagsUdta = Mp4AudioTagWriter.BuildMetadataUdta(new Mp4AudioTags
+        {
+            Title = tagTitle,
+            Artist = string.IsNullOrWhiteSpace(req.OwnerName) ? owner : req.OwnerName,
+            Album = req.Title,
+            Year = year ?? "",
+            Comment = comment,
+            TrackNumber = req.EpisodeIndex,
+            CoverBytes = coverBytes
+        });
+
+        if (!DashRemuxer.TryRemuxAudio(aPart, part, out var remuxErr, tagsUdta) &&
+            !DashRemuxer.TryRemuxAudio(aPart, part, out remuxErr))
+        {
+            // 保留 aPart 供重试/继续(Remux 未成功前绝不删断点)
+            Svc.Toast.Show("音频封装失败: " + (remuxErr ?? "未知原因"));
+            MarkFailed(record, "音频封装失败: " + remuxErr);
+            return null;
+        }
+        ResumableTransfer.TryDelete(aPart);
+
+        job.SetPhase(DownloadPhase.Finalizing);
+        ct.ThrowIfCancellationRequested();
+        path = CommitDownload(path, part).VideoPath;
+        FinishSuccess(record, path, req, job, Path.GetFileNameWithoutExtension(path), usedFallback: false);
+        await WriteSidecarsAsync(path, req);
+        return path;
+    }
+
+    /// <summary>补查音频标签需要的 UP 主 / 封面 / 发布时间; 失败只返回已有字段, 绝不抛异常。</summary>
+    private static async Task<(string Owner, string CoverUrl, long Pubdate)> LoadTagMetadataAsync(
+        VideoDownloadRequest req, CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(req.OwnerName) && req.Pubdate > 0 &&
+            !string.IsNullOrWhiteSpace(req.Cover))
+            return (req.OwnerName, req.Cover, req.Pubdate);
+        try
+        {
+            var (ok, _, detail) = await Svc.Api.GetVideoAsync(req.Bvid);
+            if (ok && detail != null)
+            {
+                return (
+                    string.IsNullOrWhiteSpace(req.OwnerName) ? detail.Owner : req.OwnerName,
+                    string.IsNullOrWhiteSpace(req.Cover) ? detail.Pic : req.Cover,
+                    req.Pubdate > 0 ? req.Pubdate : detail.Pubdate);
+            }
+        }
+        catch
+        {
+            // 标签元数据补查失败不影响音频本体下载
+        }
+        ct.ThrowIfCancellationRequested();
+        return (req.OwnerName, req.Cover, req.Pubdate);
     }
 
     /// <summary>
@@ -418,6 +596,7 @@ public static class VideoDownloader
             return null;
         }
 
+        var isAudioOnly = record.Output == DownloadOutput.AudioOnly;
         var videoTrack = options.VideoTracks
             .Where(t => t.Qn == record.Qn && string.Equals(t.CodecLabel, record.CodecLabel, StringComparison.Ordinal))
             .FirstOrDefault()
@@ -435,23 +614,28 @@ public static class VideoDownloader
             Qn = videoTrack?.Qn ?? record.Qn,
             CodecLabel = videoTrack?.CodecLabel ?? record.CodecLabel,
             QualityLabel = record.QualityLabel,
-            AudioTier = record.AudioTier,
+            AudioTier = audioOption?.Tier ?? record.AudioTier,
             Output = record.Output,
             SaveDanmaku = record.SaveDanmaku,
             SaveSubtitles = record.SaveSubtitles,
-            UseMuxed = options.UseMuxed,
-            VideoUrls = options.UseMuxed
+            SaveCover = record.SaveCover,
+            UseMuxed = isAudioOnly ? false : options.UseMuxed,
+            VideoUrls = isAudioOnly || options.UseMuxed
                 ? new List<string>()
                 : new List<string>(videoTrack?.Urls ?? new List<string>()),
-            MuxedUrls = options.UseMuxed
+            MuxedUrls = !isAudioOnly && options.UseMuxed
                 ? new List<string>(options.MuxedUrls)
                 : new List<string>(),
             AudioUrls = new List<string>(audioOption?.Urls ?? new List<string>()),
             DurationMs = options.DurationMs,
-            EstimatedBytes = videoTrack?.EstimatedBytes ?? 0,
-            EstimatedVideoBytes = videoTrack?.EstimatedVideoBytes ?? 0,
-            EstimatedAudioBytes = videoTrack?.EstimatedAudioBytes ?? 0,
-            Cover = record.Cover
+            EstimatedBytes = isAudioOnly
+                ? audioOption?.EstimatedBytes ?? 0
+                : videoTrack?.EstimatedBytes ?? 0,
+            EstimatedVideoBytes = isAudioOnly ? 0 : videoTrack?.EstimatedVideoBytes ?? 0,
+            EstimatedAudioBytes = audioOption?.EstimatedBytes ?? videoTrack?.EstimatedAudioBytes ?? 0,
+            Cover = record.Cover,
+            OwnerName = record.OwnerName,
+            Pubdate = record.Pubdate
         };
         return await DownloadAsync(request);
     }
@@ -497,31 +681,38 @@ public static class VideoDownloader
         // 记录必须带分轨音轨路径, 否则离线播放找不到音轨(只能播画面)。
         Svc.DownloadedVideos.Record(path, req, audioPath);
 
+        var isAudioOnly = req.Output == DownloadOutput.AudioOnly;
         Svc.Toast.Show("已保存 " + Path.GetFileName(path));
         var folder = Path.GetDirectoryName(path) ?? AppPaths.DownloadDir;
-        TrayService.Instance.Notify("视频下载完成", "已保存到 " + folder);
+        TrayService.Instance.Notify(isAudioOnly ? "音频下载完成" : "视频下载完成", "已保存到 " + folder);
 
         if (req.OpenFolderWhenDone) RevealInExplorer(path);
 
         // 章节是增强项: 放在改名与"已保存"之后 —— 接口慢或失败都不该拖住用户拿到文件。
-        _ = TryAttachChaptersAsync(req, path);
+        // 纯音频 m4a 不写视频章节(避免与已内嵌的标签同时改 moov, 也无意义)。
+        if (!isAudioOnly) _ = TryAttachChaptersAsync(req, path);
     }
 
     /// <summary>
-    /// 写附属文件(弹幕/字幕/封面); 失败只提示警告。
+    /// 写附属文件(弹幕/字幕/封面); 失败只提示警告。仅音频不写弹幕/字幕, 封面受 SaveCover 开关控制。
     /// 写完要再记一次下载记录: <see cref="DownloadedVideoStore.Record"/> 会扫描同名
     /// sidecar 并写进记录, 而它已经在 FinishSuccess 里跑过一次(那时附属文件还不存在)。
     /// </summary>
-    private static async Task WriteSidecarsAsync(string videoPath, VideoDownloadRequest req)
+    private static async Task WriteSidecarsAsync(
+        string videoPath, VideoDownloadRequest req, string? audioPath = null)
     {
-        if (!req.SaveDanmaku && !req.SaveSubtitles && string.IsNullOrWhiteSpace(req.Cover)) return;
+        var isAudioOnly = req.Output == DownloadOutput.AudioOnly;
+        var saveDanmaku = !isAudioOnly && req.SaveDanmaku;
+        var saveSubtitles = !isAudioOnly && req.SaveSubtitles;
+        if (!saveDanmaku && !saveSubtitles &&
+            (!req.SaveCover || string.IsNullOrWhiteSpace(req.Cover))) return;
         try
         {
             var directory = Path.GetDirectoryName(videoPath) ?? AppPaths.DownloadDir;
             var stem = Path.GetFileNameWithoutExtension(videoPath);
             var result = await DownloadSidecars.WriteAsync(
                 directory, stem, req.Bvid, req.Cid, req.DurationMs,
-                req.Cover, req.SaveDanmaku, req.SaveSubtitles);
+                req.Cover, saveDanmaku, saveSubtitles, req.SaveCover);
 
             if (result.Warnings.Count > 0)
             {
@@ -533,7 +724,8 @@ public static class VideoDownloader
                 result.CoverPath != null)
             {
                 // 重新登记一次, 让记录里的 DanmakuPath/SubtitlePaths/CoverPath 与磁盘一致
-                Svc.DownloadedVideos.Record(videoPath, req);
+                // (必须带上 audioPath: 否则分轨任务的音轨路径会被第二次空值覆盖掉)
+                Svc.DownloadedVideos.Record(videoPath, req, audioPath);
             }
         }
         catch (Exception ex)
@@ -703,14 +895,14 @@ public static class VideoDownloader
     /// 文件名带清晰度标签("标题 (1080P 高码率 HEVC).mp4"): 同一视频下多个清晰度要能并存,
     /// 否则后一次下载会覆盖前一次。
     /// </summary>
-    private static string BuildTargetPath(string title, string qualityLabel = "")
+    private static string BuildTargetPath(string title, string qualityLabel = "", string ext = ".mp4")
     {
         var dir = AppPaths.DownloadDir;
         try { Directory.CreateDirectory(dir); } catch { /* 后面写入会报错 */ }
         var stem = string.IsNullOrWhiteSpace(qualityLabel)
             ? title
             : $"{title} ({qualityLabel})";
-        return FileNameUtil.UniquePath(dir, stem, ".mp4", "video");
+        return FileNameUtil.UniquePath(dir, stem, ext, "video");
     }
 
     /// <summary>在资源管理器里定位到刚下好的文件(用户勾了"完成后打开文件夹"时)</summary>

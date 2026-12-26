@@ -113,9 +113,14 @@
                 <StackPanel x:Name="ErrorPanel" Margin="0,16,0,0" Visibility="Collapsed">
                     <TextBlock x:Name="ErrorText" FontSize="{DynamicResource Fs130}" TextWrapping="Wrap" LineHeight="{DynamicResource Lh200}"
                                Foreground="{DynamicResource TextSecondaryBrush}" />
-                    <Button Content="重试" Style="{StaticResource SubtleButtonStyle}"
-                            Padding="18,6" Margin="0,12,0,0" HorizontalAlignment="Left"
-                            Click="OnRetryClick" />
+                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                        <Button Content="重试" Style="{StaticResource SubtleButtonStyle}"
+                                Padding="18,6" Click="OnRetryClick" />
+                        <Button x:Name="ErrorCoverButton" Content="仅保存封面" Style="{StaticResource SubtleButtonStyle}"
+                                Padding="18,6" Margin="10,0,0,0" Visibility="Collapsed"
+                                ToolTip="取流失败时仍可只把封面原图保存到下载目录"
+                                Click="OnErrorCoverClick" />
+                    </StackPanel>
                 </StackPanel>
 
                 <!-- 内容态 -->
@@ -157,7 +162,7 @@
                         </Border>
                     </StackPanel>
 
-                    <TextBlock Text="画质" FontSize="{DynamicResource Fs125}" Margin="0,18,0,8"
+                    <TextBlock x:Name="QualityHeader" Text="画质" FontSize="{DynamicResource Fs125}" Margin="0,18,0,8"
                                Foreground="{DynamicResource TextSecondaryBrush}" />
 
                     <!-- 清晰度列表: 由代码后置按接口真实返回的档位生成 -->
@@ -170,7 +175,7 @@
                             <ColumnDefinition Width="16" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0">
+                        <StackPanel x:Name="CodecPanel" Grid.Column="0">
                             <TextBlock Text="视频编码" FontSize="{DynamicResource Fs120}" Margin="0,0,0,6"
                                        Foreground="{DynamicResource TextSecondaryBrush}" />
                             <ComboBox x:Name="CodecCombo" Style="{StaticResource SettingsComboStyle}"
@@ -186,26 +191,31 @@
                         </StackPanel>
                     </Grid>
 
-                    <!-- 保存格式 + 随包保存 -->
+                    <!-- 保存格式 + 随包保存(勾选框放 WrapPanel, 窄窗口或字号放大时自动换行不裁切) -->
                     <Grid Margin="0,12,0,0">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="176" />
                             <ColumnDefinition Width="16" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0">
                             <TextBlock Text="保存格式" FontSize="{DynamicResource Fs120}" Margin="0,0,0,6"
                                        Foreground="{DynamicResource TextSecondaryBrush}" />
                             <ComboBox x:Name="OutputCombo" Style="{StaticResource SettingsComboStyle}"
-                                      HorizontalAlignment="Stretch" MinWidth="0" />
+                                      HorizontalAlignment="Stretch" MinWidth="0"
+                                      SelectionChanged="OnOutputChanged" />
                         </StackPanel>
-                        <CheckBox Grid.Column="2" x:Name="DanmakuCheck"
-                                  Style="{StaticResource LabeledCheckBoxStyle}"
-                                  Content="保存弹幕" VerticalAlignment="Bottom" Margin="0,0,0,6" />
-                        <CheckBox Grid.Column="3" x:Name="SubtitleCheck"
-                                  Style="{StaticResource LabeledCheckBoxStyle}"
-                                  Content="保存字幕" VerticalAlignment="Bottom" Margin="18,0,0,6" />
+                        <WrapPanel Grid.Column="2" VerticalAlignment="Bottom">
+                            <CheckBox x:Name="DanmakuCheck"
+                                      Style="{StaticResource LabeledCheckBoxStyle}"
+                                      Content="保存弹幕" Margin="0,0,14,4" />
+                            <CheckBox x:Name="SubtitleCheck"
+                                      Style="{StaticResource LabeledCheckBoxStyle}"
+                                      Content="保存字幕" Margin="0,0,14,4" />
+                            <CheckBox x:Name="CoverCheck"
+                                      Style="{StaticResource LabeledCheckBoxStyle}"
+                                      Content="保存封面" Margin="0,0,0,4" />
+                        </WrapPanel>
                     </Grid>
 
                     <!-- 音轨 + 单流提示 -->

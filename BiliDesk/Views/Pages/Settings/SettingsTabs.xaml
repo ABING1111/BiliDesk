@@ -1507,8 +1507,26 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="下载时保存封面" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="与音视频同目录、同名保存封面图片；下载音频时封面始终会嵌入音频标签"
+                                       Style="{StaticResource SettingsRowDescStyle}" TextWrapping="Wrap"
+                                       LineHeight="{DynamicResource Lh190}" />
+                        </StackPanel>
+                        <CheckBox Grid.Column="1" Style="{StaticResource SettingsToggleStyle}"
+                                  VerticalAlignment="Center"
+                                  IsChecked="{Binding DownloadSaveCover, Mode=TwoWay}" />
+                    </Grid>
+
+                    <Border Style="{StaticResource SettingsRowDivider}" />
+
+                    <Grid Style="{StaticResource SettingsRowStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                             <TextBlock Text="下载保存格式" Style="{StaticResource SettingsRowTitleStyle}" />
-                            <TextBlock Text="合并 MP4 可直接播放；音视频分轨保留原始轨道，封装失败时也会回落到分轨"
+                            <TextBlock Text="合并 MP4 可直接播放；音视频分轨保留原始轨道；也可只下音频 (.m4a) 或只存封面图"
                                        Style="{StaticResource SettingsRowDescStyle}" TextWrapping="Wrap"
                                        LineHeight="{DynamicResource Lh190}" />
                         </StackPanel>

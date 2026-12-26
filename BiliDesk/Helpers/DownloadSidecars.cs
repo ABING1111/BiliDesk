@@ -49,7 +49,8 @@ public static class DownloadSidecars
         long durationMs,
         string coverUrl,
         bool saveDanmaku,
-        bool saveSubtitles)
+        bool saveSubtitles,
+        bool saveCover = true)
     {
         var output = new Output();
         var basePath = Path.Combine(directory, stem);
@@ -116,7 +117,7 @@ public static class DownloadSidecars
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(coverUrl))
+        if (saveCover && !string.IsNullOrWhiteSpace(coverUrl))
         {
             try
             {

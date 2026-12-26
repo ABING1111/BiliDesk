@@ -166,6 +166,9 @@ public partial class ApiClient
                     Tier = tier,
                     Label = AudioPreference.ShortLabelOf(tier),
                     Bandwidth = candidate.Bandwidth,
+                    EstimatedBytes = durationMs > 0 && candidate.Bandwidth > 0
+                        ? (long)(candidate.Bandwidth / 8.0 * (durationMs / 1000.0))
+                        : 0,
                     Urls = urls
                 };
             }

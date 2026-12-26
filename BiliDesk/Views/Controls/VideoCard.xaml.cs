@@ -654,7 +654,8 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
         // (可选清晰度 + 保存位置)
         DownloadActions.ShowAndDownloadAsync(
             v.Bvid, 0, v.Title, QualityPreference.RequestQn(Svc.Settings.PreferredQualityQn),
-            Window.GetWindow(this), v.Cover).Forget();
+            Window.GetWindow(this), v.Cover,
+            ownerName: v.Author, pubdate: v.Pubdate).Forget();
     }
 
     /// <summary>

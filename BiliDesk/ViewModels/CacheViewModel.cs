@@ -108,7 +108,7 @@ public class CacheViewModel : ObservableObject
 
     /// <summary>认作"可离线播放的视频"的扩展名</summary>
     private static readonly string[] MediaExts =
-        { ".mp4", ".mkv", ".flv", ".avi", ".mov", ".webm", ".ts", ".m4v", ".wmv", ".m4s" };
+        { ".mp4", ".mkv", ".flv", ".avi", ".mov", ".webm", ".ts", ".m4v", ".wmv", ".m4s", ".m4a" };
 
     public CacheViewModel()
     {

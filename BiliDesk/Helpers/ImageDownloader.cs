@@ -101,6 +101,32 @@ public static class ImageDownloader
         }
     }
 
+    /// <summary>
+    /// 按 URL 取图片字节(优先本地 imgcache, 没有再联网下载)。供音频封面标签使用,
+    /// 不往用户下载目录写中间文件; 失败返回 null。
+    /// </summary>
+    public static async System.Threading.Tasks.Task<byte[]?> FetchBytesAsync(
+        string url, System.Threading.CancellationToken ct = default)
+    {
+        url = UrlUtil.Normalize(url);
+        if (url.Length == 0) return null;
+        try
+        {
+            var cacheFile = Path.Combine(AppPaths.CacheDir, Hashing.Md5Hex(url) + ".jpg");
+            if (File.Exists(cacheFile))
+            {
+                try { return await File.ReadAllBytesAsync(cacheFile, ct); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            return await Http.GetByteArrayAsync(url, ct);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     /// <summary>从 URL 猜扩展名。B 站的图多为 .jpg/.png/.webp, 猜不到就用 .jpg</summary>
     private static string GuessExtension(string url)
     {

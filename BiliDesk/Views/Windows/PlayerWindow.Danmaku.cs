@@ -912,7 +912,8 @@ public partial class PlayerWindow : PlayerSurface
                 .ToList();
             var saved = await DownloadActions.ShowAndDownloadAsync(
                 bvid, _currentCid, VideoTitleText.Text, _currentQn, HostWindow, _coverUrl,
-                episodes.Count > 1 ? episodes : null, _currentCid);
+                episodes.Count > 1 ? episodes : null, _currentCid,
+                ownerName: _ownerName);
             if (_closing) return;
             // 期间用户可能已经换片: 只给"还是当前这条"的按钮点绿
             if (saved.Count > 0 && string.Equals(bvid, _currentBvid, StringComparison.Ordinal))

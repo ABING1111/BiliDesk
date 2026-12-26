@@ -1688,8 +1688,27 @@ public class SettingsViewModel : ObservableObject
         }
     }
 
+    /// <summary>下载时随包保存同名封面图片(默认开)。</summary>
+    public bool DownloadSaveCover
+    {
+        get => Svc.Settings.DownloadSaveCover;
+        set
+        {
+            if (value == Svc.Settings.DownloadSaveCover) return;
+            Svc.Settings.DownloadSaveCover = value;
+            Svc.Settings.Save();
+            OnPropertyChanged();
+        }
+    }
+
     /// <summary>下载保存格式的显示项(顺序即下拉框顺序)。</summary>
-    public string[] DownloadOutputOptions { get; } = { "合并 MP4", "音视频分轨" };
+    public string[] DownloadOutputOptions { get; } =
+    {
+        DownloadSelection.LabelOfOutput(DownloadOutput.MuxedMp4),
+        DownloadSelection.LabelOfOutput(DownloadOutput.Separate),
+        DownloadSelection.LabelOfOutput(DownloadOutput.AudioOnly),
+        DownloadSelection.LabelOfOutput(DownloadOutput.CoverOnly),
+    };
 
     /// <summary>
     /// 当前保存格式(字符串投影, 理由同 QualitySelected)。
@@ -1697,10 +1716,10 @@ public class SettingsViewModel : ObservableObject
     /// </summary>
     public string DownloadOutputLabel
     {
-        get => Svc.Settings.DownloadOutput == DownloadOutput.Separate ? "音视频分轨" : "合并 MP4";
+        get => DownloadSelection.LabelOfOutput(Svc.Settings.DownloadOutput);
         set
         {
-            var output = value == "音视频分轨" ? DownloadOutput.Separate : DownloadOutput.MuxedMp4;
+            var output = DownloadSelection.OutputOfLabel(value);
             if (output == Svc.Settings.DownloadOutput) return;
             Svc.Settings.DownloadOutput = output;
             Svc.Settings.Save();

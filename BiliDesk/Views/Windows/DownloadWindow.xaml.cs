@@ -50,7 +50,9 @@ public partial class DownloadWindow : FluentWindow
     private readonly string _bvid;
     private readonly string _title;
     private readonly int _preferredQn;
-    private readonly string _cover;
+    private string _cover;
+    private string _ownerName;
+    private long _pubdate;
     private readonly List<EpisodeRow> _episodes;
     private readonly long _currentCid;
 
@@ -70,15 +72,19 @@ public partial class DownloadWindow : FluentWindow
     /// <param name="cover">封面地址: 窗口顶部预览 + 写进下载记录</param>
     /// <param name="episodes">可选的分 P/剧集列表; 为空时窗口内调一次详情接口补</param>
     /// <param name="currentCid">播放器正在播的那一集(用于默认勾选与高亮), 0 = 不指定</param>
+    /// <param name="owner">UP 主昵称(写音频标签; 空则窗口加载时补查)</param>
+    /// <param name="pubdate">稿件发布时间 Unix 秒(写 ©day 年份标签, 可传 0)</param>
     public DownloadWindow(string bvid, long cid, string? title, int preferredQn,
         string? cover = null, IReadOnlyList<DownloadEpisode>? episodes = null,
-        long currentCid = 0)
+        long currentCid = 0, string? owner = null, long pubdate = 0)
     {
         InitializeComponent();
         _bvid = bvid;
         _title = title ?? "";
         _preferredQn = preferredQn;
         _cover = cover ?? "";
+        _ownerName = owner ?? "";
+        _pubdate = pubdate;
         _currentCid = currentCid > 0 ? currentCid : cid;
 
         TitleText.Text = string.IsNullOrWhiteSpace(_title) ? "下载视频" : _title;
@@ -95,6 +101,7 @@ public partial class DownloadWindow : FluentWindow
 
         DanmakuCheck.IsChecked = Svc.Settings.DownloadSaveDanmaku;
         SubtitleCheck.IsChecked = Svc.Settings.DownloadSaveSubtitles;
+        CoverCheck.IsChecked = Svc.Settings.DownloadSaveCover;
         BuildOutputCombo();
 
         Loaded += OnLoadedOnce;
@@ -275,6 +282,24 @@ public partial class DownloadWindow : FluentWindow
                 ApplyDetail(detail);
             }
 
+            // 音频标签需要 UP 主昵称与发布时间: 上面没查过详情(或详情里没名字)时补查一次。
+            // 补查失败不阻断下载 —— 下载器在写标签前还有最后一次兜底补查。
+            if (string.IsNullOrWhiteSpace(_ownerName))
+            {
+                var (okOwner, _, ownerDetail) = await Svc.Api.GetVideoAsync(_bvid);
+                if (!IsLoaded && !IsVisible) return;
+                if (okOwner && ownerDetail != null)
+                {
+                    _ownerName = ownerDetail.Owner;
+                    if (_pubdate <= 0) _pubdate = ownerDetail.Pubdate;
+                    if (string.IsNullOrWhiteSpace(_cover) && !string.IsNullOrWhiteSpace(ownerDetail.Pic))
+                    {
+                        _cover = ownerDetail.Pic;
+                        RefreshCover();
+                    }
+                }
+            }
+
             var current = _episodes.FirstOrDefault(e => e.Cid == _currentCid) ?? _episodes[0];
             var (ok2, err2, data) = await Svc.Api.GetDownloadOptionsAsync(
                 _bvid, current.Cid, _title, current.DurationMs);
@@ -308,6 +333,14 @@ public partial class DownloadWindow : FluentWindow
     /// <summary>把 view 详情里的分 P 填进选集列表(卡片入口补查后调用)。</summary>
     private void ApplyDetail(VideoDetail detail)
     {
+        if (string.IsNullOrWhiteSpace(_ownerName) && !string.IsNullOrWhiteSpace(detail.Owner))
+            _ownerName = detail.Owner;
+        if (_pubdate <= 0) _pubdate = detail.Pubdate;
+        if (string.IsNullOrWhiteSpace(_cover) && !string.IsNullOrWhiteSpace(detail.Pic))
+        {
+            _cover = detail.Pic;
+            RefreshCover();
+        }
         if (detail.Pages.Count == 0) return;
         _episodes.Clear();
         foreach (var page in detail.Pages)
@@ -367,20 +400,8 @@ public partial class DownloadWindow : FluentWindow
         BuildCodecCombo(options);
         BuildAudioCombo(options);
 
-        // 音轨/单流提示
-        if (options.UseMuxed)
-        {
-            AudioText.Text = "这个视频没有可用的高清分流, 只能下载音视频已合并的单流文件(最高 720P)。";
-            FallbackHint.Visibility = Visibility.Collapsed;
-        }
-        else
-        {
-            AudioText.Text = options.IsPreview
-                ? "当前账号只能拿到试看片段, 下载的时长与正片不同。"
-                : "";
-            AudioText.Visibility = options.IsPreview ? Visibility.Visible : Visibility.Collapsed;
-            FallbackHint.Visibility = Visibility.Collapsed;
-        }
+        // 音轨/单流提示(含仅音频 / 仅封面的模式说明与控件禁用联动)
+        UpdateOutputModeUi();
 
         // 头部元信息: 时长 + 档位数 + 选集数(让用户在选之前对"这条视频有什么"有个预期)
         var parts = new List<string>(3);
@@ -546,6 +567,7 @@ public partial class DownloadWindow : FluentWindow
         var label = AudioCombo.SelectedItem as string;
         if (string.IsNullOrEmpty(label)) return;
         _selectedAudio = _options.Audios.FirstOrDefault(a => a.DisplayText == label);
+        UpdateFileNameText();
     }
 
     // ------------------------------------------------------------ 选集
@@ -576,16 +598,27 @@ public partial class DownloadWindow : FluentWindow
     /// <summary>预计文件名(下载器遇到重名会自动加序号, 这里只是让用户有个预期)</summary>
     private void UpdateFileNameText()
     {
-        if (FileNameText == null) return;
+        if (FileNameText == null || OutputCombo == null) return;
         var baseName = string.IsNullOrWhiteSpace(_title) ? _bvid : _title;
-        var quality = _selectedTrack == null
-            ? ""
-            : DownloadSelection.BuildQualityLabel(_selectedTrack.Label, _selectedTrack.CodecLabel);
+        var output = CurrentOutput();
+        if (output == DownloadOutput.CoverOnly)
+        {
+            var safeCover = FileNameUtil.Sanitize(baseName, "cover");
+            FileNameText.Text = $"文件名: {safeCover}（封面图片，扩展名按原图；只保存 1 张）";
+            return;
+        }
+
+        var isAudioOnly = output == DownloadOutput.AudioOnly;
+        var quality = isAudioOnly
+            ? DownloadSelection.BuildAudioLabel(_selectedAudio?.Tier ?? AudioTier.Auto, _selectedAudio?.DisplayText)
+            : _selectedTrack == null
+                ? ""
+                : DownloadSelection.BuildQualityLabel(_selectedTrack.Label, _selectedTrack.CodecLabel);
         var safe = FileNameUtil.Sanitize(
             string.IsNullOrWhiteSpace(quality) ? baseName : $"{baseName} ({quality})", "video");
         var selected = _episodes.Count(row => row.IsSelected);
         var suffix = _episodes.Count > 1 ? $" · 共 {selected} 项" : "";
-        FileNameText.Text = $"文件名: {safe}.mp4{suffix}";
+        FileNameText.Text = $"文件名: {safe}{(isAudioOnly ? ".m4a" : ".mp4")}{suffix}";
     }
 
     private void OnChangeFolderClick(object sender, RoutedEventArgs e)
@@ -632,18 +665,82 @@ public partial class DownloadWindow : FluentWindow
     private void BuildOutputCombo()
     {
         // 项用字符串: 模板直接把 SelectionBoxItem 当文本显示(见 BuildCodecCombo 的说明),
-        // 放 KeyValuePair 会显示成 "[MuxedMp4, 合并 MP4]"。
-        OutputCombo.ItemsSource = new[] { "合并 MP4", "音视频分轨" };
-        OutputCombo.SelectedItem = Svc.Settings.DownloadOutput == DownloadOutput.Separate
-            ? "音视频分轨"
-            : "合并 MP4";
+        // 放 KeyValuePair 会显示成 "[MuxedMp4, 合并 MP4]"。文案映射与设置页共用 DownloadSelection。
+        OutputCombo.ItemsSource = new[]
+        {
+            DownloadSelection.LabelOfOutput(DownloadOutput.MuxedMp4),
+            DownloadSelection.LabelOfOutput(DownloadOutput.Separate),
+            DownloadSelection.LabelOfOutput(DownloadOutput.AudioOnly),
+            DownloadSelection.LabelOfOutput(DownloadOutput.CoverOnly),
+        };
+        OutputCombo.SelectedItem = DownloadSelection.LabelOfOutput(Svc.Settings.DownloadOutput);
+        UpdateOutputModeUi();
+    }
+
+    private DownloadOutput CurrentOutput() =>
+        DownloadSelection.OutputOfLabel(OutputCombo?.SelectedItem as string);
+
+    private void OnOutputChanged(object sender, SelectionChangedEventArgs e)
+    {
+        UpdateOutputModeUi();
+        UpdateFileNameText();
+    }
+
+    /// <summary>
+    /// 按保存格式联动控件可用性与底部说明:
+    ///   · 仅音频: 只留音质可选, 画质/编码/弹幕/字幕禁用(不下载就不该暗示会随包写出);
+    ///   · 仅封面: 画质/编码/音质/弹幕/字幕/封面开关全部禁用(只存一张封面原图);
+    ///   · 普通视频格式: 全部恢复(画质清晰度卡只受可用编码/轨道限制)。
+    /// </summary>
+    private void UpdateOutputModeUi()
+    {
+        if (QualityPanel == null || AudioText == null) return;
+        var output = CurrentOutput();
+        var isAudioOnly = output == DownloadOutput.AudioOnly;
+        var isCoverOnly = output == DownloadOutput.CoverOnly;
+        var videoDisabled = isAudioOnly || isCoverOnly;
+
+        QualityHeader.IsEnabled = !videoDisabled;
+        QualityPanel.IsEnabled = !videoDisabled;
+        CodecPanel.IsEnabled = !videoDisabled;
+        DanmakuCheck.IsEnabled = !videoDisabled;
+        SubtitleCheck.IsEnabled = !videoDisabled;
+        CoverCheck.IsEnabled = !isCoverOnly;
+        AudioCombo.IsEnabled = !isCoverOnly && _options is { Audios.Count: > 0 };
+
+        string hint;
+        if (isCoverOnly)
+        {
+            hint = "只保存视频封面原图，不下载音视频；同一稿件多选分 P 也只保存一张。";
+        }
+        else if (isAudioOnly)
+        {
+            hint = _options is { Audios.Count: 0 } || _options?.UseMuxed == true
+                ? "当前没有独立 DASH 音轨，仅音频可能无法下载；可改用合并 MP4 或仅封面图片。"
+                : "只下载所选音质并封装为 .m4a，自动写入标题、UP 主、封面等音频标签；不保存弹幕和字幕。";
+        }
+        else if (_options?.UseMuxed == true)
+        {
+            hint = "这个视频没有可用的高清分流, 只能下载音视频已合并的单流文件(最高 720P)。";
+        }
+        else
+        {
+            hint = _options?.IsPreview == true
+                ? "当前账号只能拿到试看片段, 下载的时长与正片不同。"
+                : "";
+        }
+        AudioText.Text = hint;
+        AudioText.Visibility = string.IsNullOrEmpty(hint) ? Visibility.Collapsed : Visibility.Visible;
+        FallbackHint.Visibility = Visibility.Collapsed;
     }
 
     /// <summary>
     /// 记住这次的选择, 下次打开下载窗默认沿用(下载设置记忆)。
     /// 只记格式与附属文件开关 —— 清晰度/编码/音质仍按"当前播放档位"推默认。
+    /// 弹幕/字幕开关只读 IsChecked(禁用不会改掉勾选态), 所以仅音频模式不会把全局弹幕默认关掉。
     /// </summary>
-    private void PersistChoices(DownloadOutput output, bool saveDanmaku, bool saveSubtitles)
+    private void PersistChoices(
+        DownloadOutput output, bool saveDanmaku, bool saveSubtitles, bool saveCover)
     {
         var settings = Svc.Settings;
         var changed = false;
@@ -662,14 +759,34 @@ public partial class DownloadWindow : FluentWindow
             settings.DownloadSaveSubtitles = saveSubtitles;
             changed = true;
         }
+        if (settings.DownloadSaveCover != saveCover)
+        {
+            settings.DownloadSaveCover = saveCover;
+            changed = true;
+        }
         if (changed) settings.Save();
     }
 
     private void OnStartClick(object sender, RoutedEventArgs e)
     {
-        if (_options == null || _selectedTrack == null)
+        var output = CurrentOutput();
+        var saveCover = CoverCheck.IsChecked == true;
+        // 分轨不依赖 DashRemuxer; 合并格式下若封装组件不可用, 仍由下载器回落分轨并提示。
+        var saveDanmaku = DanmakuCheck.IsChecked == true;
+        var saveSubtitles = SubtitleCheck.IsChecked == true;
+        PersistChoices(output, saveDanmaku, saveSubtitles, saveCover);
+
+        // 仅封面不需要轨道解析结果(取流失败的错误态也有单独入口进来)
+        if (output == DownloadOutput.CoverOnly)
         {
-            Svc.Toast.Show("还没有可下载的清晰度");
+            Requests = BuildCoverOnlyRequests();
+            if (Requests.Count > 0) Close();
+            return;
+        }
+
+        if (_options == null)
+        {
+            Svc.Toast.Show("还没有可下载的音轨或清晰度");
             return;
         }
 
@@ -680,16 +797,28 @@ public partial class DownloadWindow : FluentWindow
             return;
         }
 
-        var output = OutputCombo.SelectedItem as string == "音视频分轨"
-            ? DownloadOutput.Separate
-            : DownloadOutput.MuxedMp4;
-        // 分轨不依赖 DashRemuxer; 合并格式下若封装组件不可用, 仍由下载器回落分轨并提示。
-        var saveDanmaku = DanmakuCheck.IsChecked == true;
-        var saveSubtitles = SubtitleCheck.IsChecked == true;
-        PersistChoices(output, saveDanmaku, saveSubtitles);
+        if (output == DownloadOutput.AudioOnly)
+        {
+            if (_selectedAudio == null || _selectedAudio.Urls.Count == 0)
+            {
+                Svc.Toast.Show("这个视频没有可单独下载的 DASH 音轨");
+                return;
+            }
+            BuildAudioOnlyRequests(selectedEpisodes);
+            Close();
+            return;
+        }
+
+        if (_selectedTrack == null)
+        {
+            Svc.Toast.Show("还没有可下载的清晰度");
+            return;
+        }
+
         var audioTier = _selectedAudio?.Tier ?? AudioTier.Auto;
         var qualityLabel = DownloadSelection.BuildQualityLabel(
             _selectedTrack.Label, _selectedTrack.CodecLabel);
+        var title = string.IsNullOrWhiteSpace(_title) ? _bvid : _title;
 
         Requests = new List<VideoDownloadRequest>(selectedEpisodes.Count);
         foreach (var episode in selectedEpisodes)
@@ -700,7 +829,7 @@ public partial class DownloadWindow : FluentWindow
             {
                 Bvid = _bvid,
                 Cid = episode.Cid,
-                Title = string.IsNullOrWhiteSpace(_title) ? _bvid : _title,
+                Title = title,
                 PartTitle = _episodes.Count > 1 ? episode.Title : "",
                 EpisodeIndex = episode.Index,
                 Qn = _selectedTrack.Qn,
@@ -710,6 +839,7 @@ public partial class DownloadWindow : FluentWindow
                 Output = output,
                 SaveDanmaku = saveDanmaku,
                 SaveSubtitles = saveSubtitles,
+                SaveCover = saveCover,
                 // 非当前集没有地址: 标记 NeedsResolve, 由下载器按同一选择现取,
                 // 避免把当前集的地址(不同 cid 的签名)拿去下别的集。
                 NeedsResolve = !isCurrent,
@@ -728,10 +858,86 @@ public partial class DownloadWindow : FluentWindow
                 EstimatedVideoBytes = isCurrent ? _selectedTrack.EstimatedVideoBytes : 0,
                 EstimatedAudioBytes = isCurrent ? _selectedTrack.EstimatedAudioBytes : 0,
                 Cover = _cover,
+                OwnerName = _ownerName,
+                Pubdate = _pubdate,
                 OpenFolderWhenDone = OpenFolderCheck.IsChecked == true
             });
         }
         Close();
+    }
+
+    private void BuildAudioOnlyRequests(List<EpisodeRow> selectedEpisodes)
+    {
+        var title = string.IsNullOrWhiteSpace(_title) ? _bvid : _title;
+        var audio = _selectedAudio!;
+        var audioLabel = DownloadSelection.BuildAudioLabel(audio.Tier, audio.DisplayText);
+
+        Requests = new List<VideoDownloadRequest>(selectedEpisodes.Count);
+        foreach (var episode in selectedEpisodes)
+        {
+            var isCurrent = _options != null && episode.Cid == _options.Cid;
+            Requests.Add(new VideoDownloadRequest
+            {
+                Bvid = _bvid,
+                Cid = episode.Cid,
+                Title = title,
+                PartTitle = _episodes.Count > 1 ? episode.Title : "",
+                EpisodeIndex = episode.Index,
+                QualityLabel = audioLabel,
+                AudioTier = audio.Tier,
+                Output = DownloadOutput.AudioOnly,
+                SaveDanmaku = false,
+                SaveSubtitles = false,
+                SaveCover = CoverCheck.IsChecked == true,
+                NeedsResolve = !isCurrent,
+                // 若当前集是 durl 单流(无独立音轨地址), 保留 UseMuxed=true 触发下载器重新解析音轨
+                UseMuxed = isCurrent && _options!.UseMuxed,
+                AudioUrls = isCurrent && !_options!.UseMuxed
+                    ? new List<string>(audio.Urls)
+                    : new List<string>(),
+                DurationMs = isCurrent ? _options!.DurationMs : episode.DurationMs,
+                EstimatedBytes = isCurrent ? audio.EstimatedBytes : 0,
+                EstimatedAudioBytes = isCurrent ? audio.EstimatedBytes : 0,
+                Cover = _cover,
+                OwnerName = _ownerName,
+                Pubdate = _pubdate,
+                OpenFolderWhenDone = OpenFolderCheck.IsChecked == true
+            });
+        }
+    }
+
+    private List<VideoDownloadRequest> BuildCoverOnlyRequests()
+    {
+        if (string.IsNullOrWhiteSpace(_cover))
+        {
+            Svc.Toast.Show("没有可下载的封面图片");
+            return new List<VideoDownloadRequest>();
+        }
+        // 封面属于整个稿件(bvid 维度), 各分 P 共用一张: 只生成一条, 由 DownloadActions 直接存原图。
+        return new List<VideoDownloadRequest>
+        {
+            new()
+            {
+                Bvid = _bvid,
+                Cid = _episodes.FirstOrDefault(r => r.IsSelected)?.Cid ?? _currentCid,
+                Title = string.IsNullOrWhiteSpace(_title) ? _bvid : _title,
+                Output = DownloadOutput.CoverOnly,
+                SaveDanmaku = false,
+                SaveSubtitles = false,
+                SaveCover = true,
+                Cover = _cover,
+                OpenFolderWhenDone = OpenFolderCheck.IsChecked == true
+            }
+        };
+    }
+
+    private void OnErrorCoverClick(object sender, RoutedEventArgs e)
+    {
+        var saveCover = CoverCheck.IsChecked == true;
+        PersistChoices(DownloadOutput.CoverOnly,
+            DanmakuCheck.IsChecked == true, SubtitleCheck.IsChecked == true, saveCover);
+        Requests = BuildCoverOnlyRequests();
+        if (Requests.Count > 0) Close();
     }
 
     private void OnCancelClick(object sender, RoutedEventArgs e) => Close();
@@ -754,6 +960,8 @@ public partial class DownloadWindow : FluentWindow
         ContentPanel.Visibility = Visibility.Collapsed;
         ErrorText.Text = message;
         ErrorPanel.Visibility = Visibility.Visible;
+        ErrorCoverButton.Visibility = string.IsNullOrWhiteSpace(_cover)
+            ? Visibility.Collapsed : Visibility.Visible;
         if (StartButton != null) StartButton.IsEnabled = false;
     }
 
@@ -763,6 +971,7 @@ public partial class DownloadWindow : FluentWindow
         ErrorPanel.Visibility = Visibility.Collapsed;
         ContentPanel.Visibility = Visibility.Visible;
         if (StartButton != null) StartButton.IsEnabled = true;
+        UpdateOutputModeUi();
         UpdateFileNameText();
     }
 }

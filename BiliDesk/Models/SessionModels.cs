@@ -471,6 +471,11 @@ public class AppSettings
     public bool DownloadSaveSubtitles { get; set; } = true;
 
     /// <summary>
+    /// 下载时随包保存同名封面图片(默认开)。与 Services/SettingsStore.cs 的同名属性是读写契约。
+    /// </summary>
+    public bool DownloadSaveCover { get; set; } = true;
+
+    /// <summary>
     /// 下载保存格式(默认合并 MP4)。老配置缺这个字段 ⇒ MuxedMp4, 行为与改动前一致。
     /// 与 Services/SettingsStore.cs 的同名属性是读写契约, 两处必须一致。
     /// </summary>

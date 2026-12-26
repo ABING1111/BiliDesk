@@ -128,7 +128,7 @@ public sealed class DownloadedVideoStore
                     Bvid = req.Bvid ?? "",
                     Title = req.Title ?? "",
                     Cover = req.Cover ?? "",
-                    QualityLabel = req.QualityLabel ?? "",
+                    QualityLabel = req.Output == DownloadOutput.AudioOnly ? "" : req.QualityLabel ?? "",
                     DurationMs = req.DurationMs,
                     SavedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
                     EpisodeIndex = req.EpisodeIndex,

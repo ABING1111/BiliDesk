@@ -28,6 +28,22 @@ public class VideoTrackPathsTests
     }
 
     [Fact]
+    public void 纯音频m4a不会把自身当作伴随音轨()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var m4a = Path.Combine(dir.FullName, "课程 (192K).m4a");
+            File.WriteAllText(m4a, "audio");
+            Assert.Null(VideoTrackPaths.FindSiblingAudio(m4a));
+        }
+        finally
+        {
+            dir.Delete(true);
+        }
+    }
+
+    [Fact]
     public void 同名合流文件不借用也不清理分轨音频()
     {
         var dir = Directory.CreateTempSubdirectory();

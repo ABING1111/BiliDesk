@@ -40,7 +40,10 @@ public sealed class DownloadTaskRecord
     public DownloadOutput Output { get; set; } = DownloadOutput.MuxedMp4;
     public bool SaveDanmaku { get; set; } = true;
     public bool SaveSubtitles { get; set; } = true;
+    public bool SaveCover { get; set; } = true;
     public string Cover { get; set; } = "";
+    public string OwnerName { get; set; } = "";
+    public long Pubdate { get; set; }
     public long DurationMs { get; set; }
 
     public DownloadTaskState State { get; set; } = DownloadTaskState.Queued;

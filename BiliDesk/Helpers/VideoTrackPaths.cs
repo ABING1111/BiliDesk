@@ -14,6 +14,9 @@ public static class VideoTrackPaths
 
     public static string? FindSiblingAudio(string videoPath)
     {
+        // 纯音频文件(.m4a)本身就是音轨, 不能再把它当成同名伴随音轨挂到 input-slave 上。
+        if (videoPath.EndsWith(".m4a", StringComparison.OrdinalIgnoreCase)) return null;
+
         var split = SplitAudioPath(videoPath);
         if (File.Exists(split)) return split;
 
@@ -21,6 +24,9 @@ public static class VideoTrackPaths
         var audio = stem + ".audio.m4s";
         if (File.Exists(audio) && !File.Exists(stem + VideoSuffix)) return audio;
         var m4a = stem + ".m4a";
-        return File.Exists(m4a) ? m4a : null;
+        return File.Exists(m4a) &&
+               !string.Equals(m4a, videoPath, StringComparison.OrdinalIgnoreCase)
+            ? m4a
+            : null;
     }
 }
