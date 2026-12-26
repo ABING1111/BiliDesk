@@ -513,18 +513,26 @@ public partial class PlayerWindow : PlayerSurface
 
     // ------------------------------------------------------------ 渲染
 
-    /// <summary>按视频区尺寸与设置算字幕字号/最大宽, 并跟随全局界面字体。</summary>
+    /// <summary>按视频区尺寸、控制栏显隐与设置算字幕字号/最大宽/底边距, 并跟随全局界面字体(规则见 SubtitleLayoutPolicy)。</summary>
     private void ApplySubtitleStyle()
     {
         if (SubtitleLayer == null || SubtitleText == null || VideoAreaRoot == null) return;
-        // 基准字号随视频区高度走: 全屏(~1080)≈40px、常规(760 窗)≈22px, 与视频同涨缩。
-        var basePx = Math.Clamp(VideoAreaRoot.ActualHeight * 0.042, 16, 40);
+        var videoH = VideoAreaRoot.ActualHeight;
+        // 基准字号随视频区高度走: 全屏(~1080)≈40px、常规(760 窗)≈22px; 小窗/矮窗下限放宽到 11 避免占掉半屏。
+        var basePx = SubtitleLayoutPolicy.ComputeBasePx(videoH, _isMiniWindow);
         SubtitleText.FontSize = basePx * Svc.Settings.SubtitleFontPercent / 100.0;
         SubtitleText.LineHeight = SubtitleText.FontSize * 1.35;
         // 最大宽限在 78%: 字幕超出画面边缘必然难读, 换行比溢出好
         SubtitleText.MaxWidth = Math.Max(240, VideoAreaRoot.ActualWidth * 0.78);
         // 界面字体: 字幕层在独立浮层可视树里, 不跟窗口继承走(同弹幕层)
         SubtitleText.FontFamily = UiFont.Current;
+
+        // 底边距: 小窗/矮窗且控制栏已隐藏时贴近底部(避开底部细进度条), 控制栏展开时避让控制栏(issue #200 问题三)。
+        var bottomMargin = SubtitleLayoutPolicy.ComputeBottomMargin(videoH, _isMiniWindow, _controlsHidden);
+        var margin = new Thickness(
+            SubtitleLayoutPolicy.HorizontalMargin, 0,
+            SubtitleLayoutPolicy.HorizontalMargin, bottomMargin);
+        if (SubtitleLayer.Margin != margin) SubtitleLayer.Margin = margin;
     }
 
     /// <summary>显示字幕层并写入文本。空文本 = 直接隐藏。</summary>

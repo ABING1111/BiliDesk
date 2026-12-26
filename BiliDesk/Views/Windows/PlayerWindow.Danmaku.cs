@@ -832,6 +832,8 @@ public partial class PlayerWindow : PlayerSurface
 
         // 底部进度线: 控制栏淡出下沉的同时淡入。播完页/聆听态由状态判据挡住。
         RefreshMiniProgressVisibility(animate: true);
+        // 小窗/矮窗控制栏收起后字幕落下贴底(常规窗口由策略保持不动)
+        ApplySubtitleStyle();
     }
 
     private void ShowControls()
@@ -871,6 +873,8 @@ public partial class PlayerWindow : PlayerSurface
 
         // 控制栏回来, 底部进度线让位: 淡出后 Collapsed。
         RefreshMiniProgressVisibility(animate: true);
+        // 紧凑画面控制栏展开时字幕抬升避让控制栏
+        ApplySubtitleStyle();
     }
 
     // ------------------------------------------------------------ 缓存当前视频

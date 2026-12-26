@@ -1683,7 +1683,7 @@
                                  底色写死深色 + 白字: 压在视频画面上, 跟主题走会在浅色主题下变成深字压亮画面。
                                  字号/最大宽/边距由代码按视频区尺寸算(见 ApplySubtitleStyle), XAML 里只给初值。
                                  悬挂高度 82: 控制栏高约 62 + 底部外边距 10 + 一点呼吸空隙; 控制栏隐藏时
-                                 字幕固定不动, 不跟着跳上跳下。 -->
+                                 字幕不随其跳上跳下; 小窗/矮窗(SubtitleLayoutPolicy)在控制栏展开时仍取 82 避让, 隐藏时回落到 14 贴近底部。 -->
                             <Border x:Name="SubtitleLayer" HorizontalAlignment="Center"
                                     VerticalAlignment="Bottom"
                                     Margin="24,0,24,82" Padding="12,6"
