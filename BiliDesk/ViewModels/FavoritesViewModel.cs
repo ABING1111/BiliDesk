@@ -42,6 +42,8 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
     private const int PlayAllMaxPages = 400;
 
     private bool _loading;
+    /// <summary>进入页面的静默刷新在途: 不置 Loading/IsPaging, 避免工具栏按钮/页码栏/骨架闪一下</summary>
+    private bool _silentRefreshing;
     private string _error = "";
     private long _currentFolderId;
 
@@ -114,20 +116,6 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
     private FavFolder? _currentFolder;
 
     /// <summary>
-    /// 上次拉收藏夹列表时 <see cref="FavFolderSync"/> 的版本号。
-    /// 在别处(播放器收藏勾选窗 / 「我的」页)新建或删除了收藏夹后版本会自增,
-    /// 本页下次显示时据此重拉 —— 否则 chip 条里会缺一个/多一个夹。
-    /// </summary>
-    private int _foldersVersion = -1;
-
-    /// <summary>
-    /// 列表需要重拉(与版本号独立的第二种"脏")。
-    /// 场景: 刚建完收藏夹, 但 <c>created/list-all</c> 还没把新夹带出来 —— 本地先插一颗占位,
-    /// 同时打上这个标记, 下次进页面一定再拉一次权威列表(封面/顺序/数量)。
-    /// </summary>
-    private bool _foldersDirty;
-
-    /// <summary>
     /// 卡片墙**实际已经生成到界面上**的卡片数, 由 FavoritesPage 的分帧填充器回填(见
     /// <see cref="ReportDisplayedCount"/>)。不能直接拿 <see cref="Items"/>.Count:
     /// Items 是数据源, DeferredFill 会把卡片容器的创建推到下一拍 Background ——
@@ -191,8 +179,10 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
     /// 除了"整页加载收藏夹列表", 还包括"切夹/首次进页 && 当前页还没上屏" ——
     /// 否则换夹的那一小会儿卡片区是空的(页码栏已画出, 列表却是白板), 看起来像"这个夹是空的"。
     /// 翻到第 N 页时不算(那时旧页还在, 页码栏有自己的小转圈)。
+    /// 进入页面的自动刷新(Loading 为 true 但旧内容还在)也不算: 旧卡片留在屏上, 不盖转圈。
     /// </summary>
-    public bool ShowLoadingOverlay => Loading || _preparingPlayAll || (IsPaging && Items.Count == 0);
+    public bool ShowLoadingOverlay => (Loading && Folders.Count == 0 && Items.Count == 0)
+        || _preparingPlayAll || (IsPaging && Items.Count == 0);
 
     /// <summary>
     /// 首屏骨架: 用骨架卡墙代替居中转圈。
@@ -526,7 +516,7 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
             Error = "云端收藏需要登录后查看";
             return;
         }
-        if (Loading) return;
+        if (Loading || _silentRefreshing) return;
 
         Loading = true;
         Error = "";
@@ -548,10 +538,6 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
             Error = err ?? "云端收藏夹加载失败";
             return;
         }
-
-        // 记下拉取时的"收藏夹集合版本": 别处新建收藏夹后本页据此判断要不要重拉
-        _foldersVersion = FavFolderSync.Version;
-        _foldersDirty = false;
 
         if (folders.Count == 0)
         {
@@ -604,30 +590,22 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
             var (ok, err, folders) = await Svc.Api.GetFavFoldersAsync();
             if (!ok || folders == null)
             {
-                // 夹其实已经建好了, 只是列表没刷新出来: 不破坏当前界面, 下次进页面再拉
+                // 夹其实已经建好了, 只是列表没刷新出来: 不破坏当前界面, 下次进页面自动刷新再拉
                 Svc.Toast.Show("收藏夹已创建, 但列表刷新失败: " + (err ?? "未知错误"));
-                _foldersDirty = true;
                 return;
             }
 
             // 服务端列表偶尔有延迟, 还没把刚建的夹带出来: 先把接口返回的这一颗补进去,
-            // chip 条立刻能看到新夹; 同时打脏标记, 下次进页面再拉权威列表校准封面/顺序。
+            // chip 条立刻能看到新夹; 下次进页面自动刷新会再拉权威列表校准封面/顺序。
             var includesCreated = created.Id > 0 && folders.Any(f => f.Id == created.Id);
             if (!includesCreated && created.Id > 0)
             {
                 folders.Add(created);
-                _foldersDirty = true;
             }
-            else
-            {
-                _foldersDirty = false;
-            }
-            _foldersVersion = FavFolderSync.Version;
 
             if (folders.Count == 0)
             {
                 Svc.Toast.Show("收藏夹已创建, 但列表刷新失败: 没拿到任何收藏夹");
-                _foldersDirty = true;
                 return;
             }
 
@@ -681,18 +659,162 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
     }
 
     /// <summary>
-    /// 别处(播放器收藏勾选窗 / 「我的」页)新建或删除了收藏夹之后, 本页下次显示时补一次重拉。
-    /// 版本号没变、也没有脏标记时直接返回 —— 不能每次切页都重拉, 那会让收藏页每次进来都闪一下。
-    /// 重拉时用 PendingFolder 保留当前选中的夹: 只是去播放器建了个夹回来,
-    /// 不该被甩回第一个收藏夹。
+    /// 再次进入页面时的自动刷新: 重拉收藏夹列表与当前夹内容, 保留当前收藏夹/搜索词/页码。
+    /// 拿到响应前旧内容留在屏上(不闪骨架、不盖加载遮罩); 刷新失败也保留旧内容。
     /// </summary>
-    public async Task RefreshFoldersIfStaleAsync()
+    public async Task RefreshOnEnterAsync()
     {
-        if (!_foldersDirty && _foldersVersion == FavFolderSync.Version) return;
-        if (Loading || !Svc.Session.HasLogin) return;
+        if (Loading || _silentRefreshing || Busy || CreatingFolder || DeletingFolder || _preparingPlayAll) return;
 
-        PendingFolder = Folders.FirstOrDefault(f => f.Id == _currentFolderId);
-        await LoadAsync();
+        if (!Svc.Session.HasLogin)
+        {
+            await LoadAsync();
+            return;
+        }
+
+        // 还没有任何内容(首屏失败/未登录): 走普通整页加载, 该显示骨架/错误就显示
+        if (Folders.Count == 0)
+        {
+            await LoadAsync();
+            return;
+        }
+
+        var targetFolderId = PendingFolder?.Id ?? _currentFolderId;
+        var requestedPage = PendingFolder != null ? 1 : CurrentPage;
+        var previousError = Error;
+
+        // 静默刷新不碰 Loading / IsPaging: 它们会联动工具栏按钮禁用、页码栏小转圈、骨架与遮罩,
+        // 切回页面时旧内容明明还在, 不该因为这些绑定状态变化"闪一下"。
+        _silentRefreshing = true;
+        try
+        {
+            var (ok, err, folders) = await Svc.Api.GetFavFoldersAsync();
+            if (!ok || folders == null)
+            {
+                // 静默刷新失败: 保留旧列表, 不把整页换成错误面板;
+                // 本来就没有卡片时保留原错误提示, 别把页面清成空白。
+                if (Items.Count == 0) Error = previousError;
+                return;
+            }
+            Error = "";
+
+            // 等待列表期间用户已经手动切到别的收藏夹: 以用户操作为准, 不要把人拽回旧夹
+            if (PendingFolder == null && _currentFolderId != targetFolderId && targetFolderId > 0)
+                return;
+
+            if (folders.Count == 0)
+            {
+                Folders.Clear();
+                ClearItemsImmediately();
+                _currentFolderId = 0;
+                _currentFolder = null;
+                CurrentFolderTitle = "";
+                OnPropertyChanged(nameof(CurrentFolderTitle));
+                OnPropertyChanged(nameof(CanDeleteFolder));
+                OnPropertyChanged(nameof(DeleteFolderToolTip));
+                IsEditMode = false;
+                ResetPaging();
+                UpdateCount();
+                Error = "账号下还没有创建收藏夹";
+                return;
+            }
+
+            ApplyRefreshedFolders(folders);
+            var target = Folders.FirstOrDefault(f => f.Id == targetFolderId) ?? Folders[0];
+            PendingFolder = null;
+
+            // 当前夹被删了才会换到别的夹: 清掉旧夹内容再按换夹流程加载第一页
+            if (target.Id != _currentFolderId)
+            {
+                await SelectFolderAsync(target);
+                return;
+            }
+
+            await ReloadFolderSilentlyAsync(target, requestedPage);
+        }
+        finally
+        {
+            _silentRefreshing = false;
+        }
+    }
+
+    /// <summary>
+    /// 用新拉到的收藏夹列表更新 chip 条: 结构没变(顺序/名称/是否默认夹一致)时只更新数量,
+    /// 避免重建容器把高亮/焦点弄丢, 也避免封面签名 URL 变化这种无关字段导致 chip 条闪一下。
+    /// 有新增/删除/改名/排序变化时才整批替换。
+    /// </summary>
+    private void ApplyRefreshedFolders(List<FavFolder> folders)
+    {
+        var same = Folders.Count == folders.Count;
+        if (same)
+        {
+            for (var i = 0; i < folders.Count; i++)
+            {
+                var old = Folders[i];
+                var fresh = folders[i];
+                if (old.Id != fresh.Id
+                    || !string.Equals(old.Title, fresh.Title, StringComparison.Ordinal)
+                    || old.IsDefault != fresh.IsDefault)
+                {
+                    same = false;
+                    break;
+                }
+            }
+        }
+
+        if (same)
+        {
+            for (var i = 0; i < folders.Count; i++)
+            {
+                Folders[i].MediaCount = folders[i].MediaCount;
+                Folders[i].HasVideo = folders[i].HasVideo;
+                Folders[i].Cover = folders[i].Cover;
+                Folders[i].Privacy = folders[i].Privacy;
+            }
+            return;
+        }
+
+        Folders.Clear();
+        foreach (var f in folders) Folders.Add(f);
+    }
+
+    /// <summary>
+    /// 不换夹的静默刷新: 更新当前夹状态, 保留旧卡片直到新一页返回成功;
+    /// 内容同量同序时由 <see cref="LoadPageAsync"/> 的 skipIfSame 跳过重建, 连 Items 都不动。
+    /// </summary>
+    private async Task ReloadFolderSilentlyAsync(FavFolder folder, int page)
+    {
+        _currentFolderId = folder.Id;
+        _currentFolder = folder;
+        CurrentFolderTitle = folder.Title;
+        OnPropertyChanged(nameof(CurrentFolderTitle));
+        OnPropertyChanged(nameof(CanDeleteFolder));
+        OnPropertyChanged(nameof(DeleteFolderToolTip));
+
+        _searchDebounce.Stop();
+        _activeKeyword = _searchText.Trim();
+        OnPropertyChanged(nameof(HasSearch));
+        OnPropertyChanged(nameof(ShowNoMatch));
+
+        foreach (var f in Folders)
+        {
+            if (f.IsCurrent) f.IsCurrent = false;
+        }
+        folder.IsCurrent = true;
+
+        IsEditMode = false;
+        _searchPending = false;
+
+        var total = Math.Max(0, folder.MediaCount);
+        SetTotal(total);
+        var pages = PagerMath.TotalPages(total, PageSize);
+        var targetPage = pages > 0 ? Math.Min(Math.Max(1, page), pages) : 1;
+        CurrentPage = targetPage;
+        RecalcPages(targetPage);
+
+        var ok = await LoadPageAsync(targetPage, raiseScrollToTop: false, skipIfSame: true, silent: true);
+        // 静默刷新失败: 旧卡片还在, 别让错误面板盖上来; 下一次进入/手动刷新会再试
+        if (!ok && Items.Count > 0) Error = "";
     }
 
     /// <summary>切换收藏夹并加载其第一页</summary>
@@ -926,8 +1048,16 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
     /// 成功后是否请求页面滚回顶部。换页时 true; "删除后原地重取"时 false ——
     /// 那时内容只是往前挪了几张, 把用户拽回顶部反而丢掉了观看位置。
     /// </param>
+    /// <param name="skipIfSame">
+    /// 取回的内容与当前页同量同序时不动 Items(不重建卡片墙、不丢滚动位置), 只更新页数/计数。
+    /// 进入页面的自动刷新用; 手动翻页/刷新保持整页替换。
+    /// </param>
+    /// <param name="silent">
+    /// 静默刷新: 不点亮/熄灭 <see cref="IsPaging"/>(不闪页码栏的小转圈与按钮禁用态)。
+    /// 若接管的是上一轮还在途的非静默请求, 顺手把它的转圈熄掉(旧响应会因代次不匹配被丢弃)。
+    /// </param>
     /// <returns>这一页是否加载成功(失败时调用方负责回滚页码高亮)。</returns>
-    private async Task<bool> LoadPageAsync(int page, bool allowFallback = true, bool raiseScrollToTop = true)
+    private async Task<bool> LoadPageAsync(int page, bool allowFallback = true, bool raiseScrollToTop = true, bool skipIfSame = false, bool silent = false)
     {
         if (_currentFolderId <= 0) return false;
         if (page < 1) page = 1;
@@ -935,7 +1065,14 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
 
         var gen = ++_loadGen;
         var keyword = _activeKeyword;   // 钉住这一代的关键词(请求途中换词/换夹都靠 gen 作废)
-        IsPaging = true;
+        if (silent)
+        {
+            if (IsPaging) IsPaging = false;
+        }
+        else
+        {
+            IsPaging = true;
+        }
         try
         {
             var (ok, err, items, hasMore, total) =
@@ -965,16 +1102,36 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
                 var fallback = Math.Max(1, page - 1);
                 TotalPages = fallback;
                 RecalcPages(fallback);
-                return await LoadPageAsync(fallback, allowFallback: false, raiseScrollToTop);
+                return await LoadPageAsync(fallback, allowFallback: false, raiseScrollToTop, skipIfSame);
             }
 
             // 换页 = 整页替换。按 bvid 去重只防"同一页里重复下发"(分页边界偶尔会重复)。
-            Items.Clear();
+            var next = new List<VideoItem>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var it in items)
             {
                 if (string.IsNullOrEmpty(it.Bvid) || !seen.Add(it.Bvid)) continue;
-                Items.Add(it);
+                next.Add(it);
+            }
+
+            // 同页同序(只认 bvid 身份): 自动刷新时无需重建卡片墙
+            var sameItems = skipIfSame && CurrentPage == page && Items.Count == next.Count;
+            if (sameItems)
+            {
+                for (var i = 0; i < next.Count; i++)
+                {
+                    if (Items[i].Bvid != next[i].Bvid)
+                    {
+                        sameItems = false;
+                        break;
+                    }
+                }
+            }
+
+            if (!sameItems)
+            {
+                Items.Clear();
+                foreach (var it in next) Items.Add(it);
             }
 
             CurrentPage = page;
@@ -1005,14 +1162,14 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
         }
         finally
         {
-            if (gen == _loadGen) IsPaging = false;
+            if (gen == _loadGen && !silent) IsPaging = false;
         }
     }
 
     /// <summary>翻到指定页。失败时把页码高亮回滚, 不会停在错误的高亮上。</summary>
     private async Task GoToPageAsync(int page)
     {
-        if (IsPaging || Busy) return;
+        if (IsPaging || Busy || _silentRefreshing) return;
         if (page < 1) return;
         if (TotalPages > 0 && page > TotalPages) return;
         if (page == CurrentPage) return;
@@ -1030,17 +1187,39 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
         }
     }
 
-    /// <summary>按当前总页数重建页码序列(0 表示省略号)</summary>
+    /// <summary>按当前总页数重建页码序列(0 表示省略号); 序列没变时不动集合, 避免切回页面时页码栏重建闪一下。</summary>
     private void RecalcPages(int current)
     {
-        PageItems.Clear();
-        if (TotalPages <= 1) return;
-        foreach (var p in PageBar.Build(current, TotalPages))
+        var next = new List<PageItem>();
+        if (TotalPages > 1)
         {
-            PageItems.Add(p == PageBar.Ellipsis
-                ? new PageItem { IsEllipsis = true, Display = "…" }
-                : new PageItem { Page = p, Display = p.ToString(), IsCurrent = p == current });
+            foreach (var p in PageBar.Build(current, TotalPages))
+            {
+                next.Add(p == PageBar.Ellipsis
+                    ? new PageItem { IsEllipsis = true, Display = "…" }
+                    : new PageItem { Page = p, Display = p.ToString(), IsCurrent = p == current });
+            }
         }
+
+        var same = PageItems.Count == next.Count;
+        if (same)
+        {
+            for (var i = 0; i < next.Count; i++)
+            {
+                var old = PageItems[i];
+                var fresh = next[i];
+                if (old.IsEllipsis != fresh.IsEllipsis || old.Page != fresh.Page
+                    || old.Display != fresh.Display || old.IsCurrent != fresh.IsCurrent)
+                {
+                    same = false;
+                    break;
+                }
+            }
+        }
+        if (same) return;
+
+        PageItems.Clear();
+        foreach (var item in next) PageItems.Add(item);
     }
 
     /// <summary>

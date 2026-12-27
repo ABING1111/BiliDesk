@@ -177,10 +177,14 @@ public class WatchLaterViewModel : VideoListSelectionViewModel
 
     // ------------------------------------------------------------ 加载
 
-    /// <summary>整表重载(服务端一次给全, 没有分页); 展示侧只铺第一页, 其余滚动加载。</summary>
+    /// <summary>
+    /// 整表重载(服务端一次给全, 没有分页); 展示侧只铺第一页, 其余滚动加载。
+    /// 已有内容时按静默刷新处理: 拿到数据前保留旧列表; 清单没变连卡片都不重建,
+    /// 失败也不把整页换成错误面板(避免每次切回页面都闪一下/丢滚动位置)。
+    /// </summary>
     public async Task LoadAsync()
     {
-        if (Loading) return;
+        if (Loading || Busy) return;
 
         if (!Svc.Session.HasLogin)
         {
@@ -189,18 +193,32 @@ public class WatchLaterViewModel : VideoListSelectionViewModel
             return;
         }
 
+        var hadContent = _all.Count > 0;
         Loading = true;
-        Error = "";
+        if (!hadContent) Error = "";
         IsEditMode = false;
         try
         {
             var (ok, err, items, count) = await Svc.Api.GetWatchLaterAsync();
-            Reset();
             if (!ok || items == null)
             {
-                Error = err ?? "加载失败";
+                if (!hadContent)
+                {
+                    Reset();
+                    Error = err ?? "加载失败";
+                }
                 return;
             }
+
+            if (hadContent && count == _total && SameList(_all, items))
+            {
+                // 清单没变: 保留现有卡片与滚动位置, 只把卡片上的"稍后再看"状态同步到最新
+                Error = "";
+                WatchLaterState.SetAll(items.Select(i => i.Aid));
+                return;
+            }
+
+            Reset();
             _all.AddRange(items);
             _total = count;
             // 列表就是"稍后再看"的真相: 全部卡片上的悬浮按钮按这份集合刷新图标
@@ -218,6 +236,16 @@ public class WatchLaterViewModel : VideoListSelectionViewModel
             OnPropertyChanged(nameof(CountText));
             RaiseSelection();
         }
+    }
+
+    private static bool SameList(List<VideoItem> old, List<VideoItem> next)
+    {
+        if (old.Count != next.Count) return false;
+        for (var i = 0; i < old.Count; i++)
+        {
+            if (old[i].Aid != next[i].Aid || old[i].Bvid != next[i].Bvid) return false;
+        }
+        return true;
     }
 
     /// <summary>清空展示与数据(重载 / 退出登录共用)。</summary>

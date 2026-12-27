@@ -31,6 +31,8 @@ public class HistoryViewModel : VideoListSelectionViewModel
 {
     private bool _loading;
     private bool _loadingMore;
+    /// <summary>进入页面的静默刷新在途: 不点亮 Loading, 也不重复发起第二次静默刷新</summary>
+    private bool _silentRefreshing;
     // 初值给 true: 界面用"!HasMore"显示"已经到底啦", 若默认 false, 首次加载和报错时
     // 都会在加载动画/错误提示上叠一块"已经到底啦"。只有成功拿到一页之后才由数据决定它。
     private bool _hasMore = true;
@@ -340,23 +342,58 @@ public class HistoryViewModel : VideoListSelectionViewModel
 
     // ------------------------------------------------------------ 加载
 
-    /// <summary>加载历史(首页或翻页)。视频 / 直播走两个不同接口, 由 <see cref="Kind"/> 分流。</summary>
-    public async Task LoadAsync(bool reset)
+    /// <summary>手动刷新 / 换类别等场景: 从头加载并立即清空旧列表(会让骨架/空态先出现)。</summary>
+    public Task LoadAsync(bool reset) => LoadAsync(reset, keepExisting: false, preempt: false, silent: false);
+
+    /// <summary>
+    /// 再次进入页面时的自动刷新: 从头拉第一页, 成功之前保留旧列表(不闪骨架)。
+    /// 在途的翻页/刷新请求会作废, 不能被 <c>Loading || LoadingMore</c> 的防重入直接挡掉。
+    /// 同一次返回还没落地时又切回来(连点进去/退出): 沿用在途那次, 不再叠第二个请求。
+    /// </summary>
+    public async Task RefreshOnEnterAsync()
+    {
+        if (Busy || _silentRefreshing) return;
+        if (!Svc.Session.HasLogin || Entries.Count == 0)
+        {
+            await LoadAsync(reset: true);
+            return;
+        }
+
+        _silentRefreshing = true;
+        try
+        {
+            await LoadAsync(reset: true, keepExisting: true, preempt: true, silent: true);
+        }
+        finally
+        {
+            _silentRefreshing = false;
+        }
+    }
+
+    private async Task LoadAsync(bool reset, bool keepExisting, bool preempt, bool silent)
     {
         if (!Svc.Session.HasLogin)
         {
             Error = "云端历史需要登录后查看";
             return;
         }
-        // 防重入: 滚动到接近底部的事件会连续来好几次, 不挡住就会并发发同一页
-        if (Loading || LoadingMore) return;
+        // 防重入: 滚动到接近底部的事件会连续来好几次, 不挡住就会并发发同一页。
+        // 进入页面的整页刷新例外: 它要接管在途请求(旧响应会被 _generation 判掉)。
+        if (Loading || LoadingMore)
+        {
+            if (!preempt) return;
+            Loading = false;
+            LoadingMore = false;
+        }
 
+        var previousPn = _pn;
         if (reset)
         {
             _pn = 1;
-            Entries.Clear();
+            if (!keepExisting) Entries.Clear();
             Error = "";
-            Loading = true;
+            // 静默刷新不点亮 Loading: 避免绑定到 Loading 的骨架/状态提示在切回页面时闪一下
+            if (!silent) Loading = true;
             IsEditMode = false;
             // 清空列表 = 上一次搜索的"继续翻页找"也该作废(关键词保留, 新数据照样按它过滤)
             _searchGen++;
@@ -390,29 +427,56 @@ public class HistoryViewModel : VideoListSelectionViewModel
         // 这一代已经被更新的一次加载取代了: 整包丢弃(别动 Loading —— 那是新那次的状态)
         if (gen != _generation) return;
 
-        Loading = false;
-        LoadingMore = false;
+        if (!silent)
+        {
+            Loading = false;
+            LoadingMore = false;
+        }
 
         if (ok && items != null)
         {
             // 视频按 bvid 过滤(没有 bvid 的条目播不了); 直播没有 bvid, 按房间号过滤。
-            // 整页一次性灌入(RunBulkSourceEdit): 逐条 Add 会每条都重算一遍可见项与
-            // 搜索计数, 一页 30 条 = 30 遍全表扫描; 深翻 10 页叠加就是卡顿的主要来源。
-            RunBulkSourceEdit(() =>
+            var next = new List<VideoItem>();
+            foreach (var it in items.Where(x => kind switch
+                     {
+                         ContentKind.Live => x.RoomId > 0,
+                         ContentKind.Article => x.IsArticle,
+                         _ => !string.IsNullOrEmpty(x.Bvid)
+                     }))
             {
-                foreach (var it in items.Where(x => kind switch
-                         {
-                             ContentKind.Live => x.RoomId > 0,
-                             ContentKind.Article => x.IsArticle,
-                             _ => !string.IsNullOrEmpty(x.Bvid)
-                         }))
+                // 搜索中追加进来的条目先标好命中态 —— 卡片容器一生成就是对的,
+                // 不会先"露一下再消失"。
+                it.IsSearchMatch = MatchesCurrent(it);
+                next.Add(it);
+            }
+
+            // 静默刷新且最新一页与已有列表开头完全一致: 不重灌集合, 卡片墙不用整批重建。
+            // 用前缀比较: 用户下滑加载过多页时, 旧列表比新首页长, 只要开头没变就保留全部已加载页。
+            var same = keepExisting && Entries.Count >= next.Count;
+            if (same)
+            {
+                for (var i = 0; i < next.Count; i++)
                 {
-                    // 搜索中追加进来的条目先标好命中态 —— 卡片容器一生成就是对的,
-                    // 不会先"露一下再消失"。
-                    it.IsSearchMatch = MatchesCurrent(it);
-                    Entries.Add(it);
+                    if (!SameEntry(Entries[i], next[i]))
+                    {
+                        same = false;
+                        break;
+                    }
                 }
-            });
+            }
+
+            if (!same)
+            {
+                // 整页一次性灌入(RunBulkSourceEdit): 逐条 Add 会每条都重算一遍可见项与
+                // 搜索计数, 一页 30 条 = 30 遍全表扫描; 深翻 10 页叠加就是卡顿的主要来源。
+                // 静默刷新在拿到新数据后才替换旧列表: Clear + Add 在同一个同步块里完成,
+                // DeferredFill 会把视图替换合并到下一拍, 中间没有白屏/骨架。
+                RunBulkSourceEdit(() =>
+                {
+                    if (keepExisting) Entries.Clear();
+                    foreach (var it in next) Entries.Add(it);
+                });
+            }
             // 视频一页 30 条、直播一页 20 条(见各自接口的 ps); 不满一页说明到底了。
             // 直播还有个额外信号: 游标归零时接口会返回空列表, 上面的 items.Count==0 就涵盖了。
             var pageSize = kind == ContentKind.Video ? 30 : 20;
@@ -421,9 +485,20 @@ public class HistoryViewModel : VideoListSelectionViewModel
         }
         else
         {
-            Error = err ?? "加载失败";
-            // 失败时不改 HasMore: 错误提示已经占屏, 再叠一个"已经到底啦"只会更乱。
-            // 下次成功的加载会重新决定它。
+            if (keepExisting && Entries.Count > 0)
+            {
+                // 静默刷新失败: 保留旧列表, 不把整页换成错误面板。
+                // 视频历史按页码翻页, 恢复原页码即可继续下滑; 直播/专栏是游标式的,
+                // 游标已在发起刷新时重置, 不能再按旧页码追加(会重复), 先停止继续加载。
+                _pn = previousPn;
+                if (kind != ContentKind.Video) HasMore = false;
+            }
+            else
+            {
+                Error = err ?? "加载失败";
+                // 失败时不改 HasMore: 错误提示已经占屏, 再叠一个"已经到底啦"只会更乱。
+                // 下次成功的加载会重新决定它。
+            }
         }
         RaiseSelection();
 
@@ -432,6 +507,15 @@ public class HistoryViewModel : VideoListSelectionViewModel
         if (HasSearch && SearchMatchCount == 0 && HasMore && !Loading && !LoadingMore)
             RequestDeepenSearch();
     }
+
+    /// <summary>
+    /// 自动刷新时判断条目是否一致: 只认条目身份(视频 bvid / 直播房间号 / 专栏 id),
+    /// 标题或 UP 名有细微变化不值得整墙重建。
+    /// </summary>
+    private static bool SameEntry(VideoItem a, VideoItem b)
+        => a.Bvid == b.Bvid
+           && a.RoomId == b.RoomId
+           && a.ArticleId == b.ArticleId;
 
     // ------------------------------------------------------------ 搜索
 

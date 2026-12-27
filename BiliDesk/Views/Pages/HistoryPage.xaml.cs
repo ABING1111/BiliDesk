@@ -20,8 +20,8 @@ public partial class HistoryPage : UserControl
 {
     private HistoryViewModel? Vm => DataContext as HistoryViewModel;
 
-    /// <summary>首次显示时才拉云端数据(页面是懒加载挂进可视树的)</summary>
-    private bool _loadedOnce;
+    /// <summary>是否已完成首次进入的加载(页面常驻 PageLayer, 之后每次可见都走自动刷新)</summary>
+    private bool _entered;
 
     /// <summary>
     /// 卡片墙分帧填充器: 把"一次布局生成整页卡片容器"拆成首批 + 每帧小批。
@@ -46,13 +46,14 @@ public partial class HistoryPage : UserControl
         Loaded += OnLoaded;
         // 页面常驻 PageLayer、只切 Visibility: 切回来时 Loaded 不会再发,
         // 而折叠期间量到的是过期版式 —— 变可见时补量一次。
-        IsVisibleChanged += (_, e) =>
+        IsVisibleChanged += async (_, e) =>
         {
             if (e.NewValue is true)
             {
                 _sticky.SyncDeferred();
                 // 页面常驻 PageLayer, 切回来时不一定再发 ScrollChanged —— 按当前偏移补一次状态
                 BtnTopRefresh.UpdateForOffset(PageScroll);
+                await EnterAsync();
             }
         };
         DataContextChanged += (_, e) =>
@@ -61,6 +62,7 @@ public partial class HistoryPage : UserControl
             _fill?.Dispose();
             _fill = null;
             if (e.NewValue is not HistoryViewModel vm) return;
+            _entered = false;
             // 历史列表也纳入全局屏蔽(命中关键词的记录会被隐藏), 见 FilterService
             FilterService.Instance.Attach(vm.Entries, isActive: () => IsVisible);
         };
@@ -98,22 +100,35 @@ public partial class HistoryPage : UserControl
     private void OnBackToMineClick(object sender, RoutedEventArgs e)
         => App.MainVm.GoBackFromChild(PageKey.History);
 
-    private async void OnLoaded(object sender, RoutedEventArgs e)
+    /// <summary>
+    /// 进入页面: 首次加载走 LoadAsync(会让骨架先出现);
+    /// 之后每次切回来都自动刷新一次, 但保留旧列表, 不闪骨架。
+    /// 页面常驻 PageLayer 后切页只变 Visibility, Loaded 不再发 —— 所以入口挂在这里。
+    /// </summary>
+    private async Task EnterAsync()
+    {
+        if (Vm is not { } vm) return;
+        _sticky.SyncDeferred();
+        EnsureFill(vm);
+
+        if (!_entered)
+        {
+            _entered = true;
+            await vm.LoadAsync(reset: true);
+            return;
+        }
+
+        await vm.RefreshOnEnterAsync();
+    }
+
+    /// <summary>独立播放器窗口关闭后由主窗口通知刷新(页面本身一直可见, 收不到可见性变化)。</summary>
+    internal Task RefreshOnReturnAsync() => _entered && IsVisible ? EnterAsync() : Task.CompletedTask;
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
     {
         if (Vm == null) return;
         _sticky.SyncDeferred();
         EnsureFill(Vm);
-
-        if (!_loadedOnce)
-        {
-            _loadedOnce = true;
-            await Vm.LoadAsync(reset: true);
-            return;
-        }
-
-        // 再次进来: 上次没拿到内容(未登录 / 失败)就补拉一次。
-        // 判断条件写成"已经拿到内容才跳过", 这样登录之后回到这页不会只剩一条旧错误。
-        if (Vm.Entries.Count == 0) await Vm.LoadAsync(reset: true);
     }
 
     // ------------------------------------------------------------ 滚动: 吸顶 + 自动翻页

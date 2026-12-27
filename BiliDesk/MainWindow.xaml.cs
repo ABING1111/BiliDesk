@@ -65,6 +65,8 @@ public partial class MainWindow : FluentWindow
 
         _vm.PageChanged += OnPageChanged;
         Svc.Toast.Shown += ShowToast;
+        // 独立播放器窗口关闭后, 主页面一直可见收不到 Visibility 变化 —— 主动通知当前页刷新
+        Svc.Player.StandalonePlayerClosed += OnStandalonePlayerClosed;
         // 鼠标侧键(拇指键) = 页面「返回 / 前进」。挂在窗口的隧道路由上, 不会被页面里的控件吃掉。
         PreviewMouseDown += RecordPlayerOpenOrigin;
         PreviewMouseDown += OnPreviewMouseDown;
@@ -94,7 +96,33 @@ public partial class MainWindow : FluentWindow
         // Esc = 返回上一级。必须用冒泡: 搜索框自己要处理 Esc, 见 OnBackKeyDown。
         KeyDown += OnBackKeyDown;
         Loaded += (_, _) => StartForegroundIdleTimer();
-        Closed += (_, _) => _foregroundIdleTimer?.Stop();
+        Closed += (_, _) =>
+        {
+            _foregroundIdleTimer?.Stop();
+            Svc.Player.StandalonePlayerClosed -= OnStandalonePlayerClosed;
+        };
+    }
+
+    /// <summary>
+    /// 独立播放器窗口关闭: 收藏 / 历史 / 稍后再看可能在播放期间被改过, 而主界面一直可见
+    /// (不像单窗口模式那样经历隐藏→恢复), 这里补一次进入刷新, 等价于"回到页面自动刷新"。
+    /// </summary>
+    private void OnStandalonePlayerClosed()
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(OnStandalonePlayerClosed));
+            return;
+        }
+        // 内嵌页(UP 主主页等)盖在 PageLayer 上时, 等它关掉后底层页面自己会因可见性变化刷新
+        if (EmbeddedHost.Visibility == Visibility.Visible) return;
+        _ = _currentPage switch
+        {
+            FavoritesPage page => page.RefreshOnReturnAsync(),
+            HistoryPage page => page.RefreshOnReturnAsync(),
+            WatchLaterPage page => page.RefreshOnReturnAsync(),
+            _ => Task.CompletedTask,
+        };
     }
 
     // ------------------------------------------------------------ 前台空闲回收

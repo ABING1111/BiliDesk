@@ -8,7 +8,7 @@ namespace BiliDesk.Views.Pages;
 
 /// <summary>
 /// 「稍后再看」页: 卡片墙 + 编辑模式(批量移出/清空)。
-/// 页面实例被 MainWindow 缓存, 每次切进来 Loaded 都重拉一次 —— 清单会被别的端改,
+/// 页面实例被 MainWindow 缓存(常驻 PageLayer), 每次切回来由可见性变化触发重拉 —— 清单会被别的端改,
 /// 而且本页只有一次请求, 重拉没有成本压力。
 /// </summary>
 public partial class WatchLaterPage : UserControl
@@ -43,24 +43,47 @@ public partial class WatchLaterPage : UserControl
         // 屏蔽筛掉一批后补下一页(否则停在半屏空白上)
         FilterService.Instance.Changed += OnFilterApplied;
         // 页面常驻 PageLayer: 切回来时不一定再发 ScrollChanged, 按当前偏移补一次按钮状态
-        IsVisibleChanged += (_, e) =>
+        IsVisibleChanged += async (_, e) =>
         {
-            if (e.NewValue is true) BtnTopRefresh.UpdateForOffset(ListScroll);
-        };
-        Loaded += async (_, _) =>
-        {
-            if (Vm != null)
+            if (e.NewValue is true)
             {
-                // 稍后再看也纳入全局屏蔽(以前这里怎么屏蔽都不生效)
-                FilterService.Instance.Attach(Vm.Items, isActive: () => IsVisible);
-                // 分帧填充器要在首次 LoadAsync(往 Items 里灌数据)之前挂上
-                EnsureFill(Vm);
-                await Vm.LoadAsync();
-                // 首屏的本地分页也由这里跟踪, 等 DeferredFill 真正空闲后收起提示。
-                _ = TrackLocalFillAsync();
+                BtnTopRefresh.UpdateForOffset(ListScroll);
+                await EnterAsync();
             }
         };
     }
+
+    /// <summary>是否已经完成首次进入的加载(之后每次切回来都自动重拉)</summary>
+    private bool _entered;
+
+    /// <summary>
+    /// 进入页面: 页面常驻 PageLayer 后切页只变 Visibility, Loaded 只在首次挂进可视树时触发一次。
+    /// 首次进入照常加载; 每次切回来都重新拉一遍「稍后再看」(别的端/播放器里可能改过清单)。
+    /// </summary>
+    private async Task EnterAsync()
+    {
+        if (Vm is not { } vm) return;
+        // 稍后再看也纳入全局屏蔽(以前这里怎么屏蔽都不生效)
+        FilterService.Instance.Attach(vm.Items, isActive: () => IsVisible);
+        // 分帧填充器要在首次 LoadAsync(往 Items 里灌数据)之前挂上
+        EnsureFill(vm);
+
+        if (!_entered)
+        {
+            _entered = true;
+            await vm.LoadAsync();
+            return;
+        }
+
+        // 重新拉取后从第一页开始铺: 重开连续补页额度, 避免旧计数器把自动补页刹住
+        _autoFillGuard.Reset();
+        await vm.LoadAsync();
+        // 新内容可能重新提交了一批本地分页, 跟踪分帧填充的真实忙碌状态
+        _ = TrackLocalFillAsync();
+    }
+
+    /// <summary>独立播放器窗口关闭后由主窗口通知刷新(页面一直可见, 收不到可见性变化)。</summary>
+    internal Task RefreshOnReturnAsync() => _entered && IsVisible ? EnterAsync() : Task.CompletedTask;
 
     /// <summary>
     /// 保证卡片墙挂上分帧填充器(只建一次)。必须在首次 <see cref="WatchLaterViewModel.LoadAsync"/>

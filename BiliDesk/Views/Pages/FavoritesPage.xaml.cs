@@ -22,8 +22,8 @@ public partial class FavoritesPage : UserControl
 {
     private FavoritesViewModel? Vm => DataContext as FavoritesViewModel;
 
-    /// <summary>懒加载: 只在首次显示时拉一次, 避免每次切页都重新请求</summary>
-    private bool _loadedOnce;
+    /// <summary>是否已完成首次进入的加载(页面常驻 PageLayer, 之后每次可见都走自动刷新)</summary>
+    private bool _entered;
 
     /// <summary>
     /// 卡片墙分帧填充器: 首屏 / 每页 20 条都按每帧小批生成容器,
@@ -57,7 +57,7 @@ public partial class FavoritesPage : UserControl
         FolderBarHost.SizeChanged += (_, _) => UpdateSkeletonBounds();
         // 页面常驻 PageLayer、只切 Visibility: 切回来时 Loaded 不会再发,
         // 而折叠期间量到的是过期版式 —— 变可见时补量一次。
-        IsVisibleChanged += (_, e) =>
+        IsVisibleChanged += async (_, e) =>
         {
             if (e.NewValue is true)
             {
@@ -65,6 +65,7 @@ public partial class FavoritesPage : UserControl
                 // 页面常驻 PageLayer, 切回来时不一定再发 ScrollChanged —— 按当前偏移补一次状态
                 BtnTopRefresh.UpdateForOffset(PageScroll);
                 UpdateSkeletonBounds();
+                await EnterAsync();
             }
             else
             {
@@ -87,6 +88,7 @@ public partial class FavoritesPage : UserControl
                 _vm.ContentCleared -= OnContentCleared;
             }
             _vm = e.NewValue as FavoritesViewModel;
+            _entered = false;
             if (_vm != null)
             {
                 _vm.ScrollToTopRequested += OnScrollToTopRequested;
@@ -148,7 +150,34 @@ public partial class FavoritesPage : UserControl
         }
     }
 
-    private async void OnLoaded(object sender, RoutedEventArgs e)
+    /// <summary>
+    /// 进入页面: 首次加载走 LoadAsync; 之后每次切回来都自动刷新(保留当前收藏夹/搜索/页码,
+    /// 拿到新数据前保留旧内容), 不再需要用户点右上角手动刷新。
+    /// 页面常驻 PageLayer 后切页只变 Visibility, Loaded 不再重发 —— 入口挂在这里。
+    /// </summary>
+    private async Task EnterAsync()
+    {
+        if (Vm is not { } vm) return;
+        HookFolderCollection();
+        ScheduleOverflowUpdate();
+        _sticky.SyncDeferred();
+        UpdateSkeletonBounds();
+        EnsureFill(vm);
+
+        if (!_entered)
+        {
+            _entered = true;
+            await vm.LoadAsync();
+            return;
+        }
+
+        await vm.RefreshOnEnterAsync();
+    }
+
+    /// <summary>独立播放器窗口关闭后由主窗口通知刷新(页面本身一直可见, 收不到可见性变化)。</summary>
+    internal Task RefreshOnReturnAsync() => _entered && IsVisible ? EnterAsync() : Task.CompletedTask;
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
     {
         if (Vm == null) return;
         HookFolderCollection();
@@ -156,18 +185,6 @@ public partial class FavoritesPage : UserControl
         _sticky.SyncDeferred();
         UpdateSkeletonBounds();
         EnsureFill(Vm);
-        // 已经拿到内容就不再重复请求(页面会被主窗口反复挂载/卸载);
-        // 但"上次没登录 / 请求失败"这两种情况要再给一次机会, 否则用户登录后回到这一页
-        // 只能看到旧错误提示, 必须手动点刷新。
-        if (_loadedOnce && (Vm.Folders.Count > 0 || Vm.Items.Count > 0))
-        {
-            // 在播放器收藏窗 / 「我的」页新建过收藏夹 → 这里按版本号补一次重拉;
-            // 版本号没变时是空操作, 不会让每次切页都闪一下。
-            await Vm.RefreshFoldersIfStaleAsync();
-            return;
-        }
-        _loadedOnce = true;
-        await Vm.LoadAsync();
     }
 
     /// <summary>

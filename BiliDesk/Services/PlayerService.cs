@@ -29,6 +29,9 @@ public class PlayerService
     /// <summary>播放器状态/宿主要变化/前台可见性变了。主窗口「播放页」入口订阅它。</summary>
     public event Action? StateChanged;
 
+    /// <summary>独立播放器窗口关闭(单窗口模式走内嵌隐藏/恢复, 不触发这个)。</summary>
+    public event Action? StandalonePlayerClosed;
+
     /// <summary>当前是否持有一个可以唤回的播放器会话(已开始关闭的不算)。</summary>
     public bool HasPlayer => _window is { IsClosing: false };
 
@@ -331,6 +334,7 @@ public class PlayerService
             _frame = null;
             _embedded = false;
             StateChanged?.Invoke();
+            if (!embedded) StandalonePlayerClosed?.Invoke();
         };
     }
 
