@@ -43,6 +43,9 @@ public sealed class MpvVideoView : HwndHost, IDisposable
     private bool _disposed;
     private double _lastLeft = double.NaN, _lastTop = double.NaN, _lastW = double.NaN, _lastH = double.NaN;
 
+    /// <summary>暖池预热期间禁止显示浮层窗口：避免视图 Loaded 时把 ForegroundWindow 弹到主界面上。</summary>
+    internal bool SuppressOverlayShow { get; set; }
+
     /// <summary>原生宿主窗口句柄（传给 mpv 的 <c>wid</c>）。窗口未建好时是 <see cref="IntPtr.Zero"/>。</summary>
     public IntPtr HostHandle => _hwnd;
 
@@ -183,6 +186,7 @@ public sealed class MpvVideoView : HwndHost, IDisposable
     /// <summary>控件已 Loaded 且可见才真正 Show 浮层；未就绪时由 Loaded/IsVisibleChanged 补齐。</summary>
     private void TryShowOverlayIfReady()
     {
+        if (SuppressOverlayShow) return;
         if (_disposed || _overlay == null || _content == null || !_loaded || !IsVisible) return;
         EnsureOverlayShown();
     }
@@ -195,7 +199,7 @@ public sealed class MpvVideoView : HwndHost, IDisposable
 
     private void EnsureOverlayShown()
     {
-        if (_overlay == null || _disposed) return;
+        if (_overlay == null || _disposed || SuppressOverlayShow) return;
         if (IsOverlayReparented())
         {
             if (!_overlay.IsVisible) _overlay.Show();

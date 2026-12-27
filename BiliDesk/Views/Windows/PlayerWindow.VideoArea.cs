@@ -32,12 +32,14 @@ public partial class PlayerWindow : PlayerSurface
     /// <summary>单窗口模式: 窗口边缘属于主窗口, 覆盖层 HWND 跟着宿主可见性明确显隐。</summary>
     internal void NotifySurfaceVisibilityChanged(bool visible)
     {
-        if (_closing) return;
+        // 隐藏必须无条件执行：关闭/休眠时 _closing 已置 true，若也 return 会把 ForegroundWindow
+        // （弹幕、音量气泡、控制栏/进度条）整块留在主界面上。
         if (!visible)
         {
             ApplyVideoOverlayVisibility(true);
             return;
         }
+        if (_closing) return;
         SyncVideoOverlayWithVideoView(bringToTop: true);
         ApplyVideoOverlayVisibility(_isInfoExpand);
     }
@@ -49,6 +51,14 @@ public partial class PlayerWindow : PlayerSurface
     /// **子 HWND**。关闭时先退掉布局同步, 再清空内容并 Hide, 避免"秒关"后控制栏/弹幕
     /// 作为残影留在桌面上。
     /// </summary>
+    /// <summary>暖池预热/休眠期间彻底压住 ForegroundWindow（弹幕/控制栏/提示浮层都在里面），正式打开再放开。</summary>
+    internal void SetOverlaySuppressed(bool suppressed)
+    {
+        if (VideoView is MpvVideoView mv) mv.SuppressOverlayShow = suppressed;
+        if (!suppressed) return;
+        try { (_overlayKeyboardWindow ?? VideoView?.ForegroundWindow)?.Hide(); } catch { /* 尚未创建 */ }
+    }
+
     private void DetachVideoOverlay()
     {
         UnhookVideoOverlayLayoutSync();

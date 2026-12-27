@@ -213,6 +213,9 @@ public partial class PlayerWindow : PlayerSurface
     internal Task HibernateForReuseAsync()
     {
         if (_teardownDone) return Task.CompletedTask;
+        // 无论宿主流程是否已经调用过，这里在置 _closing 之前再强制藏一次原生浮层（双保险）。
+        try { SetOverlaySuppressed(true); } catch { }
+        try { ApplyVideoOverlayVisibility(true); } catch { }
         _closing = true;
         // 作废所有在飞回调（旧详情/评论/自动连播/弹幕不能写进休眠视图）。
         _loadGen++;
@@ -240,25 +243,13 @@ public partial class PlayerWindow : PlayerSurface
         return Task.Run(() => { try { engine.Dispose(); } catch { } });
     }
 
-    /// <summary>启动期暖视图：已由 MainWindow 在 RootGrid 下方完成首次布局/渲染，这里只暂停计时器与存活登记。</summary>
-    internal void ParkPrewarmed()
-    {
-        _closing = false;
-        _teardownDone = false;
-        try { StopAllTimers(); } catch { }
-        if (_runtimeRegistered)
-        {
-            _runtimeRegistered = false;
-            Services.Playback.PlayerRuntime.UnregisterPlayer();
-        }
-    }
-
     /// <summary>从暖池恢复：只重置生命周期闸门/存活登记/进度计时，其余由新一次 PlayVideo 的 Reset/OnLoaded 重建。</summary>
     internal void ReviveFromHibernate()
     {
         _closing = false;
         _teardownDone = false;
         _pendingPlay = null;
+        try { SetOverlaySuppressed(false); } catch { }
         if (!_runtimeRegistered)
         {
             _runtimeRegistered = true;

@@ -425,12 +425,6 @@ public partial class MainWindow : FluentWindow
         ShowPage(_vm.Current, animate: false);
         _ = (PageOf(PageKey.Home) as HomePage)?.Init();
         PrewarmLazyPages();
-        // 单窗口模式下把播放器视图预热放到后台空闲：用户首次点视频时直接复用已渲染视图。
-        if (Svc.Settings.SingleWindowMode)
-        {
-            Dispatcher.BeginInvoke(DispatcherPriority.Background,
-                new Action(() => { if (!App.IsExiting) Svc.Player.PrewarmEmbeddedView(); }));
-        }
     }
 
     // ------------------------------------------------------------ 懒建页面预热

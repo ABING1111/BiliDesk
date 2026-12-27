@@ -34,8 +34,6 @@ public partial class MainWindow : IPlayerSurfaceHost
     private bool _savedMainTopmost;
     private bool _embeddedReturnToPlayer;
     private bool _suppressMainPlacementForPlayerChrome;
-    /// <summary>启动预热/暖池停放期间：视图在 RootGrid 下层完成模板化渲染，但绝不能显示视频浮层或算作前台可见。</summary>
-    private bool _warmParked;
 
     /// <summary>内嵌播放器全屏/小窗借用主窗口期间, 主窗口自己的几何记忆暂停, 不把全屏或小窗几何写进设置。</summary>
     internal bool IsMainPlacementSuppressedForPlayer =>
@@ -162,7 +160,7 @@ public partial class MainWindow : IPlayerSurfaceHost
     void IPlayerSurfaceHost.ApplyChrome() => ApplyChrome();
 
     bool IPlayerSurfaceHost.IsSurfaceVisibleToUser =>
-        !_warmParked && IsVisible && WindowState != WindowState.Minimized && PlayerHost.Visibility == Visibility.Visible;
+        IsVisible && WindowState != WindowState.Minimized && PlayerHost.Visibility == Visibility.Visible;
 
     void IPlayerSurfaceHost.RequestShow(PlayerSurface view)
     {
@@ -201,7 +199,7 @@ public partial class MainWindow : IPlayerSurfaceHost
 
     internal void ShowEmbeddedPlayer(PlayerWindow view)
     {
-        _warmParked = false;
+        view.SetOverlaySuppressed(false);
         PlayerHost.IsHitTestVisible = true;
         if (!_embeddedTopmostSaved)
         {
@@ -303,43 +301,18 @@ public partial class MainWindow : IPlayerSurfaceHost
         return true;
     }
 
-    /// <summary>启动预热：把 PlayerWindow 挂在主界面下层真实渲染一次（用户看到的是不透明 RootGrid），
-    /// 首次点击直接复用同一视图，把 430KB XAML 的模板展开/首次布局/首帧渲染成本移出点击路径。</summary>
-    internal void ParkWarmPlayer(PlayerWindow view)
-    {
-        _embeddedView = null;
-        _embeddedMiniActive = false;
-        _warmParked = true;
-        PlayerHost.Content = view;
-        PlayerHost.HorizontalAlignment = HorizontalAlignment.Stretch;
-        PlayerHost.VerticalAlignment = VerticalAlignment.Stretch;
-        PlayerHost.Width = double.NaN;
-        PlayerHost.Height = double.NaN;
-        PlayerHost.Margin = new Thickness(0);
-        PlayerHost.IsHitTestVisible = false;
-        PlayerHost.Visibility = Visibility.Visible;
-        Panel.SetZIndex(PlayerHost, -1);
-        RootGrid.Visibility = Visibility.Visible;
-        // ForegroundWindow 是独立原生浮层 HWND，RootGrid 盖不住它：预热期间必须显式藏掉，
-        // 等真正的 ShowEmbeddedPlayer 把 _warmParked 清掉后再由 Reveal 显示。
-        view.NotifySurfaceVisibilityChanged(false);
-        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
-        {
-            if (_warmParked && ReferenceEquals(PlayerHost.Content, view))
-                view.NotifySurfaceVisibilityChanged(false);
-        }));
-    }
-
     /// <summary>单窗口关闭时把已休眠视图从宿主摘下（不触发 Closed/销毁），保留对象给下次打开复用。</summary>
     internal void HibernateEmbeddedPlayer(PlayerWindow view)
     {
-        _warmParked = false;
         var ownsHost = ReferenceEquals(PlayerHost.Content, view);
         var wasCurrent = ReferenceEquals(_embeddedView, view) || ownsHost;
         if (wasCurrent) CancelPlayerOpenTransition();
         if (ownsHost && _embeddedMiniActive)
             ExitEmbeddedMiniHost(foreground: false);
-        try { view.NotifySurfaceVisibilityChanged(false); } catch { }
+        // 先关浮层再压抑制：ForegroundWindow 是独立 HWND，不依赖 PlayerHost/WPF 层级；
+        // 必须确保弹幕/音量气泡/底部进度条跟着关闭一起消失。
+        view.NotifySurfaceVisibilityChanged(false);
+        view.SetOverlaySuppressed(true);
         if (ownsHost)
         {
             PlayerHost.Content = null;

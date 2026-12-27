@@ -348,32 +348,6 @@ public class PlayerService
         StateChanged?.Invoke();
     }
 
-    /// <summary>启动预热一个已挂载且渲染过的内嵌 PlayerWindow，供首次打开直接复用；失败静默回退普通创建。</summary>
-    internal void PrewarmEmbeddedView()
-    {
-        if (!Svc.Settings.SingleWindowMode || _warmEmbedded != null || _window != null) return;
-        var main = MainWindowOrNull;
-        if (main == null || !main.IsLoaded) return;
-        try
-        {
-            PlayerWindow.TraceOpenStart("prewarm", "(startup)");
-            var view = new PlayerWindow(embeddedHint: true);
-            view.AttachHost(main);
-            view.PrepareForEmbeddedHost();
-            main.ParkWarmPlayer(view);
-            view.ParkPrewarmed();
-            _warmEmbedded = view;
-            _warmHibernateTask = Task.CompletedTask;
-            PlayerWindow.TraceOpenMark("prewarm-mounted");
-        }
-        catch (Exception ex)
-        {
-            PlayerWindow.TraceOpenMark("prewarm-failed " + ex.GetType().Name + ": " + ex.Message);
-            _warmEmbedded = null;
-            _warmHibernateTask = null;
-        }
-    }
-
     /// <summary>拆解完成后的关窗请求：即使新会话已接管播放器字段，也必须把旧视图从宿主清理并让它走完 Closed（幂等）。</summary>
     public void CloseEmbeddedPlayer(PlayerWindow view)
     {
@@ -387,8 +361,10 @@ public class PlayerService
             _frame = null;
             _embedded = false;
             _warmEmbedded = view;
-            _warmHibernateTask = view.HibernateForReuseAsync();
+            // 先让宿主在 _closing 仍为 false 时藏掉 ForegroundWindow，再进入休眠；
+            // 顺序反了会被“关闭中直接 return”吞掉，弹幕/控制栏残留在主界面上。
             main.HibernateEmbeddedPlayer(view);
+            _warmHibernateTask = view.HibernateForReuseAsync();
             StateChanged?.Invoke();
             return;
         }

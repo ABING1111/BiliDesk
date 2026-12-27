@@ -614,7 +614,8 @@ public partial class PlayerWindow : PlayerSurface
     /// </summary>
     private void ApplyVideoOverlayVisibility(bool hide)
     {
-        if (_closing) return;
+        // 关闭/休眠期间禁止再 Show，但必须允许 Hide（否则残留控制栏/弹幕/音量气泡）。
+        if (_closing && !hide) return;
         hide = hide || !IsSurfaceShownToUser;
         try
         {
