@@ -858,13 +858,19 @@ public partial class PlayerWindow : PlayerSurface
     {
         _volumeOsdTimer?.Stop();
         _volumeOsdTimer = null;
+        if (VolumeOsd == null) return;
+        // 只停表不收浮层：暖池复用/下一片重新显示覆盖层时，上一次的音量 HUD 会一直留在屏幕上。
+        // 与淡出 Completed 一致地「摘动画 + 归位 + Collapsed」。
+        VolumeOsd.BeginAnimation(OpacityProperty, null);
+        VolumeOsd.Opacity = 1;
+        VolumeOsd.Visibility = Visibility.Collapsed;
     }
 
     /// <summary>隐藏倍速提示并停掉它的计时器(关闭流程用)</summary>
     private void StopSpeedOsd()
     {
-        _speedOsdTimer?.Stop();
-        _speedOsdTimer = null;
+        // 倍速 HUD（含长按 hold 态）同样只停表不会收起，统一走 HideSpeedOsd 复位。
+        HideSpeedOsd();
     }
 
     /// <summary>

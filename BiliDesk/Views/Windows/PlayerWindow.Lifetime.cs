@@ -216,6 +216,13 @@ public partial class PlayerWindow : PlayerSurface
         // 无论宿主流程是否已经调用过，这里在置 _closing 之前再强制藏一次原生浮层（双保险）。
         try { SetOverlaySuppressed(true); } catch { }
         try { ApplyVideoOverlayVisibility(true); } catch { }
+        // 休眠前把音量/倍速/进度等瞬态浮层全部收起并复位；只停 DispatcherTimer 不改
+        // Visibility/Opacity，暖池复用重新显示覆盖层时它们会原样留在屏幕上。
+        try { StopVolumeOsd(); } catch { }
+        try { StopSpeedOsd(); } catch { }
+        _isSeeking = false;
+        try { HideProgressDragHint(); } catch { }
+        try { HideVolumePctHint(); } catch { }
         _closing = true;
         // 作废所有在飞回调（旧详情/评论/自动连播/弹幕不能写进休眠视图）。
         _loadGen++;
