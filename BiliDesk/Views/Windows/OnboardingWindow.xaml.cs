@@ -17,7 +17,7 @@ namespace BiliDesk.Views.Windows;
 /// 三条约束（别改）：
 ///   ① 新用户第一次打开弹一次；老用户更新到含向导的版本也弹一次
 ///      （判据是"已看过哪个版本"，见 SettingsStore.NeedsOnboarding）；
-///   ② 关掉就算完成：末页「完成」、点 ×、按 Esc 都写"已看过当前版本"；
+///   ② 关掉就算完成：末页「开始使用」、点 ×、按 Esc 都写"已看过当前版本"；
 ///   ③ 末页不跳转设置页 —— 它就是"完成"。
 ///
 /// 由 App 在主窗口 Show() 之后以 Owner=main 弹出（Show，不是 ShowDialog）：
@@ -83,7 +83,7 @@ public partial class OnboardingWindow : FluentWindow
     {
         // 每次渲染都重建一份页面数据。
         // 原因: 弹幕页的预览带把"显示/底衬/不透明度/字号/文字效果"五个值编进了 PreviewId（见 OnboardingCatalog），
-        // 复用旧的页面对象的话，点完按钮重画出来的还是旧值。重建 14 个纯数据对象是微秒级操作，随便点。
+        // 复用旧的页面对象的话，点完按钮重画出来的还是旧值。重建 16 个纯数据对象是微秒级操作，随便点。
         _pages = OnboardingCatalog.Build();
 
         if (_pages.Count == 0) return;
@@ -98,11 +98,11 @@ public partial class OnboardingWindow : FluentWindow
 
         BodyHost.Content = OnboardingPageRenderer.Render(_pages[_index], OnOptionSelected);
 
-        // 第 1 页：左下「跳过」，没有「上一步」；末页主按钮是「完成」
+        // 第 1 页：左下「跳过」，没有「上一步」；末页主按钮是「开始使用」（关闭 = 完成）
         SkipLink.Visibility = _index == 0 ? Visibility.Visible : Visibility.Collapsed;
         BackButton.Visibility = _index == 0 ? Visibility.Collapsed : Visibility.Visible;
         NextButton.Content = _index == 0 ? "开始设置"
-            : _index == _pages.Count - 1 ? "完成"
+            : _index == _pages.Count - 1 ? "开始使用"
             : "下一步";
     }
 
@@ -121,7 +121,7 @@ public partial class OnboardingWindow : FluentWindow
     {
         if (_index >= _pages.Count - 1)
         {
-            // 末页「完成」= 关闭窗口 = 完成（OnClosing 写"已看过当前版本"）
+            // 末页「开始使用」= 关闭窗口 = 完成（OnClosing 写"已看过当前版本"）
             Close();
             return;
         }
@@ -159,7 +159,7 @@ public partial class OnboardingWindow : FluentWindow
 
     /// <summary>
     /// 关闭 = 完成。
-    /// 无条件写"已看过当前版本"：点 ×、按 Esc、点「完成」走的是同一条路（约束 ②）。
+    /// 无条件写"已看过当前版本"：点 ×、按 Esc、点「开始使用」走的是同一条路（约束 ②）。
     /// 写盘在 MarkOnboardingSeen 内部完成（含"已经看过就不重复写"的判断）。
     /// </summary>
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)

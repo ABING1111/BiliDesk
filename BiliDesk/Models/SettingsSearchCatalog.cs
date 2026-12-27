@@ -114,7 +114,7 @@ public static class SettingsSearchCatalog
             new(TabGeneral, TabTitles[TabGeneral], "外观", "行距",
                 "行高 行间距 行距 间距 太挤 挤 宽松 line-height"),
             new(TabGeneral, TabTitles[TabGeneral], "外观", "窗口背景材质",
-                "材质 云母 mica 背景 壁纸色调"),
+                "材质 云母 mica 背景 壁纸色调 纯色 无材质"),
             new(TabGeneral, TabTitles[TabGeneral], "外观", "骨架屏动效",
                 "骨架屏 占位 加载 呼吸 动效 动画 减少动效 无障碍"),
             new(TabGeneral, TabTitles[TabGeneral], "外观", "播放器主题",

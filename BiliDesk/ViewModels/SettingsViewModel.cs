@@ -527,9 +527,10 @@ public class SettingsViewModel : ObservableObject
         _ => "跟随上面的「应用主题」; 浅色主题下查看器是浅色, 深色主题下是深色"
     };
 
-    // ---------------- 窗口背景材质(无 / 云母 / 云母Alt 三选一) ----------------
+    // ---------------- 窗口背景材质(纯色 / 云母 / 云母 Alt 三选一) ----------------
     //
-    // 亚克力已整体移除, 只保留云母家族(云母 Alt 作为云母变体保留)。选"无"就是关闭。
+    // 亚克力已整体移除, 只保留云母家族(云母 Alt 作为云母变体保留)。选"纯色"就是不取壁纸色调。
+    // 设置页与设置向导的「窗口材质」页共用这套名称。
     // 材质下发走 DWMWA_SYSTEMBACKDROP_TYPE, 详见 Models.BackdropMaterial。
     //
     // 三个 bool 投影的写法与"主题色来源"那一组一致:
@@ -537,7 +538,7 @@ public class SettingsViewModel : ObservableObject
     // setter —— 所以 setter 只处理 true(`if (!value || ...) return;`),
     // 无条件处理 false 会把刚选中的那一项立刻盖回去(表现为"点了没反应")。
 
-    /// <summary>材质: 无(不用任何材质=关闭)</summary>
+    /// <summary>材质: 纯色(不取壁纸色调，沿用主题底色)</summary>
     public bool IsMaterialNone
     {
         get => Svc.Settings.AcrylicMaterial == BackdropMaterial.None;
@@ -575,7 +576,7 @@ public class SettingsViewModel : ObservableObject
     {
         BackdropMaterial.Mica => "云母: 取壁纸色调染在窗口底色上(不透明, 不透出后面的窗口)",
         BackdropMaterial.MicaAlt => "云母 Alt: 与云母同源, 色调更淡、层次更平",
-        _ => "不使用材质: 窗口用主题纯色背景"
+        _ => "纯色: 不取壁纸色调, 沿用主题底色"
     };
 
     // ---------------- 界面字体 ----------------

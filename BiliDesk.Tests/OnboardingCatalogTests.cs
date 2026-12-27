@@ -19,10 +19,10 @@ public class OnboardingCatalogTests
     // ------------------------------------------------------------ 结构
 
     [Fact]
-    public void 页面数是14()
+    public void 页面数是16()
     {
-        Assert.Equal(14, OnboardingCatalog.PageCount);
-        Assert.Equal(14, OnboardingCatalog.Build(new FakeTarget()).Count);
+        Assert.Equal(16, OnboardingCatalog.PageCount);
+        Assert.Equal(16, OnboardingCatalog.Build(new FakeTarget()).Count);
     }
 
     [Fact]
@@ -31,8 +31,8 @@ public class OnboardingCatalogTests
         var slugs = OnboardingCatalog.Build(new FakeTarget()).Select(p => p.Slug).ToArray();
         Assert.Equal(new[]
         {
-            "welcome", "theme", "accent", "font", "adskip", "textscale", "uiscale",
-            "columns", "quality", "danmaku", "autonext", "related", "close", "done",
+            "welcome", "theme", "accent", "material", "font", "adskip", "textscale", "uiscale",
+            "columns", "windowmode", "quality", "danmaku", "autonext", "related", "close", "done",
         }, slugs);
     }
 
@@ -165,6 +165,104 @@ public class OnboardingCatalogTests
         Assert.True(target.IsAccentSystem);
     }
 
+    // ------------------------------------------------------------ 新增的两页
+
+    /// <summary>
+    /// 材质三档默认落在「纯色」（None），单/多窗口默认落在「单窗口」（SingleWindowMode=true）——
+    /// 与 SettingsStore / AppSettings 的真实默认一致，不能把默认值做成"零个选中"。
+    /// </summary>
+    [Fact]
+    public void 材质与窗口模式默认选中当前设置()
+    {
+        var target = new FakeTarget();
+        var pages = OnboardingCatalog.Build(target);
+
+        var material = pages.Single(p => p.Slug == "material");
+        Assert.Equal(BackdropMaterial.None, target.BackdropMaterial);
+        Assert.True(OptionById(material, "material:none").IsSelected());
+        Assert.False(OptionById(material, "material:mica").IsSelected());
+        Assert.False(OptionById(material, "material:mica-alt").IsSelected());
+
+        var window = pages.Single(p => p.Slug == "windowmode");
+        Assert.True(target.SingleWindowMode);
+        Assert.True(OptionById(window, "windowmode:single").IsSelected());
+        Assert.False(OptionById(window, "windowmode:multi").IsSelected());
+    }
+
+    /// <summary>
+    /// 材质与窗口模式各写各的，互不串改；再点另一个选项能切回。
+    /// 窗口模式只改 SingleWindowMode，不碰任何外观设置；材质只改 BackdropMaterial。
+    /// </summary>
+    [Fact]
+    public void 材质与窗口模式写入互不串改()
+    {
+        var target = new FakeTarget();
+        var pages = OnboardingCatalog.Build(target);
+        var material = pages.Single(p => p.Slug == "material");
+        var window = pages.Single(p => p.Slug == "windowmode");
+
+        OptionById(material, "material:mica").Apply();
+        Assert.Equal(BackdropMaterial.Mica, target.BackdropMaterial);
+        Assert.True(target.SingleWindowMode);
+
+        OptionById(window, "windowmode:multi").Apply();
+        Assert.False(target.SingleWindowMode);
+        Assert.Equal(BackdropMaterial.Mica, target.BackdropMaterial);
+
+        OptionById(material, "material:mica-alt").Apply();
+        Assert.Equal(BackdropMaterial.MicaAlt, target.BackdropMaterial);
+        Assert.False(target.SingleWindowMode);
+
+        OptionById(window, "windowmode:single").Apply();
+        Assert.True(target.SingleWindowMode);
+        Assert.Equal(BackdropMaterial.MicaAlt, target.BackdropMaterial);
+
+        OptionById(material, "material:none").Apply();
+        Assert.Equal(BackdropMaterial.None, target.BackdropMaterial);
+        Assert.True(target.SingleWindowMode);
+    }
+
+    /// <summary>
+    /// 末页是定稿的新标语，纯文字收尾：不再带右侧示意图，也没有旧式大对勾图元。
+    /// </summary>
+    [Fact]
+    public void 完成页使用新标语且不带示意图()
+    {
+        var page = OnboardingCatalog.Build(new FakeTarget()).Single(p => p.Slug == "done");
+        Assert.Equal("准备就绪", page.Eyebrow);
+        Assert.Equal("一切就绪，正片开场", page.Title);
+        Assert.Null(page.PreviewId);
+        Assert.True(page.Showcase);
+        Assert.Empty(page.Groups);
+    }
+
+    /// <summary>跳过广告页的选项名直接说明结果，不再用「开启 / 关闭」。</summary>
+    [Fact]
+    public void 跳过广告页选项直接说明行为()
+    {
+        var page = OnboardingCatalog.Build(new FakeTarget()).Single(p => p.Slug == "adskip");
+        Assert.Equal("广告片段，自动跳过吗？", page.Title);
+        Assert.Equal(new[] { "自动跳过", "原样播放" },
+            page.Groups.Single().Options.Select(o => o.Label).ToArray());
+    }
+
+    /// <summary>
+    /// 相关视频：关闭只收起信息栏里的推荐区块、让信息栏更清爽，不会让视频播放区变宽。
+    /// 文案不能承诺"播放区更宽"；预览图元必须把信息栏保留在固定列里（见 OnboardingIllustrations.RelatedMock）。
+    /// </summary>
+    [Fact]
+    public void 相关视频关闭只让信息栏更清爽不改播放区()
+    {
+        var page = OnboardingCatalog.Build(new FakeTarget()).Single(p => p.Slug == "related");
+        Assert.Contains("视频播放区大小不变", page.Body);
+        Assert.DoesNotContain("播放区更宽", page.Body);
+        Assert.DoesNotContain("播放区也", page.Body);
+
+        var off = OptionById(page, "related:off");
+        Assert.Equal("信息栏更清爽", off.Note);
+        Assert.Equal("related:off", off.PreviewId);
+    }
+
     // ------------------------------------------------------------ 弹窗判定
 
     /// <summary>
@@ -238,6 +336,16 @@ public class OnboardingCatalogTests
         public int UiScalePercent { get; private set; } = 100;
 
         public void SetUiScalePercent(int percent) => UiScalePercent = percent;
+
+        /// <summary>窗口材质(真实默认纯色 / None)。</summary>
+        public BackdropMaterial BackdropMaterial { get; private set; } = BackdropMaterial.None;
+
+        public void SetBackdropMaterial(BackdropMaterial material) => BackdropMaterial = material;
+
+        /// <summary>单窗口模式(真实默认开；false = 多窗口 / 独立播放器窗口)。</summary>
+        public bool SingleWindowMode { get; private set; } = true;
+
+        public void SetSingleWindowMode(bool value) => SingleWindowMode = value;
 
         public int CardColumns { get; private set; }
 

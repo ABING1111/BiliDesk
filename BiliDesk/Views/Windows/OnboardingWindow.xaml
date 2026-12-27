@@ -12,7 +12,7 @@
     <!--
         「首次启动设置向导」。
 
-        骨架: 自绘标题栏 / 14 段进度条 / 中间页面主体 / 底部「跳过 · 上一步 · 下一步」。
+        骨架: 自绘标题栏 / 16 段进度条 / 中间页面主体 / 底部「跳过 · 上一步 · 下一步」。
         页面主体由 OnboardingPageRenderer 按 Models/OnboardingCatalog 的数据渲染 —— 四种选项形态
         (卡片 / 色板 / 竖排行 / 胶囊) 要数据驱动，写在 XAML 里得靠一堆模板选择器。
 
@@ -20,7 +20,7 @@
         最小化 / 最大化 / 关闭用项目自己的 WindowButtons。
         CaptionHeight=44 = 标题栏高度: 整条都能拖动、双击最大化，按钮自己带
         IsHitTestVisibleInChrome（见 WindowButtons），所以不会被拖动区吃掉点击。
-        关掉向导(点 × / Esc / 完成)都算"完成"，见 OnClosing。
+        关掉向导(点 × / Esc / 末页「开始使用」)都算"完成"，见 OnClosing。
         整个向导不参与软件缩放(见 OnboardingWindow.ScaleRoot 的覆写)。
     -->
     <shell:WindowChrome.WindowChrome>
@@ -62,7 +62,7 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <!-- 14 段进度条 -->
+                <!-- 16 段进度条 -->
                 <StackPanel x:Name="ProgressBars" Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,28" />
 
                 <!-- 页面主体 -->

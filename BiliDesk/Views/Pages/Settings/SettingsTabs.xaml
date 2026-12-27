@@ -425,8 +425,8 @@
                     </StackPanel>
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
-                    <!-- 窗口背景材质: 无 / 云母 / 云母Alt 三选一, 选"无"就是关闭(亚克力已移除)。
-                         材质走 DWMWA_SYSTEMBACKDROP_TYPE, 详见 BackdropMaterial。 -->
+                    <!-- 窗口背景材质: 纯色 / 云母 / 云母 Alt 三选一, 选"纯色"就是不取壁纸色调(亚克力已移除)。
+                         与向导「窗口材质」页同一套名称与顺序。材质走 DWMWA_SYSTEMBACKDROP_TYPE, 详见 BackdropMaterial。 -->
                     <StackPanel Style="{StaticResource SettingsRowStyle}">
                         <TextBlock Text="窗口背景材质" Style="{StaticResource SettingsRowTitleStyle}" />
                         <TextBlock Text="{Binding AcrylicMaterialHint}"
@@ -435,7 +435,7 @@
                                 CornerRadius="9" Padding="3" Margin="0,12,0,0">
                             <StackPanel Orientation="Horizontal">
                                 <RadioButton GroupName="BackdropMaterialGroup" Style="{StaticResource SegmentRadioStyle}"
-                                             Content="无"
+                                             Content="纯色"
                                              IsChecked="{Binding IsMaterialNone, Mode=TwoWay}" />
                                 <RadioButton GroupName="BackdropMaterialGroup" Style="{StaticResource SegmentRadioStyle}"
                                              Content="云母" Margin="6,0,0,0"
@@ -1640,7 +1640,8 @@
                          加这一行必须同时加 SettingsSearchCatalog 的索引条目,
                          否则 SettingsSearchTests.静态索引与SettingsTabs的行标题一致 会直接红。 -->
                     <Border Style="{StaticResource SettingsRowDivider}" />
-                    <Grid Style="{StaticResource SettingsRowStyle}" Margin="0,0,0,14">
+                    <!-- 沿用 SettingsRowStyle 的上下 14 留白：去掉上边距会让标题贴住分隔线。 -->
+                    <Grid Style="{StaticResource SettingsRowStyle}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />

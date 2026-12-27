@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using BiliDesk.Helpers;
 
@@ -24,6 +25,11 @@ internal static class OnboardingIllustrations
 
     private static Color AccentColor
         => Res("AccentBrush") is SolidColorBrush scb ? scb.Color : Color.FromRgb(0xFB, 0x72, 0x99);
+
+    /// <summary>按卡片底色判深/浅（不依赖 ThemeService 状态，渲染探针只换资源字典时也能取对）。</summary>
+    private static bool IsDarkPalette()
+        => Res("CardBackgroundBrush") is SolidColorBrush scb
+           && scb.Color.R * 0.299 + scb.Color.G * 0.587 + scb.Color.B * 0.114 < 128;
 
     private static SolidColorBrush Tint(Color c, double alpha)
     {
@@ -54,7 +60,8 @@ internal static class OnboardingIllustrations
         switch (head)
         {
             case "mini-client": return MiniClient();
-            case "done-mark": return DoneMark();
+            case "material": return MaterialMock(tail);
+            case "windowmode": return WindowModeMock(tail == "single");
             case "accent-preview": return AccentPreview();
             case "danmaku": return BuildDanmaku(tail);
             case "related": return RelatedMock(tail == "on");
@@ -83,59 +90,45 @@ internal static class OnboardingIllustrations
     // ------------------------------------------------------------ 主题
 
     /// <summary>
-    /// 三张迷你窗口：浅 / 深 / 跟随系统（左浅右深）。
-    /// 预览里的窗口用固定的浅/深色值，不跟当前主题走 —— 这一页就是让人比较两者长什么样，
-    /// 跟着当前主题变就三张全一样了。外框仍走当前主题，深色模式下不突兀。
+    /// 主题卡片预览：浅色 / 深色各画一张完整迷你窗口；「跟随系统」画左右两张
+    /// （一浅一深）并在中间叠一枚「自动」徽标。
+    /// 旧版用一整块白到黑的横向渐变表示跟随系统，中间发灰、内容块还被切成两半，
+    /// 看不出是"两套完整外观按系统切换"。
+    /// 预览里的窗口用固定的浅/深色值，不跟当前主题走 —— 这一页就是让人比较两者长什么样。
     /// </summary>
     public static FrameworkElement ThemeMock(string kind)
+        => kind == "system" ? ThemeSystemMock() : ThemeSolidMock(kind == "dark");
+
+    private static readonly Color ThemeLightBg = Color.FromRgb(0xF4, 0xF5, 0xF7);
+    private static readonly Color ThemeLightBar = Colors.White;
+    private static readonly Color ThemeLightCard = Color.FromRgb(0xE4, 0xE6, 0xEA);
+    private static readonly Color ThemeDarkBg = Color.FromRgb(0x17, 0x17, 0x1A);
+    private static readonly Color ThemeDarkBar = Color.FromRgb(0x23, 0x23, 0x27);
+    private static readonly Color ThemeDarkCard = Color.FromRgb(0x2C, 0x2C, 0x32);
+
+    private static FrameworkElement ThemeSolidMock(bool dark)
     {
-        var light = Color.FromRgb(0xF4, 0xF5, 0xF7);
-        var dark = Color.FromRgb(0x17, 0x17, 0x1A);
-
-        var canvas = new Grid();
-
-        if (kind == "system")
+        var canvas = new Grid
         {
-            canvas.Children.Add(new Border
-            {
-                Background = new LinearGradientBrush(light, dark, new Point(0, 0), new Point(1, 0)),
-            });
-            canvas.Children.Add(new Border
-            {
-                Height = 15,
-                VerticalAlignment = VerticalAlignment.Top,
-                Background = new LinearGradientBrush(Colors.White, Color.FromRgb(0x23, 0x23, 0x27),
-                    new Point(0, 0), new Point(1, 0)),
-            });
-        }
-        else
+            Background = new SolidColorBrush(dark ? ThemeDarkBg : ThemeLightBg),
+        };
+        canvas.Children.Add(new Border
         {
-            var bg = kind == "dark" ? dark : light;
-            canvas.Children.Add(new Border { Background = new SolidColorBrush(bg) });
-            canvas.Children.Add(new Border
-            {
-                Height = 15,
-                VerticalAlignment = VerticalAlignment.Top,
-                Background = new SolidColorBrush(kind == "dark" ? Color.FromRgb(0x23, 0x23, 0x27) : Colors.White),
-            });
-        }
+            Height = 15,
+            VerticalAlignment = VerticalAlignment.Top,
+            Background = new SolidColorBrush(dark ? ThemeDarkBar : ThemeLightBar),
+        });
 
         var content = new UniformGrid { Columns = 2, Margin = new Thickness(9, 23, 9, 9) };
-        content.Children.Add(new Border
+        for (var i = 0; i < 2; i++)
         {
-            CornerRadius = new CornerRadius(4),
-            Margin = new Thickness(0, 0, 5, 0),
-            Background = new SolidColorBrush(kind == "dark"
-                ? Color.FromRgb(0x2C, 0x2C, 0x32)
-                : Color.FromRgb(0xE4, 0xE6, 0xEA)),
-        });
-        content.Children.Add(new Border
-        {
-            CornerRadius = new CornerRadius(4),
-            Background = new SolidColorBrush(kind == "system"
-                ? Color.FromRgb(0x2C, 0x2C, 0x32)
-                : kind == "dark" ? Color.FromRgb(0x2C, 0x2C, 0x32) : Color.FromRgb(0xE4, 0xE6, 0xEA)),
-        });
+            content.Children.Add(new Border
+            {
+                CornerRadius = new CornerRadius(4),
+                Margin = i == 0 ? new Thickness(0, 0, 5, 0) : new Thickness(0),
+                Background = new SolidColorBrush(dark ? ThemeDarkCard : ThemeLightCard),
+            });
+        }
         canvas.Children.Add(content);
 
         return new Border
@@ -147,6 +140,86 @@ internal static class OnboardingIllustrations
             ClipToBounds = true,
             Margin = new Thickness(2, 0, 2, 0),
             Child = canvas,
+        };
+    }
+
+    private static FrameworkElement ThemeSystemMock()
+    {
+        var root = new Grid { Height = 88, Margin = new Thickness(2, 0, 2, 0) };
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        var light = ThemeMiniWindow(dark: false);
+        light.Margin = new Thickness(0, 8, 0, 8);
+        Grid.SetColumn(light, 0);
+        root.Children.Add(light);
+
+        var dark = ThemeMiniWindow(dark: true);
+        dark.Margin = new Thickness(0, 8, 0, 8);
+        Grid.SetColumn(dark, 2);
+        root.Children.Add(dark);
+
+        // 徽标压在两张窗口的交界处：明确说明"选哪一套由系统决定"，而不是用户手动二选一。
+        var badge = new Border
+        {
+            Width = 38,
+            Height = 22,
+            CornerRadius = new CornerRadius(11),
+            Background = Res("AccentBrush"),
+            BorderBrush = Res("CardBackgroundBrush"),
+            BorderThickness = new Thickness(2),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock
+            {
+                Text = "自动",
+                FontSize = 10,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Res("TextOnAccentBrush"),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+        Grid.SetColumnSpan(badge, 3);
+        root.Children.Add(badge);
+        return root;
+    }
+
+    private static Border ThemeMiniWindow(bool dark)
+    {
+        var bg = dark ? ThemeDarkBg : ThemeLightBg;
+        var bar = dark ? ThemeDarkBar : ThemeLightBar;
+        var card = dark ? ThemeDarkCard : ThemeLightCard;
+
+        var root = new Grid();
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(10) });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.Children.Add(new Border { Background = new SolidColorBrush(bar) });
+
+        var content = new UniformGrid { Columns = 2, Margin = new Thickness(5, 6, 5, 5) };
+        content.Children.Add(new Border
+        {
+            CornerRadius = new CornerRadius(3),
+            Margin = new Thickness(0, 0, 3, 0),
+            Background = new SolidColorBrush(card),
+        });
+        content.Children.Add(new Border
+        {
+            CornerRadius = new CornerRadius(3),
+            Background = new SolidColorBrush(card),
+        });
+        Grid.SetRow(content, 1);
+        root.Children.Add(content);
+
+        return new Border
+        {
+            CornerRadius = new CornerRadius(7),
+            Background = new SolidColorBrush(bg),
+            BorderBrush = Res("DividerBrush"),
+            BorderThickness = new Thickness(1),
+            ClipToBounds = true,
+            Child = root,
         };
     }
 
@@ -303,55 +376,184 @@ internal static class OnboardingIllustrations
 
     // ------------------------------------------------------------ 广告跳过
 
+    private static readonly Color AdAmber = Color.FromRgb(0xF0, 0xA0, 0x20);
+    private static readonly Color AdAmberText = Color.FromRgb(0xFF, 0xD1, 0x8A);
+    private static readonly Color VideoStageA = Color.FromRgb(0x26, 0x25, 0x31);
+    private static readonly Color VideoStageB = Color.FromRgb(0x17, 0x17, 0x20);
+
+    /// <summary>
+    /// 广告跳过页的两种预览：迷你播放器画面 + 三段式时间线。
+    /// 旧版只有两根没有语义的进度条，看不出哪一段是广告、开与关差在哪；
+    /// 现在用固定的琥珀色标出「广告」片段，开启时画面里出现真实产品样式的
+    /// 「已跳过广告 … 撤回」提示，时间线上用强调色弧线跨过广告段、播放点落在后面。
+    /// 未开启时不用强调色，避免和卡片选中态的强调色边框混淆。
+    /// </summary>
     public static FrameworkElement SkipBar(bool on)
     {
-        var grid = new Grid { Margin = new Thickness(14) };
-        grid.Children.Add(new Border
-        {
-            Height = 10,
-            CornerRadius = new CornerRadius(5),
-            Background = Res("DividerBrush"),
-            VerticalAlignment = VerticalAlignment.Center,
-        });
+        var frame = Frame(96);
+        var root = new Grid { Margin = new Thickness(10) };
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        // 已播部分（半透明强调色）
-        grid.Children.Add(new Border
+        var stage = new Border
         {
-            Height = 10,
-            Width = on ? 60 : 120,
-            CornerRadius = new CornerRadius(5),
-            Background = Tint(AccentColor, 0.55),
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Center,
-        });
+            CornerRadius = new CornerRadius(7),
+            ClipToBounds = true,
+            Background = new LinearGradientBrush(VideoStageA, VideoStageB, new Point(0, 0), new Point(1, 1)),
+            Padding = new Thickness(8, 0, 8, 0),
+            Child = BuildSkipStageContent(on),
+        };
+        root.Children.Add(stage);
+
+        var timeline = new Grid { Height = 18, Margin = new Thickness(0, 7, 0, 0) };
+        timeline.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34, GridUnitType.Star) });
+        timeline.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2) });
+        timeline.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(25, GridUnitType.Star) });
+        timeline.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2) });
+        timeline.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(41, GridUnitType.Star) });
+
+        var track = new Grid { Height = 6, VerticalAlignment = VerticalAlignment.Bottom };
+        foreach (var w in new[] { "34*", "2", "25*", "2", "41*" })
+            track.ColumnDefinitions.Add(ToColumn(w));
+
+        // 正片段用中性色，广告段用琥珀色：颜色语义固定，不随"开启/关闭"改变。
+        track.Children.Add(SkipTrackSegment(0, new CornerRadius(3, 0, 0, 3), Res("TextTertiaryBrush"), 0.42));
+        track.Children.Add(SkipTrackSegment(2, new CornerRadius(2), new SolidColorBrush(AdAmber), 0.95));
+        track.Children.Add(SkipTrackSegment(4, new CornerRadius(0, 3, 3, 0), Res("TextTertiaryBrush"), 0.42));
+        timeline.Children.Add(track);
 
         if (on)
         {
-            // 被跳过的那一段：实心强调色
-            grid.Children.Add(new Border
+            // 跳过弧线：从广告段起点上方跨到终点（左右各探出几像素盖住缝隙）。
+            var arc = new Border
             {
-                Height = 10,
-                Width = 70,
-                CornerRadius = new CornerRadius(5),
-                Background = Res("AccentBrush"),
-                HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(64, 0, 0, 0),
-            });
-            grid.Children.Add(new TextBlock
-            {
-                Text = "已跳过",
-                FontSize = 11,
-                Foreground = Res("AccentTextStrongBrush"),
-                HorizontalAlignment = HorizontalAlignment.Right,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 4, 0),
-            });
+                Height = 12,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(-5, 0, -5, 0),
+                CornerRadius = new CornerRadius(6, 6, 0, 0),
+                BorderBrush = Res("AccentBrush"),
+                BorderThickness = new Thickness(1.6, 1.6, 1.6, 0),
+            };
+            Grid.SetColumn(arc, 2);
+            timeline.Children.Add(arc);
+
+            timeline.Children.Add(SkipPlayhead(4, HorizontalAlignment.Left, new Thickness(-5, 0, 0, -2),
+                Res("AccentBrush")));
+        }
+        else
+        {
+            timeline.Children.Add(SkipPlayhead(2, HorizontalAlignment.Center, new Thickness(0, 0, 0, -2),
+                Res("TextTertiaryBrush")));
         }
 
-        var frame = Frame(96);
-        frame.Child = grid;
+        Grid.SetRow(timeline, 1);
+        root.Children.Add(timeline);
+        frame.Child = root;
         return frame;
+    }
+
+    private static ColumnDefinition ToColumn(string star)
+    {
+        if (star.EndsWith("*", StringComparison.Ordinal))
+            return new ColumnDefinition
+            {
+                Width = new GridLength(double.Parse(star[..^1], CultureInfo.InvariantCulture), GridUnitType.Star),
+            };
+        return new ColumnDefinition
+        {
+            Width = new GridLength(double.Parse(star, CultureInfo.InvariantCulture)),
+        };
+    }
+
+    private static FrameworkElement BuildSkipStageContent(bool on)
+    {
+        if (on)
+        {
+            var text = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(new TextBlock
+            {
+                Text = "已跳过广告 12 秒",
+                FontSize = 10.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(Color.FromRgb(0xF4, 0xF4, 0xF7)),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            text.Children.Add(new TextBlock
+            {
+                Text = "  ·  ",
+                FontSize = 10.5,
+                Foreground = new SolidColorBrush(Color.FromArgb(0x88, 0xFF, 0xFF, 0xFF)),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            text.Children.Add(new TextBlock
+            {
+                Text = "撤回",
+                FontSize = 10.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Res("AccentBrush"),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+
+            return new Border
+            {
+                Background = new SolidColorBrush(Color.FromArgb(0xE6, 0x12, 0x12, 0x18)),
+                BorderBrush = Tint(AccentColor, 0.36),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(8, 4, 8, 4),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = text,
+            };
+        }
+
+        return new Border
+        {
+            Background = Tint(AdAmber, 0.20),
+            BorderBrush = Tint(AdAmber, 0.55),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(9),
+            Padding = new Thickness(9, 4, 9, 4),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock
+            {
+                Text = "广告播放中",
+                FontSize = 10.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(AdAmberText),
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+    }
+
+    private static Border SkipTrackSegment(int column, CornerRadius radius, Brush brush, double opacity)
+    {
+        var segment = new Border
+        {
+            CornerRadius = radius,
+            Background = brush,
+            Opacity = opacity,
+        };
+        Grid.SetColumn(segment, column);
+        return segment;
+    }
+
+    private static FrameworkElement SkipPlayhead(int column, HorizontalAlignment align, Thickness margin, Brush stroke)
+    {
+        var dot = new Ellipse
+        {
+            Width = 10,
+            Height = 10,
+            Fill = Brushes.White,
+            Stroke = stroke,
+            StrokeThickness = 2.25,
+            HorizontalAlignment = align,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = margin,
+        };
+        Grid.SetColumn(dot, column);
+        return dot;
     }
 
     // ------------------------------------------------------------ 字号 / 缩放
@@ -723,27 +925,26 @@ internal static class OnboardingIllustrations
     // ------------------------------------------------------------ 相关视频
 
     /// <summary>
-    /// 相关视频开关的示意：左"播放区" + 右"推荐列表"。
-    /// 开 = 右侧有列表、播放区窄；关 = 播放区铺满、列表消失 —— 差别一眼看得出来。
+    /// 相关视频开关的示意：左「播放区」+ 右「信息栏」，两栏列宽在开/关两种状态下完全一致。
+    /// 开 = 信息栏里有简介与相关推荐列表；关 = 只有简介、其余留白，整块更清爽。
+    /// 关闭相关视频**不会**让播放区变宽（真实播放器里视频区宽度固定，收起的是信息栏里的推荐区块），
+    /// 所以这里不能按开关状态改变播放区列宽。
     /// </summary>
     public static FrameworkElement RelatedMock(bool on)
     {
-        var grid = new Grid { Margin = new Thickness(10, 12, 10, 12) };
+        var grid = new Grid { Margin = new Thickness(9, 10, 9, 10) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.9, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(7) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        if (on)
-        {
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        }
 
-        // 播放区（深色小窗 + 一条强调色进度条）
+        // 播放区：两种状态共用同一列宽与同一进度（不随开关变宽/变窄）
         var player = new Grid();
         player.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         player.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         player.Children.Add(new Border
         {
             CornerRadius = new CornerRadius(6),
-            Background = Tint(PillBrushColor, on ? 0.75 : 0.5),
+            Background = Tint(PillBrushColor, 0.82),
         });
         var bar = new Grid { Height = 4, Margin = new Thickness(0, 4, 0, 0) };
         bar.Children.Add(new Border { CornerRadius = new CornerRadius(2), Background = Res("DividerBrush") });
@@ -751,7 +952,7 @@ internal static class OnboardingIllustrations
         {
             CornerRadius = new CornerRadius(2),
             Background = Res("AccentBrush"),
-            Width = on ? 30 : 60,
+            Width = 42,
             HorizontalAlignment = HorizontalAlignment.Left,
         });
         Grid.SetRow(bar, 1);
@@ -759,71 +960,605 @@ internal static class OnboardingIllustrations
         Grid.SetColumn(player, 0);
         grid.Children.Add(player);
 
-        if (!on)
+        // 信息栏：固定宽度、固定位置的独立面板；关闭相关视频只清空它的下半块
+        var info = new Border
         {
-            var frameOn = Frame(96);
-            frameOn.Child = grid;
-            return frameOn;
-        }
-
-        // 推荐列表：三条（第一条用强调色标出"当前选中"）
-        var list = new StackPanel();
-        for (var i = 0; i < 3; i++)
-        {
-            var row = new Grid { Margin = new Thickness(0, 0, 0, 6) };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(18) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.Children.Add(new Border
-            {
-                CornerRadius = new CornerRadius(3),
-                Background = i == 0 ? Res("AccentSoftFillStrongBrush") : Res("DividerBrush"),
-            });
-            var lines = new StackPanel { Margin = new Thickness(4, 3, 0, 0) };
-            lines.Children.Add(new Border
-            {
-                Height = 4,
-                CornerRadius = new CornerRadius(2),
-                Background = Res("DividerBrush"),
-                Margin = new Thickness(0, 0, i == 0 ? 0 : 8, 3),
-            });
-            lines.Children.Add(new Border
-            {
-                Height = 4,
-                CornerRadius = new CornerRadius(2),
-                Background = Res("DividerBrush"),
-                Margin = new Thickness(0, 0, 12, 0),
-            });
-            Grid.SetColumn(lines, 1);
-            row.Children.Add(lines);
-            list.Children.Add(row);
-        }
-        Grid.SetColumn(list, 2);
-        grid.Children.Add(list);
+            Background = Res("CardBackgroundBrush"),
+            BorderBrush = Res("DividerBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(6, 5, 6, 5),
+            Child = BuildRelatedInfoPanel(on),
+        };
+        Grid.SetColumn(info, 2);
+        grid.Children.Add(info);
 
         var frame = Frame(96);
         frame.Child = grid;
         return frame;
     }
 
+    private static FrameworkElement BuildRelatedInfoPanel(bool on)
+    {
+        var panel = new StackPanel();
+
+        // 简介信息（两种状态都在）：作者/标题与一行元信息
+        panel.Children.Add(new Border
+        {
+            Width = 34,
+            Height = 4,
+            CornerRadius = new CornerRadius(2),
+            Background = Res("TextPrimaryBrush"),
+            Opacity = 0.55,
+            HorizontalAlignment = HorizontalAlignment.Left,
+        });
+        panel.Children.Add(new Border
+        {
+            Width = 24,
+            Height = 3,
+            CornerRadius = new CornerRadius(1.5),
+            Background = Res("TextTertiaryBrush"),
+            Opacity = 0.42,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 3, 0, 0),
+        });
+
+        if (!on)
+        {
+            // 没有相关视频时简介整段展开，下半块留白：信息栏更清爽，但面板尺寸不变
+            panel.Children.Add(new Border
+            {
+                Width = 38,
+                Height = 3,
+                CornerRadius = new CornerRadius(1.5),
+                Background = Res("TextTertiaryBrush"),
+                Opacity = 0.28,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(0, 7, 0, 0),
+            });
+            panel.Children.Add(new Border
+            {
+                Width = 30,
+                Height = 3,
+                CornerRadius = new CornerRadius(1.5),
+                Background = Res("TextTertiaryBrush"),
+                Opacity = 0.22,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(0, 3, 0, 0),
+            });
+            return panel;
+        }
+
+        // 相关推荐：三条「封面 + 两行标题」（第一条用强调色标出当前条目）
+        var list = new StackPanel { Margin = new Thickness(0, 7, 0, 0) };
+        for (var i = 0; i < 3; i++)
+        {
+            var row = new Grid { Height = 10, Margin = new Thickness(0, 0, 0, 4) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(17) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(4) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            row.Children.Add(new Border
+            {
+                CornerRadius = new CornerRadius(2.5),
+                Background = i == 0 ? Res("AccentSoftFillStrongBrush") : Res("TextTertiaryBrush"),
+                Opacity = i == 0 ? 1 : 0.25,
+            });
+
+            var lines = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            lines.Children.Add(new Border
+            {
+                Height = 3,
+                CornerRadius = new CornerRadius(1.5),
+                Background = Res("TextTertiaryBrush"),
+                Opacity = i == 0 ? 0.55 : 0.40,
+                Margin = new Thickness(0, 0, i == 0 ? 2 : 8, 0),
+            });
+            lines.Children.Add(new Border
+            {
+                Height = 3,
+                CornerRadius = new CornerRadius(1.5),
+                Background = Res("TextTertiaryBrush"),
+                Opacity = 0.26,
+                Margin = new Thickness(0, 2, 12, 0),
+            });
+            Grid.SetColumn(lines, 2);
+            row.Children.Add(lines);
+            list.Children.Add(row);
+        }
+        panel.Children.Add(list);
+        return panel;
+    }
+
     /// <summary>深色"画面"底色的纯色版本（相关视频页的播放区用）。</summary>
     private static readonly Color PillBrushColor = Color.FromRgb(0x2A, 0x2A, 0x32);
 
-    // ------------------------------------------------------------ 完成页
+    // ------------------------------------------------------------ 窗口材质
 
-    public static FrameworkElement DoneMark()
+    /// <summary>
+    /// 材质卡片预览：同一块示意壁纸 + 同一套迷你窗口，只改变窗口底色与表面层次。
+    /// 纯色 = 主题实色底（不取壁纸色）；云母 = 用当前壁纸的色相染底、卡片与侧栏层次更分明；
+    /// 云母 Alt = 同一色相但染色更淡、卡片与侧栏更平。
+    /// 色相直接取自 <see cref="DesktopTint"/>（与设置真正生效时同一来源），所以用户桌面是什么色调，
+    /// 三个选项之间的偏色关系就是什么；仍标注「示意」——实际观感随壁纸变化。
+    /// </summary>
+    public static FrameworkElement MaterialMock(string kind)
     {
-        var grid = new Grid { Width = 68, Height = 68 };
-        grid.Children.Add(new Ellipse { Fill = Res("AccentBrush") });
-        grid.Children.Add(new TextBlock
+        var dark = IsDarkPalette();
+        var alt = kind == "mica-alt";
+        var mica = kind is "mica" or "mica-alt";
+        var chroma = dark ? DesktopTint.DarkChroma : DesktopTint.LightChroma;
+
+        var windowColor = !mica
+            ? (dark ? Color.FromRgb(0x20, 0x20, 0x20) : Color.FromRgb(0xF3, 0xF3, 0xF3))
+            : DesktopTint.TintedBase(dark ? 0.18 : 0.93, alt ? chroma * 0.38 : chroma * 1.05);
+        var sideColor = MixColor(windowColor, dark ? Colors.White : Colors.Black,
+            dark ? (alt ? 0.018 : 0.040) : (alt ? 0.015 : 0.038));
+        var cardColor = MixColor(windowColor, Colors.White,
+            dark ? (alt ? 0.045 : 0.090) : (alt ? 0.45 : 0.72));
+        var lineColor = MixColor(windowColor, dark ? Colors.White : Colors.Black, dark ? 0.22 : 0.14);
+
+        var window = new Border
         {
-            Text = "\uE73E",
-            FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
-            FontSize = 28,
-            Foreground = Brushes.White,
+            CornerRadius = new CornerRadius(7),
+            Background = new SolidColorBrush(windowColor),
+            BorderBrush = new SolidColorBrush(dark
+                ? Color.FromArgb(70, 255, 255, 255)
+                : Color.FromArgb(48, 0, 0, 0)),
+            BorderThickness = new Thickness(1),
+            ClipToBounds = true,
+            Margin = new Thickness(10, 11, 10, 8),
+            Effect = new DropShadowEffect
+            {
+                BlurRadius = 9,
+                ShadowDepth = 2,
+                Direction = 270,
+                Opacity = 0.24,
+                Color = Colors.Black,
+            },
+        };
+
+        var layout = new Grid();
+        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(13) });
+        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+        // 标题栏
+        var title = new Grid { Background = new SolidColorBrush(sideColor) };
+        title.Children.Add(new Border
+        {
+            Width = 22,
+            Height = 3,
+            CornerRadius = new CornerRadius(1.5),
+            Background = new SolidColorBrush(lineColor),
+            Opacity = 0.55,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(6, 0, 0, 0),
+        });
+        var dots = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 5, 0),
+        };
+        for (var i = 0; i < 3; i++)
+            dots.Children.Add(new Ellipse
+            {
+                Width = 2.5,
+                Height = 2.5,
+                Margin = new Thickness(i == 0 ? 0 : 2, 0, 0, 0),
+                Fill = new SolidColorBrush(lineColor),
+                Opacity = 0.65,
+            });
+        title.Children.Add(dots);
+        layout.Children.Add(title);
+
+        // 左侧栏 + 内容区
+        var body = new Grid();
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var side = new StackPanel
+        {
+            Background = new SolidColorBrush(sideColor),
+            Margin = new Thickness(0),
+        };
+        side.Children.Add(new Border
+        {
+            Width = 10,
+            Height = 4,
+            CornerRadius = new CornerRadius(2),
+            Background = Res("AccentBrush"),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 6, 0, 6),
+        });
+        for (var i = 0; i < 2; i++)
+            side.Children.Add(new Border
+            {
+                Width = i == 0 ? 11 : 8,
+                Height = 3,
+                CornerRadius = new CornerRadius(1.5),
+                Background = new SolidColorBrush(lineColor),
+                Opacity = 0.5,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 0, 0, 4),
+            });
+        Grid.SetColumn(side, 0);
+        body.Children.Add(side);
+
+        var content = new Grid { Margin = new Thickness(5, 5, 5, 4) };
+        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        content.Children.Add(new Border
+        {
+            Width = 30,
+            Height = 4,
+            CornerRadius = new CornerRadius(2),
+            Background = new SolidColorBrush(lineColor),
+            Opacity = 0.65,
+            HorizontalAlignment = HorizontalAlignment.Left,
+        });
+        var cards = new UniformGrid { Columns = 2, Rows = 1, Margin = new Thickness(0, 5, 0, 0) };
+        for (var i = 0; i < 2; i++)
+        {
+            var card = new Border
+            {
+                CornerRadius = new CornerRadius(3),
+                Background = new SolidColorBrush(cardColor),
+                Margin = new Thickness(0, 0, i == 0 ? 3 : 0, 0),
+            };
+            if (i == 0)
+            {
+                card.Child = new Border
+                {
+                    Width = 2.5,
+                    CornerRadius = new CornerRadius(1.25),
+                    Background = Res("AccentBrush"),
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    Margin = new Thickness(4, 5, 0, 5),
+                    Opacity = 0.9,
+                };
+            }
+            cards.Children.Add(card);
+        }
+        Grid.SetRow(cards, 1);
+        content.Children.Add(cards);
+        Grid.SetColumn(content, 1);
+        body.Children.Add(content);
+
+        Grid.SetRow(body, 1);
+        layout.Children.Add(body);
+        window.Child = layout;
+
+        var wallA = DesktopTint.TintedBase(0.78, 0.16);
+        var wallB = DesktopTint.TintedBase(0.44, 0.20);
+        return new Border
+        {
+            Height = 96,
+            CornerRadius = new CornerRadius(10),
+            BorderBrush = Res("DividerBrush"),
+            BorderThickness = new Thickness(1),
+            ClipToBounds = true,
+            Background = new LinearGradientBrush(wallA, wallB, new Point(0, 0), new Point(1, 1)),
+            Child = window,
+        };
+    }
+
+    private static Color MixColor(Color from, Color to, double amount)
+    {
+        amount = Math.Clamp(amount, 0, 1);
+        return Color.FromRgb(
+            (byte)Math.Round(from.R + (to.R - from.R) * amount),
+            (byte)Math.Round(from.G + (to.G - from.G) * amount),
+            (byte)Math.Round(from.B + (to.B - from.B) * amount));
+    }
+
+    // ------------------------------------------------------------ 单窗口 / 多窗口
+
+    /// <summary>
+    /// 播放窗口模式：单窗口 = 主窗口里直接嵌着播放区；多窗口 = 主窗口后面叠一个带独立标题栏的播放器窗口。
+    /// 右上角标出「1 个窗口 / 2 个窗口」—— 多窗口只是另开播放器，仍然一次只播一条。
+    /// </summary>
+    public static FrameworkElement WindowModeMock(bool single)
+    {
+        var root = new Grid
+        {
+            Width = 190,
+            Height = 78,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
+        };
+
+        if (single)
+        {
+            root.Children.Add(BuildSingleWindow());
+            root.Children.Add(WindowCountBadge("1 个窗口"));
+        }
+        else
+        {
+            root.Children.Add(BuildBackMainWindow());
+            root.Children.Add(BuildFrontPlayerWindow());
+            root.Children.Add(WindowCountBadge("2 个窗口"));
+        }
+
+        var frame = Frame(96);
+        frame.Child = root;
+        return frame;
+    }
+
+    private static Border WindowCountBadge(string text) => new()
+    {
+        Background = Res("OverlaySurfaceBrush"),
+        BorderBrush = Res("DividerBrush"),
+        BorderThickness = new Thickness(1),
+        CornerRadius = new CornerRadius(8),
+        Padding = new Thickness(6, 2, 6, 3),
+        HorizontalAlignment = HorizontalAlignment.Right,
+        VerticalAlignment = VerticalAlignment.Top,
+        Child = new TextBlock
+        {
+            Text = text,
+            FontSize = 9.5,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = Res("TextSecondaryBrush"),
+            HorizontalAlignment = HorizontalAlignment.Center,
+        },
+    };
+
+    private static FrameworkElement WindowNav()
+    {
+        var nav = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
+        nav.Children.Add(new Border
+        {
+            Width = 8,
+            Height = 8,
+            CornerRadius = new CornerRadius(2.5),
+            Background = Res("AccentBrush"),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 0, 0, 6),
         });
-        return grid;
+        for (var i = 0; i < 2; i++)
+            nav.Children.Add(new Border
+            {
+                Width = i == 0 ? 9 : 7,
+                Height = 3.5,
+                CornerRadius = new CornerRadius(1.75),
+                Background = Res("TextTertiaryBrush"),
+                Opacity = i == 0 ? 0.55 : 0.35,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 0, 0, 4),
+            });
+
+        return new Border
+        {
+            Background = Res("SideBarBackgroundBrush"),
+            BorderBrush = Res("DividerBrush"),
+            BorderThickness = new Thickness(0, 0, 1, 0),
+            Child = nav,
+        };
+    }
+
+    private static Border VideoSurface()
+    {
+        var video = new Grid();
+        video.Children.Add(new Border
+        {
+            CornerRadius = new CornerRadius(4),
+            Background = new LinearGradientBrush(VideoStageA, VideoStageB, new Point(0, 0), new Point(1, 1)),
+            ClipToBounds = true,
+        });
+        video.Children.Add(new TextBlock
+        {
+            Text = "\uE768",
+            FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+            FontSize = 11,
+            Foreground = Brushes.White,
+            Opacity = 0.92,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(1, 0, 0, 0),
+        });
+        video.Children.Add(new Border
+        {
+            Width = 24,
+            Height = 2,
+            CornerRadius = new CornerRadius(1),
+            Background = Res("AccentBrush"),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(5, 0, 0, 4),
+        });
+        return new Border
+        {
+            CornerRadius = new CornerRadius(4),
+            ClipToBounds = true,
+            Background = new SolidColorBrush(VideoStageB),
+            Child = video,
+        };
+    }
+
+    private static FrameworkElement BuildSingleWindow()
+    {
+        var win = new Border
+        {
+            Width = 190,
+            Height = 78,
+            CornerRadius = new CornerRadius(8),
+            Background = Res("CardBackgroundBrush"),
+            BorderBrush = Res("DividerBrush"),
+            BorderThickness = new Thickness(1),
+            ClipToBounds = true,
+        };
+        var layout = new Grid();
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(26) });
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        var nav = WindowNav();
+        Grid.SetColumn(nav, 0);
+        layout.Children.Add(nav);
+
+        var content = new Grid { Margin = new Thickness(7, 6, 7, 6) };
+        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        content.Children.Add(new Border
+        {
+            Width = 42,
+            Height = 4,
+            CornerRadius = new CornerRadius(2),
+            Background = Res("TextPrimaryBrush"),
+            Opacity = 0.68,
+            HorizontalAlignment = HorizontalAlignment.Left,
+        });
+
+        var body = new Grid { Margin = new Thickness(0, 5, 0, 0) };
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.9, GridUnitType.Star) });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(5) });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        var player = VideoSurface();
+        Grid.SetColumn(player, 0);
+        body.Children.Add(player);
+
+        // 右侧信息栏：三条占位（标题 + 两条元信息）
+        var info = new StackPanel();
+        foreach (var width in new[] { 36.0, 28.0, 22.0 })
+            info.Children.Add(new Border
+            {
+                Width = width,
+                Height = 4,
+                CornerRadius = new CornerRadius(2),
+                Background = Res("TextTertiaryBrush"),
+                Opacity = 0.42,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(0, 0, 0, 5),
+            });
+        Grid.SetColumn(info, 2);
+        body.Children.Add(info);
+
+        Grid.SetRow(body, 1);
+        content.Children.Add(body);
+        Grid.SetColumn(content, 1);
+        layout.Children.Add(content);
+        win.Child = layout;
+        return win;
+    }
+
+    private static FrameworkElement BuildBackMainWindow()
+    {
+        var win = new Border
+        {
+            Width = 126,
+            Height = 70,
+            CornerRadius = new CornerRadius(7),
+            Background = Res("CardBackgroundBrush"),
+            BorderBrush = Res("DividerBrush"),
+            BorderThickness = new Thickness(1),
+            ClipToBounds = true,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+        };
+        var layout = new Grid();
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        var nav = WindowNav();
+        Grid.SetColumn(nav, 0);
+        layout.Children.Add(nav);
+
+        var content = new Grid { Margin = new Thickness(5, 6, 5, 5) };
+        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        content.Children.Add(new Border
+        {
+            Width = 28,
+            Height = 3.5,
+            CornerRadius = new CornerRadius(1.75),
+            Background = Res("TextPrimaryBrush"),
+            Opacity = 0.62,
+            HorizontalAlignment = HorizontalAlignment.Left,
+        });
+        var cards = new UniformGrid { Columns = 2, Rows = 1, Margin = new Thickness(0, 5, 0, 0) };
+        for (var i = 0; i < 2; i++)
+            cards.Children.Add(new Border
+            {
+                CornerRadius = new CornerRadius(3),
+                Background = Res("ControlFillDefaultBrush"),
+                BorderBrush = Res("DividerBrush"),
+                BorderThickness = new Thickness(1),
+                Margin = new Thickness(0, 0, i == 0 ? 3 : 0, 0),
+            });
+        Grid.SetRow(cards, 1);
+        content.Children.Add(cards);
+        Grid.SetColumn(content, 1);
+        layout.Children.Add(content);
+        win.Child = layout;
+        return win;
+    }
+
+    private static FrameworkElement BuildFrontPlayerWindow()
+    {
+        var win = new Border
+        {
+            Width = 110,
+            Height = 62,
+            CornerRadius = new CornerRadius(7),
+            Background = Res("CardBackgroundBrush"),
+            BorderBrush = Res("DividerBrush"),
+            BorderThickness = new Thickness(1),
+            ClipToBounds = true,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Effect = new DropShadowEffect
+            {
+                BlurRadius = 10,
+                ShadowDepth = 2,
+                Direction = 270,
+                Opacity = 0.28,
+                Color = Colors.Black,
+            },
+        };
+        var layout = new Grid();
+        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(12) });
+        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+        var title = new Grid { Background = Res("CardBackgroundBrush") };
+        title.Children.Add(new Border
+        {
+            Width = 18,
+            Height = 2.5,
+            CornerRadius = new CornerRadius(1.25),
+            Background = Res("TextTertiaryBrush"),
+            Opacity = 0.6,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(5, 0, 0, 0),
+        });
+        var titleDots = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 4, 0),
+        };
+        for (var i = 0; i < 2; i++)
+            titleDots.Children.Add(new Ellipse
+            {
+                Width = 2.5,
+                Height = 2.5,
+                Margin = new Thickness(i == 0 ? 0 : 2.5, 0, 0, 0),
+                Fill = Res("TextTertiaryBrush"),
+                Opacity = 0.6,
+            });
+        title.Children.Add(titleDots);
+        layout.Children.Add(title);
+
+        var player = VideoSurface();
+        player.Margin = new Thickness(4, 2, 4, 4);
+        Grid.SetRow(player, 1);
+        layout.Children.Add(player);
+
+        win.Child = layout;
+        return win;
     }
 
     // ------------------------------------------------------------ 展示页的迷你客户端

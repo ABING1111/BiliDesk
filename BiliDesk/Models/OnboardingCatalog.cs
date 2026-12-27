@@ -3,7 +3,7 @@ using BiliDesk.Helpers;
 namespace BiliDesk.Models;
 
 /// <summary>
-/// 首次启动设置向导的数据与语义（14 页文案、选项、读写映射）。
+/// 首次启动设置向导的数据与语义（16 页文案、选项、读写映射）。
 ///
 /// 这里刻意不出现任何 UI 类型：测试工程（net10.0-windows 但不 UseWPF）要能直接跑这些逻辑。
 ///   预览图元（迷你窗口 / 色板 / 字号样本…）只用一个字符串 Id 指代，真正的可视化在
@@ -19,7 +19,7 @@ namespace BiliDesk.Models;
 public static class OnboardingCatalog
 {
     /// <summary>向导页数（进度条段数、单测的页数都读它）</summary>
-    public const int PageCount = 14;
+    public const int PageCount = 16;
 
     /// <summary>向导"看过了"的标记值（写进 <c>SettingsStore.OnboardingSeen</c>）。</summary>
     public const string SeenMarker = "1";
@@ -38,7 +38,7 @@ public static class OnboardingCatalog
     public static Func<IOnboardingTarget> DefaultTargetFactory { get; set; } =
         () => Services.SvcOnboardingTarget.Instance;
 
-    /// <summary>构建 14 页向导数据，读写绑到真实设置。</summary>
+    /// <summary>构建 16 页向导数据，读写绑到真实设置。</summary>
     public static IReadOnlyList<OnboardingPage> Build()
         => Build(DefaultTargetFactory());
 
@@ -51,11 +51,13 @@ public static class OnboardingCatalog
             Welcome(),
             Theme(target),
             Accent(target),
+            WindowMaterial(target),
             Font(target),
             AdSkip(target),
             TextScale(target),
             UiScale(target),
             CardColumns(target),
+            WindowMode(target),
             Quality(target),
             Danmaku(target),
             AutoNext(target),
@@ -178,7 +180,41 @@ public static class OnboardingCatalog
 
     private static bool HexIs(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
-    // ------------------------------------------------------------ 4 字体
+    // ------------------------------------------------------------ 4 窗口材质
+
+    /// <summary>
+    /// 三档：纯色（不取壁纸色）/ 云母 / 云母 Alt。
+    /// 选项只读写 BackdropMaterial；亚克力已从产品移除，不在这里重新引入。
+    /// 选中后立刻作用于主窗口、播放器与向导本身（FluentWindow 统一响应 AcrylicChanged）。
+    /// </summary>
+    private static OnboardingPage WindowMaterial(IOnboardingTarget t) => new()
+    {
+        Slug = "material",
+        Eyebrow = "外观 · 窗口材质",
+        Title = "给窗口染上壁纸色",
+        Body = "云母会取桌面壁纸的色调给窗口上色，不会透出后面的窗口；纯色则保持主题底色。选完立刻生效，实际色调随壁纸变化。",
+        Groups = new List<OnboardingGroup>
+        {
+            new()
+            {
+                Columns = 3,
+                Options = new List<OnboardingOption>
+                {
+                    Option("material:none", "纯色", () => t.BackdropMaterial == BackdropMaterial.None,
+                        () => t.SetBackdropMaterial(BackdropMaterial.None),
+                        note: "沿用主题底色", preview: "material:none"),
+                    Option("material:mica", "云母", () => t.BackdropMaterial == BackdropMaterial.Mica,
+                        () => t.SetBackdropMaterial(BackdropMaterial.Mica),
+                        note: "壁纸色调更明显", preview: "material:mica"),
+                    Option("material:mica-alt", "云母 Alt", () => t.BackdropMaterial == BackdropMaterial.MicaAlt,
+                        () => t.SetBackdropMaterial(BackdropMaterial.MicaAlt),
+                        note: "色调更淡、更平", preview: "material:mica-alt"),
+                },
+            },
+        },
+    };
+
+    // ------------------------------------------------------------ 5 字体
 
     private static OnboardingPage Font(IOnboardingTarget t) => new()
     {
@@ -207,14 +243,19 @@ public static class OnboardingCatalog
         },
     };
 
-    // ------------------------------------------------------------ 5 广告跳过
+    // ------------------------------------------------------------ 6 广告跳过
 
+    /// <summary>
+    /// 选项名直接说结果（自动跳过 / 原样播放），不写「开启 / 关闭」——
+    /// 后者要读完标题才知道开的是什么，预览上也看不出两条进度条哪条更好。
+    /// 实际行为：仅跳过 sponsor 类别的赞助片段，可撤回；类别固定传 sponsor（见 OnboardingTarget）。
+    /// </summary>
     private static OnboardingPage AdSkip(IOnboardingTarget t) => new()
     {
         Slug = "adskip",
         Eyebrow = "播放 · 广告跳过",
-        Title = "要不要自动跳过广告",
-        Body = "网友标注过的赞助片段会自动跳到结尾，左上角可以随时撤回。开启后会把视频编号发到社区标注服务，不含账号信息。",
+        Title = "广告片段，自动跳过吗？",
+        Body = "开启后，网友标注的广告片段会在开始时直接跳到结尾，左上角提示里可以立即「撤回」。会向社区标注服务发送视频编号，不含账号信息。",
         Groups = new List<OnboardingGroup>
         {
             new()
@@ -222,16 +263,16 @@ public static class OnboardingCatalog
                 Columns = 2,
                 Options = new List<OnboardingOption>
                 {
-                    Option("skip:on", "开启", () => t.SponsorBlockEnabled,
-                        () => t.SetSponsorBlock(true), note: "自动跳过", preview: "skip:on"),
-                    Option("skip:off", "关闭", () => !t.SponsorBlockEnabled,
-                        () => t.SetSponsorBlock(false), note: "保留原样", preview: "skip:off"),
+                    Option("skip:on", "自动跳过", () => t.SponsorBlockEnabled,
+                        () => t.SetSponsorBlock(true), note: "直接跳到结尾", preview: "skip:on"),
+                    Option("skip:off", "原样播放", () => !t.SponsorBlockEnabled,
+                        () => t.SetSponsorBlock(false), note: "广告照常播放", preview: "skip:off"),
                 },
             },
         },
     };
 
-    // ------------------------------------------------------------ 6 界面字号
+    // ------------------------------------------------------------ 7 界面字号
 
     private static OnboardingPage TextScale(IOnboardingTarget t)
     {
@@ -261,7 +302,7 @@ public static class OnboardingCatalog
         };
     }
 
-    // ------------------------------------------------------------ 7 页面缩放
+    // ------------------------------------------------------------ 8 页面缩放
 
     private static OnboardingPage UiScale(IOnboardingTarget t)
     {
@@ -291,7 +332,7 @@ public static class OnboardingCatalog
         };
     }
 
-    // ------------------------------------------------------------ 8 卡片列数
+    // ------------------------------------------------------------ 9 卡片列数
 
     private static OnboardingPage CardColumns(IOnboardingTarget t)
     {
@@ -321,7 +362,37 @@ public static class OnboardingCatalog
         };
     }
 
-    // ------------------------------------------------------------ 9 默认画质
+    // ------------------------------------------------------------ 10 窗口模式
+
+    /// <summary>
+    /// 单窗口 / 多窗口。「多窗口」= 另开独立播放器窗口（主窗口 + 播放器两个顶层窗口），
+    /// **不是**同时播放多条：应用同一时刻只有一路播放会话（PlayerService 的既有契约）。
+    /// 写入走 SingleWindowMode：true = 单窗口（默认），false = 多窗口；切换从下一次起播生效，
+    /// 已在播放的视频不受影响（设置页的 SingleWindowModeHint 也是同一句承诺）。
+    /// </summary>
+    private static OnboardingPage WindowMode(IOnboardingTarget t) => new()
+    {
+        Slug = "windowmode",
+        Eyebrow = "播放 · 窗口模式",
+        Title = "视频在哪儿播？",
+        Body = "单窗口把视频嵌进主窗口播放，不额外弹窗；多窗口会另开一个播放器窗口，主窗口可以继续浏览。仍然一次只播一条，切换从下次打开视频时生效。",
+        Groups = new List<OnboardingGroup>
+        {
+            new()
+            {
+                Columns = 2,
+                Options = new List<OnboardingOption>
+                {
+                    Option("windowmode:single", "单窗口", () => t.SingleWindowMode,
+                        () => t.SetSingleWindowMode(true), note: "嵌在主窗口里", preview: "windowmode:single"),
+                    Option("windowmode:multi", "多窗口", () => !t.SingleWindowMode,
+                        () => t.SetSingleWindowMode(false), note: "另开独立窗口", preview: "windowmode:multi"),
+                },
+            },
+        },
+    };
+
+    // ------------------------------------------------------------ 11 默认画质
 
     private static OnboardingPage Quality(IOnboardingTarget t) => new()
     {
@@ -349,7 +420,7 @@ public static class OnboardingCatalog
         },
     };
 
-    // ------------------------------------------------------------ 10 弹幕
+    // ------------------------------------------------------------ 12 弹幕
 
     /// <summary>
     /// 弹幕页五组：显示 / 胶囊底衬 / 不透明度 / 字号 / 弹幕描边(重墨 · 描边 · 45°投影 · 关)。
@@ -451,7 +522,7 @@ public static class OnboardingCatalog
         },
     };
 
-    // ------------------------------------------------------------ 11 自动连播
+    // ------------------------------------------------------------ 13 自动连播
 
     private static OnboardingPage AutoNext(IOnboardingTarget t) => new()
     {
@@ -475,20 +546,22 @@ public static class OnboardingCatalog
         },
     };
 
-    // ------------------------------------------------------------ 12 相关视频
+    // ------------------------------------------------------------ 14 相关视频
 
     /// <summary>
-    /// 打开视频时右侧是否列出相关推荐。
+    /// 打开视频时右侧信息栏是否列出相关推荐。
     /// 真实默认是开（<c>ShowRelatedVideos = true</c>）。
     /// 这个开关在设置页「播放」里有同一项，改完对已经打开的播放器立刻生效
     ///   （SettingsStore.SetShowRelatedVideos 会广播 RelatedVideosChanged）。
+    /// 关闭只会收起信息栏里的推荐列表（简介随之整段展开），**不会加宽视频播放区** ——
+    ///   播放区与信息栏的宽度是固定的，文案与预览都不能承诺"播放区更宽"。
     /// </summary>
     private static OnboardingPage Related(IOnboardingTarget t) => new()
     {
         Slug = "related",
         Eyebrow = "播放 · 相关视频",
         Title = "要不要显示相关视频",
-        Body = "打开视频时右侧列出相关推荐，可以接着往下看；关掉更清爽，播放区也更宽。",
+        Body = "打开视频时，右侧信息栏会在简介下方列出相关推荐，可以接着往下看；关掉后不再加载和显示这块内容，信息栏更清爽，视频播放区大小不变。",
         Groups = new List<OnboardingGroup>
         {
             new()
@@ -499,13 +572,13 @@ public static class OnboardingCatalog
                     Option("related:on", "显示", () => t.ShowRelatedVideos,
                         () => t.SetShowRelatedVideos(true), note: "右侧推荐列表", preview: "related:on"),
                     Option("related:off", "隐藏", () => !t.ShowRelatedVideos,
-                        () => t.SetShowRelatedVideos(false), note: "播放区更宽", preview: "related:off"),
+                        () => t.SetShowRelatedVideos(false), note: "信息栏更清爽", preview: "related:off"),
                 },
             },
         },
     };
 
-    // ------------------------------------------------------------ 13 关闭方式
+    // ------------------------------------------------------------ 15 关闭方式
 
     private static OnboardingPage CloseAction(IOnboardingTarget t) => new()
     {
@@ -529,20 +602,19 @@ public static class OnboardingCatalog
         },
     };
 
-    // ------------------------------------------------------------ 14 完成
+    // ------------------------------------------------------------ 16 完成
 
     /// <summary>
-    /// 末页：单列居中，只有一个对勾 + 一句总结。
-    /// 「完成」= 关闭窗口 = 完成（写"已看过当前版本"），不跳转设置页。
+    /// 末页：纯文字居中的收尾页（标语 + 说明 + 三枚已保存标记），不放示意图。
+    /// 「开始使用」= 关闭窗口 = 完成（写"已看过"），不跳转设置页。
     /// </summary>
     private static OnboardingPage Done() => new()
     {
         Slug = "done",
         Showcase = true,
-        PreviewId = "done-mark",
-        Eyebrow = "完成",
-        Title = "一切就绪",
-        Body = "更多外观、播放和窗口的选项，都在「设置」里等你慢慢调。",
+        Eyebrow = "准备就绪",
+        Title = "一切就绪，正片开场",
+        Body = "偏好已经保存，之后想微调，随时回「设置」。",
     };
 
     // ------------------------------------------------------------ 小工具
@@ -570,7 +642,7 @@ public sealed class OnboardingPage
     public string Title { get; init; } = "";
     public string Body { get; init; } = "";
 
-    /// <summary>展示式布局（第 1、14 页）：单栏或"左文案 + 右示意图"，没有选项组。</summary>
+    /// <summary>展示式布局（欢迎 / 完成）：欢迎页是左文案 + 右示意图；完成页是纯文字居中，没有选项组。</summary>
     public bool Showcase { get; init; }
 
     /// <summary>要点列表（只用于欢迎页）。</summary>
@@ -675,6 +747,14 @@ public interface IOnboardingTarget
 
     int UiScalePercent { get; }
     void SetUiScalePercent(int percent);
+
+    /// <summary>窗口背景材质：纯色(None) / 云母 / 云母 Alt。</summary>
+    BackdropMaterial BackdropMaterial { get; }
+    void SetBackdropMaterial(BackdropMaterial material);
+
+    /// <summary>单窗口模式（默认 true）；false = 多窗口（独立播放器窗口）。</summary>
+    bool SingleWindowMode { get; }
+    void SetSingleWindowMode(bool value);
 
     int CardColumns { get; }
     void SetCardColumns(int columns);

@@ -11,7 +11,7 @@ namespace BiliDesk.Views.Controls;
 /// <summary>
 /// 把 <see cref="OnboardingPage"/> 渲染成一棵可视树。
 ///
-/// 为什么这里用代码搭而不是 XAML：四种选项形态（卡片 / 色板 / 竖排行 / 胶囊）× 13 页是
+/// 为什么这里用代码搭而不是 XAML：四种选项形态（卡片 / 色板 / 竖排行 / 胶囊）× 14 个选项页是
 /// 数据驱动的组合，写成 XAML 要靠一堆 DataTemplate + 模板选择器才能表达同一件事；
 /// 而这些图元的尺寸、间距在这套设计里是固定值（960×640 的画布），代码里一屏能看完。
 /// 窗口骨架（进度条 / 主体 / 底部按钮）仍然是 XAML，见 Views/Windows/OnboardingWindow.xaml。
@@ -25,6 +25,8 @@ internal static class OnboardingPageRenderer
     private static Brush Res(string key)
         => Application.Current?.TryFindResource(key) as Brush ?? Brushes.Transparent;
 
+    private static readonly FontFamily IconFont = new("Segoe Fluent Icons, Segoe MDL2 Assets");
+
     /// <summary>渲染一页。<paramref name="onSelect"/> 在用户点某个选项时回调（参数是被点的选项）。</summary>
     public static FrameworkElement Render(OnboardingPage page, Action<OnboardingOption> onSelect)
     {
@@ -33,10 +35,13 @@ internal static class OnboardingPageRenderer
         return BuildTwoColumn(page, onSelect);
     }
 
-    // ------------------------------------------------------------ 展示式（1 / 13）
+    // ------------------------------------------------------------ 展示式（欢迎 / 完成）
+
+    // 完成页：纯文字居中（见 BuildDone）。
 
     /// <summary>
-    /// 完成页：单列居中（只有对勾 + 一句总结），没有示意图要并排。
+    /// 完成页：纯文字居中排版，不再放右侧示意图 ——
+    /// 标语 + 一句说明 + 三枚已保存标记已经足够收尾，页面也更安静。
     /// </summary>
     private static FrameworkElement BuildDone(OnboardingPage page)
     {
@@ -44,21 +49,84 @@ internal static class OnboardingPageRenderer
         {
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Center,
-            MaxWidth = 480,
+            MaxWidth = 620,
         };
 
-        var mark = OnboardingIllustrations.Build(page.PreviewId);
-        mark.HorizontalAlignment = HorizontalAlignment.Center;
-        mark.Margin = new Thickness(0, 0, 0, 22);
-        stack.Children.Add(mark);
+        var tag = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 0, 0, 18),
+        };
+        tag.Children.Add(new Border
+        {
+            Width = 22,
+            Height = 22,
+            CornerRadius = new CornerRadius(11),
+            Background = Res("AccentSoftFillStrongBrush"),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock
+            {
+                Text = "\uE73E",
+                FontFamily = IconFont,
+                FontSize = 10.5,
+                Foreground = Res("AccentTextStrongBrush"),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        });
+        tag.Children.Add(Text(page.Eyebrow, 12, "AccentBrush", FontWeights.SemiBold,
+            margin: new Thickness(8, 0, 0, 0), valign: VerticalAlignment.Center));
+        stack.Children.Add(tag);
 
-        stack.Children.Add(Text(page.Eyebrow, 12, "AccentBrush", FontWeights.SemiBold,
-            margin: new Thickness(0, 0, 0, 10), align: TextAlignment.Center));
-        stack.Children.Add(Text(page.Title, 29, "TextPrimaryBrush", FontWeights.Bold,
-            lineHeight: 1.2, margin: new Thickness(0, 0, 0, 12), align: TextAlignment.Center));
-        stack.Children.Add(Text(page.Body, 15, "TextSecondaryBrush", lineHeight: 1.7,
-            align: TextAlignment.Center));
+        stack.Children.Add(Text(page.Title, 34, "TextPrimaryBrush", FontWeights.Bold,
+            lineHeight: 1.28, margin: new Thickness(0, 0, 0, 14), align: TextAlignment.Center));
+        stack.Children.Add(Text(page.Body, 15.5, "TextSecondaryBrush",
+            lineHeight: 1.7, margin: new Thickness(0, 0, 0, 24), align: TextAlignment.Center));
+
+        var saved = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+        saved.Children.Add(BuildDoneChip("外观已保存"));
+        saved.Children.Add(BuildDoneChip("播放已保存"));
+        saved.Children.Add(BuildDoneChip("窗口已保存"));
+        stack.Children.Add(saved);
+
         return stack;
+    }
+
+    private static FrameworkElement BuildDoneChip(string label)
+    {
+        var content = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        content.Children.Add(new TextBlock
+        {
+            Text = "\uE73E",
+            FontFamily = IconFont,
+            FontSize = 9.5,
+            Foreground = Res("AccentBrush"),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        content.Children.Add(new TextBlock
+        {
+            Text = label,
+            FontSize = 11.5,
+            Foreground = Res("TextSecondaryBrush"),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(5, 0, 0, 0),
+        });
+
+        return new Border
+        {
+            Background = Res("ControlFillDefaultBrush"),
+            BorderBrush = Res("DividerBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(9),
+            Padding = new Thickness(10, 5, 10, 6),
+            Margin = new Thickness(0, 0, 8, 0),
+            Child = content,
+        };
     }
 
     /// <summary>

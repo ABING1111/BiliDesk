@@ -46,6 +46,14 @@ public sealed class SvcOnboardingTarget : IOnboardingTarget
 
     public void SetUiScalePercent(int percent) => Settings.SetUiScalePercent(percent);
 
+    public BackdropMaterial BackdropMaterial => Settings.AcrylicMaterial;
+
+    public void SetBackdropMaterial(BackdropMaterial material) => Settings.SetAcrylicMaterial(material);
+
+    public bool SingleWindowMode => Settings.SingleWindowMode;
+
+    public void SetSingleWindowMode(bool value) => Settings.SetSingleWindowMode(value);
+
     public int CardColumns => Settings.CardColumns;
 
     public void SetCardColumns(int columns) => Settings.SetCardColumns(columns);
