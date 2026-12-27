@@ -19,8 +19,11 @@ public partial class PlayerWindow
     /// <summary>本窗口唯一的 libmpv 引擎（替代 LibVLCSharp 的 MediaPlayer）。宿主 HWND 建好后惰性创建。</summary>
     private MpvPlayerEngine? _mpv;
 
-    /// <summary>引擎创建失败（如 libmpv-2.dll 缺失）：不再反复重试。</summary>
+    /// <summary>本轮引擎创建失败（如 libmpv-2.dll 缺失）：本轮内不再反复重试；下次 PlayMedia 会复位重试。</summary>
     private bool _mpvCreationFailed;
+
+    /// <summary>最近一次引擎创建失败的异常摘要（用于失败遮罩给出可操作的提示）。</summary>
+    private string? _mpvInitError;
 
     /// <summary>宿主窗口尚未就绪时先挂起的起播请求；窗口 Loaded 后兑现。</summary>
     private MpvPlaybackRequest? _pendingPlay;
@@ -241,6 +244,7 @@ public partial class PlayerWindow
 
         try
         {
+            _mpvInitError = null;
             var engine = new MpvPlayerEngine(new MpvEngineConfig
             {
                 WindowHandle = host,
@@ -268,10 +272,16 @@ public partial class PlayerWindow
         catch (Exception ex)
         {
             _mpvCreationFailed = true;
+            _mpvInitError = ex is DllNotFoundException
+                ? "缺少播放内核 libmpv-2.dll 或其依赖，请确认它与程序在同一目录后点击重试"
+                : "播放内核初始化失败：" + ex.Message;
             WritePlayerDebug($"[mpv] engine init failed: {ex}\n");
             return null;
         }
     }
+
+    /// <summary>引擎创建失败时的用户可读提示（供失败遮罩与挂起请求共用）。</summary>
+    private string MpvInitFailText => _mpvInitError ?? "播放器初始化失败";
 
     /// <summary>把设置里的「音量均衡」应用到指定引擎(建引擎与改设置共用一条路径)。</summary>
     private void ApplyVolumeNormalizationSetting(MpvPlayerEngine engine)
@@ -306,7 +316,7 @@ public partial class PlayerWindow
         if (_closing) return;
         if (EnsureMpvEngine() == null)
         {
-            ShowFail("播放器初始化失败");
+            if (_mpvCreationFailed) ShowFail(MpvInitFailText);
             return;
         }
         PlayMedia(pending);

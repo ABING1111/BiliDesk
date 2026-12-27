@@ -64,11 +64,18 @@
     <Resource Include="Assets\Fonts\**\*.txt" />
   </ItemGroup>
 
+  <!--
+    libmpv 原生库（不入库，见 .gitignore）：放在 libmpv\win-x64\libmpv-2.dll，构建时复制到输出根目录。
+    缺失时必须让构建直接失败并给出放置路径：以前 Condition="Exists(...)" 静默跳过复制，
+    构建显示成功但运行后 P/Invoke 找不到 libmpv-2.dll，播放器只能走失败重试。
+  -->
+  <Target Name="EnsureLibMpvNativeLibrary" BeforeTargets="PrepareForBuild;Publish" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Error Condition="!Exists('$(MSBuildProjectDirectory)\libmpv\win-x64\libmpv-2.dll')"
+           Text="缺少播放内核 libmpv-2.dll：请把 libmpv-2.dll 放到 BiliDesk\libmpv\win-x64\libmpv-2.dll 后重新构建（下载来源与哈希见 README.md 与 docs/third-party-notices.md）。" />
+  </Target>
+
   <ItemGroup>
-    <!-- libmpv 原生库（迁移期新增；123MB 不入库，见 .gitignore / .libmpv\README.txt）：
-         放在 libmpv\win-x64\libmpv-2.dll，构建时复制到输出根目录（libmpv-2.dll），
-         P/Invoke 的 "libmpv-2.dll" 由 .NET 默认从程序目录解析。缺失时 MpvPlayerEngine 在运行期报错，不拦构建。 -->
-    <None Include="libmpv\win-x64\libmpv-2.dll" Condition="Exists('libmpv\win-x64\libmpv-2.dll')">
+    <None Include="libmpv\win-x64\libmpv-2.dll">
       <Link>libmpv-2.dll</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>

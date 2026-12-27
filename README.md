@@ -129,8 +129,9 @@ cd BiliDesk
 dotnet build BiliDesk/BiliDesk.csproj -c Release
 ```
 
-播放内核为 libmpv：把 `libmpv-2.dll` 放到 `BiliDesk/libmpv/win-x64/libmpv-2.dll`（该二进制不入库，见 `.gitignore`），
-构建/发布会自动复制到输出目录根目录。当前使用的是自定义精简 LGPL 构建，来自
+播放内核为 libmpv：构建前先把 `libmpv-2.dll` 放到 `BiliDesk/libmpv/win-x64/libmpv-2.dll`（该二进制不入库，见 `.gitignore`），
+构建/发布会自动复制到输出目录根目录；**缺失时构建会直接报错**（避免产出没有播放内核、起播即失败的程序）。
+当前使用的是自定义精简 LGPL 构建，来自
 [ABING1111/mpv-winbuild-slim](https://github.com/ABING1111/mpv-winbuild-slim)（基于 zhongfly/mpv-winbuild + shinchiro/mpv-winbuild-cmake；
 mpv v0.42.0 git `ec87451370` + FFmpeg git `ba1c5ca57`，仅保留 D3D11/FFmpeg 解码/字幕/网络，`libmpv-2.dll` 约 52.9 MiB）。
 完整发布（完整便携版 7z + 精简便携版 7z + Inno 安装器）运行仓库根目录的 `发布.ps1`（需要 7-Zip 的 `7z.exe`）；精简便携版以 `-p:EmbedFonts=false` 发布（见 `BiliDesk/BiliDesk.csproj`）。

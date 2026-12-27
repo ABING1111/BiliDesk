@@ -1599,7 +1599,7 @@ public partial class PlayerWindow : PlayerSurface
         nameof(_entryCoverPending),  // 首轮入场实色覆盖闸: 窗口级瞬态, 首次 HideLoading 后归 false
         // libmpv 引擎的窗口级状态(见 PlayerWindow.Mpv.cs): 创建标记/事件节流游标都是窗口生命周期,
         // 每次 PlayMedia 会显式复位节流游标, 不随换片清单清。
-        nameof(_mpvCreationFailed), nameof(_mpvPauseObserved), nameof(_mpvPlayingObserved),
+        nameof(_mpvCreationFailed), nameof(_mpvInitError), nameof(_mpvPauseObserved), nameof(_mpvPlayingObserved),
         nameof(_mpvLastTimeDispatchTick), nameof(_mpvLastDispatchedMs), nameof(_mpvLastDurationMs),
         // 倍速弹层/窗口几何记忆的窗口级状态
         nameof(_fillingSpeedMenu),   // 填充倍速列表时抑制 SelectionChanged, 纯 UI 瞬时闸
@@ -2470,11 +2470,18 @@ public partial class PlayerWindow : PlayerSurface
         try
         {
             if (_closing) return false;
+            // 每次显式起播重新允许创建引擎：上次失败（如补回 libmpv-2.dll）后点「重试」或换片不应被永久闸死。
+            _mpvCreationFailed = false;
             var engine = EnsureMpvEngine();
             WritePlayerDebug($"[mpv] PlayMedia kind={request.Source.Kind} engine={engine != null} host=0x{(VideoView is MpvVideoView mvh ? mvh.HostHandle.ToInt64() : 0):X}\n");
             if (engine == null)
             {
-                if (_mpvCreationFailed) return false;
+                if (_mpvCreationFailed)
+                {
+                    _pendingPlay = null;
+                    ShowFail(MpvInitFailText);
+                    return false;
+                }
                 _pendingPlay = request;
                 return true;
             }

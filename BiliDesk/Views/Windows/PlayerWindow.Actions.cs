@@ -65,6 +65,12 @@ public partial class PlayerWindow : PlayerSurface
             }
         }
         if (_closing) return;
+        // 本地文件失败后重试必须重新打开本地源（那时 _currentBvid 为空, 走 LoadVideoAsync 会直接返回）
+        if (_isLocalPlayback)
+        {
+            if (!string.IsNullOrEmpty(_lastPlayUrl) && File.Exists(_lastPlayUrl)) LoadLocalFile(_lastPlayUrl);
+            return;
+        }
         // 直播失败要重连直播, 不能落回点播那条路(那时 _currentBvid 是空的)
         if (_isLive) _ = LoadLiveAsync(_liveRoomId);
         else _ = LoadVideoAsync();
