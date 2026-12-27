@@ -42,9 +42,10 @@ namespace BiliDesk.Helpers;
 /// "最近的那个就是 sender"。鼠标压在内容不满一屏的嵌套小列表上时它自己滚不动,
 /// 事件应该继续交给外层页面 —— 否则里层和外层都不处理, 滚轮像坏了。
 ///
-/// 条目滚动的虚拟化列表(会话列表、播放器分P列表等)保持引擎原生: 一格 3 条,
-/// 再按像素弹簧会一笔跳过好几张整卡。动态页左右两栏都是例外: 动态卡与左栏 UP 列表
-/// 都显式设了 ScrollUnit=Pixel(见 FollowPage.xaml 的 FeedListStyle / FollowUserListStyle)。
+/// 条目滚动的虚拟化列表(会话列表等)保持引擎原生: 一格 3 条,
+/// 再按像素弹簧会一笔跳过好几张整卡。显式设了 ScrollUnit=Pixel 的列表是例外:
+/// 动态页左右两栏(见 FollowPage.xaml 的 FeedListStyle / FollowUserListStyle)与
+/// 播放器的合集 / 分P / 播放顺序 / 章节列表, 偏移是像素, 所以同样走弹簧平滑。
 /// 识别逻辑见 <see cref="IsItemScrolling"/>。
 /// </summary>
 public static class WheelScroll

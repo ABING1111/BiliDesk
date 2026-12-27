@@ -2762,13 +2762,19 @@
                                                                            VerticalAlignment="Center" />
                                                             </Grid>
                                                             <!-- ListBox 而非 ItemsControl: 靠 SelectedItem 给"正在播的
-                                                                 那一章"高亮, 且自带 BringIntoView(打开时滚到当前章)。 -->
+                                                                 那一章"高亮, 且自带 BringIntoView(打开时滚到当前章)。
+                                                                 像素滚 + 全局 WheelScroll 弹簧平滑(同合集/分P/播放顺序列表):
+                                                                 默认的条目滚动会被 IsItemScrolling 判为"保持原生", 一格瞬移 3 条。 -->
                                                             <ListBox x:Name="ChapterList" Background="Transparent"
                                                                      BorderThickness="0" Foreground="{DynamicResource PlayerChromeTextPrimaryBrush}"
                                                                      ItemContainerStyle="{StaticResource PlayerChapterItemStyle}"
                                                                      MaxHeight="380" Margin="0,8,0,0"
                                                                      ScrollViewer.VerticalScrollBarVisibility="Auto"
                                                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                                     ScrollViewer.CanContentScroll="True"
+                                                                     VirtualizingPanel.IsVirtualizing="True"
+                                                                     VirtualizingPanel.VirtualizationMode="Recycling"
+                                                                     VirtualizingPanel.ScrollUnit="Pixel"
                                                                      SelectionChanged="OnChapterSelected">
                                                                 <ListBox.ItemTemplate>
                                                                     <DataTemplate>
