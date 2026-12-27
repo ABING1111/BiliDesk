@@ -76,6 +76,7 @@ public abstract class PlayerSurface : UserControl, IWindowStateTransitionAware
     protected PlayerSurface()
     {
         UiTextScale.EnsureInitialized();
+        ImeGuard.Attach(this);
         Focusable = true;
         FontFamily = UiFont.Current;
         SetResourceReference(FontSizeProperty, UiTextScale.BaseKey);

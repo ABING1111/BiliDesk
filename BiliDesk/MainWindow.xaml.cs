@@ -44,6 +44,9 @@ public partial class MainWindow : FluentWindow
     public MainWindow()
     {
         InitializeComponent();
+        // 单窗口模式下播放器焦点落在主窗口里的 PlayerWindow 上（不是独立 HWND）：
+        // 主窗口自身及普通容器默认开 IME，拼音模式按 F 会先弹拼写候选框。
+        ImeGuard.Attach(this);
         DataContext = _vm;
 
         // 窗口几何记忆(issue #98): 必须在 Show 之前套用 ——

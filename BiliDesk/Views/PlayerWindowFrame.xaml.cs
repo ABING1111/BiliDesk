@@ -21,6 +21,9 @@ public partial class PlayerWindowFrame : FluentWindow, IPlayerSurfaceHost
     public PlayerWindowFrame(PlayerWindow view)
     {
         InitializeComponent();
+        // 独立播放窗口同样可能把焦点交给窗口自身/普通容器（非文本元素）：
+        // 拼音模式下按 F/空格 须直接走快捷键，不能进屏幕左上角的拼写候选。
+        ImeGuard.Attach(this);
         // 外壳背景在构造期就给主题实色(不等到 SourceInitialized 的 ApplyChrome),
         // 配合视图初始的不透明加载遮罩, 独立窗口首帧不会闪系统默认白底。
         try

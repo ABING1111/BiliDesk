@@ -157,6 +157,9 @@ public sealed class MpvVideoView : HwndHost, IDisposable
             Title = "BiliDesk Overlay",
             Focusable = true,
         };
+        // 浮层窗口自己会抢焦点(点击视频区/弹幕输入区): 非文本焦点必须关 IME，
+        // 否则拼音模式下 F/空格 会变成屏幕左上角拼写候选而不是全屏/暂停。
+        ImeGuard.Attach(w);
         try
         {
             if (!ReferenceEquals(Window.GetWindow(this), w)) TryAssignOwner(w);
