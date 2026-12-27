@@ -378,7 +378,10 @@ public class CommentText : RichTextBox
             }
         }
 
-        if (text.Length == 0) return;
+        void SyncInlineHeight()
+            => UiTextScale.SetRichTextInlineHeight(this, UiTextScale.MeasureInlineHeight(Document));
+
+        if (text.Length == 0) { SyncInlineHeight(); return; }
 
         var emotes = item?.Emotes ?? (IReadOnlyDictionary<string, CommentEmote>)new Dictionary<string, CommentEmote>();
         var mentionBrush = MentionForeground;
@@ -396,6 +399,7 @@ public class CommentText : RichTextBox
         if (!hasEmotes && !hasMentions && !hasLinks && !hasTimestamps)
         {
             RichTextBuilder.AppendText(p, text);
+            SyncInlineHeight();
             return;
         }
 
@@ -462,6 +466,8 @@ public class CommentText : RichTextBox
                 AppendPlainSegment(p, segText, emotes, hasEmotes, item);
             }
         }
+
+        SyncInlineHeight();
     }
 
     /// <summary>

@@ -330,6 +330,9 @@ public class MessageText : RichTextBox
         Document.Blocks.Clear();
         Document.Blocks.Add(p);
 
+        void SyncInlineHeight()
+            => UiTextScale.SetRichTextInlineHeight(this, UiTextScale.MeasureInlineHeight(Document));
+
         var text = Content ?? "";
         if (text.Length == 0)
         {
@@ -337,6 +340,7 @@ public class MessageText : RichTextBox
             // 一条"什么都没有的横杠"(Content 变化时 UpdateIdealWidth 会复位,
             // 但表情表补全触发的 Rebuild 不走那条路 —— 统一在这里收口)。
             Width = double.NaN;
+            SyncInlineHeight();
             return;
         }
 
@@ -356,6 +360,7 @@ public class MessageText : RichTextBox
 
         // 排完内容再算"贴文字"的宽度
         UpdateIdealWidth();
+        SyncInlineHeight();
     }
 
     /// <summary>把一个表情做成内联图片(尺寸跟着字号走)</summary>

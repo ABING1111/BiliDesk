@@ -244,18 +244,99 @@ public static class UiTextScale
     /// 且 <c>FlowDocument.LineHeightProperty</c> 与 <c>Block.LineHeightProperty</c> 是同一个 DP
     /// (OwnerType 都是 Block), 给 Document 设一次后新建的每个 Paragraph 都自动继承。
     ///
-    /// 不设 LineStackingStrategy=BlockLineHeight: 默认 MaxHeight 下四档行距的高度严格递增,
-    /// 紧凑档本来就生效(令牌行高 1.395 × 字号仍大于中文字体自然行高 1.193 × 字号);
-    /// 而 BlockLineHeight 把行框钉死在 LineHeight 上, 会把评论/私信里内联的表情图片
-    /// (边长 = 字号 × 1.55, 比紧凑档行高还高约 2.2px)裁掉。
+    /// 行框一律用 <see cref="LineStackingStrategy.BlockLineHeight"/>: 见方法体内注释 ——
+    /// 默认的 MaxHeight 会让选区高亮只覆盖文字自然高度, 上下行之间露出行距空隙。
+    /// 压缩行距下内联表情比令牌行高更高, 实际行高再与内联图片高度取大, 防止被裁。
     /// </summary>
     /// <param name="box">只读富文本框(CommentText / MessageText / LinkText)</param>
     public static void BindRichTextLineHeight(RichTextBox box)
     {
         // 用 SetResourceReference 绑令牌而不是写算出的数值: 改行距/字号时字典一变,
         // Document 上的这个引用会自动重新解析, 不需要订阅 Changed。
-        box.Document.SetResourceReference(Block.LineHeightProperty,
-                                          LineHeightKey(DefaultLineHeightBase(DesignSizeOf(box.FontSize))));
+        //
+        // ★ 必须用 BlockLineHeight, 不能用默认的 MaxHeight:
+        //   MaxHeight 下 LineHeight 只拉高"行框", 而 WPF 画选区高亮用的是文字自然高度
+        //   (约 1.33 × 字号), 行框比它高出的那截(默认行距 1.55 × 字号, 约 4~5px)就是透明空隙 ——
+        //   表现为评论/消息/简介拖选时第一行与第二行高亮之间断开。
+        //   BlockLineHeight 让行框高度严格等于 LineHeight, 选区高亮把行距整段填满、上下行连续。
+        //
+        //   行距压缩(如紧凑档 85%)时行高会小于内联表情(1.55 × 字号) —— BlockLineHeight 会把
+        //   行框钉死在较小的值上, 表情底部超出控件高度被裁掉。所以实际行高还要取
+        //   max(令牌行高, 内联图片高度), 内联高度由各控件在重建正文时通过
+        //   SetRichTextInlineHeight 传入: 这里不再直接绑 Block.LineHeight, 而是先绑到
+        //   私有 RawLineHeight, 再由回调与 InlineMinHeight 取大后写入 Block.LineHeight。
+        var doc = box.Document;
+        doc.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+        doc.SetResourceReference(RawLineHeightProperty,
+                                 LineHeightKey(DefaultLineHeightBase(DesignSizeOf(box.FontSize))));
+    }
+
+    /// <summary>行距令牌解析后的原始行高(未与内联图片高度取大)。只在 Document 上挂载。</summary>
+    private static readonly DependencyProperty RawLineHeightProperty =
+        DependencyProperty.RegisterAttached("RawLineHeight", typeof(double), typeof(UiTextScale),
+            new PropertyMetadata(double.NaN, OnRichTextLineHeightInputChanged));
+
+    /// <summary>正文里最高内联元素(表情图片)的高度; 没有内联图片时为 0。</summary>
+    private static readonly DependencyProperty InlineMinHeightProperty =
+        DependencyProperty.RegisterAttached("InlineMinHeight", typeof(double), typeof(UiTextScale),
+            new PropertyMetadata(0.0, OnRichTextLineHeightInputChanged));
+
+    private static void OnRichTextLineHeightInputChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FlowDocument doc) return;
+        var raw = (double)doc.GetValue(RawLineHeightProperty);
+        var inline = (double)doc.GetValue(InlineMinHeightProperty);
+        double effective;
+        if (double.IsNaN(raw))
+            effective = inline > 0 ? inline : double.NaN;   // 令牌还没解析出来时退回自然行高
+        else if (double.IsNaN(inline) || inline <= 0)
+            effective = raw;
+        else
+            effective = Math.Max(raw, inline);
+        doc.SetValue(Block.LineHeightProperty, effective);
+    }
+
+    /// <summary>
+    /// 把正文里最高的内联元素高度告诉排版: BlockLineHeight 下实际 LineHeight 取
+    /// max(行距令牌, 这个值), 避免内联表情图片被行框裁掉(见 BindRichTextLineHeight)。
+    /// </summary>
+    public static void SetRichTextInlineHeight(RichTextBox box, double inlineHeight)
+    {
+        if (double.IsNaN(inlineHeight) || inlineHeight < 0) inlineHeight = 0;
+        box.Document.SetValue(InlineMinHeightProperty, inlineHeight);
+    }
+
+    /// <summary>量出文档里所有内联 UI 元素(表情图片)的最大高度, 供 SetRichTextInlineHeight 使用。</summary>
+    public static double MeasureInlineHeight(FlowDocument document)
+    {
+        double max = 0;
+        foreach (var block in document.Blocks)
+            if (block is Paragraph p)
+                max = Math.Max(max, MeasureInlineHeight(p.Inlines));
+        return max;
+    }
+
+    private static double MeasureInlineHeight(InlineCollection inlines)
+    {
+        double max = 0;
+        foreach (var inline in inlines)
+        {
+            if (inline is InlineUIContainer container && container.Child is FrameworkElement fe)
+            {
+                // Image 在 BuildEmote 里显式写了 Width/Height; Border 之类自动高度的
+                // (UP 标)还没排版时 Height 是 NaN, 忽略即可 —— 它本来就比正文行高矮。
+                double h = 0;
+                if (!double.IsNaN(fe.Height) && fe.Height > 0) h = fe.Height;
+                else if (!double.IsNaN(fe.MinHeight) && fe.MinHeight > 0) h = fe.MinHeight;
+                if (h > max) max = h;
+            }
+            else if (inline is Span span)
+            {
+                var inner = MeasureInlineHeight(span.Inlines);
+                if (inner > max) max = inner;
+            }
+        }
+        return max;
     }
 
     /// <summary>

@@ -217,6 +217,9 @@ public class LinkText : RichTextBox
         Document.Blocks.Clear();
         Document.Blocks.Add(p);
 
+        void SyncInlineHeight()
+            => UiTextScale.SetRichTextInlineHeight(this, UiTextScale.MeasureInlineHeight(Document));
+
         // ① 结构化分段(播放器简介): 提及段按接口标注染强调色 / 点进主页;
         //    普通段不再做通用 @ 扫描, 避免误伤"@非用户"的普通文字。
         var segments = Segments;
@@ -232,14 +235,16 @@ public class LinkText : RichTextBox
                 }
                 AppendPlainText(p, seg.Text, allowMentionScan: false);
             }
+            SyncInlineHeight();
             return;
         }
 
         // ② 纯文本: 链接仍照旧识别; 传了 MentionForeground 且正文有 @ 时再顺带扫提及
         //    (简介缺少 desc_v2 时的兜底; 动态正文没传 MentionForeground, 行为不变)。
         var text = Text ?? "";
-        if (text.Length == 0) return;
+        if (text.Length == 0) { SyncInlineHeight(); return; }
         AppendPlainText(p, text, allowMentionScan: true);
+        SyncInlineHeight();
     }
 
     /// <summary>
