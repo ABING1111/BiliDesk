@@ -121,7 +121,7 @@ public partial class PlayerWindow : PlayerSurface
             // 长按快进也要收: 松手恢复速率的调用会碰 _mp, 而这时 _mp 可能正在 Dispose
             // (与上面两个手势定时器同理)
             StopFastForward();
-            _localToastTimer?.Stop();
+            HideLocalToast();
             _controlsHideTimer?.Stop();
             StopVolumeOsd();
             StopSpeedOsd();
@@ -220,6 +220,7 @@ public partial class PlayerWindow : PlayerSurface
         // Visibility/Opacity，暖池复用重新显示覆盖层时它们会原样留在屏幕上。
         try { StopVolumeOsd(); } catch { }
         try { StopSpeedOsd(); } catch { }
+        try { HideLocalToast(); } catch { }
         _isSeeking = false;
         try { HideProgressDragHint(); } catch { }
         try { HideVolumePctHint(); } catch { }
@@ -278,6 +279,7 @@ public partial class PlayerWindow : PlayerSurface
         StopLiveDanmaku();
         StopDanmakuClock();
         StopAllTimers();
+        try { HideLocalToast(); } catch { }
         try { HideProgressDragHint(); } catch { }
         try { HideVolumePctHint(); } catch { }
         try { DetachVideoOverlay(); } catch { }
@@ -311,6 +313,7 @@ public partial class PlayerWindow : PlayerSurface
         _sleepTimer.Cancel();
         StopVolumeOsd();
         StopSpeedOsd();
+        HideLocalToast();
         HideProgressDragHint();
         HideVolumePctHint();
         // 正常路径下 _mp / VideoView 已在 TeardownAndCloseAsync 里释放过了,

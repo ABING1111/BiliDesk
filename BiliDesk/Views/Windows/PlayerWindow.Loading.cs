@@ -927,6 +927,9 @@ public partial class PlayerWindow : PlayerSurface
         // 「N 人正在看」属于"这一条视频": 换片/进直播/开本地文件一律先停表并隐藏,
         // 否则旧数字会挂在新片上, 或在直播/本地文件上残留一个无意义的人数。
         StopOnlineViewers();
+        // 上一条视频的轻提示(已加入稍后再看/已从 xx 继续播放…)同样属于"这一条",
+        // 换片立刻收起, 不把旧提示带到新片上。
+        HideLocalToast();
 
         // 历史换片已在调用前写好新 bvid 并 BeginInfoScrollRestore，快照要保留；
         // 其它换片入口(推荐卡/连播/合集/直播/本地)则必须作废旧快照并撤掉占位。
@@ -1680,6 +1683,8 @@ public partial class PlayerWindow : PlayerSurface
         // Media input 代次: 窗口级单调计数, 换片不清 —— 它的语义正是
         // "换片要作废旧事件", 清回同一个值反而会让旧事件重新撞上。
         nameof(_mediaEpoch),
+        // 本地 Toast 代次: 窗口级瞬态, 新提示/隐藏时自增作废旧回调; 收尾由 HideLocalToast 负责。
+        nameof(_localToastGen),
         // 信息栏滚动恢复的代次(见 InfoScroll.cs): 同样是窗口级单调计数 ——
         // Begin/Cancel/Finish 各自递增, 用来作废已经排队的恢复回调; 换片不清。
         nameof(_infoScrollRestoreGeneration),

@@ -3814,13 +3814,14 @@
                                                     <!-- 用 Button 而不是 ListBoxItem/Border: 点整行就换片, 包一层 Button
                                                          才有悬停反馈与手型光标。CommandParameter 传 bvid(一次只能带一个值,
                                                          而模板里拿到的是整条 item)。Command 用 Execute 而不是 Click 事件。
-                                                         命令必须绑属性本身, 不能写成 `{Binding DataContext.PlayRelatedCommand,
-                                                         RelativeSource=...}`: DataContext 绑到的是 PlayerWindow 这个框架元素,
-                                                         其 DataContext 默认为 null, 路径一路走空, Command 为 null ——
-                                                         命中测试全过, 点下去什么都不发生。RelativeSource 找到窗口之后,
-                                                         路径直接从属性名起(`PlayRelatedCommand`), 不经过 DataContext 那一层。 -->
+                                                         命令必须绑到属性所在的 PlayerWindow 视图上, 不能用 `AncestorType=Window`:
+                                                         单窗口模式里播放器是主窗口内嵌的 PlayerWindow(UserControl),
+                                                         独立模式里外层是 PlayerWindowFrame, AncestorType=Window 找到的是宿主窗口,
+                                                         两者都没有 PlayRelatedCommand, Command 为 null —— 命中测试全过, 点下去什么都不发生。
+                                                         RelativeSource 改用基类 views:PlayerSurface: 两种宿主下都正好命中
+                                                         PlayerWindow 自身, 路径直接从属性名起(`PlayRelatedCommand`)。 -->
                                                     <Button Command="{Binding PlayRelatedCommand,
-                                                              RelativeSource={RelativeSource AncestorType=Window}}"
+                                                              RelativeSource={RelativeSource AncestorType={x:Type views:PlayerSurface}}}"
                                                             CommandParameter="{Binding Bvid}"
                                                             HorizontalContentAlignment="Stretch"
                                                             Cursor="Hand" Focusable="False"
