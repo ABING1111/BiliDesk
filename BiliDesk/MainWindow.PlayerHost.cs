@@ -242,8 +242,10 @@ public partial class MainWindow : IPlayerSurfaceHost
             if (TryBeginPlayerOpenTransition(view))
             {
                 RevealEmbeddedPlayerForeground(view, wasForeground);
-                // 直接恢复已存在视图的路径: 视图已经在下方, 趁封面缩放的后段把真实顶栏/右栏淡入替换骨架。
-                _ = CrossfadeRevealChromeToRealViewAsync(90, 180);
+                // 直接恢复已存在视图的路径: 视图已经在下方, 趁封面展开的后段交叠淡出, 用真实顶栏/右栏替换骨架。
+                _ = CrossfadeRevealChromeToRealViewAsync(
+                    Helpers.PlayerOpenMotion.ExistingViewRevealDelayMs,
+                    Helpers.PlayerOpenMotion.ExistingViewRevealDurationMs);
                 return;
             }
         }

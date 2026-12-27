@@ -16,21 +16,20 @@ namespace BiliDesk;
 /// <summary>
 /// 单窗口模式: 从主界面切到播放器时的轻量入场过渡。
 ///
-/// 关键原则（2026-12-27 重做）:
+/// 关键原则:
 ///   · 不再对整窗/整棵播放器视图做 RenderTargetBitmap 截图（高 DPI 下每张几十 MB，同步光栅化会直接卡帧并制造 LOH GC）；
 ///   · 不再额外创建顶层临时 Window；过渡层就是 OuterRoot 内的普通 Grid 覆盖层；
-///   · 封面直接用被点卡片已解码的封面图源缩放；右栏只放少量 Border 搭的骨架；
-///   · 第一段只做封面展开（~260ms），此时 PlayerService 已经在并行预取详情/取流；
-///   · 真实播放器挂载并回填卡片种子信息后，整层短淡出（~120ms）露出真实视图，不截任何位图。
+///   · 封面放进一个会变的圆角裁剪窗口: 窗口从卡片矩形缓动到视频区矩形、圆角同步收到 0；
+///     图内封面始终等比铺满 + 居中裁切(与卡片同一套裁切), 不做非等比拉伸；
+///   · 展开通道统一用 Timeline 自带的加速度/减速度比例(见 <see cref="PlayerOpenMotion"/>), 零速度起步、长减速收尾；
+///   · 右栏只放少量 Border 搭的静止骨架, 不参与缩放；
+///   · 第一段只做封面展开（~240ms），此时 PlayerService 已经在并行预取详情/取流；
+///   · 真实播放器挂载并回填卡片种子信息后，整层用缓出曲线短淡出（~150ms）露出真实视图，不截任何位图。
 /// </summary>
 public partial class MainWindow
 {
     private Grid? _playerRevealOverlay;
-    private FrameworkElement? _playerRevealContainer;
-    private ScaleTransform? _playerRevealScale;
-    private TranslateTransform? _playerRevealTranslate;
     private DispatcherTimer? _playerRevealFallback;
-    private DispatcherTimer? _playerRevealClipTimer;
     private TaskCompletionSource<bool>? _playerRevealExpandTcs;
     private TaskCompletionSource<bool>? _playerRevealChromeTcs;
 
@@ -40,8 +39,6 @@ public partial class MainWindow
     private long _playerOpenClickAt;
     private ImageSource? _playerOpenCoverSource;
 
-    private static readonly TimeSpan PlayerOpenTransitionDuration = TimeSpan.FromMilliseconds(170);
-    private static readonly TimeSpan PlayerOpenCoverFadeDuration = TimeSpan.FromMilliseconds(220);
     private const int PlayerOpenClickFreshMs = 2500;
     private const int PlayerRevealFallbackMs = 1200;
     private const double PlayerTopBarHeight = 44;
@@ -183,7 +180,7 @@ public partial class MainWindow
             };
             Panel.SetZIndex(root, 100);
 
-            // 视频区最终位置的近黑底（直角），垫在缩放卡片下面，缩放尾段/圆角缺口只露近黑。
+            // 视频区最终位置的近黑底（直角），垫在裁剪窗口下面：窗口还没铺满时先让视频区暗下来，尾段圆角缺口只露近黑。
             var videoFloor = new Border
             {
                 Width = targetRect.Width,
@@ -197,86 +194,117 @@ public partial class MainWindow
             };
             root.Children.Add(videoFloor);
 
-            // 缩放容器里只有封面图 + 近黑底：没有右栏、没有工具列、没有顶栏。
-            var sx = Math.Max(0.01, startRect.Width / targetRect.Width);
-            var sy = Math.Max(0.01, startRect.Height / targetRect.Height);
+            // 裁剪窗口容器里只有封面图 + 近黑底：没有右栏、没有工具列、没有顶栏。
+            // container 铺满整窗，真正可见的是随动画变化的圆角裁剪窗口(container.Clip)：
+            // 窗口从卡片矩形过渡到视频区矩形、圆角同步收到 0；封面图在窗口内等比铺满并居中裁切。
             var container = new Grid
             {
-                Width = targetRect.Width,
-                Height = targetRect.Height,
+                Width = w,
+                Height = h,
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Top,
-                RenderTransformOrigin = new Point(0, 0),
                 Background = new SolidColorBrush(Color.FromRgb(1, 1, 1)),
+                IsHitTestVisible = false,
             };
-            container.Clip = new RectangleGeometry(
-                new Rect(0, 0, targetRect.Width, targetRect.Height),
-                Math.Max(1, startRadius / sx),
-                Math.Max(1, startRadius / sy));
+            var clip = new RectangleGeometry(startRect, startRadius, startRadius);
+            container.Clip = clip;
 
-            if (coverSource != null)
+            ScaleTransform? coverScale = null;
+            TranslateTransform? coverTranslate = null;
+            var coverScaleFrom = 1.0;
+            var coverScaleTo = 1.0;
+            var coverXFrom = 0.0;
+            var coverXTo = 0.0;
+            var coverYFrom = 0.0;
+            var coverYTo = 0.0;
+
+            if (coverSource != null && coverSource.Width > 1 && coverSource.Height > 1 &&
+                double.IsFinite(coverSource.Width) && double.IsFinite(coverSource.Height))
             {
+                var srcW = coverSource.Width;
+                var srcH = coverSource.Height;
+                var from = PlayerOpenMotion.CoverPlacement(
+                    startRect.X, startRect.Y, startRect.Width, startRect.Height, srcW, srcH);
+                var to = PlayerOpenMotion.CoverPlacement(
+                    targetRect.X, targetRect.Y, targetRect.Width, targetRect.Height, srcW, srcH);
+                coverScaleFrom = from.Scale;
+                coverScaleTo = to.Scale;
+                coverXFrom = from.OffsetX;
+                coverXTo = to.OffsetX;
+                coverYFrom = from.OffsetY;
+                coverYTo = to.OffsetY;
+
                 var cardCover = new Image
                 {
                     Source = coverSource,
+                    // 元素尺寸 1:1 等于源图宽高(不变形)；等比铺满交给 RenderTransform 的等比缩放，居中裁切交给裁剪窗口。
                     Stretch = Stretch.Fill,
-                    Width = targetRect.Width,
-                    Height = targetRect.Height,
+                    Width = srcW,
+                    Height = srcH,
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    RenderTransformOrigin = new Point(0.5, 0.5),
                     IsHitTestVisible = false,
                 };
                 RenderOptions.SetBitmapScalingMode(cardCover, BitmapScalingMode.LowQuality);
+                coverScale = new ScaleTransform(coverScaleFrom, coverScaleFrom);
+                coverTranslate = new TranslateTransform(coverXFrom, coverYFrom);
+                var coverTransform = new TransformGroup();
+                coverTransform.Children.Add(coverScale);
+                coverTransform.Children.Add(coverTranslate);
+                cardCover.RenderTransform = coverTransform;
                 container.Children.Add(cardCover);
             }
-
-            var scale = new ScaleTransform(sx, sy);
-            var translate = new TranslateTransform(startRect.X, startRect.Y);
-            var transform = new TransformGroup();
-            transform.Children.Add(scale);
-            transform.Children.Add(translate);
-            container.RenderTransform = transform;
             root.Children.Add(container);
 
-            // 静止外框骨架（顶栏 + 右栏）：位置尺寸都是最终值，不参与缩放；从 T=0 就直接盖住旧页面。
+            // 静止外框骨架（顶栏 + 右栏）：位置尺寸都是最终值，不参与动画；从 T=0 就直接盖住旧页面。
             var chromeGrid = BuildPlayerChromePlaceholder(w, h, targetRect, solidChromeBg);
             chromeGrid.Opacity = 1;
             root.Children.Add(chromeGrid);
 
             OuterRoot.Children.Add(root);
             _playerRevealOverlay = root;
-            _playerRevealContainer = container;
-            _playerRevealScale = scale;
-            _playerRevealTranslate = translate;
-            _playerRevealExpandTcs = view == null
+            var expandTcs = view == null
                 ? new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously)
                 : null;
+            _playerRevealExpandTcs = expandTcs;
             _playerOpenCoverSource = null;
 
-            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-            var scaleXAnim = new DoubleAnimation(sx, 1, PlayerOpenTransitionDuration) { EasingFunction = ease };
-            var scaleYAnim = new DoubleAnimation(sy, 1, PlayerOpenTransitionDuration) { EasingFunction = ease };
-            if (view == null)
-                scaleXAnim.Completed += (_, _) => CompletePlayerOpenExpand();
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleXAnim);
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleYAnim);
-            translate.BeginAnimation(TranslateTransform.XProperty,
-                new DoubleAnimation(startRect.X, targetRect.X, PlayerOpenTransitionDuration) { EasingFunction = ease });
-            translate.BeginAnimation(TranslateTransform.YProperty,
-                new DoubleAnimation(startRect.Y, targetRect.Y, PlayerOpenTransitionDuration) { EasingFunction = ease });
-            videoFloor.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(80))
-            {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-            });
+            var expandDuration = TimeSpan.FromMilliseconds(PlayerOpenMotion.ExpandDurationMs);
 
-            // 130ms 后撤掉圆角裁剪，尾段四边与顶栏/右栏/窗口底完全贴平。
-            _playerRevealClipTimer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(130) };
-            var clipOverlay = root;
-            _playerRevealClipTimer.Tick += (_, _) =>
+            // 裁剪窗口：矩形与圆角共用同一条加速/减速曲线。视觉圆角从 startRadius 平滑收到 0，
+            // 不再用定时器在尾段硬删 Clip(那会在圆角还很大时整块跳成直角)。
+            var clipAnim = new RectAnimation(startRect, targetRect, new Duration(expandDuration))
             {
-                _playerRevealClipTimer?.Stop();
-                _playerRevealClipTimer = null;
-                if (ReferenceEquals(clipOverlay, _playerRevealOverlay)) container.Clip = null;
+                AccelerationRatio = PlayerOpenMotion.AccelerationRatio,
+                DecelerationRatio = PlayerOpenMotion.DecelerationRatio,
             };
-            _playerRevealClipTimer.Start();
+            if (expandTcs != null)
+            {
+                // 只认自己这一次的 TCS: 旧过渡被取消后它残留的动画若晚到 Completed, 不能把新一次过渡提前放行。
+                clipAnim.Completed += (_, _) =>
+                {
+                    if (ReferenceEquals(expandTcs, _playerRevealExpandTcs)) CompletePlayerOpenExpand();
+                };
+            }
+            clip.BeginAnimation(RectangleGeometry.RectProperty, clipAnim);
+            clip.BeginAnimation(RectangleGeometry.RadiusXProperty, CreatePlayerOpenAnimation(startRadius, 0, expandDuration));
+            clip.BeginAnimation(RectangleGeometry.RadiusYProperty, CreatePlayerOpenAnimation(startRadius, 0, expandDuration));
+
+            // 封面：等比缩放 + 中心平移(与卡片同一种居中裁切)，全程不拉伸。
+            if (coverScale != null && coverTranslate != null)
+            {
+                coverScale.BeginAnimation(ScaleTransform.ScaleXProperty, CreatePlayerOpenAnimation(coverScaleFrom, coverScaleTo, expandDuration));
+                coverScale.BeginAnimation(ScaleTransform.ScaleYProperty, CreatePlayerOpenAnimation(coverScaleFrom, coverScaleTo, expandDuration));
+                coverTranslate.BeginAnimation(TranslateTransform.XProperty, CreatePlayerOpenAnimation(coverXFrom, coverXTo, expandDuration));
+                coverTranslate.BeginAnimation(TranslateTransform.YProperty, CreatePlayerOpenAnimation(coverYFrom, coverYTo, expandDuration));
+            }
+
+            videoFloor.BeginAnimation(OpacityProperty,
+                new DoubleAnimation(0, 1, new Duration(TimeSpan.FromMilliseconds(PlayerOpenMotion.FloorFadeInMs)))
+                {
+                    EasingFunction = new SineEase { EasingMode = EasingMode.EaseOut },
+                });
 
             _playerRevealFallback ??= new DispatcherTimer(DispatcherPriority.Background);
             _playerRevealFallback.Interval = TimeSpan.FromMilliseconds(PlayerRevealFallbackMs);
@@ -292,6 +320,17 @@ public partial class MainWindow
             return false;
         }
     }
+
+    /// <summary>
+    /// 展开通道共用的速度曲线：前段加速(零速度起步) + 中段匀速 + 后段长减速(零速度收尾)。
+    /// 全部用 Timeline 自带能力，不挂自定义缓动回调，动画可留在渲染线程独立推进。
+    /// </summary>
+    private static DoubleAnimation CreatePlayerOpenAnimation(double from, double to, TimeSpan duration)
+        => new(from, to, new Duration(duration))
+        {
+            AccelerationRatio = PlayerOpenMotion.AccelerationRatio,
+            DecelerationRatio = PlayerOpenMotion.DecelerationRatio,
+        };
 
     private Brush ResolveSolidChromeBackdropBrush()
     {
@@ -429,10 +468,12 @@ public partial class MainWindow
         _playerRevealChromeTcs = tcs;
         try
         {
+            // 退场层用缓出(不是缓入缓出): EaseInOut 在短淡出里前 1/4 几乎看不出变化、尾段又拖沓，
+            // 接在展开后的停顿上像"卡了一下才淡"；缓出立刻开始退场、尾段自动减速贴合。
             var anim = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(Math.Max(1, durationMs)))
             {
                 BeginTime = TimeSpan.FromMilliseconds(Math.Max(0, beginDelayMs)),
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut },
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
             };
             anim.Completed += (_, _) =>
             {
@@ -500,8 +541,6 @@ public partial class MainWindow
 
     private void ResetPlayerRevealFields()
     {
-        _playerRevealClipTimer?.Stop();
-        _playerRevealClipTimer = null;
         _playerRevealFallback?.Stop();
         var expandTcs = _playerRevealExpandTcs;
         _playerRevealExpandTcs = null;
@@ -509,9 +548,6 @@ public partial class MainWindow
         var chromeTcs = _playerRevealChromeTcs;
         _playerRevealChromeTcs = null;
         chromeTcs?.TrySetResult(true);
-        _playerRevealContainer = null;
-        _playerRevealScale = null;
-        _playerRevealTranslate = null;
     }
 
     private void CompletePlayerOpenExpand()

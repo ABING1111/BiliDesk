@@ -159,10 +159,10 @@ public class PlayerBackdropContractTests
     }
 
     [Fact]
-    public void 单窗口入场动画只缩放封面视频区且不用托管缓动回调()
+    public void 单窗口入场动画只动封面裁剪窗口且不用托管缓动回调()
     {
         var transition = Read("BiliDesk", "MainWindow.PlayerTransition.cs");
-        // 右栏(含右下角工具列)与顶栏绝不能塞进缩放容器: 容器块里只允许放静态封面图
+        // 右栏(含右下角工具列)与顶栏绝不能塞进裁剪容器块: 容器块里只允许放静态封面图
         var cStart = transition.IndexOf("var container = new Grid", StringComparison.Ordinal);
         var cEnd = transition.IndexOf("root.Children.Add(container);", cStart, StringComparison.Ordinal);
         Assert.True(cStart >= 0 && cEnd > cStart);
@@ -171,10 +171,23 @@ public class PlayerBackdropContractTests
         Assert.DoesNotContain("VisualBrush", block);
         Assert.DoesNotContain("InfoPanel", block);
         Assert.DoesNotContain("TopBar", block);
-        // 自定义 EasingFunctionBase 会走 UI 线程托管回调; 只用简单 DoubleAnimation + 内置缓动
+        // 自定义 EasingFunctionBase 会走 UI 线程托管回调; 只用 Timeline 自带加减速比例 + 内置缓动
         Assert.DoesNotContain("EasingFunctionBase", transition);
         Assert.Contains("container.Children.Add(cardCover);", transition);
-        // 右栏不再空半秒后突然出现: 先有固定位置骨架占位, 再把真实 TopBar/InfoPanel 以静止快照淡入替换
+        // 圆角用几何属性动画收到 0, 不再用定时器半路硬删 Clip(圆角还很大时整块跳成直角)
+        Assert.DoesNotContain("_playerRevealClipTimer", transition);
+        Assert.Contains("RectangleGeometry.RectProperty", transition);
+        Assert.Contains("RectangleGeometry.RadiusXProperty", transition);
+        Assert.Contains("RectangleGeometry.RadiusYProperty", transition);
+        // 展开统一走 PlayerOpenMotion 的零速度起步 + 长减速收尾曲线
+        Assert.Contains("PlayerOpenMotion.AccelerationRatio", transition);
+        Assert.Contains("PlayerOpenMotion.DecelerationRatio", transition);
+        // 封面按与卡片同一套等比铺满 + 居中裁切排布: 单一等比缩放, 不再非等比拉伸整张图
+        Assert.Contains("PlayerOpenMotion.CoverPlacement", transition);
+        Assert.Contains("new ScaleTransform(coverScaleFrom, coverScaleFrom)", transition);
+        // 退场淡出不用 EaseInOut: 短淡出前 1/4 几乎无变化, 接在展开后的停顿上像卡了一下才淡
+        Assert.DoesNotContain("EasingMode.EaseInOut", transition);
+        // 右栏不再空半秒后突然出现: 先有固定位置骨架占位, 再把真实 TopBar/InfoPanel 以短淡出替换
         Assert.Contains("BuildPlayerChromePlaceholder", transition);
         Assert.Contains("CrossfadeRevealChromeToRealViewAsync", transition);
     }

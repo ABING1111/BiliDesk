@@ -197,7 +197,7 @@ public class PlayerService
             ExecutePlayStart(title, start);
             PlayerWindow.TraceOpenMark("surface-attached");
 
-            await main.CrossfadeRevealChromeToRealViewAsync(0, 120);
+            await main.CrossfadeRevealChromeToRealViewAsync(0, Helpers.PlayerOpenMotion.RevealDurationMs);
             await main.Dispatcher.InvokeAsync(static () => { }, System.Windows.Threading.DispatcherPriority.Loaded);
             if (gen == _playStartGen) main.CancelPlayerOpenTransition();
             PlayerWindow.TraceOpenMark("overlay-revealed");
