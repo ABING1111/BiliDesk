@@ -13,6 +13,8 @@ obj/
 发布包/
 Publish/*
 !Publish/installer.iss
+!Publish/installer/
+!Publish/installer/ChineseSimplified.isl
 
 # 运行期临时文件
 *.log

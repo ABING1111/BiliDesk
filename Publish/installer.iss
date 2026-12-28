@@ -8,6 +8,9 @@
 ; 而不是把 55MB 的运行时硬塞进去)。
 ;
 ; 用 Inno Setup 打开本文件编译即可。
+; 需要 Inno Setup 6.6+（建议 6.7+）：
+;   - Windows 11 现代风格与 dynamic 浅色/深色跟随依赖 6.6+ 内置支持；
+;   - 简体中文语言包随仓库放在 installer\ChineseSimplified.isl，无需手动安装到 Inno 目录。
 ; ============================================================
 #define MyAppName "BiliDesk"
 #define MyAppVersion "2.0.7"
@@ -32,7 +35,9 @@ OutputBaseFilename=BiliDesk-{#MyAppVersion}-setup
 ; lzma2/ultra64: 64MB 字典 + 最高档, 比默认 lzma2 小 ~1.1MB (49.90→48.78MB), 编译多 ~13 秒
 Compression=lzma2/ultra64
 SolidCompression=yes
-WizardStyle=modern
+WizardStyle=modern windows11 dynamic
+; 仅提供简体中文一种向导语言，启动时直接进入安装向导，不再弹出语言选择框
+ShowLanguageDialog=no
 ; 写 x64os 而不是已弃用的 x64 —— Inno 6.3+ 对 x64 会打弃用警告并自动替换成 x64os,
 ; 两者语义完全一致(都要求 OS 为 x64), 直接写 x64os 让编译输出干净。
 ; 别改成 x64compatible: 那个会允许在 ARM64 上以模拟方式安装, 而本包内含 x64 原生
@@ -44,11 +49,9 @@ PrivilegesRequired=admin
 SetupIconFile=..\BiliDesk\Assets\app.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 
-; 安装向导语言。Inno 默认不带简体中文语言包 —— 想要中文向导的话：
-; 从 https://jrsoftware.org/files/istrans/ 下载 ChineseSimplified.isl 放到
-; "C:\Program Files (x86)\Inno Setup 6\Languages\" 后，把下面这行解开即可。
-; [Languages]
-; Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+; 简体中文语言包随仓库提供（UTF-8，Inno 6.3+ 可直接读取）
+[Languages]
+Name: "chinesesimplified"; MessagesFile: "installer\ChineseSimplified.isl"
 
 [Files]
 ; 框架依赖发布目录(不含 .NET 运行时、含根目录 libmpv-2.dll)
@@ -60,10 +63,10 @@ Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Tasks]
-Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加任务:"
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "立即运行 {#MyAppName}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
 // ---- 检测 .NET 桌面运行时(Microsoft.WindowsDesktop.App 主版本 >= 10) ----
