@@ -139,4 +139,40 @@ public static class MpvOptionsBuilder
             o["start"] = startSeconds.ToString("0.###", CultureInfo.InvariantCulture);
         return o;
     }
+
+    /// <summary>
+    /// <c>loadfile</c> 之前必须按序确认生效的属性列表（之后立即发 <c>loadfile</c>）。
+    ///
+    /// mpv 的 <c>pause</c> 属性跨 <c>stop</c> / <c>loadfile</c> 保留：长暂停重建、暂停中切清晰度或切视频时，
+    /// 内核仍是 pause=yes，新文件会继承暂停态。因此最后一项固定写属性 <c>pause=no</c>，
+    /// 并靠 <see cref="MpvPlayerEngine"/> 的异步回复链保证它先于 <c>loadfile</c> 生效。
+    /// </summary>
+    public static List<(string Name, string Value)> BuildLoadProperties(
+        MpvMediaSource source, double startSeconds = 0, string? referrer = null,
+        IReadOnlyDictionary<string, string>? extraOptions = null)
+    {
+        if (source is null) throw new ArgumentNullException(nameof(source));
+        var perFile = BuildPerFileOptions(source, startSeconds);
+        var audioFiles = perFile.TryGetValue("audio-files", out var af) ? af : "";
+        var startArg = perFile.TryGetValue("start", out var st) ? st : "none";
+        var referrerArg = string.IsNullOrWhiteSpace(referrer) ? DefaultReferrer : referrer!;
+
+        var list = new List<(string Name, string Value)>(8 + (extraOptions?.Count ?? 0))
+        {
+            ("options/audio-files", audioFiles),
+            ("options/start", startArg),
+            ("referrer", referrerArg),
+        };
+        if (extraOptions != null)
+        {
+            foreach (var kv in extraOptions)
+            {
+                if (string.IsNullOrWhiteSpace(kv.Key)) continue;
+                list.Add(("options/" + kv.Key, kv.Value ?? ""));
+            }
+        }
+        // 注意这是直接写 mpv 属性(不是 options/pause)，确保当前实例立即解除暂停后再 loadfile。
+        list.Add(("pause", "no"));
+        return list;
+    }
 }

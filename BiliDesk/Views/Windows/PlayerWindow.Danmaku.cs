@@ -1125,7 +1125,10 @@ public partial class PlayerWindow : PlayerSurface
         // Rate 偶尔会返 0(切换/初始化的一瞬), 那时按 1x 走, 别让外推停摆。
         var rate = EngineRate;
         _dmClockRate = rate > 0 ? rate : 1.0;
-        _dmClockRunning = true;
+        // time-pos 在暂停/缓冲/seek 过渡期也会变化(例如重建后按 start 定位)。
+        // 这里只能按真实播放态同步走时开关，绝不能无条件置 true —— 否则视频仍暂停，
+        // 弹幕却靠墙钟外推继续滚动(issue #207)。
+        SetDanmakuClockRunning(EngineIsPlaying);
     }
 
     /// <summary>

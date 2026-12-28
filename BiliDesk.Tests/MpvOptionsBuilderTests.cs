@@ -180,6 +180,39 @@ public class MpvOptionsBuilderTests
     }
 
     [Fact]
+    public void 起播属性序列_最后一步先解除暂停再交给loadfile_issue207()
+    {
+        var source = MpvMediaSource.VodDash("https://v.example/video.m4s", AudioUrl);
+        var extra = new Dictionary<string, string> { ["hwdec"] = "auto-safe" };
+        var props = MpvOptionsBuilder.BuildLoadProperties(source, 123.5, "https://www.bilibili.com/video/BV1", extra);
+
+        Assert.Equal("options/audio-files", props[0].Name);
+        Assert.Equal(AudioUrl, props[0].Value);
+        Assert.Equal(("options/start", "123.5"), props[1]);
+        Assert.Equal(("referrer", "https://www.bilibili.com/video/BV1"), props[2]);
+        Assert.Contains(("options/hwdec", "auto-safe"), props);
+        Assert.Equal(("pause", "no"), props[^1]);
+        Assert.Single(props, p => p.Name == "pause");
+        Assert.DoesNotContain(props, p => p.Name == "options/pause");
+    }
+
+    [Fact]
+    public void 起播属性序列_单流直播本地文件同样在末尾解除暂停()
+    {
+        foreach (var source in new[]
+                 {
+                     MpvMediaSource.Progressive("https://v.example/a.m4s"),
+                     MpvMediaSource.Live("https://v.example/live.flv", 1),
+                     MpvMediaSource.LocalFile(@"C:\cache\local.mp4"),
+                 })
+        {
+            var props = MpvOptionsBuilder.BuildLoadProperties(source);
+            Assert.Equal(("pause", "no"), props[^1]);
+            Assert.Equal("none", props[1].Value);
+        }
+    }
+
+    [Fact]
     public void 媒体源工厂_形态与标记正确()
     {
         var dash = MpvMediaSource.VodDash("https://v/1", "https://a/2");

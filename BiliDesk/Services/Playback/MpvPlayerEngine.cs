@@ -224,26 +224,9 @@ public sealed class MpvPlayerEngine : IDisposable
         if (source is null) throw new ArgumentNullException(nameof(source));
         if (!CanSubmit) return -1;
 
-        var perFile = MpvOptionsBuilder.BuildPerFileOptions(source, startSeconds);
-        var audioFiles = perFile.TryGetValue("audio-files", out var af) ? af : "";
-        var startArg = perFile.TryGetValue("start", out var st) ? st : "none";
-        var referrerArg = string.IsNullOrWhiteSpace(referrer) ? MpvOptionsBuilder.DefaultReferrer : referrer!;
-
-        // 顺序固定：audio-files -> start -> referrer -> 逐文件额外 options（含 hwdec/缓存参数）-> loadfile。
-        var options = new List<(string, string)>(8)
-        {
-            ("options/audio-files", audioFiles),
-            ("options/start", startArg),
-            ("referrer", referrerArg),
-        };
-        if (extraOptions != null)
-        {
-            foreach (var kv in extraOptions)
-            {
-                if (string.IsNullOrWhiteSpace(kv.Key)) continue;
-                options.Add(("options/" + kv.Key, kv.Value ?? ""));
-            }
-        }
+        // 顺序固定：audio-files -> start -> referrer -> 逐文件额外 options（含 hwdec/缓存参数）-> pause=no -> loadfile。
+        // pause 属性跨 loadfile 保留，必须在 loadfile 前确认写成 no，否则暂停中重建/换片会带着暂停态起播。
+        var options = MpvOptionsBuilder.BuildLoadProperties(source, startSeconds, referrer, extraOptions);
 
         lock (_opGate)
         {

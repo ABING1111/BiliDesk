@@ -405,7 +405,7 @@ public partial class PlayerWindow
         {
             _mpvPlayingObserved = playing;
             var epoch = _mediaEpoch;
-            try { Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => OnMpvPlayingStateChanged(epoch))); } catch { }
+            try { Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => OnMpvPlayingStateChanged(playing, epoch))); } catch { }
         }
 
         // 时长变化（旧 LengthChanged）。
@@ -447,10 +447,11 @@ public partial class PlayerWindow
         _mpvPlayingObserved = false;
     }
 
-    /// <summary>快照口径的播放态变了(UI 线程): 只重画播放键, 不掺暂停沿的弹幕/控制栏逻辑。</summary>
-    private void OnMpvPlayingStateChanged(int epoch)
+    /// <summary>快照口径的播放态变了(UI 线程): 重画播放键并同步弹幕时钟走时开关。</summary>
+    private void OnMpvPlayingStateChanged(bool playing, int epoch)
     {
         if (_closing || epoch != _mediaEpoch) return;
+        SetDanmakuClockRunning(playing);
         UpdatePlayButton();
     }
 
