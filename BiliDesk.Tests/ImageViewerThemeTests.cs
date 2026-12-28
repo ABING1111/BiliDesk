@@ -234,16 +234,16 @@ public class ImageViewerThemeTests
     }
 
     [Fact]
-    public void 设置页通用外观有图片查看器主题行且搜索索引已登记()
+    public void 设置页外观与显示有图片查看器主题行且搜索索引已登记()
     {
         var xaml = SettingsTabs();
-        var generalAt = xaml.IndexOf("GeneralTabTemplate", StringComparison.Ordinal);
-        var playbackAt = xaml.IndexOf("PlaybackTabTemplate", StringComparison.Ordinal);
+        var appearanceTabAt = xaml.IndexOf("AppearanceTabTemplate", StringComparison.Ordinal);
+        var nextTabAt = xaml.IndexOf("GeneralInteractionTabTemplate", StringComparison.Ordinal);
         var playerAt = xaml.IndexOf("Text=\"播放器主题\"", StringComparison.Ordinal);
         var viewerAt = xaml.IndexOf("Text=\"图片查看器主题\"", StringComparison.Ordinal);
-        Assert.True(generalAt > 0 && playbackAt > generalAt);
-        Assert.True(playerAt > generalAt && viewerAt > playerAt && viewerAt < playbackAt,
-            "「图片查看器主题」应在通用页外观、紧跟在「播放器主题」之后");
+        Assert.True(appearanceTabAt > 0 && nextTabAt > appearanceTabAt);
+        Assert.True(playerAt > appearanceTabAt && viewerAt > playerAt && viewerAt < nextTabAt,
+            "「图片查看器主题」应在外观与显示、紧跟在「播放器主题」之后");
         Assert.Contains("ItemsSource=\"{Binding ImageViewerThemeOptions}\"", xaml);
         Assert.Contains("SelectedItem=\"{Binding ImageViewerThemeSelected, Mode=TwoWay}\"", xaml);
 

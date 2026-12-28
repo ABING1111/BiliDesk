@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using BiliDesk.Models;
 using Xunit;
 
@@ -48,8 +49,8 @@ public class SettingsSearchTests
 
         var top = hits[0];
         Assert.Equal("默认画质", top.Title);
-        Assert.Equal(1, top.TabIndex);          // 播放
-        Assert.Equal("播放", top.TabTitle);
+        Assert.Equal(2, top.TabIndex);          // 播放与画质
+        Assert.Equal("播放与画质", top.TabTitle);
     }
 
     [Fact]
@@ -66,7 +67,7 @@ public class SettingsSearchTests
     {
         // "软解"只写在关键词里, 标题是「硬件解码」
         var hits = SettingsSearchCatalog.Search("软解");
-        Assert.Contains(hits, h => h.Title == "硬件解码" && h.TabIndex == 1);
+        Assert.Contains(hits, h => h.Title == "硬件解码" && h.TabIndex == 4);
 
         // 英文缩写同理
         Assert.Contains(SettingsSearchCatalog.Search("mica"), h => h.Title == "窗口背景材质");
@@ -88,7 +89,7 @@ public class SettingsSearchTests
     public void 快捷键项来自ShortcutCatalog()
     {
         var hits = SettingsSearchCatalog.Search("全屏");
-        Assert.Contains(hits, h => h.Title == "全屏" && h.TabIndex == 2 && h.IsShortcutEntry);
+        Assert.Contains(hits, h => h.Title == "全屏" && h.TabIndex == 5 && h.IsShortcutEntry);
 
         // 目录里每一条都应该能在索引里搜到
         foreach (var d in ShortcutCatalog.All)
@@ -163,5 +164,97 @@ public class SettingsSearchTests
             .ToList();
 
         Assert.True(duplicates.Count == 0, "索引里有重复标题: " + string.Join(", ", duplicates));
+    }
+
+    /// <summary>
+    /// 契约: 每个静态索引的 TabIndex / Group / LocateTitle 必须与它在 SettingsTabs.xaml
+    /// 里真实所在的分类模板、卡片区块标题一致 —— 只核对"标题存在"抓不到搬行后忘了改分类。
+    /// </summary>
+    [Fact]
+    public void 静态索引的分类序号与卡片分组和模板一致()
+    {
+        Assert.Equal(8, SettingsSearchCatalog.TabTitles.Count);
+        var rows = ReadStaticRowsWithPlacement();
+
+        foreach (var e in SettingsSearchCatalog.All.Where(x => !x.IsShortcutEntry))
+        {
+            var row = Assert.Single(rows, r => r.Title == e.Title);
+            Assert.True(row.TabIndex == e.TabIndex,
+                $"「{e.Title}」索引指向 {e.TabIndex}({e.TabTitle}), 实际在第 {row.TabIndex} 个分类模板里");
+            Assert.True(row.Group == e.Group,
+                $"「{e.Title}」索引分组是「{e.Group}」, 实际卡片区块是「{row.Group}」");
+            Assert.Contains(rows, r => r.TabIndex == e.TabIndex && r.Title == e.LocateTitle);
+        }
+
+        Assert.Equal(rows.Count, SettingsSearchCatalog.All.Count(e => !e.IsShortcutEntry));
+    }
+
+    [Fact]
+    public void 旧称缓存位置仍能搜到下载保存位置()
+    {
+        Assert.Contains(SettingsSearchCatalog.Search("缓存位置"), e => e.Title == "下载保存位置" && e.TabIndex == 6);
+    }
+
+    [Fact]
+    public void 设置页胶囊导航与八个内容模板一一对应()
+    {
+        var pageXaml = File.ReadAllText(Path.Combine(
+            RepoRoot, "BiliDesk", "Views", "Pages", "SettingsPage.xaml"));
+        for (var i = 0; i < 8; i++)
+        {
+            Assert.Contains($"x:Name=\"CategoryTab{i}\"", pageXaml);
+            if (i > 0) Assert.Contains($"Value=\"{i}\"", pageXaml);
+        }
+        Assert.Contains("IsAppearanceTab", pageXaml);
+        Assert.Contains("IsDanmakuTab", pageXaml);
+        Assert.Contains("IsNetworkTab", pageXaml);
+        Assert.Contains("CategoryStripScroll", pageXaml);
+        Assert.Contains("x:Name=\"SearchHost\"", pageXaml);
+        Assert.Contains("AutomationProperties.AutomationId=\"SearchResultPanel\"", pageXaml);
+    }
+
+    private static List<(int TabIndex, string Group, string Title)> ReadStaticRowsWithPlacement()
+    {
+        XNamespace p = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        string[] expectedKeys =
+        {
+            "AppearanceTabTemplate", "GeneralInteractionTabTemplate", "PlaybackTabTemplate",
+            "DanmakuSkipTabTemplate", "NetworkDecodeTabTemplate", "ShortcutTabTemplate",
+            "AccountStorageTabTemplate", "AboutTabTemplate",
+        };
+
+        var root = XDocument.Parse(TabsXaml).Root!;
+        var templates = root.Elements(p + "DataTemplate")
+            .Where(d => ((string?)d.Attribute(x + "Key") ?? "").EndsWith("TabTemplate", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.Equal(expectedKeys, templates.Select(d => (string?)d.Attribute(x + "Key")).ToArray());
+
+        var result = new List<(int, string, string)>();
+        for (var i = 0; i < templates.Count; i++)
+        {
+            string? group = null;
+            foreach (var el in templates[i].Descendants())
+            {
+                if (el.Name == p + "ContentControl"
+                    && (string?)el.Attribute("ContentTemplate") == "{StaticResource SectionHeaderTemplate}")
+                {
+                    var content = (string?)el.Attribute("Content") ?? "";
+                    if (content.Length > 0 && !content.StartsWith('{')) group = content;
+                }
+                else if (el.Name == p + "TextBlock"
+                         && (string?)el.Attribute("Style") == "{StaticResource SettingsRowTitleStyle}")
+                {
+                    var title = (string?)el.Attribute("Text") ?? "";
+                    if (title.Length > 0 && !title.StartsWith('{'))
+                    {
+                        Assert.False(string.IsNullOrEmpty(group), $"「{title}」不在任何卡片区块标题之后");
+                        result.Add((i, group!, title));
+                    }
+                }
+            }
+        }
+        return result;
     }
 }

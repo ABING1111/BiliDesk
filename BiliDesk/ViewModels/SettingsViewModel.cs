@@ -71,7 +71,7 @@ public class SettingsViewModel : ObservableObject
     /// 读 AppPaths.DownloadDir 而不是 Svc.Settings.DownloadDir: 设置里存的是"填了什么",
     /// 而这里要显示的是"真的落在哪" —— 填的路径非法(比如拔掉的移动盘)时两者会不同,
     /// 显示实际值才能看出填错了或盘没插。
-    /// 界面上叫"缓存位置"(沿用离线缓存页的叫法), 实际语义是下载目录。
+    /// 界面上叫「下载保存位置」(属性名沿用历史 CacheLocation), 实际语义是下载目录。
     /// </summary>
     public string CacheLocation => AppPaths.DownloadDir;
 
@@ -175,20 +175,29 @@ public class SettingsViewModel : ObservableObject
     /// <summary>「关于 → 版本号」一栏右侧显示的版本(与 App.AppVersion 单一来源, 别在这里写死)</summary>
     public string VersionNumber => "v" + App.AppVersion;
 
-    // ----------------- 顶部 Tab -----------------
+    // ----------------- 顶部分类导航 -----------------
+
+    public const int TabCount = 8;
 
     private int _tabIndex;
 
-    /// <summary>当前选中 Tab 的序号(0=通用 1=播放 2=快捷键 3=数据管理 4=关于)。
-    /// 页面用它切内容; 五个 bool 属性是给 XAML 胶囊 Tab 双向绑定的投影。</summary>
+    /// <summary>
+    /// 当前选中分类序号(与 SettingsSearchCatalog.TabTitles 一致)：
+    /// 0=外观与显示 1=通用与交互 2=播放与画质 3=弹幕与跳过
+    /// 4=解码与网络 5=快捷键与鼠标 6=账户与存储 7=关于与诊断。
+    /// 页面用它切内容; 八个 bool 属性是给 XAML 胶囊 Tab 双向绑定的投影。
+    /// </summary>
     public int TabIndex
     {
         get => _tabIndex;
         set
         {
-            if (!SetProperty(ref _tabIndex, value)) return;
+            if (value is < 0 or >= TabCount || !SetProperty(ref _tabIndex, value)) return;
+            OnPropertyChanged(nameof(IsAppearanceTab));
             OnPropertyChanged(nameof(IsGeneralTab));
             OnPropertyChanged(nameof(IsPlaybackTab));
+            OnPropertyChanged(nameof(IsDanmakuTab));
+            OnPropertyChanged(nameof(IsNetworkTab));
             OnPropertyChanged(nameof(IsShortcutTab));
             OnPropertyChanged(nameof(IsDataTab));
             OnPropertyChanged(nameof(IsAboutTab));
@@ -198,14 +207,16 @@ public class SettingsViewModel : ObservableObject
     /// <summary>
     /// Tab 投影。只写 true: RadioButton 组里的一个被勾上时, WPF 会先把上一个
     /// Radio 的 IsChecked 置 false —— TwoWay 绑定把 false 也写进来, 如果无条件执行
-    /// TabIndex = 0, 刚切到的 Tab 会被立刻盖回去, 表现就是"五个 Tab 都点不动"。
-    /// false 只来自"取消勾选", 目标 Tab 自己的 true 会跟着来, 忽略即可。
+    /// TabIndex = 0, 刚切到的 Tab 会被立刻盖回去。false 只来自"取消勾选", 忽略即可。
     /// </summary>
-    public bool IsGeneralTab  { get => TabIndex == 0; set { if (value) TabIndex = 0; } }
-    public bool IsPlaybackTab { get => TabIndex == 1; set { if (value) TabIndex = 1; } }
-    public bool IsShortcutTab { get => TabIndex == 2; set { if (value) TabIndex = 2; } }
-    public bool IsDataTab     { get => TabIndex == 3; set { if (value) TabIndex = 3; } }
-    public bool IsAboutTab    { get => TabIndex == 4; set { if (value) TabIndex = 4; } }
+    public bool IsAppearanceTab { get => TabIndex == 0; set { if (value) TabIndex = 0; } }
+    public bool IsGeneralTab    { get => TabIndex == 1; set { if (value) TabIndex = 1; } }
+    public bool IsPlaybackTab   { get => TabIndex == 2; set { if (value) TabIndex = 2; } }
+    public bool IsDanmakuTab    { get => TabIndex == 3; set { if (value) TabIndex = 3; } }
+    public bool IsNetworkTab    { get => TabIndex == 4; set { if (value) TabIndex = 4; } }
+    public bool IsShortcutTab   { get => TabIndex == 5; set { if (value) TabIndex = 5; } }
+    public bool IsDataTab       { get => TabIndex == 6; set { if (value) TabIndex = 6; } }
+    public bool IsAboutTab      { get => TabIndex == 7; set { if (value) TabIndex = 7; } }
 
     // ----------------- 设置项搜索 -----------------
     //

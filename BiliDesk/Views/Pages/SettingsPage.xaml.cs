@@ -28,9 +28,9 @@ public partial class SettingsPage : UserControl
     /// <summary>上一次被高亮的那条色带(用来判"这次淡出该不该清掉画面")</summary>
     private System.Windows.Shapes.Rectangle? _flashed;
 
-    /// <summary>当前挂在「通用」Tab 模板里的软件缩放滑杆(切 Tab 会换实例, 需重新挂)</summary>
+    /// <summary>当前分类模板里的软件缩放滑杆(切分类会换实例, 需重新挂)</summary>
     private Slider? _uiScaleSlider;
-    /// <summary>当前挂在「通用」Tab 模板里的字体下拉(切 Tab 会换实例, 需重新挂)</summary>
+    /// <summary>当前分类模板里的字体下拉(切分类会换实例, 需重新挂)</summary>
     private ComboBox? _fontCombo;
     /// <summary>缩放滑杆是否正在被拖动(拖动中只更新文字, 松手才提交)</summary>
     private bool _uiScaleDragging;
@@ -46,6 +46,7 @@ public partial class SettingsPage : UserControl
         _uiScaleDragCompleted = OnUiScaleDragCompleted;
         _sticky = new StickyPin(PageScroll, CapsuleSlot, StickyRow, StickyRowShift);
         Loaded += OnLoaded;
+        LayoutUpdated += OnLayoutUpdatedForSearchCard;
         // 页面常驻 PageLayer、只切 Visibility: 切回来时 Loaded 不会再发, 补量一次自然位置。
         IsVisibleChanged += (_, e) => { if (e.NewValue is true) _sticky.SyncDeferred(); };
     }
@@ -70,7 +71,7 @@ public partial class SettingsPage : UserControl
             // 调色盘拖动起止: 拖的时候跳过全窗口可视树重解析, 松手补一次
             // (理由见 SettingsViewModel.AccentPickerColor 上的说明)
             //
-            // 调色盘在"通用"Tab 的模板里, 切 Tab 会整个换掉可视树,
+            // 调色盘在「外观与显示」分类的模板里, 切分类会整个换掉可视树,
             //   所以每次 TabIndex 变化后要重新找一次 Palette 实例(见 OnVmPropertyChanged)。
         }
         _ = LoadAvatarAsync(_vm.UserFace);
@@ -79,6 +80,111 @@ public partial class SettingsPage : UserControl
         HookFontCombo();
         // 吸顶行: 等布局落定后量一次它的自然位置(见 StickyPin.Sync)
         _sticky.SyncDeferred();
+        EnsureCategoryTabVisible(_vm.TabIndex);
+    }
+
+    /// <summary>
+    /// 搜索结果卡右边缘对齐搜索框的实际视觉右边缘、向左展开：搜索框本身靠近右侧，
+    /// 若按左边缘对齐会让 360px 宽的卡片越出内容区被 ScrollViewer 裁掉右圆角。
+    /// 窄窗口触发 TabSearchBox 向左借位动画时，右缘也会跟着 SlideX 一起移动。
+    /// </summary>
+    private void OnLayoutUpdatedForSearchCard(object? sender, EventArgs e)
+    {
+        SyncCapsuleWidthLimit();
+        if (SearchResultPanel.Visibility != Visibility.Visible || !SearchPill.IsLoaded) return;
+        try
+        {
+            var transform = SearchPill.TransformToAncestor(StickyInner);
+            var right = transform.Transform(new Point(SearchPill.ActualWidth, 0)).X;
+            var left = Math.Max(0, right - SearchResultPanel.Width);
+            var m = SearchResultPanel.Margin;
+            if (Math.Abs(m.Left - left) > 0.5)
+                SearchResultPanel.Margin = new Thickness(left, m.Top, 0, m.Bottom);
+        }
+        catch (InvalidOperationException)
+        {
+            // 尚未完成布局连接时下一拍 LayoutUpdated 会再算。
+        }
+    }
+
+    /// <summary>
+    /// 给胶囊设最大宽度上限：两侧各预留 76 DIP 给右侧搜索圆与间距，窄窗/高缩放下胶囊内部横向滚动，
+    /// 不会把搜索圆顶出屏幕；宽屏下上限大于胶囊自然宽度，不影响居中。
+    /// </summary>
+    private void SyncCapsuleWidthLimit()
+    {
+        if (!IsLoaded || StickyInner.ActualWidth <= 0) return;
+        var limit = Math.Max(200, StickyInner.ActualWidth - 2 * 76);
+        if (double.IsNaN(StickyCapsule.MaxWidth) || Math.Abs(StickyCapsule.MaxWidth - limit) > 0.5)
+            StickyCapsule.MaxWidth = limit;
+    }
+
+    private void OnCategoryStripPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        // 分类装得下时不拦截滚轮，保持页面正常纵向滚动；装不下时才横向拨动胶囊条。
+        if (CategoryStripScroll.ScrollableWidth <= 0.5) return;
+        var target = CategoryStripScroll.HorizontalOffset - Math.Sign(e.Delta) * 56;
+        target = Math.Clamp(target, 0, CategoryStripScroll.ScrollableWidth);
+        CategoryStripScroll.ScrollToHorizontalOffset(target);
+        e.Handled = true;
+    }
+
+    private FrameworkElement? CategoryTabAt(int index) => index switch
+    {
+        0 => CategoryTab0,
+        1 => CategoryTab1,
+        2 => CategoryTab2,
+        3 => CategoryTab3,
+        4 => CategoryTab4,
+        5 => CategoryTab5,
+        6 => CategoryTab6,
+        7 => CategoryTab7,
+        _ => null,
+    };
+
+    /// <summary>
+    /// 只横向滚动胶囊条让选中项完整露出，不调用 BringIntoView（那会连带纵向滚动整页）。
+    /// </summary>
+    private void EnsureCategoryTabVisible(int index)
+    {
+        if (CategoryTabAt(index) is not { } tab) return;
+        CategoryStripScroll.Dispatcher.BeginInvoke(
+            System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
+            {
+                if (!tab.IsLoaded) return;
+                var sv = CategoryStripScroll;
+                var view = sv.ViewportWidth;
+                if (view <= 0) return;
+
+                var left = tab.TranslatePoint(new Point(0, 0), sv).X + sv.HorizontalOffset;
+                var right = left + tab.ActualWidth;
+                var current = sv.HorizontalOffset;
+                double? target = null;
+                if (left < current + 4) target = left - 8;
+                else if (right > current + view - 4) target = right - view + 8;
+
+                if (target is { } value)
+                    sv.ScrollToHorizontalOffset(Math.Clamp(value, 0, Math.Max(0, sv.ScrollableWidth)));
+            }));
+    }
+
+    /// <summary>
+    /// 分类切换只做纯透明度淡入，不挂 TranslateTransform：
+    /// 搜索命中可能在同一拍立刻测量行坐标，位移中途测量会把目标位置算偏。
+    /// </summary>
+    private void PlayTabContentFade()
+    {
+        TabContent.BeginAnimation(OpacityProperty, null);
+        if (!SystemParameters.ClientAreaAnimation)
+        {
+            TabContent.Opacity = 1;
+            return;
+        }
+        TabContent.BeginAnimation(OpacityProperty,
+            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            });
     }
 
     /// <summary>
@@ -330,7 +436,7 @@ public partial class SettingsPage : UserControl
         HighlightLayer.Children.Clear();
     }
 
-    /// <summary>在当前可视树里找调色盘并接上拖动事件(找不到就是"通用"Tab 不在前, 静默跳过)。</summary>
+    /// <summary>在当前可视树里找调色盘并接上拖动事件(当前分类不含调色盘时静默跳过)。</summary>
     private void HookPalette()
     {
         if (_vm == null) return;
@@ -351,7 +457,7 @@ public partial class SettingsPage : UserControl
     //   (DragCompleted)/点轨道/键盘方向键时才调用 CommitUiScaleDrag 真正应用一次。
     // 模板切换会重建滑杆实例, 所以与 HookPalette 一样在每次 Tab 切换后重新挂。
 
-    /// <summary>在当前「通用」Tab 模板里找软件缩放滑杆并挂上拖动/提交事件。</summary>
+    /// <summary>在当前分类模板里找软件缩放滑杆并挂上拖动/提交事件。</summary>
     private void HookUiScaleSlider()
     {
         if (_vm == null) return;
@@ -359,7 +465,7 @@ public partial class SettingsPage : UserControl
         if (ReferenceEquals(slider, _uiScaleSlider)) return;   // 同一实例已挂好
         UnhookUiScaleSlider();
         _uiScaleSlider = slider;
-        if (slider == null) return;                            // 当前不是「通用」Tab
+        if (slider == null) return;                            // 当前分类不含缩放滑杆
         slider.AddHandler(Thumb.DragStartedEvent, _uiScaleDragStarted, true);
         slider.AddHandler(Thumb.DragCompletedEvent, _uiScaleDragCompleted, true);
         slider.ValueChanged += OnUiScaleSliderValueChanged;
@@ -376,7 +482,7 @@ public partial class SettingsPage : UserControl
     }
 
     /// <summary>
-    /// 找「通用」Tab 模板里的字体下拉并挂上 DropDownOpened。
+    /// 找当前分类模板里的字体下拉并挂上 DropDownOpened。
     /// 全表枚举推迟到展开时(见 SettingsViewModel.EnsureAllFontOptions): 打开设置页
     ///   不再付"枚举全部系统字体"的上百毫秒; 模板切换会换实例, 与滑杆一样每次重新挂。
     /// </summary>
@@ -445,10 +551,11 @@ public partial class SettingsPage : UserControl
         }
         else if (e.PropertyName == nameof(SettingsViewModel.TabIndex))
         {
-            // 模板切换发生在绑定通知之后的一帧, 用 Dispatcher 等可视树就绪:
-            // · "通用"Tab 需要重新挂调色盘的拖动事件(每次切换都是新的模板实例);
-            // · "数据管理"Tab 需要重新加载头像 —— 头像在这份模板里, 切回来时是全新的
-            //   Border, 之前的加载结果不会自己贴上去(真机症状: 头像不显示)。
+            EnsureCategoryTabVisible(_vm.TabIndex);
+            PlayTabContentFade();
+
+            // 模板切换发生在绑定通知之后的一帧, 用 Dispatcher 等可视树就绪后统一重挂：
+            // 调色盘拖动、缩放滑杆、字体下拉懒加载，以及「账户与存储」页的新头像容器实例。
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,
                 new Action(() =>
                 {
@@ -462,14 +569,14 @@ public partial class SettingsPage : UserControl
 
     /// <summary>
     /// 异步加载头像到圆形容器。
-    /// 头像在"数据管理"Tab 的 DataTemplate 里 —— 模板内的元素不是页面的字段,
-    ///   每次都要从可视树现找(找不到 = 该 Tab 未显示, 直接放弃; Tab 切回来时
+    /// 头像在「账户与存储」分类的 DataTemplate 里 —— 模板内的元素不是页面的字段,
+    ///   每次都要从可视树现找(找不到 = 该分类未显示, 直接放弃; 分类切回来时
     ///   PropertyChanged(TabIndex)/OnLoaded 会再触发一次)。
     /// </summary>
     private async System.Threading.Tasks.Task LoadAvatarAsync(string? faceUrl)
     {
         var (box, fallback) = FindAvatarElements();
-        if (box == null) return;   // 数据管理 Tab 不在前台, 不用加载
+        if (box == null) return;   // 「账户与存储」不在前台, 不用加载
 
         if (string.IsNullOrEmpty(faceUrl))
         {

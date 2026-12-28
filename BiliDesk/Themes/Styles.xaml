@@ -495,8 +495,8 @@
     </Style>
 
     <!-- 左侧导航 RadioButton(图标+文字 圆角药丸)。
-         视觉层分离：HoverLayer 与 SelectedLayer 互不抢 Background，选中指示条 Indicator
-         和内容缩放 Cp 都由 NavMotion 驱动（支持中途反向、系统关动画时直接落值）。
+         视觉层分离：HoverLayer 与 SelectedLayer 互不抢 Background，淡入淡出与内容层
+         Cp 按压回弹都由 NavMotion 驱动（支持中途反向、系统关动画时直接落值）。
          文字色触发器只改 Foreground，不与动画争 Opacity/Transform。 -->
     <Style x:Key="NavRadioStyle" TargetType="RadioButton">
         <!-- 不设 Width：外层 Margin=10 的 StackPanel 让按钮在 72 / Compact 60 下自动伸缩。 -->
@@ -514,14 +514,6 @@
                                     Background="{DynamicResource NavItemHoverBrush}" />
                             <Border x:Name="SelectedLayer" CornerRadius="10" Opacity="0"
                                     Background="{DynamicResource AccentSoftFillBrush}" />
-                            <Border x:Name="Indicator" Width="3" Height="18" CornerRadius="1.5"
-                                    HorizontalAlignment="Left" VerticalAlignment="Center" Margin="4.5,0,0,0"
-                                    Background="{DynamicResource AccentBrush}" Opacity="0"
-                                    RenderTransformOrigin="0.5,0.5">
-                                <Border.RenderTransform>
-                                    <ScaleTransform ScaleX="1" ScaleY="0.35" />
-                                </Border.RenderTransform>
-                            </Border>
                             <ContentPresenter x:Name="Cp" HorizontalAlignment="Center" VerticalAlignment="Center"
                                               RenderTransformOrigin="0.5,0.5"
                                               TextElement.Foreground="{TemplateBinding Foreground}">
@@ -540,7 +532,9 @@
                             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                         </MultiTrigger>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter Property="Foreground" Value="{DynamicResource AccentTextStrongBrush}" />
+                            <!-- 侧栏选中底是深透的 AccentSoftFillBrush，文字须用 AccentTextBrush；
+                                 深色的 AccentTextStrongBrush 是给浅粉胶囊底用的，放在这里会发暗看不清。 -->
+                            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.5" />
@@ -821,13 +815,15 @@
          套 StackPanel 让竖条和文字各自对齐, 文字行高变化时竖条自动跟随。 -->
     <Style x:Key="SettingsSectionHeaderStyle" TargetType="StackPanel">
         <Setter Property="Orientation" Value="Horizontal" />
-        <Setter Property="Margin" Value="0,28,0,12" />
+        <!-- 顶部间距由每张卡对应的 ContentControl.Margin 控制：首卡与后续卡分别留白。 -->
+        <Setter Property="Margin" Value="0,0,0,10" />
     </Style>
 
-    <!-- 设置卡片: 白底大圆角, 内边距比旧版大(参考图的留白更宽松) -->
+    <!-- 设置卡片: 一个卡片只表达一个主题, 统一圆角与内边距；每张卡都带底部间距，末行不顶底边 -->
     <Style x:Key="SettingsCardStyle" TargetType="Border" BasedOn="{StaticResource SettingCardStyle}">
-        <Setter Property="CornerRadius" Value="16" />
-        <Setter Property="Padding" Value="26,8" />
+        <Setter Property="CornerRadius" Value="14" />
+        <Setter Property="Padding" Value="24,10" />
+        <Setter Property="Margin" Value="0,0,0,10" />
     </Style>
 
     <!-- 卡片内一行设置项。左侧标题+描述, 右侧控件由各行的使用处自己放(列 2)。
@@ -835,7 +831,7 @@
          (主题色/弹幕外观三项这类内容放不进一行两列的)是 StackPanel —— 两者的公共基类
          就是 Panel, 写成它两种都能套(样式本身只设 Margin, 不依赖具体类型)。 -->
     <Style x:Key="SettingsRowStyle" TargetType="Panel">
-        <Setter Property="Margin" Value="0,14" />
+        <Setter Property="Margin" Value="0,12" />
     </Style>
 
     <!-- 行分隔线: 比页面通用分隔线更淡, 只在卡片内部用 -->
@@ -845,19 +841,9 @@
         <Setter Property="Opacity" Value="0.7" />
     </Style>
 
-    <!-- 分组标题胶囊。
-         使用处两处:
-             · 设置页卡片内的分组标题 —— SettingsGroupHeaderStyle(字号 12 / 内边距 9,3,4);
-             · 播放器「精选/选集」面板的合集分组 —— 直接引用本样式并覆盖 FontSize(13.5) 与 Margin。
-           抽出一份的理由: 两处此前是同一套视觉的两份字面量, 改一处另一处必然漂移。
-         为什么需要它: 一张卡片里塞十几行同权重的行时, 看不出哪几行是一回事。
-           "淡强调色底 + 强调色文字"的小胶囊用颜色/底色/字号三重区分,
-           一眼就知道是标签而不是功能项。
-         为什么是 ContentControl 而不是 TextBlock: TextBlock 没有 Padding,
-           文字会顶在底色边缘; 用 ControlTemplate 才能套出胶囊的内边距。
-           调用处写法: <ContentControl Content="画质" Style="{StaticResource SettingsGroupHeaderStyle}" />
-         字号/字重/内边距全部 TemplateBinding —— 调用处可以直接覆盖, 不必复制模板。
-         颜色全部走 DynamicResource 的 Accent* 键, 自定义主题色/深色模式自动跟随。 -->
+    <!-- 分组标题胶囊: 播放器「精选/选集」面板的合集分组引用(GroupHeaderPillStyle 派生样式)。
+         设置页已改为「一个主题一张独立卡片 + 卡外区块标题」, 不再在卡片内嵌套胶囊分组。
+         用 ContentControl 而不是 TextBlock 是为了套出胶囊内边距; 颜色走 Accent* 键跟随主题色。 -->
     <Style x:Key="GroupHeaderPillStyle" TargetType="ContentControl">
         <Setter Property="HorizontalAlignment" Value="Left" />
         <Setter Property="Focusable" Value="False" />
@@ -887,24 +873,6 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
-    </Style>
-
-    <!-- 设置页卡片内的分组标题: 在通用胶囊上定住留白 -->
-    <Style x:Key="SettingsGroupHeaderStyle" TargetType="ContentControl"
-           BasedOn="{StaticResource GroupHeaderPillStyle}">
-        <Setter Property="Margin" Value="0,12,0,2" />
-        <Setter Property="FontSize" Value="{DynamicResource Fs120}" />
-        <Setter Property="Padding" Value="9,3,9,4" />
-    </Style>
-
-    <!-- 组间分隔线: 分组标题之外再给一条全宽的线,
-         让"上一组到此结束、下一组从这里开始"有个物理边界 ——
-         只靠留白的话, 十几行堆在一张卡里仍然容易看串(行间本身已有很淡的分隔线,
-         这里用同色但更高不透明度的线做出层级差)。卡片里的**第一组不加**。 -->
-    <Style x:Key="SettingsGroupDivider" TargetType="Border">
-        <Setter Property="Height" Value="1" />
-        <Setter Property="Background" Value="{DynamicResource DividerBrush}" />
-        <Setter Property="Margin" Value="0,16,0,0" />
     </Style>
 
     <!-- 行标题(粗体 14)与行描述(12 次级色) -->
@@ -2026,6 +1994,11 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <!-- 设置页顶部分类胶囊：共享 SettingsTabStyle 的动画模板，只收窄内边距以容纳 8 个分类。 -->
+    <Style x:Key="SettingsCategoryTabStyle" TargetType="RadioButton" BasedOn="{StaticResource SettingsTabStyle}">
+        <Setter Property="Padding" Value="15,7" />
     </Style>
 
     <!-- ============ 右键菜单 ============

@@ -15,7 +15,6 @@ namespace BiliDesk.Helpers;
 ///
 /// 分层约定（见 Styles.xaml 的 NavRadioStyle）：
 ///   · HoverLayer / SelectedLayer：悬停底与选中胶囊底，交叉淡化互不覆盖；
-///   · Indicator：左侧选中指示条，Opacity + ScaleY 展开/收起；
 ///   · Cp：内容层，点击时做轻微按压回弹。
 ///
 /// 所有动画都支持中途反向（不带显式 From，从当前插值继续走）；系统关闭
@@ -98,24 +97,6 @@ public static class NavMotion
             HandoffBehavior.SnapshotAndReplace);
     }
 
-    private static void ScaleY(ScaleTransform? scale, double to, int ms, bool immediate = false)
-    {
-        if (scale == null) return;
-        if (immediate || !ShouldAnimate)
-        {
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
-            scale.ScaleY = to;
-            return;
-        }
-
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty,
-            new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms))
-            {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-            },
-            HandoffBehavior.SnapshotAndReplace);
-    }
-
     private static void UniformScale(ScaleTransform? scale, double to, int ms, bool immediate = false)
     {
         if (scale == null) return;
@@ -155,8 +136,6 @@ public static class NavMotion
         private readonly RadioButton _radio;
         private Border? _hover;
         private Border? _selected;
-        private Border? _indicator;
-        private ScaleTransform? _indicatorScale;
         private ScaleTransform? _contentScale;
         private bool _visualHooked;
 
@@ -185,15 +164,11 @@ public static class NavMotion
             _radio.ApplyTemplate();
             _hover = _radio.Template?.FindName("HoverLayer", _radio) as Border;
             _selected = _radio.Template?.FindName("SelectedLayer", _radio) as Border;
-            _indicator = _radio.Template?.FindName("Indicator", _radio) as Border;
-            _indicatorScale = _indicator?.RenderTransform as ScaleTransform;
             if (_radio.Template?.FindName("Cp", _radio) is FrameworkElement cp)
             {
-                if (cp.RenderTransform is not ScaleTransform contentScale)
-                {
-                    contentScale = new ScaleTransform(1, 1);
-                    cp.RenderTransform = contentScale;
-                }
+                // 同理：Cp 的缩放必须挂在实例私有的新 ScaleTransform 上，点击回弹才不会碰冻结对象。
+                var contentScale = new ScaleTransform(1, 1);
+                cp.RenderTransform = contentScale;
                 _contentScale = contentScale;
             }
 
@@ -221,8 +196,6 @@ public static class NavMotion
             // 页面隐藏/卸载途中不留下半截位移或透明残留。
             Fade(_hover, 0, 0, immediate: true);
             Fade(_selected, _radio.IsChecked == true ? 1 : 0, 0, immediate: true);
-            Fade(_indicator, _radio.IsChecked == true ? 1 : 0, 0, immediate: true);
-            ScaleY(_indicatorScale, _radio.IsChecked == true ? 1 : 0.35, 0, immediate: true);
             UniformScale(_contentScale, 1, 0, immediate: true);
         }
 
@@ -243,10 +216,7 @@ public static class NavMotion
             var showHover = _radio.IsMouseOver && !checkedNow && _radio.IsEnabled;
             Fade(_hover, showHover ? 1 : 0, showHover ? 120 : 150, immediate);
             Fade(_selected, checkedNow ? 1 : 0, checkedNow ? 160 : 130, immediate);
-            Fade(_indicator, checkedNow ? 1 : 0, checkedNow ? 160 : 120, immediate);
-            ScaleY(_indicatorScale, checkedNow ? 1 : 0.35, 170, immediate);
         }
-
     }
 
     private sealed class LogoState
@@ -278,11 +248,8 @@ public static class NavMotion
         private void Attach()
         {
             if (_hooked) return;
-            if (_logo.RenderTransform is not ScaleTransform scale)
-            {
-                scale = new ScaleTransform(1, 1);
-                _logo.RenderTransform = scale;
-            }
+            var scale = new ScaleTransform(1, 1);
+            _logo.RenderTransform = scale;
             _scale = scale;
             _logo.MouseEnter += OnMouseEnter;
             _logo.MouseLeave += OnMouseLeave;

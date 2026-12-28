@@ -6,7 +6,7 @@ namespace BiliDesk.Tests;
 
 /// <summary>
 /// 「播放器主题」这个设置项的登录点:
-///   ① 设置项叫「播放器主题」, 位于「通用 → 外观」;
+///   ① 设置项叫「播放器主题」, 位于「外观与显示 → 主题与配色」;
 ///   ② 播放器顶栏右上角有一颗太阳/月亮, 点了随时切 —— 与设置页读写同一个配置。
 ///
 /// 这三条都是"改错了不报错"的: 行搬错页面照样编译通过; 按钮忘了接事件只是点不动;
@@ -33,28 +33,28 @@ public class PlayerThemeEntryTests
     private static string ThemePartial() => Read("BiliDesk", "Views", "Windows", "PlayerWindow.PlayerTheme.cs");
 
     /// <summary>
-    /// 设置项: 标题「播放器主题」, 而且必须在通用模板里(不是播放模板)。
-    /// 判据用模板的先后位置: SettingsTabs.xaml 里 GeneralTabTemplate 在 PlaybackTabTemplate 之前,
-    /// 所以"标题出现在 PlaybackTabTemplate 之前" = 它在通用页。
+    /// 设置项: 标题「播放器主题」, 位于「外观与显示 → 主题与配色」, 与「应用主题」同一张卡。
+    /// 判据用模板边界: AppearanceTabTemplate 在 GeneralInteractionTabTemplate 之前,
+    /// 标题与「主题与配色」区块头都必须落在这一区间内。
     /// 旧名字「控制栏配色」不许残留: 它只影响底部一条的暗示, 是必须改掉的误解。
     /// </summary>
     [Fact]
-    public void 设置项改名为播放器主题且落在通用页外观()
+    public void 设置项改名为播放器主题且落在外观与显示主题与配色()
     {
         var xaml = SettingsTabs();
-        var generalAt = xaml.IndexOf("GeneralTabTemplate", StringComparison.Ordinal);
-        var playbackAt = xaml.IndexOf("PlaybackTabTemplate", StringComparison.Ordinal);
-        Assert.True(generalAt > 0 && playbackAt > generalAt, "SettingsTabs.xaml 的模板顺序变了, 这条判据要重写");
+        var appearanceTabAt = xaml.IndexOf("AppearanceTabTemplate", StringComparison.Ordinal);
+        var nextTabAt = xaml.IndexOf("GeneralInteractionTabTemplate", StringComparison.Ordinal);
+        Assert.True(appearanceTabAt > 0 && nextTabAt > appearanceTabAt,
+            "SettingsTabs.xaml 的模板顺序变了, 这条判据要重写");
 
         var titleAt = xaml.IndexOf("Text=\"播放器主题\"", StringComparison.Ordinal);
-        Assert.True(titleAt > generalAt, "设置里找不到标题为「播放器主题」的行");
-        Assert.True(titleAt < playbackAt, "「播放器主题」必须在「通用」模板里(现在跑到播放页去了)");
+        Assert.True(titleAt > appearanceTabAt && titleAt < nextTabAt,
+            "「播放器主题」必须在「外观与显示」模板里");
         // 旧标题不许再作为行标题出现(注释里记"原名叫控制栏配色"是允许的, 那是迁移说明)
         Assert.DoesNotContain("Text=\"控制栏配色\"", xaml);
-        // 必须落在「外观」这个区块标题之后(通用页那张卡里), 与「应用主题」同处一块 —— 两者是一对。
-        var appearanceAt = xaml.IndexOf("Content=\"外观\"", StringComparison.Ordinal);
-        Assert.True(appearanceAt > generalAt && appearanceAt < titleAt,
-            "「播放器主题」应当排在「通用 → 外观」区块标题之后");
+        var sectionAt = xaml.IndexOf("Content=\"主题与配色\"", StringComparison.Ordinal);
+        Assert.True(sectionAt > appearanceTabAt && sectionAt < titleAt,
+            "「播放器主题」应当排在「外观与显示 → 主题与配色」区块标题之后");
     }
 
     /// <summary>
