@@ -13,7 +13,7 @@
 ;   - 简体中文语言包随仓库放在 installer\ChineseSimplified.isl，无需手动安装到 Inno 目录。
 ; ============================================================
 #define MyAppName "BiliDesk"
-#define MyAppVersion "2.0.7"
+#define MyAppVersion "2.0.8"
 #define MyAppPublisher "ABing"
 #define MyAppExeName "BiliDesk.exe"
 ; 指向发布脚本生成的框架依赖目录(相对本 .iss 所在目录)
