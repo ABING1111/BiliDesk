@@ -96,4 +96,28 @@ public class FastForwardSpeedPolicyTests
     {
         Assert.True(FastForwardSpeedPolicy.IsPreset(FastForwardSpeedPolicy.Normalize(rate)));
     }
+
+    [Fact]
+    public void 默认长按倍速设置读写清洗与快照成对_issue206()
+    {
+        // 设置页「默认长按倍速」直接读写 FastForwardRate —— 鼠标与键盘长按共用这一份
+        Assert.Equal(2.0f, new BiliDesk.Models.AppSettings().FastForwardRate);
+        Assert.Equal(2.0f, new BiliDesk.Services.SettingsStore().FastForwardRate);
+
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var store = new BiliDesk.Services.SettingsStore();
+        var sanitize = typeof(BiliDesk.Services.SettingsStore).GetMethod("ApplySanitized", flags);
+        var snapshot = typeof(BiliDesk.Services.SettingsStore).GetMethod("Snapshot", flags);
+        Assert.NotNull(sanitize);
+        Assert.NotNull(snapshot);
+
+        sanitize!.Invoke(store, new object[] { new BiliDesk.Models.AppSettings { FastForwardRate = 1.5f } });
+        Assert.Equal(1.5f, store.FastForwardRate);
+        var snap = Assert.IsType<BiliDesk.Models.AppSettings>(snapshot!.Invoke(store, null));
+        Assert.Equal(1.5f, snap.FastForwardRate);
+
+        // 手改配置成非三档值 → 回默认 2x, 不流到长按 OSD 导致三档全暗
+        sanitize.Invoke(store, new object[] { new BiliDesk.Models.AppSettings { FastForwardRate = 1.25f } });
+        Assert.Equal(2.0f, store.FastForwardRate);
+    }
 }

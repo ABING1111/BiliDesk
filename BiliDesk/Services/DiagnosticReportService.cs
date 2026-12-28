@@ -211,6 +211,7 @@ public static class DiagnosticReportService
         AppendSetting(sb, "缓冲策略", () => Svc.Settings.AutoBufferPolicy ? "自动" : "手动");
         AppendSetting(sb, "首选音质", () => Svc.Settings.PreferredAudioTier.ToString());
         AppendSetting(sb, "默认画质", () => Svc.Settings.PreferredQualityQn.ToString(CultureInfo.InvariantCulture));
+        AppendSetting(sb, "长按倍速", () => Svc.Settings.FastForwardRate.ToString(CultureInfo.InvariantCulture));
         AppendSetting(sb, "自动连播", () => Svc.Settings.AutoPlayNext ? "开" : "关");
         sb.AppendLine();
 

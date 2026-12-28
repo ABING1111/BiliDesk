@@ -1370,6 +1370,38 @@ public class SettingsViewModel : ObservableObject
         ? "使用 B 站手机客户端首页推荐流, 每次 10 条; 第三方客户端拿到的内容可能比网页版更通用"
         : "使用网页版「为你推荐」流, 每次最多 30 条, 通常更贴近网页端口味";
 
+    // ----------------- 「我的」默认展示内容 -----------------
+
+    /// <summary>「我的」下方默认内容下拉框选项(顺序与 MineSectionPreference.All 一致)。</summary>
+    public string[] MineDefaultPageOptions { get; } =
+        MineSectionPreference.All.Select(c => c.Label).ToArray();
+
+    /// <summary>当前「我的」下方默认展示内容(字符串投影, 理由同 RecommendSelected)。</summary>
+    public string MineDefaultPageSelected
+    {
+        get => MineSectionPreference.LabelOf(Svc.Settings.MineDefaultPage);
+        set
+        {
+            var id = MineSectionPreference.IdOfLabel(value);
+            if (string.Equals(id, Svc.Settings.MineDefaultPage, StringComparison.Ordinal)) return;
+            Svc.Settings.SetMineDefaultPage(id);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(MineDefaultPageHint));
+        }
+    }
+
+    /// <summary>说明上方资料卡不变、只替换下方内容区。</summary>
+    public string MineDefaultPageHint
+    {
+        get
+        {
+            var id = MineSectionPreference.Normalize(Svc.Settings.MineDefaultPage);
+            return id == MineSectionPreference.DefaultId
+                ? "「我的」下方默认展示我的收藏夹卡片墙（上方资料卡保持不变）"
+                : $"「我的」上方资料卡仍在原位置，下方默认展示「{MineSectionPreference.LabelOf(id)}」（往下滑时资料卡随内容收起）";
+        }
+    }
+
     // ----------------- 跳过赞助片段(SponsorBlock) -----------------
 
     /// <summary>
@@ -1628,6 +1660,42 @@ public class SettingsViewModel : ObservableObject
             ? "每次起播自动取当前账号可用的最高清晰度(最高到 4K; 杜比视界/HDR/8K 播放器暂不支持, 不在清晰度菜单里)"
             : $"每次起播都请求 {QualityPreference.LabelOf(Svc.Settings.PreferredQualityQn)}; " +
               "该清晰度不存在或没有权限时自动降到可用的下一档";
+
+    // ----------------- 默认长按倍速 -----------------
+
+    /// <summary>
+    /// 默认长按倍速下拉框选项(与长按倍速 OSD 三档 1.5x / 2.0x / 3.0x 一致)。
+    /// 读写的就是 SettingsStore.FastForwardRate —— 鼠标长按画面与键盘长按快进键
+    /// 在 StartFastForward 里共用同一个 RememberedFastForwardRate 现读该值, 改完立即生效。
+    /// </summary>
+    public string[] LongPressSpeedOptions { get; } =
+        FastForwardSpeedPolicy.Steps
+            .Select(s => s.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "x")
+            .ToArray();
+
+    /// <summary>当前默认长按倍速(字符串投影, 理由同 QualitySelected)。</summary>
+    public string LongPressSpeedSelected
+    {
+        get
+        {
+            var rate = FastForwardSpeedPolicy.Normalize(Svc.Settings.FastForwardRate);
+            var idx = Array.IndexOf(FastForwardSpeedPolicy.Steps, rate);
+            return LongPressSpeedOptions[idx < 0 ? 0 : idx];
+        }
+        set
+        {
+            var idx = Array.IndexOf(LongPressSpeedOptions, value);
+            if (idx < 0) return;
+            var rate = FastForwardSpeedPolicy.Steps[idx];
+            if (Math.Abs(Svc.Settings.FastForwardRate - rate) < 0.001f) return;
+            Svc.Settings.SetFastForwardRate(rate);
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>副标题如实说明两个长按入口共用, 以及长按中切档的记忆行为。</summary>
+    public string LongPressSpeedHint =>
+        "鼠标长按画面、键盘长按快进键（默认 →）都切到该倍速，松手恢复原倍速；长按中按 ↑/↓ 或滚轮切档也会记住为新档位";
 
     // ----------------- 音质 -----------------
 

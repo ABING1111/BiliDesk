@@ -484,6 +484,25 @@
 
             <Border Style="{StaticResource SettingsCardStyle}">
                 <StackPanel>
+                    <!-- 「我的」默认展示(issue #206): 上方资料卡不动, 仅下方原「我的收藏」内容区
+                         可换成观看记录 / 稍后再看(内嵌模式, 不显示子页大标题与返回按钮)。 -->
+                    <Grid Style="{StaticResource SettingsRowStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="「我的」默认展示" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="{Binding MineDefaultPageHint}"
+                                       Style="{StaticResource SettingsRowDescStyle}" />
+                        </StackPanel>
+                        <ComboBox Grid.Column="1" Style="{StaticResource SettingsComboStyle}"
+                                  Width="190" VerticalAlignment="Center"
+                                  ItemsSource="{Binding MineDefaultPageOptions}"
+                                  SelectedItem="{Binding MineDefaultPageSelected, Mode=TwoWay}" />
+                    </Grid>
+                    <Border Style="{StaticResource SettingsRowDivider}" />
+
                     <!-- 滚轮速度: 一格滚轮滑多远。滚动是"按这个距离 + 弹簧物理滑过去"
                          (见 Helpers/WheelScroll), 不是瞬移。
                          条目滚动的虚拟化列表(动态页动态流、会话列表等)保持引擎原生的"一格 3 条",
@@ -784,6 +803,8 @@
                     </Grid>
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
+
+
                     <!-- 免登录 1080P: 未登录时给取流请求补 try_look + dm_img_* 四件套,
                          把匿名可见清晰度从 360P/480P 提到 720P/1080P(依据见 ApiClient.ApplyTryLook)。
                          这是设备指纹启发式放权, B 站改判据就会失效, 所以给用户一个关掉的入口。 -->
@@ -881,6 +902,25 @@
                         <CheckBox Grid.Column="1" Style="{StaticResource SettingsToggleStyle}"
                                   VerticalAlignment="Center"
                                   IsChecked="{Binding AutoResume, Mode=TwoWay}" />
+                    </Grid>
+                    <Border Style="{StaticResource SettingsRowDivider}" />
+
+                    <!-- 默认长按倍速(issue #206): 直接读写 FastForwardRate, 鼠标长按画面与键盘长按 →
+                         共用一个入口(StartFastForward 每次现读该值), 三档与长按 OSD 档位一致。 -->
+                    <Grid Style="{StaticResource SettingsRowStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="默认长按倍速" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="{Binding LongPressSpeedHint}"
+                                       Style="{StaticResource SettingsRowDescStyle}" />
+                        </StackPanel>
+                        <ComboBox Grid.Column="1" Style="{StaticResource SettingsComboStyle}"
+                                  Width="170" VerticalAlignment="Center"
+                                  ItemsSource="{Binding LongPressSpeedOptions}"
+                                  SelectedItem="{Binding LongPressSpeedSelected, Mode=TwoWay}" />
                     </Grid>
 
                     <!-- 组四: 播放页

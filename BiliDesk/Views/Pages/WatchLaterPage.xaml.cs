@@ -37,6 +37,47 @@ public partial class WatchLaterPage : UserControl
     /// <summary>分帧填充每帧首批生成多少张(与首页 <c>FillChunkSize</c> 同量级)。</summary>
     private const int FillChunkSize = 24;
 
+    /// <summary>
+    /// 内嵌在「我的」页下方内容区时(issue #206 自定义「我的」默认展示)为 true:
+    /// 隐藏独立页的标题行与右下角「返回」按钮(编辑态标题也一并收起, 编辑计数胶囊仍在右下角浮出),
+    /// 滚动、本地分页、分帧填充与编辑/刷新工具列逻辑原样复用。
+    /// </summary>
+    public static readonly DependencyProperty EmbeddedInMineProperty = DependencyProperty.Register(
+        nameof(EmbeddedInMine), typeof(bool), typeof(WatchLaterPage),
+        new PropertyMetadata(false, (d, _) => ((WatchLaterPage)d).ApplyEmbeddedMode()));
+
+    public bool EmbeddedInMine
+    {
+        get => (bool)GetValue(EmbeddedInMineProperty);
+        set => SetValue(EmbeddedInMineProperty, value);
+    }
+
+    private void ApplyEmbeddedMode()
+    {
+        var embedded = EmbeddedInMine;
+        BackButton.Visibility = embedded ? Visibility.Collapsed : Visibility.Visible;
+        HeaderGrid.Visibility = embedded ? Visibility.Collapsed : Visibility.Visible;
+        EmbeddedHeaderHost.Visibility = embedded ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>把「我的」页的资料卡挂到滚动流最上方(或收回传 null), 让它随列表一起滚出视野。</summary>
+    internal void SetEmbeddedHeader(FrameworkElement? header)
+    {
+        var current = EmbeddedHeaderHost.Children.Count > 0 ? EmbeddedHeaderHost.Children[0] : null;
+        if (!ReferenceEquals(current, header))
+        {
+            EmbeddedHeaderHost.Children.Clear();
+            if (header != null)
+            {
+                if (header.Parent is Panel oldParent) oldParent.Children.Remove(header);
+                EmbeddedHeaderHost.Children.Add(header);
+            }
+        }
+        EmbeddedHeaderHost.Visibility = header != null || EmbeddedInMine
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
     public WatchLaterPage()
     {
         InitializeComponent();

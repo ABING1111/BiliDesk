@@ -22,7 +22,7 @@
         </Grid.RowDefinitions>
 
         <!-- 标题 + 编辑态计数(操作按钮已搬到右下角工具列, 头部不再需要为它们撑到 62) -->
-        <Grid Grid.Row="0" Margin="36,20,36,0" MinHeight="40">
+        <Grid x:Name="HeaderGrid" Grid.Row="0" Margin="36,20,36,0" MinHeight="40">
             <!-- [ 普通模式 ] -->
             <StackPanel Orientation="Horizontal" VerticalAlignment="Top"
                         Visibility="{Binding IsEditMode, Converter={StaticResource InvBoolToVis}}">
@@ -85,6 +85,8 @@
                             </Style.Triggers>
                         </Style>
                     </StackPanel.Style>
+                    <!-- 内嵌进「我的」页时由 MinePage 挂入上方资料卡(随列表一起滚走); 独立页恒为空收起 -->
+                    <Grid x:Name="EmbeddedHeaderHost" Margin="0,6,0,24" Visibility="Collapsed" />
                     <ItemsControl x:Name="CardList">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -164,7 +166,7 @@
                           Width="18" Height="18" Stretch="Uniform" />
                 </Button>
                 <!-- 返回「我的」页: 稍后再看的入口在那里, 给一条回去的路 -->
-                <Button Style="{StaticResource FloatingIconButtonStyle}" Margin="0,6,0,0"
+                <Button x:Name="BackButton" Style="{StaticResource FloatingIconButtonStyle}" Margin="0,6,0,0"
                         Click="OnBackToMineClick" ToolTip="返回上一级">
                     <Path Data="{StaticResource BackIconGeometry}"
                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"

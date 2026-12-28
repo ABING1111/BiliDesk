@@ -371,6 +371,13 @@ public class AppSettings
     public float FastForwardRate { get; set; } = Helpers.FastForwardSpeedPolicy.Default;
 
     /// <summary>
+    /// 「我的」页下方默认展示的内容 id(issue #206, 见 Helpers.MineSectionPreference)。
+    /// 上方资料卡不变; 默认 folders = 原「我的收藏」内容区, 可选 history / watchlater。
+    /// 与 Services/SettingsStore.cs 的同名属性是读写契约, 两处必须一致。
+    /// </summary>
+    public string MineDefaultPage { get; set; } = Helpers.MineSectionPreference.DefaultId;
+
+    /// <summary>
     /// 旧字段(仅用于读取老配置, 兼容用)。
     ///
     /// 窗口背景材质的真正开关是 <see cref="AcrylicMaterial"/>(None = 关); 这个 bool 已降级为派生值

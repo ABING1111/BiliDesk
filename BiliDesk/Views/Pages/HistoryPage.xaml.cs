@@ -39,10 +39,60 @@ public partial class HistoryPage : UserControl
     /// </summary>
     private readonly StickyPin _sticky;
 
+    /// <summary>
+    /// 内嵌在「我的」页下方内容区时(issue #206 自定义「我的」默认展示)为 true:
+    /// 隐藏独立页的大标题与右下角「返回」按钮, 由「我的」页自己提供外层上下文;
+    /// 吸顶胶囊、编辑/刷新工具列、分帧填充与自动翻页逻辑全部原样复用。
+    /// </summary>
+    public static readonly DependencyProperty EmbeddedInMineProperty = DependencyProperty.Register(
+        nameof(EmbeddedInMine), typeof(bool), typeof(HistoryPage),
+        new PropertyMetadata(false, (d, _) => ((HistoryPage)d).ApplyEmbeddedMode()));
+
+    public bool EmbeddedInMine
+    {
+        get => (bool)GetValue(EmbeddedInMineProperty);
+        set => SetValue(EmbeddedInMineProperty, value);
+    }
+
+    private void ApplyEmbeddedMode()
+    {
+        var embedded = EmbeddedInMine;
+        BackButton.Visibility = embedded ? Visibility.Collapsed : Visibility.Visible;
+        TitleHeaderGrid.Visibility = embedded ? Visibility.Collapsed : Visibility.Visible;
+        EmbeddedHeaderHost.Visibility = embedded ? Visibility.Visible : Visibility.Collapsed;
+        HeaderSlotPanel.Margin = embedded ? new Thickness(36, 0, 36, 0) : new Thickness(36, 20, 36, 0);
+        // 大标题收起/资料卡挂入后 TabSlot 位置变化, 吸顶自然顶边必须重算
+        _sticky.SyncDeferred();
+    }
+
+    /// <summary>把「我的」页的资料卡挂到滚动流最上方(或收回传 null), 让它随列表一起滚出视野。</summary>
+    internal void SetEmbeddedHeader(FrameworkElement? header)
+    {
+        var current = EmbeddedHeaderHost.Children.Count > 0 ? EmbeddedHeaderHost.Children[0] : null;
+        if (!ReferenceEquals(current, header))
+        {
+            EmbeddedHeaderHost.Children.Clear();
+            if (header != null)
+            {
+                if (header.Parent is Panel oldParent) oldParent.Children.Remove(header);
+                EmbeddedHeaderHost.Children.Add(header);
+            }
+        }
+        EmbeddedHeaderHost.Visibility = header != null || EmbeddedInMine
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        _sticky.SyncDeferred();
+    }
+
     public HistoryPage()
     {
         InitializeComponent();
         _sticky = new StickyPin(PageScroll, TabSlot, StickyRow, StickyRowShift);
+        // 内嵌资料卡的经验条等异步数据到达后高度会变, 同步重算吸顶胶囊的自然顶边
+        EmbeddedHeaderHost.SizeChanged += (_, _) =>
+        {
+            if (EmbeddedInMine) _sticky.SyncDeferred();
+        };
         Loaded += OnLoaded;
         // 页面常驻 PageLayer、只切 Visibility: 切回来时 Loaded 不会再发,
         // 而折叠期间量到的是过期版式 —— 变可见时补量一次。

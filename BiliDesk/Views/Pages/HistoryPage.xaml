@@ -52,10 +52,13 @@
                         </Style>
                     </StackPanel.Style>
 
+                    <!-- 内嵌进「我的」页时由 MinePage 挂入上方资料卡(随列表一起滚走); 独立页恒为空收起 -->
+                    <Grid x:Name="EmbeddedHeaderHost" Margin="36,6,36,14" Visibility="Collapsed" />
+
                     <!-- ===== 标题 + 胶囊占位(随内容滚走) =====
                          胶囊本体在下面(滚动内容的最后一个子元素, 这样才能盖住卡片并吸顶)。 -->
-                    <StackPanel Margin="36,20,36,0">
-                        <Grid>
+                    <StackPanel x:Name="HeaderSlotPanel" Margin="36,20,36,0">
+                        <Grid x:Name="TitleHeaderGrid">
                             <!-- [ 普通模式 ] 标题 + 条数 -->
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Top"
                                         Visibility="{Binding IsEditMode, Converter={StaticResource InvBoolToVis}}">
@@ -292,7 +295,7 @@
                           Width="18" Height="18" Stretch="Uniform" />
                 </Button>
                 <!-- 返回「我的」页: 历史/收藏/缓存的入口都在「我的」页, 统一给一条回去的路 -->
-                <Button Style="{StaticResource FloatingIconButtonStyle}" Margin="0,6,0,0"
+                <Button x:Name="BackButton" Style="{StaticResource FloatingIconButtonStyle}" Margin="0,6,0,0"
                         Click="OnBackToMineClick" ToolTip="返回上一级">
                     <Path Data="{StaticResource BackIconGeometry}"
                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"

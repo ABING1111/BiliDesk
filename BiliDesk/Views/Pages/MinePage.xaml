@@ -1,6 +1,7 @@
 <UserControl x:Class="BiliDesk.Views.Pages.MinePage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:BiliDesk.Views.Pages"
              xmlns:helpers="clr-namespace:BiliDesk.Helpers"
              xmlns:controls="clr-namespace:BiliDesk.Views.Controls"
              Background="{DynamicResource AppBackgroundBrush}">
@@ -435,6 +436,9 @@
                            Foreground="{DynamicResource AccentTextBrush}" />
                 <TextBlock Text="我的" Style="{StaticResource PageTitleStyle}" Margin="10,0,0,0" />
             </StackPanel>
+            <!-- 内嵌观看记录/稍后再看时挂「评论记录 / 无痕模式」工具组: 底部对齐到 y=50~82,
+                 落在窗口右上角窗口按钮(y=0~44)下方, 不重叠也不挤占下方视频区 -->
+            <Grid x:Name="PageHeaderToolHost" HorizontalAlignment="Right" VerticalAlignment="Bottom" />
         </Grid>
 
         <!-- ============ 未登录 ============ -->
@@ -458,9 +462,11 @@
                     Command="{Binding LoginCommand}" />
         </StackPanel>
 
-        <!-- ============ 已登录 ============ -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
-                      Visibility="{Binding IsLoggedIn, Converter={StaticResource BoolToVis}}">
+        <!-- ============ 已登录 ============
+             下方内容区可换成观看记录 / 稍后再看(issue #206): 资料卡 HeaderCard 挂进子页滚动流
+             最上方随内容一起滚走, 既不遮挡画面也不留双层 ScrollViewer。 -->
+        <Grid Grid.Row="1">
+            <ScrollViewer x:Name="FavSectionScroll" VerticalScrollBarVisibility="Auto">
             <StackPanel x:Name="PageBody" Margin="36,6,36,28">
 
                 <!-- ============================================================
@@ -470,7 +476,10 @@
                        切换账号挤到可视区外, 也不会把右侧统计顶出去。
                      - 资料头 / 三个数字都是 Button(ClickableAreaButtonStyle): 键盘可 Tab、点按有底衬。
                      ============================================================ -->
+                <!-- 显式绑定外层 MinePage 的 DataContext: 切到观看记录/稍后再看时资料卡会被挂进
+                     子页滚动流, 不显式指定就会继承子页的 ViewModel 导致昵称/硬币/统计全部空白 -->
                 <Border x:Name="HeaderCard"
+                        DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=local:MinePage}}"
                         Background="{DynamicResource CardBackgroundBrush}"
                         BorderBrush="{DynamicResource CardBorderBrush}"
                         BorderThickness="1"
@@ -647,7 +656,8 @@
                                 </Grid>
                             </Button>
 
-                            <Button Style="{StaticResource QuickEntryButtonStyle}" Margin="5,0"
+                            <!-- 下方默认展示「观看记录」时, 这一格让位给「我的收藏」, 避免入口重复且保留收藏页入口 -->
+                            <Button x:Name="QuickHistoryButton" Style="{StaticResource QuickEntryButtonStyle}" Margin="5,0"
                                     Click="OnOpenHistoryClick" ToolTip="打开观看记录">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -656,9 +666,9 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <Border Grid.Column="0" Style="{StaticResource QuickEntryIconBoxStyle}">
-                                        <TextBlock Text="&#xE81C;" Style="{StaticResource QuickEntryIconStyle}" />
+                                        <TextBlock x:Name="QuickHistoryIcon" Text="&#xE81C;" Style="{StaticResource QuickEntryIconStyle}" />
                                     </Border>
-                                    <TextBlock Grid.Column="1" Text="观看记录" Style="{StaticResource QuickEntryLabelStyle}" />
+                                    <TextBlock x:Name="QuickHistoryLabel" Grid.Column="1" Text="观看记录" Style="{StaticResource QuickEntryLabelStyle}" />
                                     <TextBlock Grid.Column="2" Style="{StaticResource QuickEntryChevronStyle}" />
                                 </Grid>
                             </Button>
@@ -680,7 +690,8 @@
                                 </Grid>
                             </Button>
 
-                            <Button Style="{StaticResource QuickEntryButtonStyle}" Margin="5,0"
+                            <!-- 下方默认展示「稍后再看」时, 这一格同样让位给「我的收藏」 -->
+                            <Button x:Name="QuickWatchLaterButton" Style="{StaticResource QuickEntryButtonStyle}" Margin="5,0"
                                     Click="OnOpenWatchLaterClick" ToolTip="打开稍后再看">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -689,9 +700,9 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <Border Grid.Column="0" Style="{StaticResource QuickEntryIconBoxStyle}">
-                                        <TextBlock Text="&#xE7C1;" Style="{StaticResource QuickEntryIconStyle}" />
+                                        <TextBlock x:Name="QuickWatchLaterIcon" Text="&#xE7C1;" Style="{StaticResource QuickEntryIconStyle}" />
                                     </Border>
-                                    <TextBlock Grid.Column="1" Text="稍后再看" Style="{StaticResource QuickEntryLabelStyle}" />
+                                    <TextBlock x:Name="QuickWatchLaterLabel" Grid.Column="1" Text="稍后再看" Style="{StaticResource QuickEntryLabelStyle}" />
                                     <TextBlock Grid.Column="2" Style="{StaticResource QuickEntryChevronStyle}" />
                                 </Grid>
                             </Button>
@@ -734,7 +745,12 @@
                         </Button>
                     </StackPanel>
 
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel x:Name="FolderToolPanel" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <!-- 通用工具组: 评论记录 + 无痕模式(含弹窗)。
+                             默认模式挂在「我的收藏」行右侧; 切到观看记录/稍后再看时整块移到资料卡下方右对齐,
+                             不随收藏夹头部一起消失。显式绑定外层 MinePage 的 DataContext 防止继承子页 VM。 -->
+                        <StackPanel x:Name="CommonToolGroup" Orientation="Horizontal" VerticalAlignment="Center"
+                                    DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=local:MinePage}}">
                         <!-- 评论记录: 查看本机保存的自己发表的评论 -->
                         <Button Style="{StaticResource ToolButtonStyle}" Click="OnOpenCommentRecordsClick" ToolTip="评论记录">
                             <StackPanel Orientation="Horizontal">
@@ -785,6 +801,7 @@
                                 </TextBlock>
                             </StackPanel>
                         </Button>
+                        </StackPanel>
 
                         <Border Width="1" Height="16" Margin="6,0" VerticalAlignment="Center"
                                 Background="{DynamicResource DividerBrush}" />
@@ -950,6 +967,11 @@
                     </StackPanel>
                 </Border>
             </StackPanel>
-        </ScrollViewer>
+            </ScrollViewer>
+
+            <!-- 自定义下方默认内容(issue #206): 内嵌的 HistoryPage / WatchLaterPage
+                 (隐藏各自大标题与返回按钮, 资料卡挂在其滚动流顶部随内容一起滚走)。 -->
+            <Grid x:Name="EmbeddedSectionHost" Visibility="Collapsed" />
+        </Grid>
     </Grid>
 </UserControl>

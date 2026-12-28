@@ -121,6 +121,7 @@ public partial class MainWindow : FluentWindow
             FavoritesPage page => page.RefreshOnReturnAsync(),
             HistoryPage page => page.RefreshOnReturnAsync(),
             WatchLaterPage page => page.RefreshOnReturnAsync(),
+            MinePage page => page.RefreshOnReturnAsync(),
             _ => Task.CompletedTask,
         };
     }

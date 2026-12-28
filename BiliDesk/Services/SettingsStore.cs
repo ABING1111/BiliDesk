@@ -410,6 +410,12 @@ public class SettingsStore
     public float FastForwardRate { get; set; } = Helpers.FastForwardSpeedPolicy.Default;
 
     /// <summary>
+    /// 「我的」页下方默认展示内容 id(issue #206, 见 Helpers.MineSectionPreference)。
+    /// 与 <see cref="Models.AppSettings.MineDefaultPage"/> 是读写契约。
+    /// </summary>
+    public string MineDefaultPage { get; set; } = Helpers.MineSectionPreference.DefaultId;
+
+    /// <summary>
     /// 优先高音质音轨(默认开)。开启后取流请求带 fnval=4048,
     /// 有 Hi-Res 无损 / 杜比音轨时优先选它们; 普通视频仍回落到 192K AAC。
     /// 与 <see cref="Models.AppSettings.PreferHighQualityAudio"/> 是读写契约。
@@ -780,6 +786,15 @@ public class SettingsStore
         var r = Helpers.FastForwardSpeedPolicy.Normalize(rate);
         if (Math.Abs(FastForwardRate - r) < 0.001f) return;
         FastForwardRate = r;
+        Save();
+    }
+
+    /// <summary>设置「我的」下方默认展示内容 id 并落盘(非法 id 收敛为默认收藏夹区)。</summary>
+    public void SetMineDefaultPage(string? id)
+    {
+        var next = Helpers.MineSectionPreference.Normalize(id);
+        if (string.Equals(MineDefaultPage, next, StringComparison.Ordinal)) return;
+        MineDefaultPage = next;
         Save();
     }
 
@@ -1289,6 +1304,7 @@ public class SettingsStore
         // 初始化值 2.0。非法值一律回落默认 —— 见 FastForwardSpeedPolicy.Normalize 的说明
         // (否则 OSD 三档一个都不高亮)。
         FastForwardRate = Helpers.FastForwardSpeedPolicy.Normalize(s.FastForwardRate);
+        MineDefaultPage = Helpers.MineSectionPreference.Normalize(s.MineDefaultPage);
 
         // 高音质音轨 / 自动续播: 老配置缺字段 ⇒ AppSettings 的初始化值 true(与设计默认一致)。
         PreferHighQualityAudio = s.PreferHighQualityAudio;
@@ -1588,6 +1604,7 @@ public class SettingsStore
         BlockPcdn = BlockPcdn,
         PlayerVolume = PlayerVolume,
         FastForwardRate = FastForwardRate,
+        MineDefaultPage = MineDefaultPage,
         PreferHighQualityAudio = PreferHighQualityAudio,
         VolumeNormalization = VolumeNormalization,
         PreferredAudioTier = PreferredAudioTier,
