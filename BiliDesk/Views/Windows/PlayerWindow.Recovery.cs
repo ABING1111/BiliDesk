@@ -147,8 +147,8 @@ public partial class PlayerWindow : PlayerSurface
         if (_isLive || _isLocalPlayback || _aid <= 0 || _currentCid <= 0) return false;
         if (string.IsNullOrEmpty(_lastPlayUrl) ||
             !_lastPlayUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return false;
-        // 正在换清晰度: 那边会自己取流并覆盖地址, 这里别插一脚
-        if (_switchingQuality) return false;
+        // 正在换清晰度 / 切换听视频: 那边会自己取流并覆盖地址, 这里别插一脚
+        if (_switchingQuality || _listenSwitching) return false;
 
         if (_playUrlDeadline > 0 &&
             DateTimeOffset.UtcNow.ToUnixTimeSeconds() >= _playUrlDeadline - UrlRefreshLeadSeconds)
@@ -196,6 +196,11 @@ public partial class PlayerWindow : PlayerSurface
             RememberPlayUrlFreshness(main, backups);
             if (wasDash && !string.IsNullOrEmpty(audioUrl)) _lastAudioUrl = audioUrl;
             if (!string.IsNullOrEmpty(audioUrl)) _listenAudioUrl = audioUrl;
+            else if (_isListenMode || !string.IsNullOrEmpty(_listenAudioUrl))
+            {
+                // durl 主路重取不会带 audioUrl; 聆听态的音轨签名到期前也要一起换新。
+                await EnsureListenAudioUrlAsync(gen, bvid, cid, forceRefresh: true);
+            }
             _playUrlRefreshedAt = Environment.TickCount64;
             WritePlayerDebug($"[UrlFresh] 已换新地址 listen={_isListenMode} host={HostOf(main)}\n");
         }

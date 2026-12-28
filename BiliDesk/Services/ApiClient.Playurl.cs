@@ -646,77 +646,7 @@ public partial class ApiClient
                 }
 
                 // ---- 选音轨(支持 Hi-Res 无损 / 杜比) ----
-                // 普通 AAC 在 dash.audio; 高音质在 dash.dolby.audio / dash.flac.audio。
-                // 关闭「优先高音质音轨」时只看 dash.audio。
-                // 但在播放器里明确指定了音质档位时, 必须把高音质节点也收进来 ——
-                // 否则"选无损"永远只能拿到 192K, 按钮点了等于没点。
-                var wantHighQuality = Svc.Settings.PreferHighQualityAudio ||
-                                      (audioTier != null && AudioPreference.Normalize(audioTier ?? AudioTier.Auto) != AudioTier.Auto);
-                var audioCandidates = new List<AudioCandidate>();
-                if (dash.TryGetProperty("audio", out var audios))
-                    CollectAudioCandidates(audioCandidates, audios, fromFlac: false, fromDolby: false);
-                if (wantHighQuality)
-                {
-                    if (dash.TryGetProperty("dolby", out var dolby) &&
-                        dolby.ValueKind == JsonValueKind.Object &&
-                        dolby.TryGetProperty("audio", out var dolbyAudio))
-                        CollectAudioCandidates(audioCandidates, dolbyAudio, fromFlac: false, fromDolby: true);
-                    if (dash.TryGetProperty("flac", out var flac) &&
-                        flac.ValueKind == JsonValueKind.Object &&
-                        // display=false 表示服务端不给这一档(常见于无权限/未开放)
-                        (!flac.TryGetProperty("display", out var flacDisplay) ||
-                         flacDisplay.ValueKind != JsonValueKind.False) &&
-                        flac.TryGetProperty("audio", out var flacAudio))
-                        CollectAudioCandidates(audioCandidates, flacAudio, fromFlac: true, fromDolby: false);
-                }
-
-                if (audioCandidates.Count > 0)
-                {
-                    // 可选音轨 id 列表(从高到低, 去重) —— 播放器的音质弹层用它决定哪些档可点。
-                    foreach (var a in audioCandidates)
-                        if (a.Id > 0 && !audioIds.Contains(a.Id)) audioIds.Add(a.Id);
-                    audioIds.Sort((a, b) => AudioPreference.LevelOf(b).CompareTo(AudioPreference.LevelOf(a)));
-
-                    // 选轨: 指定档位时按"精确命中 → 不高于它的最高可用档 → 最低的更高档"降级;
-                    // 自动档则按 Hi-Res > 杜比 > 192K > 132K > 64K; 同档再比带宽。
-                    // 音轨虽然只有 0.1~1.5Mbps, 但 DASH 是靠 input-slave 挂进来的:
-                    // 它拉不动会连累整个 input 的起播与跳转(见 DashRemuxer 里"音轨 EOF 拖垮 input")。
-                    var wanted = AudioPreference.Normalize(audioTier ?? AudioTier.Auto);
-                    AudioCandidate? bestAudio = null;
-                    var bestRank = int.MinValue;
-                    foreach (var a in audioCandidates)
-                    {
-                        var rank = AudioRank(a, wanted);
-                        if (rank == int.MinValue) continue;      // 这一档被指定档位排除了
-                        if (bestAudio == null || rank > bestRank ||
-                            (rank == bestRank && a.Bandwidth > bestAudio.Bandwidth))
-                        {
-                            bestAudio = a;
-                            bestRank = rank;
-                        }
-                    }
-                    // 指定档位一个都没命中(比如选了无损但这条视频没有无损): 退回到"最接近"的可用档,
-                    // 绝不落到"没有音轨"这条路上。
-                    if (bestAudio == null)
-                    {
-                        foreach (var a in audioCandidates)
-                            if (bestAudio == null || a.Bandwidth > bestAudio.Bandwidth)
-                                bestAudio = a;
-                    }
-
-                    if (bestAudio != null && bestAudio.Urls.Count > 0)
-                    {
-                        // 音轨复用视频那次测速的结果, 不单独测速(见 SelectSecondaryUrl 的说明)
-                        audioUrl = CdnService.Instance.SelectSecondaryUrl(
-                            bestAudio.Urls[0], bestAudio.Urls);
-                        chosenAudio = bestAudio.Json;
-                        actualAudioId = bestAudio.Id;
-                        System.Diagnostics.Trace.WriteLine(
-                            $"[AudioPick] id={bestAudio.Id} bw={bestAudio.Bandwidth} " +
-                            $"codecs={bestAudio.Codecs} flac={bestAudio.FromFlac} dolby={bestAudio.FromDolby} " +
-                            $"want={wanted}");
-                    }
-                }
+                (audioUrl, chosenAudio, audioIds, actualAudioId) = SelectDashAudio(dash, audioTier);
 
                 if (!string.IsNullOrEmpty(videoUrl))
                 {
@@ -766,6 +696,137 @@ public partial class ApiClient
                 null, new List<string>(), 0, qualities, 0, null, null, 0, 0,
                 new List<int>(), 0);
         }
+    }
+
+    /// <summary>
+    /// 只取 DASH 独立音轨地址(强制走 DASH 响应, 不走 durl 合流单流分支)。
+    ///
+    /// ≤720P 且 durl 命中请求档位时, <see cref="GetPlayUrlAsync"/> 会把音视频合流地址作为主路返回,
+    /// 那份返回的 audioUrl 为 null —— 但片源本身在 DASH 里通常仍有独立音轨(例如 BV1coS4zXERz
+    /// 在 720P durl 下没有 audioUrl, forceDash 后 dash.audio 有 3 条)。「听视频」在用户点击时
+    /// 用这个方法补取音轨, 不额外增加平时起播的并发请求。
+    /// </summary>
+    public Task<(bool ok, string? err, string? audioUrl)> GetDashAudioUrlAsync(
+        string bvid, long cid, AudioTier? audioTier = null, CancellationToken ct = default)
+        => Task.Run(() => GetDashAudioUrlCoreAsync(bvid, cid, audioTier, ct), ct);
+
+    private async Task<(bool ok, string? err, string? audioUrl)> GetDashAudioUrlCoreAsync(
+        string bvid, long cid, AudioTier? audioTier, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(bvid) || cid <= 0)
+            return (false, "参数不完整", null);
+
+        try
+        {
+            await EnsureBuvidAsync();
+            var wantHighQualityStreams = Svc.Settings.PreferHighQualityAudio ||
+                (audioTier != null && AudioPreference.Normalize(audioTier ?? AudioTier.Auto) != AudioTier.Auto);
+            var ps = new Dictionary<string, string>
+            {
+                ["bvid"] = bvid,
+                ["cid"] = cid.ToString(),
+                ["qn"] = QualityPreference.HighestQn.ToString(),
+                ["fnval"] = wantHighQualityStreams ? "4048" : "16",
+                ["fnver"] = "0",
+                ["fourk"] = "1"
+            };
+            ApplyTryLook(ps);
+
+            var (code, msg, data) = await GetJsonAsync(
+                "https://api.bilibili.com/x/player/wbi/playurl", ps, sign: true, ct: ct);
+            if (code != 0 || data == null ||
+                !data.Value.TryGetProperty("dash", out var dash) || dash.ValueKind != JsonValueKind.Object)
+                return (false, msg ?? $"获取音轨失败 (code {code})", null);
+
+            var (audioUrl, _, _, _) = SelectDashAudio(dash, audioTier);
+            return string.IsNullOrEmpty(audioUrl)
+                ? (false, "这条视频没有可用的音轨", (string?)null)
+                : (true, null, audioUrl);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return (false, "已取消", null);
+        }
+        catch (Exception ex)
+        {
+            App.ReportError(ex);
+            return (false, "获取音轨失败: " + ex.Message, null);
+        }
+    }
+
+    /// <summary>
+    /// 从 dash 节点里收集并挑选一条音轨: 普通 AAC 在 dash.audio, 高音质在 dash.dolby.audio / dash.flac.audio。
+    /// 返回 (选中地址, 选中节点, 可选音轨 id 列表, 实际音轨 id)。主取流与按需补音轨共用这一份选轨规则。
+    /// </summary>
+    private static (string? audioUrl, JsonElement? chosenAudio, List<int> audioIds, int actualAudioId)
+        SelectDashAudio(JsonElement dash, AudioTier? audioTier)
+    {
+        var audioIds = new List<int>();
+        var actualAudioId = 0;
+        string? audioUrl = null;
+        JsonElement? chosenAudio = null;
+
+        // 关闭「优先高音质音轨」时只看 dash.audio; 明确指定音质档位时必须把高音质节点也收进来。
+        var wantHighQuality = Svc.Settings.PreferHighQualityAudio ||
+                              (audioTier != null && AudioPreference.Normalize(audioTier ?? AudioTier.Auto) != AudioTier.Auto);
+        var audioCandidates = new List<AudioCandidate>();
+        if (dash.TryGetProperty("audio", out var audios))
+            CollectAudioCandidates(audioCandidates, audios, fromFlac: false, fromDolby: false);
+        if (wantHighQuality)
+        {
+            if (dash.TryGetProperty("dolby", out var dolby) &&
+                dolby.ValueKind == JsonValueKind.Object &&
+                dolby.TryGetProperty("audio", out var dolbyAudio))
+                CollectAudioCandidates(audioCandidates, dolbyAudio, fromFlac: false, fromDolby: true);
+            if (dash.TryGetProperty("flac", out var flac) &&
+                flac.ValueKind == JsonValueKind.Object &&
+                (!flac.TryGetProperty("display", out var flacDisplay) ||
+                 flacDisplay.ValueKind != JsonValueKind.False) &&
+                flac.TryGetProperty("audio", out var flacAudio))
+                CollectAudioCandidates(audioCandidates, flacAudio, fromFlac: true, fromDolby: false);
+        }
+
+        if (audioCandidates.Count == 0) return (null, null, audioIds, 0);
+
+        foreach (var a in audioCandidates)
+            if (a.Id > 0 && !audioIds.Contains(a.Id)) audioIds.Add(a.Id);
+        audioIds.Sort((a, b) => AudioPreference.LevelOf(b).CompareTo(AudioPreference.LevelOf(a)));
+
+        // 选轨: 指定档位时按"精确命中 → 不高于它的最高可用档 → 最低的更高档"降级;
+        // 自动档按 Hi-Res > 杜比 > 192K > 132K > 64K, 同档再比带宽。
+        var wanted = AudioPreference.Normalize(audioTier ?? AudioTier.Auto);
+        AudioCandidate? bestAudio = null;
+        var bestRank = int.MinValue;
+        foreach (var a in audioCandidates)
+        {
+            var rank = AudioRank(a, wanted);
+            if (rank == int.MinValue) continue;
+            if (bestAudio == null || rank > bestRank ||
+                (rank == bestRank && a.Bandwidth > bestAudio.Bandwidth))
+            {
+                bestAudio = a;
+                bestRank = rank;
+            }
+        }
+        if (bestAudio == null)
+        {
+            foreach (var a in audioCandidates)
+                if (bestAudio == null || a.Bandwidth > bestAudio.Bandwidth)
+                    bestAudio = a;
+        }
+
+        if (bestAudio != null && bestAudio.Urls.Count > 0)
+        {
+            audioUrl = CdnService.Instance.SelectSecondaryUrl(bestAudio.Urls[0], bestAudio.Urls);
+            chosenAudio = bestAudio.Json;
+            actualAudioId = bestAudio.Id;
+            System.Diagnostics.Trace.WriteLine(
+                $"[AudioPick] id={bestAudio.Id} bw={bestAudio.Bandwidth} " +
+                $"codecs={bestAudio.Codecs} flac={bestAudio.FromFlac} dolby={bestAudio.FromDolby} " +
+                $"want={wanted}");
+        }
+
+        return (audioUrl, chosenAudio, audioIds, actualAudioId);
     }
 
     /// <summary>

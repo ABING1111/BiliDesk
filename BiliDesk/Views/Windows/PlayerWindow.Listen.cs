@@ -139,6 +139,25 @@ public partial class PlayerWindow : PlayerSurface
     });
 
     /// <summary>
+    /// 拿到当前片源的独立音轨地址; 已有缓存直接复用, 没有(常见于 ≤720P 走 durl 合流单流)
+    /// 则单独拉一次强制 DASH 取流补音轨。校验代次/bvid/cid, 防止把上一条片的音轨写到新片上。
+    /// </summary>
+    private async Task<string?> EnsureListenAudioUrlAsync(
+        int expectedGen, string bvid, long cid, bool forceRefresh = false)
+    {
+        if (!forceRefresh && !string.IsNullOrEmpty(_listenAudioUrl)) return _listenAudioUrl;
+        if (_closing || _isLocalPlayback || string.IsNullOrEmpty(bvid) || cid <= 0) return null;
+
+        var (ok, _, fetchedUrl) = await Svc.Api.GetDashAudioUrlAsync(
+            bvid, cid, Svc.Settings.PreferredAudioTier);
+        if (_closing || expectedGen != _loadGen || _currentCid != cid ||
+            !string.Equals(_currentBvid, bvid, StringComparison.Ordinal)) return null;
+
+        if (ok && !string.IsNullOrEmpty(fetchedUrl)) _listenAudioUrl = fetchedUrl;
+        return _listenAudioUrl;
+    }
+
+    /// <summary>
     /// 进入「听视频」: 切到 DASH 音轨单流播放, 画面区盖上聆听视觉。
     ///
     /// 为什么真的换流(而不是只给 Media 加 :no-video):
@@ -157,19 +176,24 @@ public partial class PlayerWindow : PlayerSurface
     {
         if (_closing || _isListenMode || _listenSwitching) return;
         if (_isLive || _isLocalPlayback) return;
-        // 地址与代次在动手前抓成本地量: await 期间换片/切清晰度会改掉字段,
-        // 回来再读字段就等于把旧片的音轨塞进新片。
-        var audioUrl = _listenAudioUrl;
-        if (string.IsNullOrEmpty(audioUrl))
-        {
-            Svc.Toast.Show("这条视频没有可用的音轨");
-            return;
-        }
 
+        // 先占住切换闸再取音轨: durl 片源需要补拉一次 DASH, await 期间防连点。
+        // 补取失败前不动当前播放、不弹视频加载遮罩; 拿到音轨后才停流切聆听。
         _listenSwitching = true;
         var loadGen = _loadGen;
+        var bvid = _currentBvid;
+        var cid = _currentCid;
         try
         {
+            var audioUrl = await EnsureListenAudioUrlAsync(loadGen, bvid, cid);
+            if (_closing || loadGen != _loadGen || _isListenMode || _currentCid != cid ||
+                !string.Equals(_currentBvid, bvid, StringComparison.Ordinal)) return;
+            if (string.IsNullOrEmpty(audioUrl))
+            {
+                Svc.Toast.Show("这条视频没有可用的音轨");
+                return;
+            }
+
             _isListenMode = true;
             // 先在暂停/播到一半时也能接上: 用当前播放位置(拿不到就从 0 开始)
             try { _listenResumeMs = EngineTimeMs; } catch { _listenResumeMs = 0; }
@@ -185,7 +209,12 @@ public partial class PlayerWindow : PlayerSurface
             // 等待期间被换片 / 切清晰度 / 关窗顶掉: 交给接管的那条流程, 这里绝不再起播 ——
             // 否则会拿旧地址把新流程刚起的流盖掉(最典型的是"新片开头突然响上一集的声音")。
             if (_closing || loadGen != _loadGen || !_isListenMode) return;
-            if (!string.Equals(audioUrl, _listenAudioUrl, StringComparison.Ordinal)) return;
+            if (!string.Equals(audioUrl, _listenAudioUrl, StringComparison.Ordinal))
+            {
+                // 期间地址保鲜把同一分 P 的音轨换成了新签名: 用最新地址继续, 别卡在聆听遮罩+加载圈。
+                if (string.IsNullOrEmpty(_listenAudioUrl)) return;
+                audioUrl = _listenAudioUrl;
+            }
 
             _resumeAfterSwitchMs = _listenResumeMs;
             _resumeByStartTime = false;
@@ -321,6 +350,83 @@ public partial class PlayerWindow : PlayerSurface
         // 聆听态不显示"控制栏收起时的底部进度": 它有自己的 ListenProgressSlider,
         // 而且聆听遮罩盖满整个视频区, 再挂一条视频进度只会重复。立即切换, 不等淡出。
         RefreshMiniProgressVisibility(animate: false);
+        ApplyListenCompactLayout(on && _isMiniWindow);
+    }
+
+    /// <summary>
+    /// 聆听面板在普通窗口里是大封面 + 歌词 + 两行控件; 进 16:9 小窗后高度只有 180~315 DIP,
+    /// 完整面板会被 ScrollViewer 裁掉(进度条落在首屏下方), 同时控制栏与底部细进度又都被聆听态收起。
+    /// 紧凑模式只保留「单行标题 + 可拖动进度条/时间 + 传输行(含返回视频)」, 常显在 320×180 最小尺寸内;
+    /// 退出小窗或退出聆听立即按原值还原。
+    /// </summary>
+    private void ApplyListenCompactLayout(bool compact)
+    {
+        if (ListenOverlayTitle == null) return;
+
+        SetVisible(ListenCoverSection, !compact);
+        SetVisible(ListenOverlayAuthor, !compact);
+        SetVisible(ListenStatusText, !compact);
+        SetVisible(ListenWavePanel, !compact);
+        SetVisible(ListenLyricsPanel, !compact);
+        SetVisible(ListenSecondaryPanel, !compact);
+        if (ListenCompactReturnButton != null)
+            ListenCompactReturnButton.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
+
+        // 紧凑外边距把内容顶在 y≈50 之后: 避开顶部 28px 拖动带与右上角 10~44px 的「还原/关闭」栏。
+        if (ListenContentPanel != null)
+            ListenContentPanel.Margin = compact ? new Thickness(12, 32, 12, 8) : new Thickness(24, 20, 24, 28);
+
+        ListenOverlayTitle.Margin = compact ? new Thickness(0) : new Thickness(0, 20, 0, 0);
+        ListenOverlayTitle.TextWrapping = compact ? TextWrapping.NoWrap : TextWrapping.Wrap;
+        if (compact)
+        {
+            ListenOverlayTitle.MaxHeight = 20;
+            ListenOverlayTitle.LineHeight = 18;
+            ListenOverlayTitle.SetResourceReference(TextBlock.FontSizeProperty, "Fs130");
+        }
+        else
+        {
+            ListenOverlayTitle.SetResourceReference(FrameworkElement.MaxHeightProperty, "Mh26x2");
+            ListenOverlayTitle.SetResourceReference(TextBlock.LineHeightProperty, "Lh260");
+            ListenOverlayTitle.SetResourceReference(TextBlock.FontSizeProperty, "Fs190");
+        }
+
+        if (ListenProgressRow != null)
+            ListenProgressRow.Margin = compact ? new Thickness(0, 6, 0, 0) : new Thickness(0, 14, 0, 0);
+        if (ListenTransportPanel != null)
+            ListenTransportPanel.Margin = compact ? new Thickness(0, 4, 0, 0) : new Thickness(0, 14, 0, 0);
+
+        SetTransportButtonSize(ListenPrevButton, compact ? 30 : 42, compact ? 30 : 42, new Thickness(0));
+        SetTransportButtonSize(ListenBack10Button, compact ? 38 : 48, compact ? 32 : 42, new Thickness(4, 0, 4, 0));
+        SetTransportButtonSize(ListenPlayButton, compact ? 38 : 58, compact ? 38 : 58,
+            compact ? new Thickness(6, 0, 6, 0) : new Thickness(8, 0, 8, 0));
+        SetTransportButtonSize(ListenForward10Button, compact ? 38 : 48, compact ? 32 : 42, new Thickness(4, 0, 4, 0));
+        SetTransportButtonSize(ListenNextButton, compact ? 30 : 42, compact ? 30 : 42, new Thickness(0));
+        if (ListenCompactReturnButton != null)
+        {
+            ListenCompactReturnButton.Height = 32;
+            ListenCompactReturnButton.Margin = compact ? new Thickness(6, 0, 0, 0) : new Thickness(0);
+        }
+
+        if (ListenPlayButton != null)
+        {
+            ListenPlayButton.ApplyTemplate();
+            if (ListenPlayButton.Template?.FindName("Bd", ListenPlayButton) is Border bd)
+                bd.CornerRadius = new CornerRadius(compact ? 19 : 29);
+        }
+
+        static void SetVisible(FrameworkElement? el, bool visible)
+        {
+            if (el != null) el.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        static void SetTransportButtonSize(Button? button, double width, double height, Thickness margin)
+        {
+            if (button == null) return;
+            button.Width = width;
+            button.Height = height;
+            button.Margin = margin;
+        }
     }
 
     /// <summary>

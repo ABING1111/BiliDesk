@@ -155,6 +155,8 @@ public partial class PlayerWindow : PlayerSurface
 
         // 小窗基准字号下限与底边距按紧凑规则重算(控制栏隐藏时字幕贴近底部, issue #200 问题三)
         ApplySubtitleStyle();
+        // 听视频进小窗: 换成紧凑面板, 让进度条与传输控件在 180px 高度里直接可见。
+        if (_isListenMode) ApplyListenCompactLayout(true);
 
         // vout 会按新尺寸重建, 新的 Static 子窗口要重新治一次(同进全屏)
         StartVideoBackdropFix();
@@ -199,6 +201,7 @@ public partial class PlayerWindow : PlayerSurface
 
         // 退出小窗恢复常规字号下限与底边距规则
         ApplySubtitleStyle();
+        if (_isListenMode) ApplyListenCompactLayout(false);
 
         // 还原后的几何要等稳定期结束才允许被重新采(此时采到的就是刚还原的这份, 结果一致)
         StartVideoBackdropFix();

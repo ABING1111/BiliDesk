@@ -1356,6 +1356,16 @@ public partial class PlayerWindow : PlayerSurface
             // 必须取 audioUrl 而不是 _lastAudioUrl: 后者在本地合流那条路上是 null
             // (单文件源不挂 input-slave), 而音轨本身是好的。理由同 LoadVideoAsync 里那段。
             _listenAudioUrl = audioUrl;
+            // ≤720P 切到 durl 合流单流时接口不给独立 audioUrl, 聆听态下补拉一次 DASH 音轨。
+            if (_isListenMode && string.IsNullOrEmpty(_listenAudioUrl))
+                _listenAudioUrl = await EnsureListenAudioUrlAsync(_loadGen, _currentBvid, _currentCid);
+            if (_closing) return;
+            // 补取仍无音轨: 收掉聆听态再播新清晰度, 避免聆听遮罩盖着有声视频却说"正在聆听"。
+            if (_isListenMode && string.IsNullOrEmpty(_listenAudioUrl))
+            {
+                _isListenMode = false;
+                ApplyListenMode(false);
+            }
             // 地址保鲜信息随新档位一起更新(否则会拿上一条地址的 deadline 做判断)
             RememberPlayUrlFreshness(url, backups);
             // 必须先 Stop: LibVLC 3 里已有 input 在播时 play() 会被直接忽略,

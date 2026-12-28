@@ -1765,13 +1765,15 @@
                                 </Grid.Resources>
                                 <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled"
                                               PanningMode="VerticalOnly">
-                                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
+                                    <StackPanel x:Name="ListenContentPanel"
+                                                HorizontalAlignment="Center" VerticalAlignment="Center"
                                                 MaxWidth="660" Margin="24,20,24,28">
                                         <!-- 封面完整显示(不裁成正方形): 宿主是 16:9 的框, 主图 Uniform(整张都在),
                                              比例对不上时由同一张图的模糊版铺底填满空档(与动态单图同一套做法)。
                                              圆角必须靠宿主 ClipToBounds + 模糊底一起裁: Border 的 CornerRadius
                                              只裁自己的背景, 不裁子元素(见 VideoCard 里同一个坑的说明)。 -->
-                                        <Viewbox Stretch="Uniform" StretchDirection="DownOnly"
+                                        <Viewbox x:Name="ListenCoverSection"
+                                                 Stretch="Uniform" StretchDirection="DownOnly"
                                                  HorizontalAlignment="Center" MaxWidth="420">
                                             <Border x:Name="ListenCoverHost" Width="360" Height="203"
                                                     CornerRadius="18" ClipToBounds="True"
@@ -1810,7 +1812,8 @@
                                                    HorizontalAlignment="Center" Margin="0,6,0,0" />
 
                                         <!-- 声波只作为低调的环境动效, 不再是这一屏的唯一视觉。 -->
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                                        <StackPanel x:Name="ListenWavePanel"
+                                                    Orientation="Horizontal" HorizontalAlignment="Center"
                                                     Margin="0,12,0,0" Height="24">
                                             <Border x:Name="BigWave1" Style="{StaticResource ListenBigWaveBar}" />
                                             <Border x:Name="BigWave2" Style="{StaticResource ListenBigWaveBar}" />
@@ -1822,7 +1825,8 @@
                                         </StackPanel>
 
                                         <!-- 歌词/字幕 -->
-                                        <Border Margin="0,12,0,0" Padding="14,9" CornerRadius="10"
+                                        <Border x:Name="ListenLyricsPanel"
+                                                Margin="0,12,0,0" Padding="14,9" CornerRadius="10"
                                                 Background="{DynamicResource PlayerChromeItemSelectedBrush}"
                                                 MinHeight="46">
                                             <TextBlock x:Name="ListenLyricsText" Text="字幕已关闭"
@@ -1833,7 +1837,7 @@
                                         </Border>
 
                                         <!-- 进度 -->
-                                        <Grid Margin="0,14,0,0">
+                                        <Grid x:Name="ListenProgressRow" Margin="0,14,0,0">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
@@ -1862,7 +1866,8 @@
                                         </Grid>
 
                                         <!-- 传输行 -->
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                                        <StackPanel x:Name="ListenTransportPanel"
+                                                    Orientation="Horizontal" HorizontalAlignment="Center"
                                                     Margin="0,14,0,0">
                                             <Button x:Name="ListenPrevButton" Style="{StaticResource PlayerGhostTextBtn}"
                                                     Width="42" Height="42" Padding="0" ToolTip="上一个"
@@ -1905,10 +1910,18 @@
                                                 <TextBlock Text="&#xE893;" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                            FontSize="17" />
                                             </Button>
+                                            <!-- 仅小窗紧凑布局显示: 次行收起后仍保留「退出听视频, 回到画面」的入口 -->
+                                            <Button x:Name="ListenCompactReturnButton"
+                                                    Style="{StaticResource PlayerGhostTextBtn}"
+                                                    Height="32" Padding="10,0" Margin="6,0,0,0"
+                                                    FontSize="{DynamicResource Fs120}" Content="返回"
+                                                    ToolTip="退出听视频，返回画面" Visibility="Collapsed"
+                                                    Click="OnListenReturnClick" />
                                         </StackPanel>
 
                                         <!-- 次行: 倍速 / 音量 / 字幕 / 定时 / 返回 / 全屏 -->
-                                        <WrapPanel HorizontalAlignment="Center" Margin="0,14,0,0">
+                                        <WrapPanel x:Name="ListenSecondaryPanel"
+                                                   HorizontalAlignment="Center" Margin="0,14,0,0">
                                             <Button x:Name="ListenSpeedButton" Style="{StaticResource PlayerGhostTextBtn}"
                                                     MinWidth="52" ToolTip="播放速度" Click="OnListenSpeedClick"
                                                     Content="1.0x" />

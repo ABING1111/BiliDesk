@@ -2361,6 +2361,13 @@ public partial class PlayerWindow : PlayerSurface
             // 存 audioUrl 之后: 聆听态播纯音轨(省流量), 退出时用 _lastPlayUrl(本地文件)
             // 原样拼回 —— 两条路各用各的地址, 互不干扰。
             _listenAudioUrl = audioUrl;
+            // 聆听态跨片时若新片主路走了 durl(audioUrl 为 null), 补拉 DASH 音轨;
+            // 拿不到再由下面既有的退出聆听分支收尾, 绝不盖着聆听遮罩播视频。
+            if (_isListenMode && string.IsNullOrEmpty(_listenAudioUrl))
+            {
+                await EnsureListenAudioUrlAsync(gen, _currentBvid, _currentCid);
+                if (_closing || gen != _loadGen) return;
+            }
 
             // ---- 播放地址保鲜(issue #81) ----
             // B 站 playurl 签名实测只有约 2 小时有效期(URL 里的 deadline, Unix 秒),

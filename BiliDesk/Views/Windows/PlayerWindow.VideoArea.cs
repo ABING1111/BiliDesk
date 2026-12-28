@@ -949,6 +949,9 @@ public partial class PlayerWindow : PlayerSurface
         // 直播: 点画面本来就不该切播放/暂停, 这套"补一次被吞掉的单击"对直播没有意义
         // (issue #98 —— 只认控制栏按钮)。
         if (_isLive) return;
+        // 聆听态由 ListenOverlay 自己接管按钮/滑杆点击(例如小窗未激活时点进度条或播放键),
+        // 不能补一次"单击暂停", 否则点进度条会顺带把播放切停、点播放键会切两次。
+        if (_isListenMode) return;
         // 播完页可见时同样不补: 那一下点击属于页面内容(推荐卡/动作按钮),
         //   补成"播放/暂停"就等于"点一下卡片先原地重播一次"(与 OnVideoAreaMouseLeftDown 同一个坑)。
         if (_endPageVisible) return;
