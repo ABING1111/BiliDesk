@@ -602,6 +602,7 @@ public partial class PlayerWindow : PlayerSurface
         }
 
         _tripleComboBusy = true;
+        var aid = _aid;
         try
         {
             Svc.Toast.Show("一键三连中…");
@@ -643,25 +644,26 @@ public partial class PlayerWindow : PlayerSurface
             // 3) 收藏到默认收藏夹
             if (!_isFavorited)
             {
-                var (ok, err, folders) = await Svc.Api.GetVideoFavFoldersAsync(_aid);
+                var (ok, err, folders) = await Svc.Api.GetVideoFavFoldersAsync(aid);
                 if (ok && folders is { Count: > 0 })
                 {
                     var target = folders.FirstOrDefault(f => f.HasVideo)
                                  ?? folders.FirstOrDefault(f => f.Title.Contains("默认", StringComparison.Ordinal))
                                  ?? folders[0];
-                    if (target.HasVideo)
+                    if (!target.HasVideo)
                     {
-                        // 服务端本来就在这个夹里, 只是本地状态过期 —— 只需要同步本地
-                        _isFavorited = true;
-                    }
-                    else
-                    {
-                        var (ok2, err2) = await Svc.Api.DealFavoriteAsync(_aid, addIds: new[] { target.Id });
-                        if (ok2)
-                        {
-                            _isFavorited = true;
-                        }
+                        var (ok2, err2) = await Svc.Api.DealFavoriteAsync(aid, addIds: new[] { target.Id });
+                        if (ok2) target.HasVideo = true;
                         else firstErr ??= err2;
+                    }
+
+                    // 同步点亮态与勾选窗共用的收藏夹缓存: 否则缓存里 HasVideo 仍是收藏前的 false,
+                    // 三连后再点「收藏」时勾选窗不会勾上刚收藏的夹(issue #208)。
+                    if (aid == _aid && target.HasVideo)
+                    {
+                        _favFolders = folders;
+                        _favFoldersAid = aid;
+                        SetFavorited(true);
                     }
                 }
                 else firstErr ??= err;
