@@ -494,30 +494,56 @@
         </Setter>
     </Style>
 
-    <!-- 左侧导航 RadioButton(图标+文字 圆角药丸) -->
+    <!-- 左侧导航 RadioButton(图标+文字 圆角药丸)。
+         视觉层分离：HoverLayer 与 SelectedLayer 互不抢 Background，选中指示条 Indicator
+         和内容缩放 Cp 都由 NavMotion 驱动（支持中途反向、系统关动画时直接落值）。
+         文字色触发器只改 Foreground，不与动画争 Opacity/Transform。 -->
     <Style x:Key="NavRadioStyle" TargetType="RadioButton">
-        <!-- 这里不设 Width。侧边栏在窄档会收窄(NavRail 72 → 60),
-             导航项宽度若写死就不会跟着变。改成让外面那个 StackPanel 撑满可用宽度
-             (HorizontalAlignment=Stretch + Margin=10,0), 宽度自然 = 轨宽 − 20,
-             72 时是 52、60 时是 40, 高亮块始终两侧各留 10px。 -->
+        <!-- 不设 Width：外层 Margin=10 的 StackPanel 让按钮在 72 / Compact 60 下自动伸缩。 -->
         <Setter Property="Height" Value="58" />
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="helpers:NavMotion.IsEnabled" Value="True" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-            <Border x:Name="Bd" Background="Transparent" CornerRadius="8">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
-                                          TextElement.Foreground="{TemplateBinding Foreground}" />
+                    <Border x:Name="Bd" Background="Transparent" CornerRadius="10">
+                        <Grid>
+                            <Border x:Name="HoverLayer" CornerRadius="10" Opacity="0"
+                                    Background="{DynamicResource NavItemHoverBrush}" />
+                            <Border x:Name="SelectedLayer" CornerRadius="10" Opacity="0"
+                                    Background="{DynamicResource AccentSoftFillBrush}" />
+                            <Border x:Name="Indicator" Width="3" Height="18" CornerRadius="1.5"
+                                    HorizontalAlignment="Left" VerticalAlignment="Center" Margin="4.5,0,0,0"
+                                    Background="{DynamicResource AccentBrush}" Opacity="0"
+                                    RenderTransformOrigin="0.5,0.5">
+                                <Border.RenderTransform>
+                                    <ScaleTransform ScaleX="1" ScaleY="0.35" />
+                                </Border.RenderTransform>
+                            </Border>
+                            <ContentPresenter x:Name="Cp" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              RenderTransformOrigin="0.5,0.5"
+                                              TextElement.Foreground="{TemplateBinding Foreground}">
+                                <ContentPresenter.RenderTransform>
+                                    <ScaleTransform ScaleX="1" ScaleY="1" />
+                                </ContentPresenter.RenderTransform>
+                            </ContentPresenter>
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavItemHoverBrush}" />
-                        </Trigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsMouseOver" Value="True" />
+                                <Condition Property="IsChecked" Value="False" />
+                            </MultiTrigger.Conditions>
+                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                        </MultiTrigger>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftFillBrush}" />
-                            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource AccentTextStrongBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.5" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

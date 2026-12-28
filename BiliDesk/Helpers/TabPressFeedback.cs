@@ -44,7 +44,7 @@ public static class TabPressFeedback
 
     public static void Play(FrameworkElement? target)
     {
-        if (target == null) return;
+        if (target == null || !SystemParameters.ClientAreaAnimation) return;
         if (target.RenderTransform is not ScaleTransform scale || scale.IsFrozen)
         {
             scale = new ScaleTransform(1, 1);
