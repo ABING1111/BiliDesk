@@ -1218,6 +1218,8 @@ public partial class PlayerWindow : PlayerSurface
         // 复位"该恢复到几倍速"的记录: 它只描述本片那次长按, 不该带到下一片
         // (下一片起播速率由 EngineRate 自己决定, 这里只是清掉上一个手势的账)。
         _rateBeforeFastForward = 1.0f;
+        // 同步倍速按钮文字到当前引擎速率：同引擎换片可能保留原倍速，重建引擎后为 1.0x
+        UpdateSpeedText();
         RestoreVolumeAfterSeek();   // 上一片若停在 seek 静音中, 别把静音带进新片
         // 心跳间隔也要还原: 上一片可能停在了"跳转等待期"的 100ms 上没来得及还原
         if (_progressTimer != null) _progressTimer.Interval = ProgressTickIdle;
